@@ -537,6 +537,11 @@ function VirtualRows({
   controls: ThreadScrollControls
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  // A new ref callback replays arrival on every stream render, even under touch (chat audit).
+  const attachContainer = useCallback((element: HTMLDivElement | null) => {
+    containerRef.current = element
+    controls.attachContent(element)
+  }, [controls.attachContent])
   // The per-run measurement cache: read once per mount (only honored at the row count the
   // snapshot was taken at — virtua's caveat), written back with the final count on detach.
   const [measurements] = useState(() => readThreadMeasurements(runId, rows.length))
@@ -584,10 +589,7 @@ function VirtualRows({
 
   return (
     <div
-      ref={(el) => {
-        containerRef.current = el
-        controls.attachContent(el)
-      }}
+      ref={attachContainer}
       data-slot="thread-rows"
       data-virtualized="true"
     >

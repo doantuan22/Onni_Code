@@ -191,6 +191,14 @@ export function useRunHistory(
   }
   if (initialHistoryError || initialContextError) ownerRef.current.fallbackLatched = true
   const fallback = ownerRef.current.fallbackLatched
+  const fallbackTailRef = useRef<{ runId: string | undefined; scope: string; events: RunEvent[] }>({
+    runId: undefined,
+    scope,
+    events: [],
+  })
+  if (fallbackTailRef.current.runId !== runId || fallbackTailRef.current.scope !== scope) {
+    fallbackTailRef.current = { runId, scope, events: [] }
+  }
   const enqueueHistoryMutation = useCallback(<T,>(mutation: () => Promise<T>): Promise<T> => {
     const previous = historyMutationRef.current
     let release!: () => void
@@ -245,7 +253,7 @@ export function useRunHistory(
       )
       // Decide and install against the same snapshot. Computing coverage before an updater can
       // reject a stale page would remove live frames even though that page never became cache.
-      if (latestKnownAsOfSeq >= latestPage.asOfSeq) return false
+      if (latestKnownAsOfSeq > latestPage.asOfSeq) return false
       const next: InfiniteData<RunHistoryPage, string | undefined> = current
         ? (() => {
           const pages = [...current.pages]
@@ -268,9 +276,18 @@ export function useRunHistory(
       queryClient.setQueryData(historyKey, next)
       queryClient.setQueryData(tailKey, latestPage)
       newestPageRef.current = latestPage
+      const persistedEvents = next.pages.flatMap((page) => page.events as RunEvent[])
+      // The optimized-to-replay handoff can also hold ephemeral frames (audit perf P7).
+      // Release them only once the same durable coverage that trims replay can repair them.
+      const coveredTail = new Set(coveredLiveEventSeqs(
+        fallbackTailRef.current.events,
+        persistedEvents,
+        latestPage.asOfSeq,
+      ))
+      fallbackTailRef.current.events = fallbackTailRef.current.events.filter(({ seq }) => !coveredTail.has(seq))
       return coveredLiveEventSeqs(
         liveEvents,
-        next.pages.flatMap((page) => page.events as RunEvent[]),
+        persistedEvents,
         latestPage.asOfSeq,
       )
     } catch {
@@ -300,17 +317,15 @@ export function useRunHistory(
     onRun,
     enabled,
   } : { onRun, enabled })
-  const fallbackFrames = useRunEvents(fallback ? runId : undefined, { onRun, enabled })
+  const fallbackFrames = useRunEvents(fallback ? runId : undefined, {
+    compactWhenOver: LIVE_COMPACTION_SIZE_TRIGGER,
+    compactAt: COMPACT_LIVE_AT_EVENTS,
+    onCompact: compactLive,
+    onRun,
+    enabled,
+  })
   const liveEvents = useThrottledValue(liveFrames, LIVE_FRAME_MS, runId)
   const fallbackEvents = useThrottledValue(fallbackFrames, LIVE_FRAME_MS, runId)
-  const fallbackTailRef = useRef<{ runId: string | undefined; scope: string; events: RunEvent[] }>({
-    runId: undefined,
-    scope,
-    events: [],
-  })
-  if (fallbackTailRef.current.runId !== runId || fallbackTailRef.current.scope !== scope) {
-    fallbackTailRef.current = { runId, scope, events: [] }
-  }
   if (!fallback) fallbackTailRef.current.events = liveEvents
   const fallbackTail = fallback ? fallbackTailRef.current.events : EMPTY_RUN_EVENTS
 

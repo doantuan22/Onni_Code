@@ -93,7 +93,7 @@ function coalesceLiveDeltas(events: readonly RunEvent[]): RunEvent[] {
 
 /**
  * Subscribe to one run's event stream and accumulate the ordered list. The optimized history
- * caller losslessly coalesces same-item delta chunks; the fallback keeps raw frames.
+ * caller and its replay fallback losslessly coalesce same-item delta chunks.
  *
  * The list resets when `runId` changes (a different run's events are not "earlier state" of
  * this one) and the socket closes when the last subscriber unmounts. Underneath, a ref-counted
@@ -164,7 +164,7 @@ export function useRunEvents(runId: string | undefined, options: RunEventStreamO
 
     const requestCompaction = (snapshot: readonly RunEvent[]): void => {
       const options = optionsRef.current
-      if (options.onCompact === undefined) return
+      if (compactionRequested || options.onCompact === undefined) return
       if (
         (options.compactAt === undefined || eventsSinceCompaction < options.compactAt)
         && (options.compactWhenOver === undefined || snapshot.length <= options.compactWhenOver)

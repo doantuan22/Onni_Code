@@ -201,6 +201,51 @@ describe('useRunHistory', () => {
     expect(result.current.hasOlder).toBe(true)
   })
 
+  it('compacts fallback replay into a bounded durable tail when context is unavailable', async () => {
+    FakeEventSource.instances = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+    const latestSeq = 400
+    mockHistory.mockImplementation(async () => page(latestSeq))
+    mockContext.mockRejectedValue(new Error('context unavailable'))
+    const { wrapper } = harness()
+    const { result } = renderHook(() => useRunHistory('run-1'), { wrapper })
+    await waitFor(() => expect(result.current.fallback).toBe(true), { timeout: 3_000 })
+    act(() => {
+      for (let seq = 1; seq <= latestSeq; seq += 1) {
+        FakeEventSource.instances.at(-1)!.emit('run-event', JSON.stringify(page(seq).events[0]))
+      }
+      FakeEventSource.instances.at(-1)!.emit('ui-event', JSON.stringify({
+        seq: 401, ts: '2026-11-27T00:00:00.000Z', type: 'item.delta',
+        itemId: 'm1', field: 'text', delta: 'still streaming',
+      }))
+    })
+    await waitFor(() => expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual([400, 401]))
+    expect(result.current.retainedPages).toBe(1)
+    vi.unstubAllGlobals()
+  })
+
+  it('coalesces fallback deltas without losing live text when durable history stays unavailable', async () => {
+    FakeEventSource.instances = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+    mockHistory.mockRejectedValue(new Error('history unavailable'))
+    mockContext.mockResolvedValue(context())
+    const { wrapper } = harness()
+    const { result } = renderHook(() => useRunHistory('run-1'), { wrapper })
+    await waitFor(() => expect(result.current.fallback).toBe(true), { timeout: 3_000 })
+    act(() => {
+      for (let seq = 1; seq <= 5_001; seq += 1) {
+        FakeEventSource.instances.at(-1)!.emit('ui-event', JSON.stringify({
+          seq, ts: '2026-11-27T00:00:00.000Z', type: 'item.delta',
+          itemId: 'm1', field: 'text', delta: 'x',
+        }))
+      }
+    })
+    await waitFor(() => expect(result.current.visibleEvents.at(-1)?.seq).toBe(5_001))
+    expect(result.current.visibleEvents).toHaveLength(1)
+    expect(result.current.visibleEvents[0]?.delta).toBe('x'.repeat(5_001))
+    vi.unstubAllGlobals()
+  })
+
   it('jump-to-latest trims retained older pages to the tail without blanking the thread', async () => {
     mockHistory.mockImplementation(async (_id, cursor) =>
       cursor === 'older-100'
@@ -514,6 +559,20 @@ describe('useRunHistory', () => {
     await waitFor(() => expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual([50, 100, 101]))
     client.setQueryData(['run-history-context', 'default', 'run-1'], context())
     await waitFor(() => expect(result.current.fallback).toBe(true))
+
+    // Once a durable snapshot repairs the parked live-only handoff, it must not remain pinned
+    // beside the bounded replay window forever.
+    const completed = {
+      seq: 349, ts: '2026-07-30T00:00:00.000Z', type: 'item.completed',
+      item: { kind: 'message', id: 'm1', role: 'assistant', text: 'durable' },
+    }
+    mockHistory.mockResolvedValue(page(350, { events: [completed, ...page(350).events] }))
+    act(() => {
+      for (let seq = 102; seq <= 350; seq += 1) {
+        FakeEventSource.instances[1]!.emit('run-event', JSON.stringify(page(seq).events[0]))
+      }
+    })
+    await waitFor(() => expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual([349, 350]))
     vi.unstubAllGlobals()
   })
 

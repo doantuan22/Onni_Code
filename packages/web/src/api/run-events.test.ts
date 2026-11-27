@@ -313,6 +313,21 @@ describe('useRunEvents — seq dedup uses `>`', () => {
 })
 
 describe('useRunEvents — compaction handoff', () => {
+  it('allows only one compaction in flight across successive batches', async () => {
+    let resolveCompaction!: (covered: readonly number[]) => void
+    const onCompact = vi.fn(() => new Promise<readonly number[]>((resolve) => { resolveCompaction = resolve }))
+    const { result } = renderHook(() => useRunEvents('run-1', { compactAt: 1, onCompact }))
+    const source = FakeEventSource.last
+    source.emit('run-event', line(1, 'note', { message: 'one' }))
+    await flushEvents()
+    expect(onCompact).toHaveBeenCalledTimes(1)
+    source.emit('run-event', line(2, 'note', { message: 'two' }))
+    await flushEvents()
+    expect(onCompact).toHaveBeenCalledTimes(1)
+    await act(async () => resolveCompaction([1, 2]))
+    expect(result.current).toEqual([])
+  })
+
   it('labels a coalesced delta with its newest sequence', async () => {
     const { result } = renderHook(() => useRunEvents('run-1', {
       compactWhenOver: 10,

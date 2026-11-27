@@ -153,10 +153,6 @@ export class MeetingStore {
     return fs.readFile(join(this.workspaceDir(id), 'summary.md'), 'utf8').catch(() => null);
   }
 
-  async readSummary(id: string): Promise<string | null> {
-    return fs.readFile(join(this.workspaceDir(id), 'summary.md'), 'utf8').catch(() => null);
-  }
-
   async remove(id: string): Promise<boolean> {
     const dir = this.directory(id);
     const existing = await fs.stat(dir).catch(() => null);

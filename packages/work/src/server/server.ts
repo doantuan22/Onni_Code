@@ -60,6 +60,9 @@ import { workspaceConfigRoutes as createWorkspaceConfigRoutes } from './routes/w
 import { runsIndexRoutes as createRunsIndexRoutes } from './routes/runs-index.ts';
 import { createWorkspaceSearchRoutes } from './routes/workspace-search.ts';
 import { createWorkspaceThreadsRoutes } from './routes/workspace-threads.ts';
+import { createMeetingsRoutes, registerMeetingTopics } from './routes/meetings.ts';
+import { createMeetingService } from '../meetings/service.ts';
+import type { MeetingProjectResolver, MeetingService } from '../meetings/types.ts';
 export { brandingLogoUploadSchema } from './routes/workspace-config.ts';
 export type { ProjectsResponse, RegisterProjectResponse, RemoveProjectResponse, UpdateProjectResponse } from './routes/projects.ts';
 import { createFsBrowseRoutes } from './routes/fs-browse.ts';
@@ -229,6 +232,7 @@ import { SHELL_CACHE_CONTROL, BUILD_HINT_HTML, resolveGetRequest } from './stati
 import { AssetCache } from './static-assets.ts';
 
 export interface ServerDeps {
+  meetingService?: MeetingService;
   /** Register app-owned cleanup for the hosting server lifecycle. */
   onDispose?: (cleanup: () => void) => void;
   repoRoot: string;
@@ -849,6 +853,17 @@ export function createApp(deps: ServerDeps) {
   // turns into a compile error instead.
   const bootRoot = deps.repoRoot;
   const bootDataDir = join(bootRoot, '.ai/onni');
+  let meetings = deps.meetingService;
+  const resolveMeetingProject: MeetingProjectResolver = async ({ projectId, root }) => {
+    const projects = await listProjects();
+    const project = projects.find((entry) => projectId !== undefined
+      ? entry.id === projectId
+      : root !== undefined && resolve(entry.root) === resolve(root));
+    return project ? { projectId: project.id, name: project.name || basename(project.root), root: project.root } : null;
+  };
+  const meetingService = (): MeetingService => meetings ??= createMeetingService({ resolveProject: resolveMeetingProject });
+  const meetingTopics = deps.socketHub ? registerMeetingTopics(deps.socketHub, meetingService) : undefined;
+  deps.onDispose?.(() => { meetingTopics?.dispose(); void meetings?.dispose(); });
   // Each adapter fingerprints the file its CLI runs, so a CLI update invalidates the cached
   // catalog at once instead of leaving the picker on the old model list until the TTL expires.
   const modelCatalog = deps.modelCatalog ?? new RunnerModelCatalog({
@@ -2297,6 +2312,7 @@ export function createApp(deps: ServerDeps) {
     .route('/', runsIndexRoutes)
     .route('/', createWorkspaceSearchRoutes({ listProjects, resolveBootProject, bootContext, bootRoot, contexts }))
     .route('/', createWorkspaceThreadsRoutes({ capabilities, resolveBootProject, listProjects, bootContext, contexts }))
+    .route('/', createMeetingsRoutes({ service: meetingService, topics: meetingTopics }))
     .route('/', dashboardRoutes(dashboard, () => ({ tokens: capabilities().tokenUsageMetrics, cost: capabilities().costMetrics }), () => capabilities().automations))
     .route('/', workspaceEventsRoutes)
 

@@ -38,7 +38,7 @@ export interface ProjectScope {
  * `/providers/*` and `/models` (host state shared across projects), and `/health`.
  */
 const WORKSPACE_LEVEL =
-  /^\/(?:health$|models(?:$|[/?])|providers(?:$|[/?])|projects(?:$|[/?])|workspace\/|fs\/)/
+  /^\/(?:health$|models(?:$|[/?])|providers(?:$|[/?])|projects(?:$|[/?])|meetings(?:$|[/?])|workspace\/|fs\/)/
 
 /** Matches a cockpit API URL and captures the part after `/api`, scope included. */
 const API_URL = /^\/api(?:\/v1)?(\/.*)$/

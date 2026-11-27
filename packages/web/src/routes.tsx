@@ -38,6 +38,7 @@ import {
 } from './routes/settings/settings-shell'
 import { TasksOverviewRoute } from './routes/tasks-overview'
 import { GlobalTasksRoute } from './routes/global-tasks'
+import { MeetingsLoading } from './routes/meetings/meetings-loading'
 
 // Dashboard charts, drag controls and exports are paid for only on this route.
 const DashboardRoute = lazyRoute(() =>
@@ -95,6 +96,10 @@ const SkillsRoute = lazyRoute(() => import('./routes/skills').then((m) => ({ def
  *  it before ever opening `/automations`. */
 const AutomationsRoute = lazyRoute(() =>
   import('./routes/automations/automations-route').then((m) => ({ default: m.AutomationsRoute })),
+)
+
+const MeetingsRoute = lazyRoute(() =>
+  import('./routes/meetings/meetings-route').then((m) => ({ default: m.MeetingsRoute })),
 )
 
 /** `/settings/skills` moved to the top-level `/skills` (out of the Settings shell). Redirect —
@@ -328,6 +333,7 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/github/*', pageLabel: 'GitHub' },
   { pattern: '/tracker/*', pageLabel: 'Tracker' },
   { pattern: '/automations/*', pageLabel: 'Automations' },
+  { pattern: '/meetings/*', pageLabel: 'Meetings' },
   { pattern: '/skills', pageLabel: 'Skills' },
   { pattern: '/inbox', pageLabel: 'Inbox' },
   { pattern: '/workflows/*', pageLabel: 'Workflows' },
@@ -611,6 +617,14 @@ export const AppRoutes = memo(function AppRoutes() {
               <AutomationsRoute mode="log" />
             </Suspense>
           }
+        />
+        <Route
+          path="meetings"
+          element={<Suspense fallback={<MeetingsLoading />}><MeetingsRoute /></Suspense>}
+        />
+        <Route
+          path="meetings/:meetingId"
+          element={<Suspense fallback={<MeetingsLoading />}><MeetingsRoute room /></Suspense>}
         />
 
         {/* The skills catalog (R6 Step 1.4) — its own top-level surface, no settings sub-nav.

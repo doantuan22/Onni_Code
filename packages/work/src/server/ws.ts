@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
+import type { WsEventFrame } from '@onni/contract';
 
 /**
  * The cockpit's WebSocket subscription bus (`GET /api/v1/ws`, upgrade-only).
@@ -10,7 +11,7 @@ import { z } from 'zod';
  *
  * One socket per cockpit, many topics per socket: the client sends
  * `{type:'subscribe'|'unsubscribe', topic}` frames and receives
- * `{type:'event', topic, data}` frames for the topics it holds. The point of
+ * `{type:'event', topic, revision, data}` frames for the topics it holds. The point of
  * the topic layer is that server-side work is DEMAND-DRIVEN: a topic's
  * publisher starts when its subscriber count goes 0→1 and is stopped at 1→0,
  * so a workspace with no cockpit open (or a cockpit that navigated away from
@@ -135,6 +136,7 @@ export function createSocketHub(options: SocketHubOptions = {}): SocketHub {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let closed = false;
+  let revision = 0;
 
   // OPEN as the literal 1: the check must hold for any socket implementation.
   const sendText = (ws: WebSocket, text: string): void => {
@@ -165,9 +167,12 @@ export function createSocketHub(options: SocketHubOptions = {}): SocketHub {
     if (client.topics.has(topic)) return; // idempotent — a re-sent frame must not double anything
     client.topics.add(topic);
     state.subscribers.add(ws);
+    // Reserve before start: a synchronous publish must outrank this snapshot (flows audit).
+    const snapshotRevision = ++revision;
     if (state.stop === null) {
       state.stop = state.publisher.start((data) => {
-        const text = JSON.stringify({ type: 'event', topic, data });
+        const frame: WsEventFrame = { type: 'event', topic, data, revision: ++revision };
+        const text = JSON.stringify(frame);
         for (const subscriber of state.subscribers) sendText(subscriber, text);
       });
     }
@@ -177,7 +182,10 @@ export function createSocketHub(options: SocketHubOptions = {}): SocketHub {
     void state.publisher
       .snapshot()
       .then((data) => {
-        if (topics.get(topic) === state && client.topics.has(topic)) send(ws, { type: 'event', topic, data });
+        if (topics.get(topic) === state && client.topics.has(topic)) {
+          const frame: WsEventFrame = { type: 'event', topic, data, revision: snapshotRevision };
+          send(ws, frame);
+        }
       })
       .catch(() => undefined);
   };

@@ -1,3 +1,4 @@
+import { createBoundedSseWriter, MAX_SSE_QUEUED_BYTES } from './sse-writer.ts';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -45,10 +46,12 @@ export function createSseRoutes(deps: {
         Number.isSafeInteger(lastEventId) && lastEventId >= 0 ? lastEventId : 0,
       );
       return streamSSENoBuffer(c, async (stream) => {
+        const write = createBoundedSseWriter(stream);
         let replaying = true;
         let overflowed = false;
         let maxSeq = Math.max(requestedAfter, query.cursor ? decodeLiveCursor(query.cursor).boundarySeq : 0);
         const buffered: RunEvent[] = [];
+        let bufferedBytes = 0;
         // One endpoint, two SSE event names: v1 lines stay `run-event` (the name
         // the legacy UI listened to — its default branch JSON-dumped unknown
         // types into the transcript, which is why v2 never rode that name; the
@@ -56,28 +59,40 @@ export function createSseRoutes(deps: {
         // (dotted types, persisted snapshots AND ephemeral coalesced deltas)
         // ride `ui-event`, which only v2-aware clients subscribe to.
         // EventSource ignores names it has no listener for.
-        const writeEvent = (event: RunEvent) =>
-          stream.writeSSE({
+        const writeEvent = (event: RunEvent, fromDisk = false) => {
+          const frame = {
             id: String(event.seq),
             event: isV2WireEventType(event.type) ? 'ui-event' : 'run-event',
             data: JSON.stringify(event),
-          });
+          };
+          // Disk replay already awaits one write; allow an oversized durable event to recover (perf P2).
+          return fromDisk ? stream.writeSSE(frame) : write(frame);
+        };
         const onEvent = (event: RunEvent) => {
           if (replaying) {
-            if (buffered.length >= MAX_REPLAY_BUFFERED_EVENTS) overflowed = true;
-            else if (!overflowed) buffered.push(event);
+            const size = Buffer.byteLength(JSON.stringify(event), 'utf8');
+            if (buffered.length >= MAX_REPLAY_BUFFERED_EVENTS || bufferedBytes + size > MAX_SSE_QUEUED_BYTES) {
+              overflowed = true;
+              buffered.length = 0;
+              stream.abort();
+            } else if (!overflowed) {
+              buffered.push(event);
+              bufferedBytes += size;
+            }
           }
           else void writeEvent(event);
         };
         const offEvent = onRunEvent(store, id, onEvent);
         const offRun = onRunFrames(store, (run, frames) => {
           if (run.id !== id) return;
-          void stream.writeSSE({ event: 'run', data: frames.record() });
+          void write({ event: 'run', data: frames.record() });
         });
-        stream.onAbort(() => {
+        const detach = () => {
           offEvent();
           offRun();
-        });
+        };
+        stream.onAbort(detach);
+        if (stream.aborted) { detach(); return; }
 
         const events = query.cursor
           ? readEventsAfterLiveCursor(eventsPath, query.cursor, c.req.raw.signal)
@@ -85,7 +100,7 @@ export function createSseRoutes(deps: {
         for await (const event of events) {
           if (stream.aborted) break;
           if (event.seq <= maxSeq) continue;
-          await writeEvent(event);
+          await writeEvent(event, true);
           maxSeq = event.seq;
         }
         if (overflowed) {
@@ -94,16 +109,21 @@ export function createSseRoutes(deps: {
           await stream.close();
           return;
         }
-        replaying = false;
-        for (const event of buffered) {
-          if (event.seq > maxSeq) await writeEvent(event);
+        while (buffered.length > 0 && !stream.aborted) {
+          const event = buffered.shift()!;
+          bufferedBytes -= Buffer.byteLength(JSON.stringify(event), 'utf8');
+          if (event.seq > maxSeq) {
+            await writeEvent(event);
+            maxSeq = event.seq;
+          }
         }
+        replaying = false;
         const run = store.getRun(id);
-        if (run) await stream.writeSSE({ event: 'run', data: JSON.stringify(run) });
+        if (run) await write({ event: 'run', data: JSON.stringify(run) });
 
         while (!stream.aborted) {
-          await stream.writeSSE({ event: 'ping', data: '' });
-          await stream.sleep(15_000);
+          await write({ event: 'ping', data: '' });
+          if (!stream.aborted) await stream.sleep(15_000);
         }
       });
     },
@@ -117,14 +137,15 @@ export function createSseRoutes(deps: {
     .get('/events', (c) => {
       const { dataDir, store } = c.get('project');
       return streamSSENoBuffer(c, async (stream) => {
+        const write = createBoundedSseWriter(stream);
         const onDeleted = (id: string) =>
-          void stream.writeSSE({
+          void write({
             event: 'run-deleted',
             data: JSON.stringify({ id }),
           });
         const sendTodos = async () => {
           const items: TodoItem[] = await readTodos(dataDir).catch(() => []);
-          await stream.writeSSE({ event: 'todos', data: JSON.stringify(items) });
+          await write({ event: 'todos', data: JSON.stringify(items) });
         };
         // Opt-in inbox (#471): subscribing is what creates this project's
         // watcher (step 2.3), so with the capability off we never subscribe —
@@ -143,19 +164,21 @@ export function createSseRoutes(deps: {
           for (const [runId, sample] of Object.entries(usage)) {
             if (store.getRun(runId)) owned[runId] = sample;
           }
-          void stream.writeSSE({ event: 'usage', data: JSON.stringify(owned) });
+          void write({ event: 'usage', data: JSON.stringify(owned) });
         });
-        const offRun = onRunFrames(store, (_run, frames) => void stream.writeSSE({ event: 'run', data: frames.record() }));
+        const offRun = onRunFrames(store, (_run, frames) => void write({ event: 'run', data: frames.record() }));
         const offDeleted = onRunDeleted(store, onDeleted);
-        stream.onAbort(() => {
+        const detach = () => {
           offRun();
           offDeleted();
           offTodos();
           offUsage();
-        });
+        };
+        stream.onAbort(detach);
+        if (stream.aborted) { detach(); return; }
         while (!stream.aborted) {
-          await stream.writeSSE({ event: 'ping', data: '' });
-          await stream.sleep(15_000);
+          await write({ event: 'ping', data: '' });
+          if (!stream.aborted) await stream.sleep(15_000);
         }
       });
     });

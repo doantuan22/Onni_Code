@@ -29,9 +29,29 @@ interface GitResult {
   stderr: string;
 }
 
+interface GitReadOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+const GIT_TIMEOUT_MS = 120_000;
+const GIT_READ_TIMEOUT_MS = 30_000;
+
+function gitReadSignal(options: GitReadOptions): AbortSignal {
+  const deadline = AbortSignal.timeout(options.timeoutMs ?? GIT_READ_TIMEOUT_MS);
+  return options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
+}
+
+function gitAbortReason(signal: AbortSignal): string {
+  return signal.reason instanceof Error && signal.reason.name === 'TimeoutError'
+    ? 'Git command timed out; retry the Changes read'
+    : 'Git command aborted';
+}
+
 /** Run git, never throw — degradation is the caller's policy. `env` overrides (e.g. a scratch
  *  `GIT_INDEX_FILE`) merge over the process env. */
-function git(cwd: string, args: string[], env?: Record<string, string>): Promise<GitResult> {
+function git(cwd: string, args: string[], env?: Record<string, string>, signal?: AbortSignal): Promise<GitResult> {
+  if (signal?.aborted) return Promise.resolve({ ok: false, stdout: '', stderr: gitAbortReason(signal) });
   return new Promise((resolvePromise) => {
     execFile(
       'git',
@@ -39,11 +59,18 @@ function git(cwd: string, args: string[], env?: Record<string, string>): Promise
       {
         cwd,
         maxBuffer: 32 * 1024 * 1024,
+        timeout: GIT_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+        ...(signal ? { signal } : {}),
         windowsHide: true,
         encoding: 'utf8',
         ...(env ? { env: { ...process.env, ...env } } : {}),
       },
-      (err, stdout, stderr) => resolvePromise({ ok: !err, stdout: stdout ?? '', stderr: stderr ?? '' }),
+      (err, stdout, stderr) => resolvePromise({
+        ok: !err,
+        stdout: stdout ?? '',
+        stderr: signal?.aborted ? gitAbortReason(signal) : stderr || err?.message || '',
+      }),
     );
   });
 }
@@ -284,10 +311,14 @@ export async function collectChanges(
     runStartedAt?: string;
     /** Leave onni's own `.ai/onni/` out — an in-place task's Changes show what would land. */
     excludeOnniData?: boolean;
+    signal?: AbortSignal;
+    timeoutMs?: number;
   } = {},
 ): Promise<ChangesResult> {
   if (!isSafeGitRef(baseBranch)) return { ok: false, error: 'refusing option-like base ref' };
   const patchCap = opts.patchCap ?? PATCH_CAP;
+  const signal = gitReadSignal(opts);
+  if (signal.aborted) return { ok: false, error: gitAbortReason(signal) };
   // `git add -N .` (intent-to-add) makes untracked files appear in the diff, but it MUTATES the
   // index — fine in a task worktree onni owns, but forbidden on the user's real main tree (a
   // read-only GET must never stage files, #major-index-mutation). When `intentToAdd` is false we
@@ -295,14 +326,15 @@ export async function collectChanges(
   // still show WITHOUT touching the user's real index.
   let env: Record<string, string> | undefined;
   let scratchIndex: string | undefined;
+  const runGit = (args: string[], overrides = env) => git(dir, args, overrides, signal);
   try {
     if (opts.intentToAdd === false) {
       scratchIndex = join(tmpdir(), `onni-scratch-index-${process.pid}-${scratchSeq++}`);
       env = { GIT_INDEX_FILE: scratchIndex };
-      await git(dir, ['read-tree', 'HEAD'], env); // seed with tracked files; harmless if no HEAD
-      await git(dir, ['add', '-N', '.'], env);
+      await runGit(['read-tree', 'HEAD']); // seed with tracked files; harmless if no HEAD
+      await runGit(['add', '-N', '.']);
     } else {
-      await git(dir, ['add', '-N', '.']);
+      await runGit(['add', '-N', '.']);
     }
     // Which ref anchors this task's diff — merge-base normally, the checked-out branch's
     // pre-run state when the agent repointed the worktree onto it (#591, #751). The rule is
@@ -312,7 +344,7 @@ export async function collectChanges(
     // read-only GET writing their index, and it would measure against a different index than
     // the listing below. The ref lookups themselves ignore `GIT_INDEX_FILE`.
     const { base, repointedHead } = await resolveTaskDiffBase(
-      (args) => git(dir, args, env),
+      (args) => runGit(args),
       baseBranch,
       {
         taskBranch: opts.taskBranch,
@@ -323,14 +355,14 @@ export async function collectChanges(
     // Three independent read-only listings, run concurrently. `GIT_OPTIONAL_LOCKS=0` keeps them
     // from racing each other for `index.lock` over the opportunistic stat refresh `git diff` writes,
     // so that refresh is written once here instead — else every poll re-reads each stat-dirty file.
-    await git(dir, ['update-index', '-q', '--refresh'], env);
+    await runGit(['update-index', '-q', '--refresh']);
     const readEnv = { ...env, GIT_OPTIONAL_LOCKS: '0' };
     const scope = opts.excludeOnniData ? ['--', '.', ONNI_DATA_EXCLUDE] : [];
     const [nameStatus, numstat, patchOut, baseRev] = await Promise.all([
-      git(dir, ['diff', '--name-status', '-z', '-M', base, ...scope], readEnv),
-      git(dir, ['diff', '--numstat', '-z', '-M', base, ...scope], readEnv),
-      git(dir, ['diff', '--patch', '-M', '--no-color', base, ...scope], readEnv),
-      git(dir, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`], readEnv),
+      runGit(['diff', '--name-status', '-z', '-M', base, ...scope], readEnv),
+      runGit(['diff', '--numstat', '-z', '-M', base, ...scope], readEnv),
+      runGit(['diff', '--patch', '-M', '--no-color', base, ...scope], readEnv),
+      runGit(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], readEnv),
     ]);
     for (const listing of [nameStatus, numstat, patchOut]) {
       if (!listing.ok) return { ok: false, error: gitReason(listing, 'git diff failed') };
@@ -622,7 +654,7 @@ export type ImageAtRevResult =
  * Changes tab. Same allowlist and cap as the worktree raw route (`imageMimeType`,
  * `FILE_CONTENT_CAP`); the size is asked first so an oversized blob is never read.
  */
-export async function readImageAtRev(dir: string, rev: string, path: string): Promise<ImageAtRevResult> {
+export async function readImageAtRev(dir: string, rev: string, path: string, options: GitReadOptions = {}): Promise<ImageAtRevResult> {
   if (!isCommitSha(rev)) return { kind: 'refused', error: `invalid rev: ${rev}` };
   const segments = path.split('/');
   if (!path || path.startsWith('/') || path.includes('\0') || segments.some((s) => s === '.' || s === '..' || s === '.git' || s === '')) {
@@ -631,15 +663,17 @@ export async function readImageAtRev(dir: string, rev: string, path: string): Pr
   const mime = imageMimeType(path);
   if (mime === null) return { kind: 'refused', error: `raw serving is limited to images: ${path}` };
   const object = `${rev}:${path}`;
-  const size = await git(dir, ['cat-file', '-s', object]);
-  if (!size.ok) return { kind: 'refused', error: `not found at ${rev.slice(0, 8)}: ${path}` };
+  const signal = gitReadSignal(options);
+  const size = await git(dir, ['cat-file', '-s', object], undefined, signal);
+  if (!size.ok) return { kind: 'refused', error: gitReason(size, `not found at ${rev.slice(0, 8)}: ${path}`) };
   const bytes = Number(size.stdout.trim());
   if (!(bytes <= FILE_CONTENT_CAP)) {
     return { kind: 'refused', error: `file too large to serve raw (${bytes} bytes): ${path}` };
   }
+  if (signal.aborted) return { kind: 'refused', error: gitAbortReason(signal) };
   return new Promise((resolvePromise) => {
-    execFile('git', ['cat-file', 'blob', object], { cwd: dir, encoding: 'buffer', maxBuffer: FILE_CONTENT_CAP + 1, windowsHide: true }, (err, stdout) => {
-      resolvePromise(err ? { kind: 'refused', error: `not found at ${rev.slice(0, 8)}: ${path}` } : { kind: 'ok', bytes: stdout, mime });
+    execFile('git', ['cat-file', 'blob', object], { cwd: dir, encoding: 'buffer', maxBuffer: FILE_CONTENT_CAP + 1, timeout: GIT_TIMEOUT_MS, killSignal: 'SIGKILL', signal, windowsHide: true }, (err, stdout) => {
+      resolvePromise(err ? { kind: 'refused', error: signal.aborted ? gitAbortReason(signal) : err.message } : { kind: 'ok', bytes: stdout, mime });
     });
   });
 }

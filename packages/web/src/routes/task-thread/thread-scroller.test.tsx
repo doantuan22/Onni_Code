@@ -198,6 +198,37 @@ describe('useThreadScroll — outside a shell scroller (jsdom, tests, storybook-
  * conversation jumps while the agent is working". The pin is not wrong, only its timing is.
  */
 describe('useThreadScroll — growth must not scroll under a finger', () => {
+  it('does not reapply virtual arrival when streamed rows render under a finger', () => {
+    const writes = vi.fn()
+    let top = 0
+    let latestControls: ReturnType<typeof useThreadScroll> | undefined
+    const attachScroller = (element: HTMLElement | null) => {
+      if (!element) return
+      Object.defineProperties(element, {
+        scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value; writes(value) } },
+        clientHeight: { configurable: true, value: 500 },
+        scrollHeight: { configurable: true, value: 20_000 },
+      })
+    }
+    function Harness({ count }: { count: number }) {
+      const controls = useThreadScroll('virtual-touch:main')
+      latestControls = controls
+      return <main ref={attachScroller} data-slot="main">
+        <ThreadRows runId="virtual-touch" rows={rows(count)} mode="virtual" controls={controls} />
+      </main>
+    }
+    const { rerender } = render(<Harness count={400} />)
+    const scroller = document.querySelector<HTMLElement>('[data-slot="main"]')!
+    const scrollTo = vi.spyOn(latestControls!.virtualizerRef.current!, 'scrollTo')
+    fireEvent.touchStart(scroller, { touches: [{ clientY: 400 }] })
+    scroller.scrollTop = 900
+    writes.mockClear()
+    rerender(<Harness count={401} />)
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(writes).not.toHaveBeenCalled()
+    expect(scroller.scrollTop).toBe(900)
+  })
+
   /** A ResizeObserver whose callback this test can fire — jsdom lays nothing out on its own. */
   function stubGrowthObserver(): () => void {
     let grow: (() => void) | undefined

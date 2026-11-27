@@ -12,7 +12,7 @@ const wait = (name) => {
 };
 const { RunStore } = await import('../store.ts');
 const store = RunStore.open(dir, { keepLive: true });
-const run = store.createRun({ id, title: id, workflow: 'test', task: 'test', steps: [] });
+let run = store.createRun({ id, title: id, workflow: 'test', task: 'test', steps: [] });
 fs.writeFileSync(join(dir, `${id}-ready`), '');
 wait(`${id}-start`);
 const rename = fs.renameSync;
@@ -56,9 +56,20 @@ fs.writeFileSync(join(dir, `${id}-attempt`), '');
 let error;
 try {
   if (operation === 'stale') store.updateRun('doomed', { title: 'stale update' });
-  if (operation === 'ordinary') store.flush();
+  if (operation.startsWith('ordinary')) store.flush();
   else store.flushCreatedRun(run);
 } catch (e) { error = e.message; }
+if (operation.endsWith('-retry')) {
+  const deadline = Date.now() + 10_000;
+  while (!JSON.parse(read(join(dir, 'runs.json'), 'utf8')).some(record => record.id === id)) {
+    if (Date.now() >= deadline) throw Error(`retry timeout: ${id}`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    if (operation === 'strict-retry') {
+      run = store.getRun(id) ?? store.createRun({ id, title: id, workflow: 'test', task: 'test', steps: [] });
+      try { store.flushCreatedRun(run); error = undefined; } catch (e) { error = e.message; }
+    }
+  }
+}
 fs.writeFileSync(join(dir, `${id}-result.json`), JSON.stringify({
   error, retained: !!store.getRun(id),
   ids: JSON.parse(read(join(dir, 'runs.json'), 'utf8')).map(r => r.id),

@@ -15,6 +15,7 @@ import {
   readdirSync,
   readSync,
   readlinkSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -67,7 +68,6 @@ export function resolveRunEventsPath(dataDir: string, runId: string): string | n
   return filePath;
 }
 import { StreamRedaction } from './stream-redaction.ts';
-import { renameSyncWithRetry } from '../fs-rename.ts';
 import { collectSecretValues, redactDeep, redactSecrets } from '../core/secret-redaction.ts';
 // Sibling module, files only — a draft belongs to a run and is deleted with it (#939).
 import { deleteRunDrafts } from './drafts.ts';
@@ -1108,8 +1108,8 @@ const runIndexTicketSchema = z.object({
   start: z.string().optional(),
 }).strict();
 
-/** Synchronous Lamport bakery lock for the local index. Each contender publishes a unique
- * ticket before choosing its number, then waits for choosing/earlier tickets. Unlike a timed
+/** Non-waiting Lamport bakery lock for the local index. Each contender publishes a unique
+ * ticket before choosing its number, then yields to choosing/earlier tickets. Unlike a timed
  * lease, a paused live writer never loses ownership midway through read/merge/rename. Unique
  * names also make dead-process cleanup safe: no successor can own the path being removed.
  * A live PID is not proof of a live writer: a crashed writer's PID is often reused, in a
@@ -1118,15 +1118,11 @@ const runIndexTicketSchema = z.object({
  * ticket this thread is taking (acquisition is synchronous); when its PID is gone; or, on
  * Linux, when its recorded process start time no longer matches. PIDs mean nothing in another
  * process view (hostname, PID namespace or boot-id format differs), so such a ticket is only
- * reaped once older than FOREIGN_TICKET_STALE_MS; any other live PID waits/fails.
- * Contention blocks the event loop for at most the 2 s cap, deliberately: writes are a
- * millisecond read/merge/rename by a handful of local cockpits, and a strict creation must
- * not acknowledge before the index is durable.
+ * reaped once older than FOREIGN_TICKET_STALE_MS; any other live PID excludes us.
+ * Contention fails immediately: ordinary saves retry on a timer, while strict creation
+ * refuses admission rather than acknowledging a run before the index is durable.
  * All participants must use this protocol on a coherent local filesystem.
  */
-// C-04: scanner locks on ticket publication need a longer Windows retry than atomic data writes.
-const RUN_INDEX_TICKET_RENAME_RETRIES_MS = [10, 20, 40, 80, 160, 250, 450, 790] as const;
-
 function lockRunIndex(dataDir: string): () => void {
   retryIndexCleanup();
   const directory = join(dataDir, 'runs', '.index-writers');
@@ -1134,12 +1130,11 @@ function lockRunIndex(dataDir: string): () => void {
   const name = `${process.pid}-${threadId}-${randomUUID()}.ticket`;
   const path = join(directory, name);
   const tmp = `${path}.tmp`;
-  const deadline = performance.now() + 2_000;
   const self = { host: hostname(), ns: pidNamespace(), boot: bootIdentity(), start: processStartTime(process.pid) };
   const publish = (n: number) => {
     const ticket = { n, host: self.host, ...(self.ns ? { ns: self.ns } : {}), boot: self.boot, ...(self.start ? { start: self.start } : {}) };
     writeFileSync(tmp, JSON.stringify(ticket), { encoding: 'utf8', flag: 'wx' });
-    renameSyncWithRetry(tmp, path, { retryDelaysMs: RUN_INDEX_TICKET_RENAME_RETRIES_MS });
+    renameSync(tmp, path);
   };
   // Measured against our own just-published ticket: one filesystem clock, not this process's.
   const abandoned = (other: string) => statSync(path).mtimeMs - statSync(other).mtimeMs > FOREIGN_TICKET_STALE_MS;
@@ -1198,10 +1193,9 @@ function lockRunIndex(dataDir: string): () => void {
     const number = Math.max(0, ...tickets().map(([, n]) => n)) + 1;
     if (!Number.isSafeInteger(number)) throw new Error('Run-index ticket overflow');
     publish(number);
-    while (tickets().some(([other, n]) => other !== name &&
+    if (tickets().some(([other, n]) => other !== name &&
       (n === 0 || n < number || (n === number && other < name)))) {
-      if (performance.now() >= deadline) throw new Error(`Timed out waiting for run-index writer (tickets in ${directory}; remove one only if its onni is not running)`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      throw new Error(`Run-index writer busy (tickets in ${directory}; remove one only if its onni is not running)`);
     }
     return () => { releaseIndexPath(path); };
   } catch (error) {
@@ -2152,7 +2146,12 @@ export class RunStore extends EventEmitter {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    this.saveNow(options.throwOnError, options.pretty ?? false);
+    let saved = false;
+    try {
+      saved = this.saveNow(options.throwOnError, options.pretty ?? false);
+    } finally {
+      if (!saved) this.scheduleSave();
+    }
   }
 
   /** Commit a newly created run before queue admission. On a failed write, discard only
@@ -2321,7 +2320,7 @@ export class RunStore extends EventEmitter {
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      this.saveNow();
+      if (!this.saveNow()) this.scheduleSave();
     }, SAVE_DEBOUNCE_MS);
     this.saveTimer.unref?.();
   }
@@ -2338,7 +2337,7 @@ export class RunStore extends EventEmitter {
       const tombstones = readRunIndexTombstones(this.dataDir);
       const writeIndexFile = (path: string, json: string) => {
         writeFileSync(tmpPath, json, { encoding: 'utf8', mode: 0o600 });
-        renameSyncWithRetry(tmpPath, path);
+        renameSync(tmpPath, path);
       };
       if (this.pendingDeletions.size) {
         for (const id of this.pendingDeletions) tombstones.add(id);
@@ -2356,8 +2355,8 @@ export class RunStore extends EventEmitter {
       }
       return true;
     } catch (err) {
-      if (throwOnError) throw new Error('Could not persist automation run provenance; the launch was not confirmed.');
       const message = err instanceof Error ? err.message : String(err);
+      if (throwOnError) throw new Error(`Could not persist automation run provenance; the launch was not confirmed. ${message}. Retry the launch.`, { cause: err });
       console.error(`[onni] failed to save runs.json: ${message}`);
       return false;
     } finally {

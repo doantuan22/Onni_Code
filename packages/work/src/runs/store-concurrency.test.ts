@@ -48,10 +48,10 @@ const result = (dir: string, id: string) => JSON.parse(readFileSync(join(dir, `$
 
 for (const barrier of ['rename', 'read']) {
   for (const operation of ['strict', 'ordinary']) {
-    it(`serializes ${operation} writers paused after ${barrier}, preserving both acknowledged runs`, async () => {
+    it(`serializes retried ${operation} writers paused after ${barrier}, preserving both acknowledged runs`, async () => {
       const dir = setup();
       const a = start(dir, 'A', 'strict', barrier);
-      const b = start(dir, 'B', operation, barrier);
+      const b = start(dir, 'B', `${operation}-retry`, barrier);
       await Promise.all([wait(dir, 'A-ready'), wait(dir, 'B-ready')]);
       signal(dir, 'A-start');
       await wait(dir, 'A-paused');
@@ -127,7 +127,7 @@ it('reclaims a killed writer without stealing a live paused writer', async () =>
   await wait(dir, 'A-ready');
   signal(dir, 'A-start');
   await wait(dir, 'A-paused');
-  const b = start(dir, 'B', 'strict', 'rename');
+  const b = start(dir, 'B', 'strict-retry', 'rename');
   await wait(dir, 'B-ready');
   signal(dir, 'B-start');
   signal(dir, 'B-release');
@@ -184,7 +184,7 @@ it('rolls back a strict rename failure, then permits a later writer', async () =
 it('serializes simultaneous ticket selection by several real processes', async () => {
   const dir = setup();
   const ids = ['A', 'B', 'C', 'D', 'E', 'F'];
-  const writers = ids.map(id => start(dir, id, 'strict', 'none'));
+  const writers = ids.map(id => start(dir, id, 'strict-retry', 'none'));
   await Promise.all(ids.map(id => wait(dir, `${id}-ready`)));
   for (const id of ids) signal(dir, `${id}-start`);
   await Promise.all(writers.map(writer => writer.done));

@@ -16,7 +16,7 @@
  *
  * Wire protocol (both directions JSON, one frame per message):
  *   → {type: 'subscribe' | 'unsubscribe', topic}
- *   ← {type: 'event', topic, data}          — a payload for a held topic
+ *   ← {type: 'event', topic, revision, data} — a payload for a held topic
  *   ← {type: 'error', topic?, error}        — optional per-topic recovery callback (e.g. expired dynamic handles)
  */
 
@@ -88,6 +88,7 @@ export function createTopicSocket(url?: string): TopicSocket {
 
     const ws = new Ctor(socketUrl())
     socket = ws
+    const revisions = new Map<string, number>()
 
     // Every handler checks `ws === socket`: a superseded socket (closed during reconnect,
     // replaced by a newer connect) must not mutate state that now belongs to its successor.
@@ -110,12 +111,18 @@ export function createTopicSocket(url?: string): TopicSocket {
         return
       }
       if (typeof frame !== 'object' || frame === null) return
-      const { type, topic, data } = frame as { type?: unknown; topic?: unknown; data?: unknown }
+      const { type, topic, data, revision } = frame as { type?: unknown; topic?: unknown; data?: unknown; revision?: unknown }
       if (typeof topic !== 'string') return
       if (type === 'error') { for (const callback of [...(errors.get(topic) ?? [])]) callback(); return }
       if (type !== 'event') return
       const held = listeners.get(topic)
       if (!held) return // an unsubscribe raced an in-flight event — drop it
+      // Older servers omit revisions; accept those until this topic speaks the new protocol.
+      if (revision !== undefined) {
+        if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) return
+        if (revision <= (revisions.get(topic) ?? -1)) return
+        revisions.set(topic, revision)
+      } else if (revisions.has(topic)) return
       for (const listener of [...held]) listener(data)
     })
 

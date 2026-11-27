@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
+import { wsEventFrameSchema } from '@onni/contract';
 import { verifyWsUpgrade } from './server.ts';
 import {
   createSocketHub,
@@ -105,6 +106,31 @@ async function connect(url: string) {
 }
 
 describe('createSocketHub', () => {
+  it('stamps a delayed snapshot below the event published while it was pending', async () => {
+    let resolveSnapshot!: (data: unknown) => void;
+    let publish!: (data: unknown) => void;
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    const snapshot = new Promise<unknown>(resolve => { resolveSnapshot = resolve; });
+    const { url } = await boot({
+      snapshot: () => snapshot,
+      start: callback => { publish = callback; started(); return () => {}; },
+    });
+    const client = await connect(url);
+    client.send({ type: 'subscribe', topic: 'ticker' });
+    await ready;
+    publish('new');
+    const event = await client.next() as { revision: number; data: unknown };
+    resolveSnapshot('old');
+    const stale = await client.next() as { revision: number; data: unknown };
+    expect(wsEventFrameSchema.parse(event)).toEqual(event);
+    expect(wsEventFrameSchema.parse(stale)).toEqual(stale);
+    expect(event.data).toBe('new');
+    expect(stale.data).toBe('old');
+    expect(event.revision).toBeGreaterThan(stale.revision);
+    client.ws.close();
+  });
+
   it('disposes dynamic topics and allows the same name to be registered again', async () => {
     const { url } = await boot(makeTopic().publisher);
     const hub = hubs.at(-1)!;
@@ -129,7 +155,7 @@ describe('createSocketHub', () => {
     const client = await connect(url);
 
     client.send({ type: 'subscribe', topic: 'ticker' });
-    expect(await client.next()).toEqual({ type: 'event', topic: 'ticker', data: { hello: 'world' } });
+    expect(await client.next()).toEqual({ type: 'event', topic: 'ticker', revision: expect.any(Number), data: { hello: 'world' } });
     expect(state.started).toBe(1);
     expect(state.stopped).toBe(0);
     client.ws.close();
@@ -148,8 +174,8 @@ describe('createSocketHub', () => {
     expect(state.started).toBe(1); // second subscriber reuses the running publisher
 
     state.publish?.({ n: 42 });
-    expect(await alpha.next()).toEqual({ type: 'event', topic: 'ticker', data: { n: 42 } });
-    expect(await beta.next()).toEqual({ type: 'event', topic: 'ticker', data: { n: 42 } });
+    expect(await alpha.next()).toEqual({ type: 'event', topic: 'ticker', revision: expect.any(Number), data: { n: 42 } });
+    expect(await beta.next()).toEqual({ type: 'event', topic: 'ticker', revision: expect.any(Number), data: { n: 42 } });
     alpha.ws.close();
     beta.ws.close();
   });
@@ -169,7 +195,7 @@ describe('createSocketHub', () => {
       },
     });
     for (const client of clients) {
-      expect(await client.next()).toEqual({ type: 'event', topic: 'ticker', data: { n: 7 } });
+      expect(await client.next()).toEqual({ type: 'event', topic: 'ticker', revision: expect.any(Number), data: { n: 7 } });
     }
     expect(serialized).toBe(1);
     for (const client of clients) client.ws.close();
@@ -263,7 +289,7 @@ describe('createSocketHub', () => {
     const client = await connect(url);
 
     client.send({ type: 'subscribe', topic: 'ticker' });
-    expect(await client.next()).toEqual({ type: 'event', topic: 'ticker', data: { ok: true } });
+    expect(await client.next()).toEqual({ type: 'event', topic: 'ticker', revision: expect.any(Number), data: { ok: true } });
     expect(state.started).toBe(1);
     client.ws.close();
   });

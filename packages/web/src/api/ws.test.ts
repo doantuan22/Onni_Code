@@ -89,6 +89,24 @@ afterEach(() => {
 })
 
 describe('createTopicSocket', () => {
+  it('drops a late stale snapshot and resets revision tracking after reconnect', () => {
+    const socket = createTopicSocket(URL)
+    const seen: unknown[] = []
+    socket.subscribe('health', data => seen.push(data))
+    const ws = instance(0)
+    ws.open()
+    ws.message({ type: 'event', topic: 'health', revision: 2, data: 'new' })
+    ws.message({ type: 'event', topic: 'health', revision: 1, data: 'stale snapshot' })
+    ws.message({ type: 'event', topic: 'health', revision: 2, data: 'duplicate' })
+    ws.message({ type: 'event', topic: 'health', revision: 3, data: 'newer' })
+    expect(seen).toEqual(['new', 'newer'])
+    ws.drop()
+    vi.advanceTimersByTime(RECONNECT_DELAY_MS)
+    instance(1).open()
+    instance(1).message({ type: 'event', topic: 'health', revision: 1, data: 'restarted' })
+    expect(seen).toEqual(['new', 'newer', 'restarted'])
+  })
+
   it('reports an expired topic only to its current error listeners', () => {
     const socket = createTopicSocket(URL)
     const gone = vi.fn()

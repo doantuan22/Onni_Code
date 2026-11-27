@@ -1,3 +1,4 @@
+import { createBoundedSseWriter } from './sse-writer.ts';
 import { Hono } from 'hono';
 import type { WorktreeLifecycleInvalidation } from '@onni/contract';
 import type { RunStore } from '../../runs/store.ts';
@@ -23,6 +24,7 @@ export function createWorkspaceEventsRoutes(deps: {
   const workspaceEventsRoutes = new Hono<ProjectApiEnv>()
     .get('/workspace/events', (c) => {
       return streamSSENoBuffer(c, async (stream) => {
+        const write = createBoundedSseWriter(stream);
         // One detach bundle per attached project — the id guard makes a double
         // attach (connect-time snapshot vs. the built hook) impossible.
         const attached = new Map<string, { store: RunStore; detach: () => void }>();
@@ -30,13 +32,13 @@ export function createWorkspaceEventsRoutes(deps: {
           if (attached.has(project)) return;
           const { store, dataDir } = ctx;
           const onDeleted = (id: string) =>
-            void stream.writeSSE({
+            void write({
               event: 'run-deleted',
               data: JSON.stringify({ id, project }),
             });
           const sendTodos = async () => {
             const items: TodoItem[] = await readTodos(dataDir).catch(() => []);
-            await stream.writeSSE({
+            await write({
               event: 'todos',
               data: JSON.stringify({ project, items }),
             });
@@ -45,11 +47,11 @@ export function createWorkspaceEventsRoutes(deps: {
           // watcher — and each subscription is scoped to its own dataDir (2.3).
           const offTodos = capabilities().followups ? onTodosChanged(dataDir, () => void sendTodos()) : () => undefined;
           const offRun = onRunFrames(store, (_run, frames) =>
-            void stream.writeSSE({ event: 'run', data: frames.workspace(project) }),
+            void write({ event: 'run', data: frames.workspace(project) }),
           );
           const offLifecycle = ctx.manager.lifecycle?.onChange(event => {
             const payload: WorktreeLifecycleInvalidation = { ...event, projectId: project };
-            void stream.writeSSE({ event: 'worktree-lifecycle', data: JSON.stringify(payload) });
+            void write({ event: 'worktree-lifecycle', data: JSON.stringify(payload) });
           });
           const offDeleted = onRunDeleted(store, onDeleted);
           attached.set(project, {
@@ -88,7 +90,7 @@ export function createWorkspaceEventsRoutes(deps: {
               if (store.getRun(runId)) owned[runId] = sample;
             }
             if (Object.keys(owned).length > 0) {
-              void stream.writeSSE({
+              void write({
                 event: 'usage',
                 data: JSON.stringify({
                   project, usage: owned, sentAt: new Date().toISOString(),
@@ -119,20 +121,22 @@ export function createWorkspaceEventsRoutes(deps: {
               attached.delete(removed);
             }
           }
-          void stream.writeSSE({ event, data: JSON.stringify(data) });
+          void write({ event, data: JSON.stringify(data) });
         });
 
-        stream.onAbort(() => {
+        const detach = () => {
           offBuilt();
           offUsage();
           offWorkspace();
           for (const { detach } of attached.values()) detach();
           attached.clear();
-        });
+        };
+        stream.onAbort(detach);
+        if (stream.aborted) { detach(); return; }
 
         while (!stream.aborted) {
-          await stream.writeSSE({ event: 'ping', data: '' });
-          await stream.sleep(15_000);
+          await write({ event: 'ping', data: '' });
+          if (!stream.aborted) await stream.sleep(15_000);
         }
       });
     });

@@ -112,6 +112,61 @@ describe('shared SSE subscriptions (#1222)', () => {
     expect(body.indexOf('event: ping')).toBeGreaterThan(body.indexOf(dataLine));
   });
 
+  it('disconnects a stalled live run stream at the queue limit and detaches producers', async () => {
+    const run = store.createRun({ title: 'slow', workflow: 'w', task: 't', steps: [] });
+    const baseline = store.listenerCount('event');
+    const response = await apiRequest(app, `/api/v1/runs/${run.id}/events`);
+    const reader = response.body!.getReader();
+    try {
+      let body = '';
+      while (!body.includes('event: ping')) {
+        const next = await reader.read();
+        if (next.done) throw new Error('stream ended before live mode');
+        body += new TextDecoder().decode(next.value);
+      }
+      for (let seq = 1; seq <= 1_001; seq++) {
+        store.emit('event', { runId: run.id, event: { seq, type: 'stdout', text: 'live' } });
+      }
+      expect(store.listenerCount('event')).toBe(baseline);
+    } finally {
+      await reader.cancel();
+    }
+  });
+
+  it('bounds metadata queues on project and workspace connections', async () => {
+    const run = store.createRun({ title: 'slow', workflow: 'w', task: 't', steps: [] });
+    for (const path of ['/api/v1/events', '/api/v1/workspace/events']) {
+      const baseline = store.listenerCount('run');
+      await open(path);
+      for (let i = 0; i < 1_001; i++) store.emit('run', run);
+      expect(store.listenerCount('run')).toBe(baseline);
+    }
+  });
+
+  it('resumes durable events after the last received SSE ID, including oversized disk frames', async () => {
+    const run = store.createRun({ title: 'resume', workflow: 'w', task: 't', steps: [] });
+    store.appendEvent(run.id, { type: 'stdout', text: 'received' } as never);
+    store.appendEvent(run.id, { type: 'stdout', text: 'x'.repeat(1_048_577) } as never);
+    const [first, second] = store.readEvents(run.id);
+    const response = await apiRequest(app, `/api/v1/runs/${run.id}/events`, {
+      headers: { 'Last-Event-ID': String(first!.seq) },
+    });
+    const reader = response.body!.getReader();
+    let body = '';
+    try {
+      while (!body.includes('event: ping')) {
+        const next = await reader.read();
+        if (next.done) break;
+        body += new TextDecoder().decode(next.value);
+      }
+    } finally {
+      await reader.cancel();
+    }
+    expect(body).not.toContain(`data: ${JSON.stringify(first)}\n`);
+    expect(body).toContain(`id: ${second!.seq}\n`);
+    expect(body).toContain(`data: ${JSON.stringify(second)}\n`);
+  });
+
   it('broadcasts deletion to subscribers and removes the store listener last', () => {
     const first: string[] = [];
     const second: string[] = [];

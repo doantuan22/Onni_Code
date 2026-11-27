@@ -553,7 +553,9 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         if (!store.getRun(id)) return c.json({ error: 'not found' }, 404);
         try {
           return c.json(
-            await readRunHistoryPage(join(dataDir, 'runs', `${id}.ndjson`), c.req.valid('query').cursor),
+            await readRunHistoryPage(
+              join(dataDir, 'runs', `${id}.ndjson`), c.req.valid('query').cursor, undefined, c.req.raw.signal,
+            ),
           );
         } catch (error) {
           if (error instanceof HistoryCursorError) return c.json({ error: error.message }, error.status);

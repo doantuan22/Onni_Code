@@ -1,0 +1,381 @@
+import { randomUUID } from 'node:crypto';
+import { meetingDecisionSchema, meetingSchema, type Meeting, type MeetingEvent, type MeetingMessage, type MeetingParticipant, type MeetingControlBody } from '@onni/contract';
+import { effectiveAntigravityLevel } from '../core/antigravity-permissions.ts';
+import type { AgentEvent, AgentRunner, AgentRunSpec, AgentSession } from '../core/agent-runner.ts';
+import { createRunner } from '../core/runner-factory.ts';
+import { formatUnseenTranscript, meetingSystemPrompt } from './prompts.ts';
+import { MeetingStore } from './store.ts';
+
+type RunnerFactory = (backend: MeetingParticipant['runner']) => AgentRunner;
+type Clock = () => string;
+
+interface ActiveTurn {
+  runner: AgentRunner;
+  session: AgentSession;
+}
+
+interface QueuedTurn {
+  participantId: string;
+  automatic: boolean;
+}
+
+interface MeetingState {
+  meeting: Meeting;
+  queue: QueuedTurn[];
+  autoTurns: number;
+  generation: number;
+  draining: boolean;
+  active?: ActiveTurn;
+  activeParticipantId?: string;
+  activeAutomatic?: boolean;
+  task?: Promise<void>;
+  states: Map<string, { state: 'idle' | 'thinking' | 'error'; tokensUsed?: number; costUsd?: number; error?: string }>;
+}
+
+export interface MeetingOrchestratorOptions {
+  store: MeetingStore;
+  createRunner?: RunnerFactory;
+  now?: Clock;
+  emit: (meetingId: string, event: MeetingEvent) => void;
+  timeoutMs?: number;
+}
+
+export class MeetingOrchestrator {
+  private readonly store: MeetingStore;
+  private readonly makeRunner: RunnerFactory;
+  private readonly now: Clock;
+  private readonly emit: MeetingOrchestratorOptions['emit'];
+  private readonly timeoutMs: number;
+  private readonly states = new Map<string, MeetingState>();
+
+  constructor(options: MeetingOrchestratorOptions) {
+    this.store = options.store;
+    this.makeRunner = options.createRunner ?? createRunner;
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.emit = options.emit;
+    this.timeoutMs = options.timeoutMs ?? 10 * 60 * 1000;
+  }
+
+  register(meeting: Meeting): void {
+    this.states.set(meeting.id, {
+      meeting,
+      queue: [],
+      autoTurns: 0,
+      generation: 0,
+      draining: false,
+      states: new Map(meeting.participants.map((participant) => [participant.id, { state: 'idle' as const }])),
+    });
+  }
+
+  async userMessage(meeting: Meeting, message: MeetingMessage): Promise<void> {
+    const state = this.stateFor(meeting);
+    if (state.meeting.status === 'concluded') return;
+    if (state.active || state.draining) {
+      state.generation += 1;
+      state.queue = [];
+      state.autoTurns = 0;
+      this.interrupt(state);
+    }
+    state.meeting = meetingSchema.parse({ ...meeting, status: state.draining ? state.meeting.status : meeting.status });
+    const explicit = message.mentions?.filter((id) => meeting.participants.some((participant) => participant.id === id)) ?? [];
+    const requested = explicit.length ? explicit : mentionsInText(message.content, meeting.participants);
+    const targets = requested.length
+      ? unique(requested)
+      : meeting.participants.map((participant) => participant.id);
+    state.autoTurns = 0;
+    state.queue.push(...targets.map((participantId) => ({ participantId, automatic: false })));
+    if (!state.draining) this.kick(state);
+  }
+
+  async control(meeting: Meeting, action: MeetingControlBody['action']): Promise<Meeting | null> {
+    const state = this.states.get(meeting.id);
+    if (!state) return null;
+    if (action === 'resume') {
+      if (state.meeting.status !== 'paused') return state.meeting;
+      await state.task?.catch(() => undefined);
+      if (state.queue.length) {
+        await this.setStatus(state, 'discussing');
+        this.kick(state);
+      } else {
+        await this.setStatus(state, 'waiting_user');
+      }
+      return state.meeting;
+    }
+    if (action === 'pause' || action === 'stop_turn' || action === 'conclude') {
+      state.generation += 1;
+      if (action === 'pause') {
+        if (state.activeParticipantId && !state.queue.some((turn) => turn.participantId === state.activeParticipantId)) {
+          if (state.activeAutomatic) state.autoTurns = Math.max(0, state.autoTurns - 1);
+          state.queue.unshift({ participantId: state.activeParticipantId, automatic: state.activeAutomatic ?? false });
+        }
+      } else {
+        state.queue = [];
+        state.autoTurns = 0;
+      }
+      this.interrupt(state);
+    }
+    const status = action === 'pause' ? 'paused' : action === 'conclude' ? 'concluded' : 'waiting_user';
+    await this.setStatus(state, status);
+    return state.meeting;
+  }
+
+  async updateMeeting(meeting: Meeting): Promise<void> {
+    const state = this.states.get(meeting.id);
+    if (!state) {
+      this.register(meeting);
+      return;
+    }
+    state.meeting = meetingSchema.parse({ ...meeting, status: state.draining ? state.meeting.status : meeting.status });
+    for (const participant of meeting.participants) {
+      if (!state.states.has(participant.id)) state.states.set(participant.id, { state: 'idle' });
+    }
+    for (const id of state.states.keys()) {
+      if (!meeting.participants.some((participant) => participant.id === id)) state.states.delete(id);
+    }
+  }
+
+  async forget(id: string): Promise<void> {
+    const state = this.states.get(id);
+    if (!state) return;
+    await this.control(state.meeting, 'conclude');
+    await state.task?.catch(() => undefined);
+    this.states.delete(id);
+  }
+
+  participantStates(id: string): Array<{ participantId: string; state: 'idle' | 'thinking' | 'error'; tokensUsed?: number; costUsd?: number; error?: string }> {
+    const state = this.states.get(id);
+    return state ? [...state.states].map(([participantId, value]) => ({ participantId, ...value })) : [];
+  }
+
+  async dispose(): Promise<void> {
+    const active = [...this.states.values()];
+    for (const state of active) {
+      state.generation += 1;
+      state.queue = [];
+      this.interrupt(state);
+    }
+    await Promise.allSettled(active.map((state) => state.task).filter((task): task is Promise<void> => Boolean(task)));
+  }
+
+  private stateFor(meeting: Meeting): MeetingState {
+    const existing = this.states.get(meeting.id);
+    if (existing) return existing;
+    this.register(meeting);
+    return this.states.get(meeting.id)!;
+  }
+
+  private kick(state: MeetingState): void {
+    if (state.draining || !state.queue.length || state.meeting.status === 'paused' || state.meeting.status === 'concluded') return;
+    state.draining = true;
+    state.task = this.drain(state).finally(() => {
+      state.draining = false;
+      state.active = undefined;
+      if (state.queue.length && state.meeting.status !== 'paused' && state.meeting.status !== 'concluded') this.kick(state);
+    });
+  }
+
+  private async drain(state: MeetingState): Promise<void> {
+    const generation = state.generation;
+    await this.setStatus(state, 'discussing');
+    while (state.queue.length && generation === state.generation && state.meeting.status === 'discussing') {
+      const queued = state.queue.shift()!;
+      const participantId = queued.participantId;
+      const participant = state.meeting.participants.find((item) => item.id === participantId);
+      if (!participant) continue;
+      if (queued.automatic) state.autoTurns += 1;
+      state.activeParticipantId = participant.id;
+      state.activeAutomatic = queued.automatic;
+      const success = await this.runTurn(state, participant, generation);
+      state.activeParticipantId = undefined;
+      state.activeAutomatic = undefined;
+      if (generation !== state.generation) break;
+      if (!success) {
+        state.queue = [];
+        break;
+      }
+    }
+    if (generation === state.generation && state.meeting.status === 'discussing') await this.setStatus(state, 'waiting_user');
+  }
+
+  private async runTurn(state: MeetingState, participant: MeetingParticipant, generation: number, forceFresh = false): Promise<boolean> {
+    const meeting = state.meeting;
+    const sessions = await this.store.getSessions(meeting.id);
+    const prior = sessions[participant.id];
+    const resume = !forceFresh && Boolean(prior && (!participant.model || !prior.model || prior.model === participant.model));
+    const sessionId = resume ? prior!.sessionId : randomUUID();
+    const history = await this.store.getMessages(meeting.id);
+    const fallback = forceFresh || Boolean(prior && !resume);
+    const messages = resume
+      ? history.filter((message) => message.seq > prior!.lastSeenSeq)
+      : fallback ? history.slice(-20) : history;
+    if (generation !== state.generation) return false;
+    const latestSeq = messages.at(-1)?.seq ?? prior?.lastSeenSeq ?? 0;
+    const turnId = randomUUID();
+    const runner = this.makeRunner(participant.runner);
+    let text = '';
+    let streamError: string | undefined;
+    let costBaselineUsd = prior?.costBaselineUsd ?? 0;
+    let session: AgentSession;
+    this.setParticipantState(state, participant.id, { state: 'thinking' });
+    this.emit(meeting.id, { type: 'turn_started', participantId: participant.id, turnId });
+    const spec: AgentRunSpec = {
+      cwd: this.store.workspaceDir(meeting.id),
+      additionalDirectories: participant.runner === 'antigravity' ? [] : meeting.projects.map((project) => project.root),
+      systemPrompt: meetingSystemPrompt(meeting, participant, this.store.workspaceDir(meeting.id)),
+      userPrompt: fallback
+        ? formatRecoveryContext(await this.store.readSummary(meeting.id), history.slice(0, -20), messages)
+        : formatUnseenTranscript(messages),
+      model: participant.model,
+      sessionId,
+      resume,
+      costBaselineUsd: prior?.costBaselineUsd ?? 0,
+      timeoutMs: this.timeoutMs,
+      ...(participant.runner === 'antigravity' ? { permissionLevel: effectiveAntigravityLevel(undefined, false).level } : {}),
+    };
+    const onEvent = (event: AgentEvent): void => {
+      if (generation !== state.generation) return;
+      if (event.type === 'text') {
+        text += event.text;
+        this.emit(meeting.id, { type: 'turn_delta', participantId: participant.id, turnId, text: event.text });
+      } else if (event.type === 'tool-call') {
+        this.emit(meeting.id, { type: 'turn_delta', participantId: participant.id, turnId, tool: event.tool });
+      } else if (event.type === 'session') {
+        sessions[participant.id] = { sessionId: event.sessionId, lastSeenSeq: prior?.lastSeenSeq ?? 0, costBaselineUsd, model: participant.model };
+        void this.store.saveSessions(meeting.id, sessions).catch(() => undefined);
+      } else if (event.type === 'token-usage') {
+        this.setParticipantState(state, participant.id, { state: 'thinking', tokensUsed: event.tokensUsed });
+      } else if (event.type === 'cost') {
+        costBaselineUsd += event.usd;
+        const savedSessionId = sessions[participant.id]?.sessionId ?? sessionId;
+        sessions[participant.id] = { sessionId: savedSessionId, lastSeenSeq: prior?.lastSeenSeq ?? 0, costBaselineUsd, model: participant.model };
+        void this.store.saveSessions(meeting.id, sessions).catch(() => undefined);
+        this.setParticipantState(state, participant.id, { state: 'thinking', costUsd: event.usd });
+      } else if (event.type === 'error') {
+        streamError = event.message;
+      }
+    };
+
+    try {
+      session = runner.startSession(spec, onEvent, { autoEndAfterFirstTurn: true });
+      state.active = { runner, session };
+      const result = await session.result;
+    if (generation !== state.generation) {
+      this.setParticipantState(state, participant.id, { state: 'idle' });
+      this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
+      return false;
+    }
+      if (result.sessionId) sessions[participant.id] = { sessionId: result.sessionId, lastSeenSeq: prior?.lastSeenSeq ?? 0, costBaselineUsd, model: participant.model };
+      if (streamError) throw new Error(streamError);
+      if (!text) text = result.text;
+      const clean = text.trim();
+      if (/^\[PASS\]$/i.test(clean)) {
+        sessions[participant.id] = { sessionId: sessions[participant.id]?.sessionId ?? sessionId, lastSeenSeq: latestSeq, costBaselineUsd, model: participant.model };
+        await this.store.saveSessions(meeting.id, sessions);
+        this.setParticipantState(state, participant.id, { state: 'idle', tokensUsed: result.tokensUsed });
+        this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
+        return true;
+      }
+      const decisions = [...clean.matchAll(/\[DECISION\]([\s\S]*?)\[\/DECISION\]/gi)];
+      const createdAt = this.now();
+      const parsedDecisions = await this.store.getDecisions(meeting.id);
+      for (const match of decisions) {
+        const detail = match[1]?.trim() ?? '';
+        if (!detail) continue;
+        const title = (detail.split(/\r?\n/)[0] ?? '').replace(/^#*\s*/, '').slice(0, 300) || 'Proposed decision';
+        const decision = meetingDecisionSchema.parse({
+          id: randomUUID(), title, detail, proposedBy: participant.id, status: 'proposed', createdAt,
+          sourceMessageSeq: (await this.store.getMessages(meeting.id)).at(-1)?.seq,
+        });
+        parsedDecisions.push(decision);
+        this.emit(meeting.id, { type: 'decision_updated', decision });
+      }
+      await this.store.saveDecisions(meeting.id, parsedDecisions);
+      const mentions = mentionsInText(clean, meeting.participants);
+      const message = await this.store.appendMessage(meeting.id, {
+        id: randomUUID(), authorType: 'agent', participantId: participant.id, displayName: participant.displayName,
+        content: clean, createdAt, ...(mentions.length ? { mentions } : {}), ...(decisions.length ? { isDecisionCandidate: true } : {}),
+      });
+      this.emit(meeting.id, { type: 'message_added', message });
+      const latest = await this.store.getMessages(meeting.id);
+      sessions[participant.id] = { sessionId: sessions[participant.id]?.sessionId ?? sessionId, lastSeenSeq: latest.at(-1)?.seq ?? latestSeq, costBaselineUsd, model: participant.model };
+      await this.store.saveSessions(meeting.id, sessions);
+      const queuedIds = new Set(state.queue.map((turn) => turn.participantId));
+      const validMentions = mentions.filter((id) => id !== participant.id && !queuedIds.has(id));
+      const remainingAutoTurns = Math.max(0, meeting.maxAutoTurns - state.autoTurns - state.queue.filter((turn) => turn.automatic).length);
+      state.queue.unshift(...validMentions.slice(0, remainingAutoTurns).reverse().map((id) => ({ participantId: id, automatic: true })));
+      this.setParticipantState(state, participant.id, { state: 'idle', tokensUsed: result.tokensUsed });
+      this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
+      return true;
+    } catch (error) {
+      if (generation !== state.generation) {
+        this.setParticipantState(state, participant.id, { state: 'idle' });
+        this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
+        return false;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (resume && !forceFresh && isMissingSessionError(message)) {
+        delete sessions[participant.id];
+        await this.store.saveSessions(meeting.id, sessions);
+        state.active = undefined;
+        return this.runTurn(state, participant, generation, true);
+      }
+      this.setParticipantState(state, participant.id, { state: 'error', error: message });
+      this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId, error: message });
+      return false;
+    }
+  }
+
+  private interrupt(state: MeetingState): void {
+    try {
+      state.active?.session.interrupt();
+      if (!state.active?.session) void state.active?.runner.interrupt();
+    } catch {
+      return;
+    }
+  }
+
+  private setParticipantState(state: MeetingState, participantId: string, value: MeetingState['states'] extends Map<string, infer V> ? V : never): void {
+    state.states.set(participantId, value);
+    this.emit(state.meeting.id, { type: 'participant_state', state: { participantId, ...value } });
+  }
+
+  private async setStatus(state: MeetingState, status: Meeting['status']): Promise<void> {
+    if (state.meeting.status === status) return;
+    state.meeting = meetingSchema.parse({ ...state.meeting, status, updatedAt: this.now(), lastActivityAt: this.now() });
+    await this.store.saveMeeting(state.meeting);
+    this.emit(state.meeting.id, { type: 'status_changed', status });
+    this.emit(state.meeting.id, { type: 'meeting_updated', meeting: state.meeting });
+  }
+}
+
+function mentionsInText(content: string, participants: MeetingParticipant[]): string[] {
+  const aliases = new Map<string, string>();
+  for (const participant of participants) {
+    aliases.set(participant.id.toLowerCase(), participant.id);
+    aliases.set(participant.displayName.toLowerCase().replace(/[^a-z0-9]/g, ''), participant.id);
+  }
+  const matches: string[] = [];
+  for (const match of content.matchAll(/@([a-z0-9_-]+)/gi)) {
+    const mention = match[1];
+    if (!mention) continue;
+    const id = aliases.get(mention.toLowerCase()) ?? aliases.get(mention.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    if (id) matches.push(id);
+  }
+  return unique(matches);
+}
+
+function unique(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+function formatRecoveryContext(savedSummary: string | null, olderMessages: MeetingMessage[], recentMessages: MeetingMessage[]): string {
+  const compactHistory = olderMessages.length
+    ? olderMessages.map((message) => `${message.displayName}: ${message.content.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n').slice(-4_000)
+    : '';
+  const summary = savedSummary?.trim() || compactHistory || 'No earlier summary is available.';
+  return `Meeting context summary:\n${summary}\n\nRecent transcript:\n${formatUnseenTranscript(recentMessages)}`;
+}
+
+function isMissingSessionError(message: string): boolean {
+  return /(?:session|thread|conversation).*(?:not found|unknown|expired|invalid|missing)|(?:not found|unknown).*(?:session|thread|conversation)/i.test(message);
+}

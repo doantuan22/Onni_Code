@@ -73,6 +73,11 @@ export function serverInstancesDir(): string {
   return join(onniHomeDir(), 'server-instances');
 }
 
+/** Per-user Meeting Room state, isolated by ONNI_HOME. */
+export function meetingsDir(): string {
+  return join(onniHomeDir(), 'meetings');
+}
+
 /**
  * Host-level record written by `server-install` (spec 2026-07-16-server-installer).
  * The `default` instance keeps the original `~/.onni/server.json`; a named

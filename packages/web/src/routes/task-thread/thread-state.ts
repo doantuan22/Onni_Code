@@ -821,4 +821,95 @@ export function reduceThread(events: RunEvent[], options: ThreadReduceOptions = 
   }
 }
 
+/**
+ * Extend a previously reduced live transcript without folding its settled prefix again.
+ *
+ * The live stream appends ephemeral `item.delta` frames while an answer is being generated. Those
+ * frames can only change the item they name, so clone that item's turn and preserve every earlier
+ * turn/item reference. Any replay, replacement, or non-delta suffix falls back to the complete
+ * reducer; correctness stays with the original fold when the stream is not append-only.
+ */
+export function reduceThreadDelta(
+  previousEvents: readonly RunEvent[] | undefined,
+  previousState: ThreadState | undefined,
+  previousOptions: ThreadReduceOptions | undefined,
+  events: readonly RunEvent[],
+  options: ThreadReduceOptions = {},
+): ThreadState {
+  if (previousState === undefined || previousEvents === undefined || !sameReduceOptions(previousOptions, options)) {
+    return reduceThread([...events], options)
+  }
+  if (events.length < previousEvents.length) return reduceThread([...events], options)
+  for (let index = 0; index < previousEvents.length; index += 1) {
+    if (events[index] !== previousEvents[index]) return reduceThread([...events], options)
+  }
+  const suffix = events.slice(previousEvents.length)
+  if (suffix.length === 0) return previousState
+  if (!suffix.every((event) => event.type === 'item.delta')) return reduceThread([...events], options)
+
+  let turns = previousState.turns
+  let changedTurns = false
+  let lastEventAt = previousState.lastEventAt
+  for (const event of suffix) {
+    const delta = event.delta
+    if (delta === '') {
+      lastEventAt = stamp(event.ts) ?? lastEventAt
+      continue
+    }
+    let turnIndex = -1
+    let itemIndex = -1
+    let matches = 0
+    for (let index = turns.length - 1; index >= 0; index -= 1) {
+      const item = turns[index]!.items.findIndex((entry) => isUiItem(entry) && entry.id === event.itemId)
+      if (item >= 0) {
+        matches += 1
+        if (turnIndex < 0) {
+          turnIndex = index
+          itemIndex = item
+        }
+      }
+    }
+    // A step-scoped item id is not retained in ThreadState. If an old recording reused the id
+    // across steps, let the full reducer apply its step-aware lookup instead of guessing.
+    if (matches !== 1 || turnIndex < 0 || itemIndex < 0) return reduceThread([...events], options)
+    const turn = turns[turnIndex]!
+    const item = turn.items[itemIndex]!
+    if (!isUiItem(item)) return reduceThread([...events], options)
+    if (event.field === 'output' && item.kind === 'tool') {
+      const nextItem = { ...item, output: (item.output ?? '') + delta }
+      const items = [...turn.items]
+      items[itemIndex] = nextItem
+      const nextTurn = { ...turn, items }
+      if (!changedTurns) {
+        turns = [...turns]
+        changedTurns = true
+      }
+      turns[turnIndex] = nextTurn
+    } else if (event.field !== 'output' && item.kind !== 'tool') {
+      const nextItem = { ...item, text: item.text + delta }
+      const items = [...turn.items]
+      items[itemIndex] = nextItem
+      const nextTurn = { ...turn, items }
+      if (!changedTurns) {
+        turns = [...turns]
+        changedTurns = true
+      }
+      turns[turnIndex] = nextTurn
+    } else {
+      return reduceThread([...events], options)
+    }
+    lastEventAt = stamp(event.ts) ?? lastEventAt
+  }
+  if (!changedTurns && lastEventAt === previousState.lastEventAt) return previousState
+  return {
+    ...previousState,
+    turns,
+    ...(lastEventAt !== undefined ? { lastEventAt } : {}),
+  }
+}
+
+function sameReduceOptions(a: ThreadReduceOptions | undefined, b: ThreadReduceOptions): boolean {
+  return a?.activeTurn === b.activeTurn && a?.runner === b.runner
+}
+
 const CODEX_COLLAB_BOOKKEEPING = new Set(['subAgentActivity', 'collabAgentToolCall', 'collabToolCall'])

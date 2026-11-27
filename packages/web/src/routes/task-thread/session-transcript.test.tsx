@@ -21,7 +21,7 @@ import { pairSnapshot } from './__fixtures__/pair'
 import { clearThreadScrollCaches } from './thread-scroll'
 import { clearOpenCardCache } from './thread-open-cards'
 import { collectSubagents, subagentChildren } from './subagent-dock'
-import { reduceThread, type ThreadEntry, type ThreadState } from './thread-state'
+import { reduceThread, reduceThreadDelta, type ThreadEntry, type ThreadState } from './thread-state'
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -135,6 +135,34 @@ describe('transcript adapters and row building', () => {
     const grown = rowsFor('Writing')
     expect(grown).toHaveLength(before.length)
     expect(grown.filter((row, index) => !sameData(row, before[index]))).toHaveLength(1)
+  })
+
+  it('reuses unchanged sections and row models across a streaming tail update', () => {
+    const settled = reduceThread(asRunEvents([
+      { type: 'user-message', text: 'First' },
+      { type: 'item.completed', item: { kind: 'message', id: 'm1', role: 'assistant', text: 'Settled' } },
+      { type: 'user-message', text: 'Second' },
+      { type: 'item.started', item: { kind: 'message', id: 'm2', role: 'assistant', text: 'Hel' } },
+    ]))
+    const nextEvents = [
+      ...asRunEvents([
+        { type: 'user-message', text: 'First' },
+        { type: 'item.completed', item: { kind: 'message', id: 'm1', role: 'assistant', text: 'Settled' } },
+        { type: 'user-message', text: 'Second' },
+        { type: 'item.started', item: { kind: 'message', id: 'm2', role: 'assistant', text: 'Hel' } },
+      ]),
+      ...asRunEvents([{ type: 'item.delta', itemId: 'm2', field: 'text', delta: 'lo' }]).map((event) => ({ ...event, seq: 5 })),
+    ]
+    const streaming = reduceThreadDelta(nextEvents.slice(0, 4), settled, {}, nextEvents)
+    const beforeSections = mainTranscriptSections(run(), settled)
+    const beforeRows = buildTranscriptRows(beforeSections, 'r1')
+    const afterSections = mainTranscriptSections(run(), streaming, beforeSections)
+    const afterRows = buildTranscriptRows(afterSections, 'r1', beforeRows)
+
+    expect(afterSections[0]).toBe(beforeSections[0])
+    expect(afterSections[1]).toBe(beforeSections[1])
+    expect(afterRows[0]).toBe(beforeRows[0])
+    expect(afterRows.at(-1)).not.toBe(beforeRows.at(-1))
   })
 
   /**

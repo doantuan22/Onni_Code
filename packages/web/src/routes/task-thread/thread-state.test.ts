@@ -10,6 +10,7 @@ import thinkingEditWriteTodo from '../../../../work/src/core/__fixtures__/claude
 import {
   latestPlanEntries,
   reduceThread,
+  reduceThreadDelta,
   threadFilePaths,
   threadFooter,
   type ThreadEntry,
@@ -385,6 +386,24 @@ describe('reduceThread — legacy per-delta transcripts (codex/opencode runs rec
 })
 
 describe('reduceThread — live-stream mechanics', () => {
+  it('extends a delta frame while preserving settled turn and item identity', () => {
+    const firstEvents: RunEvent[] = [
+      line(1, 'user-message', { text: 'First' }),
+      line(2, 'item.completed', { item: { kind: 'message', id: 'm1', role: 'assistant', text: 'Settled' } }),
+      line(3, 'user-message', { text: 'Second' }),
+      line(4, 'item.started', { item: { kind: 'message', id: 'm2', role: 'assistant', text: '' } }),
+      line(5, 'item.delta', { itemId: 'm2', field: 'text', delta: 'Hel' }),
+    ]
+    const previous = reduceThread(firstEvents)
+    const nextEvents = [...firstEvents, line(6, 'item.delta', { itemId: 'm2', field: 'text', delta: 'lo' })]
+    const next = reduceThreadDelta(firstEvents, previous, {}, nextEvents)
+
+    expect(next.turns[0]).toBe(previous.turns[0])
+    expect(next.turns[0]!.items[0]).toBe(previous.turns[0]!.items[0])
+    expect(next.turns[1]).not.toBe(previous.turns[1])
+    expect((next.turns[1]!.items[0] as UiMessageItem).text).toBe('Hello')
+  })
+
   it('item.delta appends to the right field; a later snapshot replaces the accumulation', () => {
     const events: RunEvent[] = [
       line(1, 'turn.started', { turnId: 'turn_1' }),

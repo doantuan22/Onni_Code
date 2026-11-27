@@ -103,7 +103,11 @@ export interface SessionTranscriptProps {
 }
 
 /** The main run record plus reduced turns, without rendering or backend inspection. */
-export function mainTranscriptSections(run: ApiRun, thread: ThreadState): TranscriptSection[] {
+export function mainTranscriptSections(
+  run: ApiRun,
+  thread: ThreadState,
+  previousSections: readonly TranscriptSection[] = [],
+): TranscriptSection[] {
   const sections: TranscriptSection[] = []
   // An attachment-only task (empty text) still opens the thread with its attachments.
   if (run.task || run.taskImages?.length) {
@@ -149,7 +153,27 @@ export function mainTranscriptSections(run: ApiRun, thread: ThreadState): Transc
       settled: turn.completed !== undefined || turn !== thread.turns.at(-1) || (run.status !== 'running' && run.status !== 'queued'),
     })
   }
-  return sections
+  if (previousSections.length === 0) return sections
+  const previousById = new Map(previousSections.map((section) => [section.id, section]))
+  const reused = sections.map((section) => {
+    const previous = previousById.get(section.id)
+    if (
+      previous !== undefined
+      && previous.userMessageKey === section.userMessageKey
+      && previous.startedAt === section.startedAt
+      && previous.completedAt === section.completedAt
+      && previous.settled === section.settled
+      && previous.inDaySequence === section.inDaySequence
+      && (previous.entries === section.entries || (previous.entries.length === 0 && section.entries.length === 0))
+      && sameData(previous.userMessage, section.userMessage)
+    ) {
+      return previous
+    }
+    return section
+  })
+  return reused.length === previousSections.length && reused.every((section, index) => section === previousSections[index])
+    ? previousSections as TranscriptSection[]
+    : reused
 }
 
 /** One attributed agent stream becomes one ordinary transcript section. */
@@ -179,6 +203,7 @@ function sectionStamp(section: TranscriptSection): string | undefined {
 export function buildTranscriptRows(
   sections: readonly TranscriptSection[],
   _runId: string,
+  previousRows: readonly TranscriptRowModel[] = [],
 ): TranscriptRowModel[] {
   const rows: TranscriptRowModel[] = []
   /** The latest local day the thread has shown, as a sortable `YYYY-MM-DD`. Sections with no
@@ -238,7 +263,15 @@ export function buildTranscriptRows(
       })
     }
   }
-  return rows
+  if (previousRows.length === 0) return rows
+  const previousByKey = new Map(previousRows.map((row) => [row.key, row]))
+  const reused = rows.map((row) => {
+    const previous = previousByKey.get(row.key)
+    return previous !== undefined && previous.scope === row.scope && sameData(previous, row) ? previous : row
+  })
+  return reused.length === previousRows.length && reused.every((row, index) => row === previousRows[index])
+    ? previousRows as TranscriptRowModel[]
+    : reused
 }
 
 export function SessionTranscript({

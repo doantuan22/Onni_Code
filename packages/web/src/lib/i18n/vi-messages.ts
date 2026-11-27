@@ -7,6 +7,7 @@ import { viSettings } from './vi-settings'
 import { viPolish } from './vi-polish'
 import { viShell } from './vi-shell'
 import { viTasks } from './vi-tasks'
+import { viMeetings } from '../../routes/meetings/vi-meetings'
 
 /**
  * The cockpit's Vietnamese layer.
@@ -38,4 +39,5 @@ export const viMessages: Readonly<Record<string, string>> = {
   ...viGit,
   ...viContent,
   ...viPolish,
+  ...viMeetings,
 }

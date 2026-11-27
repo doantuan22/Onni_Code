@@ -128,7 +128,7 @@ describe('Meetings audit regressions', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Cuộc họp mới' })
     expect(within(dialog).getByPlaceholderText('Các agent nên thảo luận điều gì?')).toBeTruthy()
     expect(within(dialog).getByLabelText('Tên hiển thị')).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Huỷ' })).toBeTruthy()
     cleanup()
     render(<I18nProvider><MeetingsLoading /></I18nProvider>)
     expect(await screen.findByText('Đang tải cuộc họp…')).toBeTruthy()

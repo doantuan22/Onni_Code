@@ -1089,6 +1089,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         // A read-only GET against the user's real checkout must never modify its index.
         intentToAdd: run.worktreePath ? undefined : false,
         excludeOnniData: !run.worktreePath,
+        signal: c.req.raw.signal,
       });
       if (!result.ok) return c.json({ error: result.error }, 409);
       return c.json(result.changes);

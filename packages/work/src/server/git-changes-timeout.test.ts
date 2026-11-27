@@ -75,6 +75,20 @@ it('expires a stalled Changes read and does not start subsequent subprocesses', 
   expect(state.calls).toHaveLength(1);
 }, 2_000);
 
+it('deduplicates concurrent reads for the same Changes snapshot', async () => {
+  state.hang = 'add';
+  const firstController = new AbortController();
+  const secondController = new AbortController();
+  const first = collectChanges('unused', 'main', { timeoutMs: 30, signal: firstController.signal });
+  const second = collectChanges('unused', 'main', { timeoutMs: 30, signal: secondController.signal });
+  expect(state.calls).toHaveLength(1);
+
+  secondController.abort();
+  await expect(second).resolves.toMatchObject({ ok: false, error: 'Git command aborted' });
+  await expect(first).resolves.toMatchObject({ ok: false, error: 'Git command timed out; retry the Changes read' });
+  expect(state.calls).toHaveLength(1);
+}, 2_000);
+
 it('terminates the subprocess it starts when a Changes deadline expires', async () => {
   state.hang = 'process';
 

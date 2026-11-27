@@ -301,7 +301,17 @@ function statusWord(letter: string): ChangedFile['status'] {
  * `worktreeShortstat` resolves through the same helper; the text-blob `/diff`
  * endpoint (`worktreeDiff`) deliberately does not — see its own note.
  */
-export async function collectChanges(
+interface SharedChangesRead {
+  promise: Promise<ChangesResult>;
+  controller: AbortController;
+  consumers: number;
+  settled: boolean;
+}
+
+// Active tabs poll the same worktree; share only an identical live snapshot, never a stale result.
+const changesInFlight = new Map<string, SharedChangesRead>();
+
+export function collectChanges(
   dir: string,
   baseBranch: string,
   opts: {
@@ -314,6 +324,68 @@ export async function collectChanges(
     signal?: AbortSignal;
     timeoutMs?: number;
   } = {},
+): Promise<ChangesResult> {
+  if (!isSafeGitRef(baseBranch)) return Promise.resolve({ ok: false, error: 'refusing option-like base ref' });
+  if (opts.signal?.aborted) return Promise.resolve({ ok: false, error: gitAbortReason(opts.signal) });
+  const key = JSON.stringify([
+    resolve(dir), baseBranch, opts.patchCap ?? PATCH_CAP, opts.intentToAdd ?? true,
+    opts.taskBranch ?? null, opts.runStartedAt ?? null, opts.excludeOnniData ?? false,
+    opts.timeoutMs ?? GIT_READ_TIMEOUT_MS,
+  ]);
+  let shared = changesInFlight.get(key);
+  if (!shared) {
+    const controller = new AbortController();
+    shared = {
+      controller,
+      consumers: 0,
+      settled: false,
+      promise: collectChangesUnshared(dir, baseBranch, { ...opts, signal: controller.signal }).catch((error: unknown) => ({
+        ok: false as const,
+        error: error instanceof Error ? error.message : 'Git changes read failed',
+      })),
+    };
+    changesInFlight.set(key, shared);
+    const created = shared;
+    void created.promise.then(() => {
+      created.settled = true;
+      if (changesInFlight.get(key) === created) changesInFlight.delete(key);
+    });
+  }
+  return consumeChangesRead(shared, opts.signal);
+}
+
+function consumeChangesRead(shared: SharedChangesRead, signal?: AbortSignal): Promise<ChangesResult> {
+  shared.consumers++;
+  return new Promise((resolveResult) => {
+    let finished = false;
+    const finish = (result: ChangesResult) => {
+      if (finished) return;
+      finished = true;
+      signal?.removeEventListener('abort', onAbort);
+      shared.consumers--;
+      // One tab closing must not cancel Git while another tab still needs the snapshot.
+      if (shared.consumers === 0 && !shared.settled) shared.controller.abort();
+      resolveResult(result);
+    };
+    const onAbort = () => finish({ ok: false, error: signal ? gitAbortReason(signal) : 'Git command aborted' });
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+    else void shared.promise.then(finish);
+  });
+}
+
+async function collectChangesUnshared(
+  dir: string,
+  baseBranch: string,
+  opts: {
+    patchCap?: number;
+    intentToAdd?: boolean;
+    taskBranch?: string;
+    runStartedAt?: string;
+    excludeOnniData?: boolean;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  },
 ): Promise<ChangesResult> {
   if (!isSafeGitRef(baseBranch)) return { ok: false, error: 'refusing option-like base ref' };
   const patchCap = opts.patchCap ?? PATCH_CAP;

@@ -1,7 +1,7 @@
 import { appendFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RunEvent } from '@onni/contract';
 import {
@@ -215,6 +215,89 @@ describe('readRunHistoryPage', () => {
 
     expect(page.itemCount).toBe(100);
     expect(page.events.map(({ seq }) => seq)).toEqual([1, ...Array.from({ length: 100 }, (_, i) => i + 502)]);
+  });
+
+  it('does not re-read the newer archive when walking deep older pages', async () => {
+    const events: Array<Partial<RunEvent> & Pick<RunEvent, 'seq' | 'type'>> = [];
+    for (let index = 0; index < 2_000; index += 1) {
+      events.push({ seq: index * 2 + 1, type: 'turn.started', turnId: `t-${index}` });
+      events.push({
+        seq: index * 2 + 2, type: 'item.completed',
+        item: { kind: 'message', id: `m-${index}`, role: 'assistant', text: 'x'.repeat(1_024) },
+      });
+    }
+    const file = fixture(events);
+    const reads: number[] = [];
+    let cursor: string | undefined;
+    const seen: number[] = [];
+    do {
+      const page = await readRunHistoryPage(file, cursor, ({ bytesRead }) => reads.push(bytesRead));
+      seen.push(...page.events.filter(({ type }) => type === 'item.completed').map(({ seq }) => seq));
+      cursor = page.olderCursor;
+    } while (cursor);
+    expect(seen).toHaveLength(2_000);
+    expect(new Set(seen).size).toBe(2_000);
+    expect(Math.max(...reads)).toBeLessThan(400 * 1024);
+  });
+
+  it('rejects a pre-aborted page read instead of scanning the file', async () => {
+    const file = fixture([{ seq: 1, type: 'note', message: 'test' }]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(readRunHistoryPage(file, undefined, undefined, controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('keeps byte cursors valid across multibyte lines and later appends, and accepts legacy cursors', async () => {
+    const file = fixture(Array.from({ length: 250 }, (_, index) => ({
+      seq: index + 1, type: 'note', message: 'tiếng Việt 🧪'.repeat(50),
+    })));
+    const newest = await readRunHistoryPage(file);
+    const cursor = JSON.parse(Buffer.from(newest.olderCursor!, 'base64url').toString('utf8'));
+    expect(cursor.beforeOffset).toBeGreaterThan(0);
+    appendFileSync(file, `${JSON.stringify({ seq: 251, ts: 'x', type: 'note', message: 'appended' })}\n`);
+    const older = await readRunHistoryPage(file, newest.olderCursor);
+    expect(older.events.map(({ seq }) => seq)).toEqual(Array.from({ length: 100 }, (_, index) => index + 51));
+    expect(older.asOfSeq).toBe(251);
+    delete cursor.beforeOffset;
+    expect(await readRunHistoryPage(file, Buffer.from(JSON.stringify(cursor)).toString('base64url'))).toEqual(older);
+  });
+
+  it('rejects a byte offset outside the cursor snapshot', async () => {
+    const cursor = Buffer.from(JSON.stringify({
+      v: 1, kind: 'page', direction: 'older', fileSize: 1, boundarySeq: 1, beforeOffset: 2,
+    })).toString('base64url');
+    await expect(readRunHistoryPage('/no/such/transcript.ndjson', cursor))
+      .rejects.toMatchObject({ status: 400 });
+  });
+
+  it('keeps byte positions exact while skipping a malformed non-UTF-8 line', async () => {
+    const file = fixture(Array.from({ length: 150 }, (_, index) => ({
+      seq: index + 1, type: 'note', message: 'test',
+    })));
+    appendFileSync(file, Buffer.from([0xff, 0x0a]));
+    const newest = await readRunHistoryPage(file);
+    const older = await readRunHistoryPage(file, newest.olderCursor);
+    expect(older.events.map(({ seq }) => seq)).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
+  });
+
+  it.each(['older', 'newer'] as const)('propagates cancellation during an active %s scan', async (direction) => {
+    const file = fixture(Array.from({ length: 250 }, (_, index) => ({
+      seq: index + 1, type: 'note', message: 'x'.repeat(1_024),
+    })));
+    const newest = await readRunHistoryPage(file);
+    const older = await readRunHistoryPage(file, newest.olderCursor);
+    const controller = new AbortController();
+    const check = controller.signal.throwIfAborted.bind(controller.signal);
+    let checks = 0;
+    vi.spyOn(controller.signal, 'throwIfAborted').mockImplementation(() => {
+      if (++checks === 7) controller.abort();
+      check();
+    });
+    await expect(readRunHistoryPage(
+      file, direction === 'older' ? newest.olderCursor : older.newerCursor, undefined, controller.signal,
+    )).rejects.toMatchObject({ name: 'AbortError' });
+    expect(checks).toBeGreaterThanOrEqual(7);
   });
 });
 

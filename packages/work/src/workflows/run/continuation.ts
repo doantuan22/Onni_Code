@@ -366,10 +366,12 @@ export async function runContinuation(ctx: ContinuationContext,
     // Reconstruct the portable context from Onni's durable record + redacted event stream before
     // this new turn's user-message is appended. This works even when the interrupted agent never
     // wrote HANDOFF.md.
+    const conversation = record && sessionId === undefined ? await ctx.store.readContinuationEvents(runId) : [];
+    if (record && sessionId === undefined && ctx.abandonCancelledStart(runId)) return;
     const portableContext = record && sessionId === undefined
       ? (compact
-        ? compactContinuationContext(record, ctx.store.readEvents(runId), ctx.attachmentsDir(runId), ctx.dataDir)
-        : freshContinuationContext(record, ctx.store.readEvents(runId), ctx.attachmentsDir(runId)))
+        ? compactContinuationContext(record, conversation, ctx.attachmentsDir(runId), ctx.dataDir)
+        : freshContinuationContext(record, conversation, ctx.attachmentsDir(runId)))
       : undefined;
     // The record is mutated in place below; a missing-session fallback needs it as it was.
     const recordBeforeTurn = record && sessionId !== undefined
@@ -928,9 +930,10 @@ export async function runContinuation(ctx: ContinuationContext,
         ctx.store.appendEvent(runId, { type: 'note', stepId, message: MISSING_SESSION_NOTE });
         const context = freshContinuationContext(
           { ...recordBeforeTurn, steps: recordBeforeTurn.steps.filter((step) => step.id !== stepId) },
-          ctx.store.readEvents(runId).filter((event) => event.stepId !== stepId),
+          await ctx.store.readContinuationEvents(runId, stepId),
           ctx.attachmentsDir(runId),
         );
+        if (state.cancelled || ctx.active.get(runId) !== state) throw err;
         session = pairRun
           ? await withRequiredRepositoryLock(ctx.repoRoot, async () => {
               const prepared = await preparePairContinuation(ctx, runId);

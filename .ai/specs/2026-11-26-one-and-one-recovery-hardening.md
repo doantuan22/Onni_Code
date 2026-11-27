@@ -27,8 +27,16 @@ Address F1–F6 in `docs/one-and-one-self-healing-audit-2026-11-26.md` without c
 - [x] Recovery and delivery implemented and verified.
 - [x] Shared-checkout verification and acceptance guards implemented and verified.
 - [x] Retry and diff optimization implemented and verified.
-- [ ] Repository validation completed; outcomes recorded.
+- [x] Repository validation completed; outcomes recorded.
 
-Focused validation: 95/95 tests passed across pair store, coordinator, reconciler, shared-checkout verification, runtime locking and API. Full workspace typecheck passed. Repository-wide validation is running.
+Focused validation before the Stop all follow-up: 152 One & One tests passed across pair store, coordinator, reconciler, shared-checkout verification, runtime locking and API. Repository-wide typecheck, vitest, core unit tests, build and package checks passed.
 
 The existing API refusal regression also exposed idle settlement treating `review` as a ghost: deletion returned 409 after stopping the pair. Preserve intentional review gates before idle settlement; the original API test now passes without changing its expectation.
+
+## Follow-up: Stop all during shared-checkout verification
+
+After the recovery work was committed, a new integration test held the verification repository lease and called `RunManager.cancelAll()`. This reproduced an unfinished failure: pair shutdown attempted a synchronous state write under the same process lease, then threw `One & One repository is already locked in this process`.
+
+The fix aborts any verification associated with a pair during Stop all. If the phase write still collides with the lease, the manager run stores an optional `pairStopRequested` marker, so the request survives restart. Pair mutations and new verification/finalization are refused while that marker is present. The reconciler retries the stop after the lease is released, mirrors the stopped state, and clears the marker. Old run records remain valid because the field is optional.
+
+Regression coverage includes the in-flight verifier/Stop all interaction, durable reconciliation, and refusing acceptance while Stop all is pending. The broader One & One suite passed 143 tests across 12 files; after the final pending-stop guards, the four directly affected suites passed 64 tests. Repository typecheck passed after the fix. Existing desktop changes and `.serena/` remain outside the One & One commits.

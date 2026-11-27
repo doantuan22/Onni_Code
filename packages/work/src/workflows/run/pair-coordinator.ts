@@ -64,20 +64,35 @@ function canReportOrder(pairs: PairStore, pairId: string, workerRunId: string, o
 export function stopPair(context: Pick<PairCoordinatorContext, 'store' | 'dataDir'>, pairId: string, error: string): PairState | null {
   const pairs = new PairStore(context.dataDir);
   const state = pairs.readState(pairId);
-  if (!state || state.phase === 'complete' || state.phase === 'stopped') return state;
+  if (!state) return null;
+  if (state.phase === 'complete' || state.phase === 'stopped') {
+    mirrorPairState(context.store, state);
+    clearPairStopRequest(context.store, state.managerRunId);
+    return state;
+  }
   let stopped: PairState;
   try {
     stopped = pairs.transition(pairId, 'stopped', 'manager');
-  } catch {
+  } catch (cause) {
+    if (isTransientLockError(cause)) throw cause;
     stopped = pairs.updateState(pairId, { phase: 'stopped', activeRole: 'manager' });
   }
   mirrorPairState(context.store, stopped);
+  clearPairStopRequest(context.store, stopped.managerRunId);
   context.store.appendEvent(state.managerRunId, {
     type: 'note',
     message: `One & One stopped — ${error}`,
     tone: 'danger',
   });
   return stopped;
+}
+
+function clearPairStopRequest(store: RunStore, managerRunId: string): void {
+  const manager = store.getRun(managerRunId);
+  if (!manager?.dispatch?.pairStopRequested) return;
+  const dispatch = { ...manager.dispatch };
+  delete dispatch.pairStopRequested;
+  store.updateRun(managerRunId, { dispatch });
 }
 
 /**
@@ -106,7 +121,21 @@ export function stopPairForCancellation(
   const state = new PairStore(context.dataDir).readState(pairId);
   if (!state || state.phase === 'complete') return null;
   if (state.phase === 'stopped') return state;
-  return stopPair(context, pairId, `run ${runId} was cancelled`);
+  try {
+    return stopPair(context, pairId, `run ${runId} was cancelled`);
+  } catch (error) {
+    if (!isTransientLockError(error)) throw error;
+    const manager = context.store.getRun(state.managerRunId);
+    if (manager && !manager.dispatch?.pairStopRequested) {
+      context.store.updateRun(manager.id, { dispatch: { ...(manager.dispatch ?? { rootRunId: manager.id }), pairStopRequested: true } });
+      context.store.appendEvent(manager.id, {
+        type: 'note',
+        message: 'One & One stop-all is pending — the shared repository lease will be released before the pair is stopped',
+        tone: 'danger',
+      });
+    }
+    return state;
+  }
 }
 
 export function stopTerminalPair(
@@ -158,7 +187,8 @@ export function relayPairWorkerFailure(context: PairDeliveryContext & { dataDir:
   // A worker the manager already replaced is history; its end must not touch the pair.
   if (state.workerRunId !== runId) return true;
   // A manager the user stopped still owns the pair: the report is saved for its next turn.
-  if (!context.store.getRun(state.managerRunId)) return false;
+  const manager = context.store.getRun(state.managerRunId);
+  if (!manager || manager.dispatch?.pairStopRequested) return false;
   const order = state.currentOrderId ? pairs.getOrder(pairId, state.currentOrderId) : null;
   if (!order) {
     context.store.appendEvent(state.managerRunId, { type: 'note', message: `One & One worker ${runId.slice(0, 8)} ended (${run.status}) with no order in flight — the pair stays open`, tone: 'danger' });
@@ -224,7 +254,7 @@ export function deliverPendingPairReport(context: PairDeliveryContext & { dataDi
   const order = state?.currentOrderId ? pairs.getOrder(pairId, state.currentOrderId) : null;
   if (!state || state.phase !== 'manager_review' || order?.status !== 'reported' || !order.report) return;
   const manager = context.store.getRun(state.managerRunId);
-  if (!manager || manager.status === 'failed' || manager.status === 'cancelled') return;
+  if (!manager || manager.status === 'failed' || manager.status === 'cancelled' || manager.dispatch?.pairStopRequested) return;
   const delivery = order.delivery ?? { attempts: 0 };
   if (delivery.attempts >= 6 || (delivery.nextAttemptAt && Date.parse(delivery.nextAttemptAt) > now)) return;
   if (delivery.deliveredAt && context.active.has(state.managerRunId)) return;
@@ -321,11 +351,13 @@ export async function preparePairContinuation(
   const pairMember = isPairMember(run);
   const pairRoot = isPairRoot(run);
   if (!pairMember && !pairRoot) return { ok: true };
+  if (run?.dispatch?.pairStopRequested) return { ok: false, error: 'One & One stop-all is pending' };
   const pairId = pairMember ? run?.dispatch?.pairMember?.pairId : run?.dispatch?.pair?.pairId;
   if (!pairId) return { ok: false, error: 'One & One membership is missing' };
   const pairs = new PairStore(context.dataDir);
   const state = pairs.readState(pairId);
   if (!state) return { ok: false, error: 'One & One pair state is missing' };
+  if (context.store.getRun(state.managerRunId)?.dispatch?.pairStopRequested) return { ok: false, error: 'One & One stop-all is pending' };
   if (state.phase === 'stopped') return { ok: false, error: 'One & One pair is stopped' };
   // A finished pair's manager is reopened by the user's next message (below); its worker is not.
   if (state.phase === 'complete' && pairMember) return { ok: false, error: 'One & One pair is already complete' };
@@ -373,6 +405,7 @@ export async function finalizePairManager(
   const run = context.store.getRun(runId);
   const pairId = run?.dispatch?.pair?.pairId;
   if (!pairId || !isPairRoot(run)) return { ok: false, error: 'One & One manager state is missing' };
+  if (run.dispatch?.pairStopRequested) return { ok: false, error: 'One & One stop-all is pending' };
   const pairs = new PairStore(context.dataDir);
   const state = pairs.readState(pairId);
   if (!state) return { ok: false, error: 'One & One pair state is missing' };
@@ -415,6 +448,7 @@ export async function parkPairManager(
   const run = context.store.getRun(runId);
   const pairId = run?.dispatch?.pair?.pairId;
   if (!pairId || !isPairRoot(run)) return { ok: false, error: 'One & One manager state is missing' };
+  if (run.dispatch?.pairStopRequested) return { ok: false, error: 'One & One stop-all is pending' };
   const pairs = new PairStore(context.dataDir);
   const state = pairs.readState(pairId);
   if (!state) return { ok: false, error: 'One & One pair state is missing' };
@@ -458,6 +492,7 @@ export async function finishPairManager(
   const run = context.store.getRun(runId);
   const pairId = run?.dispatch?.pair?.pairId;
   if (!pairId || !isPairRoot(run)) return { ok: false, error: 'One & One manager state is missing' };
+  if (run.dispatch?.pairStopRequested) return { ok: false, error: 'One & One stop-all is pending' };
   const pairs = new PairStore(context.dataDir);
   const state = pairs.readState(pairId);
   if (!state) return { ok: false, error: 'One & One pair state is missing' };

@@ -3,7 +3,7 @@ import { autosaveCommit } from '../../git-worktree.ts';
 import { inFlightChildren } from '../../dispatch/engine.ts';
 import { currentCheckExclusions } from './check-steps.ts';
 import { isUnattended } from '../unattended.ts';
-import { isLivePairRoot } from './pair-runtime.ts';
+import { isLivePairRoot, isPairRoot } from './pair-runtime.ts';
 import { DEFAULT_IDLE_TIMEOUT_MINUTES } from '../../workspace/config.ts';
 import type { AskRequest } from '../../core/ask.ts';
 import type { MonitoringActiveRun, MonitoringContext, DispatchTurnResult } from './internal-types.ts';
@@ -106,6 +106,9 @@ export function tryAutonomousNudge(
   //  - the budget brake (Q6 ii): a run that has spent its ceiling stops spending.
   if (dispatchTurn.dispatched || dispatchTurn.overBudget) return false;
   if (dispatchTurn.hasDispatch && ask) return false;
+  // A One & One pair manager is long-lived and interactive: after accepting an order or telling the
+  // user to Finish / assign new work, it may end without ONNI:DONE; nudging it loops endlessly.
+  if (isPairRoot(context.store.getRun(runId))) return false;
   if ((state.autoContinues ?? 0) >= MAX_AUTO_CONTINUES) return false;
   if (state.cancelled) return false;
   // A question repeated verbatim after a nudge is not a preference the agent can settle on

@@ -198,6 +198,17 @@ describe('One & One pair controls', () => {
     expect(store.readEvents(MANAGER_ID).some((event) => event.type === 'pair-order-accepted' && event.note === 'Looks good')).toBe(true);
   });
 
+  it('refuses mutations while a durable stop-all request is waiting for the repository lease', async () => {
+    assignWorker();
+    const order = pairs.enqueueOrder(PAIR_ID, { objective: 'Implement the feature' });
+    pairs.markOrderWorking(PAIR_ID, order.id);
+    pairs.reportOrder(PAIR_ID, order.id, 'Implemented');
+    store.updateRun(MANAGER_ID, { dispatch: { ...(store.getRun(MANAGER_ID)!.dispatch!), pairStopRequested: true } });
+
+    expect(await pairAcceptFor(context, MANAGER_ID, { orderId: order.id })).toEqual({ denied: 'pair stop-all is pending', status: 409 });
+    expect(pairs.getOrder(PAIR_ID, order.id)?.status).toBe('reported');
+  });
+
   it('serializes concurrent HTTP-style mutations without losing messages', async () => {
     assignWorker();
     const results = await Promise.all(Array.from({ length: 12 }, (_, index) =>

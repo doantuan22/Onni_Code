@@ -196,6 +196,17 @@ describe('One & One pair reconciliation', () => {
     expect(delivered).toHaveLength(0);
   });
 
+  it('finishes a durable stop-all request after a repository lease is released', () => {
+    const state = pairs.readState(MANAGER_ID)!;
+    store.updateRun(MANAGER_ID, { dispatch: { rootRunId: MANAGER_ID, pair: state, pairStopRequested: true } });
+
+    reconcileOpenPairs(context(), createPairReconcileMemory());
+
+    expect(pairs.readState(MANAGER_ID)?.phase).toBe('stopped');
+    expect(store.getRun(MANAGER_ID)?.dispatch?.pair?.phase).toBe('stopped');
+    expect(store.getRun(MANAGER_ID)?.dispatch?.pairStopRequested).toBeUndefined();
+  });
+
   it('preserves a waiting worker that still has a live owner', () => {
     store.updateRun(WORKER_ID, { status: 'waiting' });
     live.add(WORKER_ID);

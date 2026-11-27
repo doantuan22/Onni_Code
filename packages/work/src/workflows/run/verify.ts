@@ -117,7 +117,7 @@ async function runPairVerify(context: VerifyContext, caller: RunRecord, target: 
   const pairs = new PairStore(context.dataDir);
   const before = pairs.readState(pairId);
   if (!before || before.managerRunId !== caller.id || before.workerRunId !== target.id
-    || !before.currentOrderId || !['manager_review', 'final_check', 'transitioning'].includes(before.phase)) {
+    || caller.dispatch?.pairStopRequested || !before.currentOrderId || !['manager_review', 'final_check', 'transitioning'].includes(before.phase)) {
     return { denied: 'One & One verification requires the current reported worker order', status: 409 };
   }
   const orderId = before.currentOrderId;
@@ -141,6 +141,9 @@ async function runPairVerify(context: VerifyContext, caller: RunRecord, target: 
           reserve: () => pairs.changeVerificationRuns(pairId, orderId, 1),
           refund: () => pairs.changeVerificationRuns(pairId, orderId, -1) });
       lease?.assertValid();
+      if (context.store.getRun(caller.id)?.dispatch?.pairStopRequested) {
+        return { denied: 'One & One stop-all was requested during verification', status: 409 as const };
+      }
       const after = pairs.readState(pairId);
       if (!after || after.currentOrderId !== before.currentOrderId || after.workerRunId !== target.id
         || !['manager_review', 'final_check', 'transitioning'].includes(after.phase)) {

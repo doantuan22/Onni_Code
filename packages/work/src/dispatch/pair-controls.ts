@@ -95,7 +95,10 @@ function authorizePairCaller(
   return null;
 }
 
-function assertPairMutable(state: PairState): PairControlDenial | null {
+function assertPairMutable(context: PairControlContext, state: PairState): PairControlDenial | null {
+  if (context.store.getRun(state.managerRunId)?.dispatch?.pairStopRequested) {
+    return { denied: 'pair stop-all is pending', status: 409 };
+  }
   if (state.phase === 'stopped' || state.phase === 'complete') {
     return { denied: `pair is ${state.phase}`, status: 409 };
   }
@@ -128,7 +131,7 @@ export function pairMessageFor(
   input: PairMessageInput,
 ): Promise<PairControlResult<PairMessage>> {
   return withPair(context, callerId, (pairs, state, role, actorId): PairControlResult<PairMessage> => {
-    const denied = assertPairMutable(state);
+    const denied = assertPairMutable(context, state);
     if (denied) return denied;
     const parsed = pairMessageInputSchema.parse({
       ...input,
@@ -152,7 +155,7 @@ export function pairProposalFor(
   input: PairProposalInput,
 ): Promise<PairControlResult<PairProposal>> {
   return withPair(context, callerId, (pairs, state, role, actorId): PairControlResult<PairProposal> => {
-    const denied = assertPairMutable(state);
+    const denied = assertPairMutable(context, state);
     if (denied) return denied;
     const parsed = pairProposalInputSchema.parse({
       ...input,
@@ -183,7 +186,7 @@ export function pairDecisionFor(
   input: PairDecisionInput,
 ): Promise<PairControlResult<PairDecision>> {
   return withPair(context, callerId, (pairs, state, role, actorId): PairControlResult<PairDecision> => {
-    const denied = assertPairMutable(state);
+    const denied = assertPairMutable(context, state);
     if (denied) return denied;
     const parsed = pairDecisionInputSchema.parse({
       ...input,
@@ -209,7 +212,7 @@ export function pairAcceptFor(
 ): Promise<PairControlResult<PairOrder>> {
   return withPair(context, callerId, (pairs, state, role, actorId): PairControlResult<PairOrder> => {
     if (role !== 'manager') return { denied: 'only the manager can accept an order', status: 403 };
-    const denied = assertPairMutable(state);
+    const denied = assertPairMutable(context, state);
     if (denied) return denied;
     if (state.phase !== 'manager_review') return { denied: 'orders can be accepted only during manager review', status: 409 };
     if (state.currentOrderId !== input.orderId) return { denied: 'only the current order can be accepted', status: 409 };

@@ -372,7 +372,10 @@ export function handleDispatchTurn(
     let acceptedNow = acceptedViaControl;
     let acceptanceError: string | undefined;
     if (accepted && !acceptedViaControl) {
-      if (state?.phase === 'manager_review' && order?.status === 'reported') {
+      if (run?.dispatch?.pairStopRequested) {
+        acceptanceError = 'pair stop-all is pending';
+        note(`One & One acceptance refused — ${acceptanceError}`, 'danger');
+      } else if (state?.phase === 'manager_review' && order?.status === 'reported') {
         try {
           pairs.acceptOrder(pairId, { orderId: order.id });
           mirrorPairState(context.store, pairs.readState(pairId)!);

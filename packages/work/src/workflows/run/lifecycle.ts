@@ -542,6 +542,9 @@ export function cancelAll(context: LifecycleContext): number {
     if (isTerminalStatus(run.status) && !(run.status === 'failed' && run.autoResumeAt !== undefined)) continue;
     if (context.lifecycle.isBlocked(run.id)) continue;
     ids.push(run.id);
+    context.abortVerification(run.id);
+    const pairRootId = run.dispatch?.pair?.pairId ?? run.dispatch?.pairMember?.peerRunId;
+    if (pairRootId) context.abortVerification(pairRootId);
     if (cancelOne(context, run.id, true)) stopped++;
   }
   // Pairs whose runs already ended: nothing above could cancel them, yet the pair is still open.

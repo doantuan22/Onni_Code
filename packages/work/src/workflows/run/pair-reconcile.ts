@@ -5,6 +5,7 @@ import {
   deliverPendingPairReport,
   PAIR_WORKER_HANDOFF_INCOMPLETE_ERROR,
   relayPairWorkerFailure,
+  stopPair,
   type PairDeliveryContext,
 } from './pair-coordinator.ts';
 import { mirrorPairState } from './pair-runtime.ts';
@@ -52,6 +53,17 @@ export function reconcileOpenPairs(context: PairReconcileContext, memory: PairRe
   for (const manager of context.store.listRuns()) {
     const pair = manager.dispatch?.pair;
     if (!pair || manager.dispatch?.rootRunId !== manager.id) continue;
+    if (manager.dispatch?.pairStopRequested) {
+      try {
+        const state = pairs.readState(pair.pairId);
+        if (state && state.phase !== 'stopped' && state.phase !== 'complete') {
+          stopPair(context, pair.pairId, 'stop-all was requested while the pair repository lease was held');
+        } else if (state) {
+          stopPair(context, pair.pairId, 'stop-all was requested');
+        }
+      } catch { /* retry after the shared-checkout lease is released */ }
+      continue;
+    }
     if (pair.phase === 'stopped' || pair.phase === 'complete' || pair.phase === 'user_wait') continue;
     try {
       reconcileWorker(context, memory, pairs, manager.id, now, seen);

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,8 @@ describe('One & One shared-checkout verification', () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'onni-pair-verify-repo-'));
-    dataDir = mkdtempSync(join(tmpdir(), 'onni-pair-verify-data-'));
+    dataDir = join(root, '.ai', 'onni');
+    mkdirSync(dataDir, { recursive: true });
     git('init', '-q', '-b', 'dev');
     git('config', 'user.name', 'Onni Test');
     git('config', 'user.email', 'test@onni.local');
@@ -63,7 +64,6 @@ describe('One & One shared-checkout verification', () => {
     store.flush();
     vi.unstubAllEnvs();
     await removeTempDir(root);
-    await removeTempDir(dataDir);
   });
 
   function reportOrder(): string {
@@ -149,6 +149,37 @@ describe('One & One shared-checkout verification', () => {
     expect(await verifyFor(context, M, { target: W })).toMatchObject({ state: 'passed' });
     expect(await verifyFor(context, M, { target: W })).toMatchObject({ status: 409 });
     expect(() => pairs.acceptOrder(M, { orderId })).toThrow(/unavailable/i);
+  });
+
+  it('durably honors stop-all from outside the verification lease context', async () => {
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    runCommand.mockImplementation((options) => new Promise((resolve) => {
+      started();
+      const finish = () => resolve({ ...success, exitCode: null, aborted: true });
+      if (options.signal?.aborted) finish();
+      else options.signal?.addEventListener('abort', finish, { once: true });
+    }));
+    const manager = new RunManager(store, root, { semaphore: new WorkspaceSemaphore({ initial: { maxParallel: 0 } }),
+      verifyDeps: { runCommand, resolveBash, env: () => process.env } });
+    expect(pairs.readState(M)).toMatchObject({ phase: 'manager_review', currentOrderId: orderId, workerRunId: W });
+    store.updateRun(M, { status: 'running' });
+    const active = (manager as unknown as { active: Map<string, object> }).active;
+    active.set(M, { ownerToken: Symbol('manager'), cancelled: false, interrupt: () => {}, cwd: root, sessionEverOpened: false });
+    const pending = manager.verifyFor(M, { target: W });
+    try {
+      await Promise.race([running, pending.then((result) => { throw new Error(`verify settled before check started: ${JSON.stringify(result)}`); })]);
+      expect(() => manager.cancelAll()).not.toThrow();
+      expect(store.getRun(M)?.dispatch).toMatchObject({ pairStopRequested: true });
+      expect(await pending).toMatchObject({ status: 409 });
+      manager.reconcilePairs();
+      expect(pairs.readState(M)?.phase).toBe('stopped');
+      expect(store.getRun(M)?.dispatch?.pair?.phase).toBe('stopped');
+      expect(pairs.getOrder(M, orderId)?.verification?.state).not.toBe('passed');
+    } finally {
+      manager.dispose();
+      await pending;
+    }
   });
 
 });

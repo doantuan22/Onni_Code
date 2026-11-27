@@ -2983,7 +2983,7 @@ export class RunManager {
     if (!run || !isPairRoot(run)) return { error: 'not a One & One pair' };
     if (run.status !== 'waiting') return { error: 'One & One can be finished only while it waits for you' };
     const phase = run.dispatch?.pair?.phase;
-    if (phase !== 'planning' && phase !== 'user_wait') {
+    if (phase !== 'planning' && phase !== 'user_wait' && phase !== 'final_check') {
       return { error: 'One & One cannot finish while an order is still in flight' };
     }
     const active = this.active.get(runId);

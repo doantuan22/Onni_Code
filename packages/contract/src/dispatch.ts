@@ -616,6 +616,8 @@ export const dispatchSchema = z.object({
   rootRunId: z.string(),
   /** Bounded One & One coordinator state on the root; full history lives in the pair store. */
   pair: pairStateSchema.optional(),
+  /** Durable Stop all intent when the shared-checkout lease delays the pair phase write. */
+  pairStopRequested: z.boolean().optional(),
   /** Membership of the persistent One & One worker. */
   pairMember: pairMemberSchema.optional(),
   /** On a worker started under a roster: which roster entry it occupies (`backend:model`). */

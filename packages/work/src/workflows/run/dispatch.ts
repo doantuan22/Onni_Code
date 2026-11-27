@@ -518,6 +518,7 @@ function dispatchPairOrder(
 ): { id: string; pair?: PairDispatchResult } | { refused: string } {
   const pair = parent.dispatch?.pair;
   if (!pair || parent.id !== rootRunId) return { refused: 'Only the One & One manager may issue orders' };
+  if (parent.dispatch?.pairStopRequested) return { refused: 'One & One stop-all is pending' };
   if (input.after?.length) return { refused: 'One & One has one worker and does not support --after dependencies' };
   if (preflightOnly) return { id: '' };
   const pairs = new PairStore(context.dataDir);

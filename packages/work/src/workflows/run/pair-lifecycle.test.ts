@@ -11,8 +11,9 @@ import { WorkspaceSemaphore } from '../../workspace/semaphore.ts';
 import { RunManager } from '../run.ts';
 import { initializePair, mirrorPairState } from './pair-runtime.ts';
 import { deliverPairPeerText } from './pair-coordinator.ts';
+import { tryAutonomousNudge } from './monitoring.ts';
 import { recover } from './lifecycle.ts';
-import type { LifecycleContext } from './internal-types.ts';
+import type { LifecycleContext, MonitoringActiveRun, MonitoringContext } from './internal-types.ts';
 
 const MANAGER_ID = '11111111-1111-1111-1111-111111111111';
 const WORKER_ID = '22222222-2222-2222-2222-222222222222';
@@ -406,5 +407,92 @@ describe('One & One terminal lifecycle', () => {
       sessionId: 'manager-session',
       prompt: 'One & One worker report',
     });
+  });
+
+  it('never sends the autonomous nudge to a One & One manager after acceptance, while still nudging the worker', () => {
+    const order = pairs.getOrder(MANAGER_ID, pairs.readState(MANAGER_ID)!.currentOrderId!)!;
+    pairs.reportOrder(MANAGER_ID, order.id, 'Implemented and verified');
+    pairs.recordVerification(MANAGER_ID, order.id, { state: 'passed', checkpointSha: git(root, 'rev-parse', 'HEAD'), at: new Date().toISOString() });
+    pairs.acceptOrder(MANAGER_ID, { orderId: order.id });
+    mirrorPairState(store, pairs.readState(MANAGER_ID)!);
+
+    const sendMessage = vi.fn(() => true);
+    const monitoringContext = {
+      store,
+      semaphore: new WorkspaceSemaphore({ initial: { maxParallel: 0 } }),
+      active: new Map(),
+      monitoring: new Set(),
+      dataDir,
+      deliverMessage: vi.fn(() => false),
+      enterMonitoring: vi.fn(),
+      leaveMonitoring: vi.fn(),
+      parkMonitorAsWaiting: vi.fn(),
+      armIdleTimer: vi.fn(),
+      releaseSlot: vi.fn(),
+    } as unknown as MonitoringContext;
+    const session = {
+      open: true,
+      sendMessage,
+      end: vi.fn(),
+      interrupt: vi.fn(async () => {}),
+    } as unknown as NonNullable<MonitoringActiveRun['session']>;
+    const managerState: MonitoringActiveRun = {
+      autonomous: true,
+      cancelled: false,
+      autoContinues: 0,
+      cwd: root,
+      autosaveExcludedPaths: new Map(),
+      checkInProgress: false,
+      autosaveCheckpointBlocked: false,
+      session,
+    };
+    const workerState: MonitoringActiveRun = {
+      autonomous: true,
+      cancelled: false,
+      autoContinues: 0,
+      cwd: root,
+      autosaveExcludedPaths: new Map(),
+      checkInProgress: false,
+      autosaveCheckpointBlocked: false,
+      session,
+    };
+
+    const nudgedManager = tryAutonomousNudge(
+      monitoringContext,
+      MANAGER_ID,
+      managerState,
+      'task',
+      null,
+      { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false },
+    );
+    expect(nudgedManager).toBe(false);
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    const nudgedWorker = tryAutonomousNudge(
+      monitoringContext,
+      WORKER_ID,
+      workerState,
+      'task',
+      null,
+      { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false },
+    );
+    expect(nudgedWorker).toBe(true);
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
+  it('finishes a One & One pair parked at waiting in final_check after acceptance', async () => {
+    const order = pairs.getOrder(MANAGER_ID, pairs.readState(MANAGER_ID)!.currentOrderId!)!;
+    pairs.reportOrder(MANAGER_ID, order.id, 'Implemented and verified');
+    pairs.recordVerification(MANAGER_ID, order.id, { state: 'passed', checkpointSha: git(root, 'rev-parse', 'HEAD'), at: new Date().toISOString() });
+    pairs.acceptOrder(MANAGER_ID, { orderId: order.id });
+    mirrorPairState(store, pairs.readState(MANAGER_ID)!);
+    active.delete(MANAGER_ID);
+    store.updateRun(MANAGER_ID, { status: 'waiting', activity: undefined });
+
+    const finished = await manager.finishPair(MANAGER_ID);
+
+    expect(finished).toEqual({ ok: true });
+    expect(pairs.readState(MANAGER_ID)?.phase).toBe('complete');
+    expect(store.getRun(MANAGER_ID)?.status).toBe('done');
   });
 });

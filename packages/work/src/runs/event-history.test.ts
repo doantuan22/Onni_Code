@@ -7,6 +7,7 @@ import type { RunEvent } from '@onni/contract';
 import {
   HistoryCursorError,
   __clearContextCacheForTests,
+  __clearHistoryCacheForTests,
   canonicalSessionItems,
   deriveRunContextEvents,
   readEventsAfterLiveCursor,
@@ -28,6 +29,7 @@ function fixture(events: Array<Partial<RunEvent> & Pick<RunEvent, 'seq' | 'type'
 }
 
 afterEach(() => {
+  __clearHistoryCacheForTests();
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
@@ -281,12 +283,147 @@ describe('readRunHistoryPage', () => {
     expect(older.events.map(({ seq }) => seq)).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
   });
 
+  it('projects a long tool turn without retaining all raw outputs, then pages from its offset cache', async () => {
+    const file = fixture([
+      { seq: 1, type: 'turn.started', turnId: 'long' },
+      ...Array.from({ length: 8_000 }, (_, index) => ({
+        seq: index + 2, type: 'item.completed',
+        item: { kind: 'tool', id: `tool-${index}`, output: 'x'.repeat(1_024), status: 'completed' },
+      })),
+    ]);
+    const reads: Array<{ bytesRead: number; retainedEvents: number }> = [];
+    const newest = await readRunHistoryPage(file, undefined, value => reads.push(value));
+    const older = await readRunHistoryPage(file, newest.olderCursor, value => reads.push(value));
+    const forward = await readRunHistoryPage(file, older.newerCursor, value => reads.push(value));
+    expect(newest.itemCount).toBe(100);
+    expect(older.events.filter(({ type }) => type === 'item.completed').map(({ seq }) => seq))
+      .toEqual(Array.from({ length: 100 }, (_, index) => index + 7_802));
+    expect(forward.events).toEqual(newest.events);
+    expect(reads.every(({ retainedEvents }) => retainedEvents < 300)).toBe(true);
+    expect(reads[1]!.bytesRead).toBeLessThan(400 * 1024);
+    expect(reads[2]!.bytesRead).toBeLessThan(400 * 1024);
+  });
+
+  it('starts forward pages near their turn boundary rather than replaying the older archive', async () => {
+    const file = fixture(Array.from({ length: 2_000 }, (_, index) => ([
+      { seq: index * 2 + 1, type: 'turn.started', turnId: `t-${index}` },
+      { seq: index * 2 + 2, type: 'note', message: 'x'.repeat(1_024) },
+    ])).flat());
+    const newest = await readRunHistoryPage(file);
+    const older = await readRunHistoryPage(file, newest.olderCursor);
+    __clearHistoryCacheForTests();
+    let bytes = 0;
+    const forward = await readRunHistoryPage(file, older.newerCursor, value => { bytes = value.bytesRead; });
+    expect(forward.events.filter(({ type }) => type === 'note'))
+      .toEqual(newest.events.filter(({ type }) => type === 'note'));
+    expect(bytes).toBeLessThan(400 * 1024);
+  });
+
+  it('uses complete mixed-turn evidence on both sides of a page after cache eviction', async () => {
+    const file = fixture([
+      { seq: 1, type: 'turn.started', turnId: 'mixed' },
+      ...Array.from({ length: 50 }, (_, i) => ({ seq: i + 2, type: 'note', message: `note ${i}` })),
+      ...Array.from({ length: 150 }, (_, i) => ({ seq: i + 52, type: 'text', text: `message ${i}` })),
+      ...Array.from({ length: 150 }, (_, i) => ({
+        seq: i + 202, type: 'item.completed',
+        item: { kind: 'message', id: `m-${i}`, role: 'assistant', text: `message ${i}` },
+      })),
+    ]);
+    const newest = await readRunHistoryPage(file);
+    __clearHistoryCacheForTests();
+    const older = await readRunHistoryPage(file, newest.olderCursor);
+    expect(older.itemCount).toBe(100);
+    expect(older.hasOlder).toBe(false);
+    expect(canonicalSessionItems(older.events)).toHaveLength(100);
+    expect(older.events.some(event => event.type === 'text')).toBe(false);
+    expect(older.events.filter(event => event.type === 'note')).toHaveLength(50);
+    __clearHistoryCacheForTests();
+    const forward = await readRunHistoryPage(file, older.newerCursor);
+    expect(forward.events).toEqual(newest.events);
+  });
+
+  it('preserves lifecycle completion when a page splits a turn with interleaved items', async () => {
+    const file = fixture([
+      { seq: 1, type: 'turn.started', turnId: 'interleaved' },
+      ...Array.from({ length: 150 }, (_, i) => ({
+        seq: i + 2, type: 'item.started', item: { kind: 'tool', id: `t-${i}`, status: 'running' },
+      })),
+      ...Array.from({ length: 150 }, (_, i) => ({
+        seq: i + 152, type: 'item.completed', item: { kind: 'tool', id: `t-${i}`, status: 'completed', output: `done ${i}` },
+      })),
+    ]);
+    const newest = await readRunHistoryPage(file);
+    __clearHistoryCacheForTests();
+    const older = await readRunHistoryPage(file, newest.olderCursor);
+    expect(older.itemCount).toBe(50);
+    expect(canonicalSessionItems(older.events)).toHaveLength(50);
+    expect(older.events.filter(event => event.type === 'item.completed')).toHaveLength(50);
+    expect(older.events.some(event => (event.item as { id?: string } | undefined)?.id === 't-50')).toBe(false);
+    __clearHistoryCacheForTests();
+    expect((await readRunHistoryPage(file, older.newerCursor)).events).toEqual(newest.events);
+  });
+
+  it('bounds repeated lifecycle snapshots and bookkeeping while retaining final output and turn completion', async () => {
+    const file = fixture([
+      { seq: 1, type: 'turn.started', turnId: 'long' },
+      { seq: 2, type: 'item.started', item: { kind: 'tool', id: 'one', status: 'running' } },
+      ...Array.from({ length: 2_000 }, (_, i) => ([
+        { seq: i * 2 + 3, type: 'item.updated', item: { kind: 'tool', id: 'one', output: 'x'.repeat(1_024), status: 'running' } },
+        { seq: i * 2 + 4, type: 'usage.updated', usage: { total: i } },
+      ])).flat(),
+      { seq: 4_003, type: 'item.completed', item: { kind: 'tool', id: 'one', output: 'final', status: 'completed' } },
+      { seq: 4_004, type: 'turn.completed', turnId: 'long', stopReason: 'end_turn' },
+    ]);
+    const page = await readRunHistoryPage(file);
+    expect(page.itemCount).toBe(1);
+    expect(page.events.map(event => event.seq)).toEqual([1, 2, 4_003, 4_004]);
+    expect(page.events.find(event => event.seq === 4_003)?.item).toMatchObject({ output: 'final' });
+  });
+
+  it('bounds the projection cache by LRU entry count', async () => {
+    const files = Array.from({ length: 33 }, () => fixture([
+      { seq: 1, type: 'turn.started', turnId: 't' },
+      ...Array.from({ length: 300 }, (_, i) => ({ seq: i + 2, type: 'note', message: 'x'.repeat(1_024) })),
+    ]));
+    for (const file of files) await readRunHistoryPage(file);
+    const reads: number[] = [];
+    await readRunHistoryPage(files[32]!, undefined, value => reads.push(value.bytesRead));
+    await readRunHistoryPage(files[0]!, undefined, value => reads.push(value.bytesRead));
+    expect(reads[0]).toBeLessThan(statSync(files[32]!).size);
+    expect(reads[1]).toBeGreaterThan(statSync(files[0]!).size);
+  });
+
+  it('evicts projections by retained bytes as well as entry count', async () => {
+    const files = Array.from({ length: 3 }, () => fixture([
+      { seq: 1, type: 'item.completed', item: { kind: 'message', id: 'large', role: 'assistant', text: 'x'.repeat(2 * 1024 * 1024) } },
+      { seq: 2, type: 'note', message: 'tail' },
+    ]));
+    for (const file of files) await readRunHistoryPage(file);
+    const reads: number[] = [];
+    await readRunHistoryPage(files[2]!, undefined, value => reads.push(value.bytesRead));
+    await readRunHistoryPage(files[0]!, undefined, value => reads.push(value.bytesRead));
+    expect(reads[0]).toBeLessThan(3 * 1024 * 1024);
+    expect(reads[1]).toBeGreaterThan(3 * 1024 * 1024);
+  });
+
+  it('invalidates an offset projection after append or replacement and never shares returned payloads', async () => {
+    const file = fixture([{ seq: 1, type: 'note', message: 'initial' }]);
+    const first = await readRunHistoryPage(file);
+    first.events[0]!.message = 'edited by caller';
+    expect((await readRunHistoryPage(file)).events[0]?.message).toBe('initial');
+    appendFileSync(file, `${JSON.stringify({ seq: 2, ts: 'x', type: 'note', message: 'appended' })}\n`);
+    expect((await readRunHistoryPage(file)).events.map(event => event.seq)).toEqual([1, 2]);
+    writeFileSync(file, `${JSON.stringify({ seq: 1, ts: 'x', type: 'note', message: 'replaced' })}\n`);
+    expect((await readRunHistoryPage(file)).events.map(event => event.message)).toEqual(['replaced']);
+  });
+
   it.each(['older', 'newer'] as const)('propagates cancellation during an active %s scan', async (direction) => {
     const file = fixture(Array.from({ length: 250 }, (_, index) => ({
       seq: index + 1, type: 'note', message: 'x'.repeat(1_024),
     })));
     const newest = await readRunHistoryPage(file);
     const older = await readRunHistoryPage(file, newest.olderCursor);
+    __clearHistoryCacheForTests();
     const controller = new AbortController();
     const check = controller.signal.throwIfAborted.bind(controller.signal);
     let checks = 0;

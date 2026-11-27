@@ -413,12 +413,7 @@ export async function landingPolicy(
 
 /** The most recent thing the user asked this task for — context for a commit message. */
 export function latestRequest(ctx: SettlementContext, runId: string): string | undefined {
-  const events = ctx.store.readEvents(runId);
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i] as { type?: string; text?: unknown };
-    if (event.type === 'user-message' && typeof event.text === 'string' && event.text.trim()) return event.text;
-  }
-  return ctx.store.getRun(runId)?.task;
+  return ctx.store.readLatestUserMessage(runId) ?? ctx.store.getRun(runId)?.task;
 }
 
 /**

@@ -7,6 +7,7 @@ import { hostname, uptime } from 'node:os';
 import {
   appendFileSync,
   closeSync,
+  createReadStream,
   existsSync,
   fstatSync,
   mkdirSync,
@@ -21,6 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createInterface } from 'node:readline';
 import { z } from 'zod';
 
 export const SAFE_RUN_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
@@ -2111,6 +2113,77 @@ export class RunStore extends EventEmitter {
     return readEventsTailFromPath(filePath, count, resolve(this.dataDir, 'runs'));
   }
 
+  /** Audit P4: scan backwards until the request, even when a long tool turn exceeds the peek cap. */
+  readLatestUserMessage(runId: string): string | undefined {
+    const path = resolveRunEventsPath(this.dataDir, runId);
+    if (!path) return undefined;
+    let fd: number | undefined;
+    try {
+      fd = openSync(path, 'r');
+      let pos = fstatSync(fd).size;
+      let suffix = Buffer.alloc(0);
+      while (pos > 0) {
+        const length = Math.min(pos, 64 * 1024);
+        pos -= length;
+        const chunk = Buffer.allocUnsafe(length);
+        const read = readSync(fd, chunk, 0, length, pos);
+        const bytes = Buffer.concat([chunk.subarray(0, read), suffix]);
+        const boundary = pos === 0 ? -1 : bytes.indexOf(0x0a);
+        if (boundary === -1 && pos > 0) { suffix = bytes; continue; }
+        const lines = bytes.subarray(boundary + 1).toString('utf8').split('\n');
+        suffix = boundary === -1 ? Buffer.alloc(0) : Buffer.from(bytes.subarray(0, boundary));
+        for (let i = lines.length - 1; i >= 0; i--) {
+          try {
+            const event = JSON.parse(lines[i]!) as RunEvent;
+            if (event?.type === 'user-message' && typeof event.text === 'string' && event.text.trim()) return event.text;
+          } catch { /* Ignore torn records, as readEvents does. */ }
+        }
+      }
+    } catch { /* Missing/unreadable history falls back to the original task. */ }
+    finally { if (fd !== undefined) closeSync(fd); }
+    return undefined;
+  }
+
+  /** Audit P4: stream past tools/deltas, retaining the useful conversation instead of the file.
+   * Compact context promises every user instruction; assistant history has a 60k character budget. */
+  async readContinuationEvents(runId: string, excludeStepId?: string): Promise<RunEvent[]> {
+    const path = resolveRunEventsPath(this.dataDir, runId);
+    if (!path) return [];
+    const users: RunEvent[] = [];
+    const legacy: RunEvent[] = [];
+    const messages: RunEvent[] = [];
+    let legacyChars = 0;
+    let messageChars = 0;
+    const textOf = (event: RunEvent) => event.type === 'text' ? event.text as string : (event.item as { text: string }).text;
+    const retain = (events: RunEvent[], event: RunEvent, chars: number): number => {
+      events.push(event);
+      chars += textOf(event).length;
+      // Keep one boundary message so the context builder still records truncation.
+      while (events.length > 1 && chars - textOf(events[0]!).length > 60_000) chars -= textOf(events.shift()!).length;
+      return chars;
+    };
+    const stream = createReadStream(path, { encoding: 'utf8' });
+    const lines = createInterface({ input: stream, crlfDelay: Infinity });
+    try {
+      for await (const line of lines) {
+        let event: RunEvent;
+        try { event = JSON.parse(line) as RunEvent; } catch { continue; }
+        if (!event || (excludeStepId !== undefined && event.stepId === excludeStepId)) continue;
+        if (event.type === 'user-message') users.push(event);
+        else if (event.type === 'text' && typeof event.text === 'string' && event.text.trim()) {
+          legacyChars = retain(legacy, event, legacyChars);
+        } else if (event.type === 'item.completed' && event.item && typeof event.item === 'object') {
+          const item = event.item as { kind?: unknown; role?: unknown; text?: unknown };
+          if (item.kind === 'message' && item.role !== 'user' && typeof item.text === 'string' && item.text.trim()) {
+            messageChars = retain(messages, event, messageChars);
+          }
+        }
+      }
+    } catch { /* Preserve any readable prefix on an I/O error. */ }
+    finally { lines.close(); stream.destroy(); }
+    return [...users, ...legacy, ...messages].sort((a, b) => a.seq - b.seq);
+  }
+
   /** Derive preview cheaply from the last assistant text snippet (<=280 chars) in the run store. */
   getRunPreview(runId: string): string | undefined {
     if (!resolveRunEventsPath(this.dataDir, runId)) return undefined;
@@ -2276,21 +2349,25 @@ export class RunStore extends EventEmitter {
     return this.runs.delete(id);
   }
 
-  /** A live run, its dispatch parent/root, and both historical One & One peers are never pruned:
-   *  the manager still writes to live parents, and pair history must not outlive half its records.
-   *  The cap is a soft bound — pinned runs count toward it but never leave. */
+  /** Live trees and open pairs are protected; settled pair peers age out together (audit P8).
+   * The cap stays soft at a pair boundary, never an exemption for all historical pairs. */
   private pruneOldRuns(): void {
     const all = this.listRuns();
     const pinned = new Set<string>();
+    const peers = new Map<string, string>();
     for (const run of all) {
       if (run.dispatch?.pair) {
-        pinned.add(run.id);
-        if (run.dispatch.pair.workerRunId) pinned.add(run.dispatch.pair.workerRunId);
+        const pair = run.dispatch.pair;
+        if (pair.workerRunId) {
+          peers.set(run.id, pair.workerRunId);
+          peers.set(pair.workerRunId, run.id);
+        }
+        if (!['complete', 'stopped'].includes(pair.phase) || !['done', 'failed', 'cancelled'].includes(run.status)) pinned.add(run.id);
       }
       if (run.dispatch?.pairMember) {
-        pinned.add(run.id);
-        pinned.add(run.dispatch.pairMember.peerRunId);
-        if (run.dispatch.rootRunId) pinned.add(run.dispatch.rootRunId);
+        peers.set(run.id, run.dispatch.pairMember.peerRunId);
+        peers.set(run.dispatch.pairMember.peerRunId, run.id);
+        if (!['done', 'failed', 'cancelled'].includes(run.status)) pinned.add(run.id);
       }
       if (!LIVE_STATUSES.has(run.status)) continue;
       pinned.add(run.id);
@@ -2301,7 +2378,10 @@ export class RunStore extends EventEmitter {
       ...all.filter((r) => !r.archived).slice(keepLimit('ONNI_RUNS_KEEP', DEFAULT_RUNS_KEPT)),
       ...all.filter((r) => r.archived).slice(keepLimit('ONNI_ARCHIVED_RUNS_KEEP', DEFAULT_ARCHIVED_KEPT)),
     ].filter((r) => !pinned.has(r.id));
+    const staleIds = new Set(stalePool.map(run => run.id));
     for (const stale of stalePool) {
+      const peerId = peers.get(stale.id);
+      if (peerId && !staleIds.has(peerId)) continue;
       this.forget(stale.id);
       try {
         rmSync(this.eventsPath(stale.id), { force: true });

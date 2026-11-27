@@ -247,6 +247,8 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
     });
     store.appendEvent(id, { type: 'user-message', text: 'first fix the API' });
     store.appendEvent(id, { type: 'text', text: 'The API is fixed; UI remains.' });
+    const fullRead = vi.spyOn(store, 'readEvents');
+    const conversationRead = vi.spyOn(store, 'readContinuationEvents');
 
     expect(manager!.continueRun(id, { text: 'keep going', runner: 'claude' })).toEqual({ ok: true });
     const spec = await specAt(0);
@@ -262,6 +264,8 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
     expect(spec.userPrompt).toContain('User:\nfirst fix the API');
     expect(spec.userPrompt).toContain('Assistant:\nThe API is fixed; UI remains.');
     expect(spec.userPrompt).toContain('## New user instruction\nkeep going');
+    expect(conversationRead).toHaveBeenCalledWith(id);
+    expect(fullRead).not.toHaveBeenCalled();
     await settled(id);
   });
 

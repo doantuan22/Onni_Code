@@ -104,6 +104,8 @@ describe('Continue on a Claude session whose transcript is gone', { timeout: 20_
 
   it('continues in a fresh session seeded with the saved context instead of failing', async () => {
     const runId = terminalRun();
+    const fullRead = vi.spyOn(store, 'readEvents');
+    const conversationRead = vi.spyOn(store, 'readContinuationEvents');
     expect(manager!.continueRun(runId, { text: 'keep going', runner: 'claude' })).toEqual({ ok: true });
 
     expect(await settled(runId)).not.toBe('failed');
@@ -122,6 +124,8 @@ describe('Continue on a Claude session whose transcript is gone', { timeout: 20_
     expect(fresh.userPrompt).toContain('## New user instruction\nkeep going');
     // The new instruction rides once, as the instruction — not also inside the history.
     expect(fresh.userPrompt.split('keep going')).toHaveLength(2);
+    expect(conversationRead).toHaveBeenCalledWith(runId, 'continue-1');
+    expect(fullRead).not.toHaveBeenCalled();
 
     const step = store.getRun(runId)?.steps.find((s) => s.id === 'continue-1');
     expect(step?.sessionId).toBe(fresh.sessionId);

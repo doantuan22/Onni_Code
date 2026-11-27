@@ -16,7 +16,7 @@ import {
   useRuns,
 } from '@/api/queries'
 import { useRunHistory, type RunHistoryState } from '@/api/run-history'
-import type { ApiRun } from '@onni/api-client'
+import type { ApiRun, RunEvent } from '@onni/api-client'
 import { CenteredState } from '@/components/centered-state'
 import { TaskLifecycleCard } from '@/components/worktree-lifecycle-operation'
 import { StatusDot } from '@/components/status-dot'
@@ -61,10 +61,11 @@ import {
 } from './session-transcript'
 import {
   latestPlanEntries,
-  reduceThread,
+  reduceThreadDelta,
   threadFilePaths,
   threadFooter,
   type ThreadAsk,
+  type ThreadReduceOptions,
   type ThreadState,
 } from './thread-state'
 
@@ -86,13 +87,26 @@ export function TaskThreadRoute() {
   const run = useRun(id)
   const history = useRunHistory(id)
   const runStatus = run.data?.status
+  const visibleThreadRef = useRef<{ runId: string | undefined; events: readonly RunEvent[]; options: ThreadReduceOptions; state: ThreadState } | undefined>(undefined)
+  const currentThreadRef = useRef<{ runId: string | undefined; events: readonly RunEvent[]; options: ThreadReduceOptions; state: ThreadState } | undefined>(undefined)
+  const reduceOptions = { activeTurn: runStatus === 'running', runner: run.data?.runner }
   const thread = useMemo(
-    () => reduceThread(history.visibleEvents, { activeTurn: runStatus === 'running', runner: run.data?.runner }),
-    [history.visibleEvents, runStatus, run.data?.runner],
+    () => {
+      const previous = visibleThreadRef.current?.runId === id ? visibleThreadRef.current : undefined
+      const state = reduceThreadDelta(previous?.events, previous?.state, previous?.options, history.visibleEvents, reduceOptions)
+      visibleThreadRef.current = { runId: id, events: history.visibleEvents, options: reduceOptions, state }
+      return state
+    },
+    [history.visibleEvents, reduceOptions.activeTurn, reduceOptions.runner],
   )
   const currentThread = useMemo(
-    () => reduceThread(history.currentEvents, { activeTurn: runStatus === 'running', runner: run.data?.runner }),
-    [history.currentEvents, runStatus, run.data?.runner],
+    () => {
+      const previous = currentThreadRef.current?.runId === id ? currentThreadRef.current : undefined
+      const state = reduceThreadDelta(previous?.events, previous?.state, previous?.options, history.currentEvents, reduceOptions)
+      currentThreadRef.current = { runId: id, events: history.currentEvents, options: reduceOptions, state }
+      return state
+    },
+    [history.currentEvents, reduceOptions.activeTurn, reduceOptions.runner],
   )
 
   // Read receipt (#unread-done-items): opening a finished task's thread marks it read — the same
@@ -301,9 +315,21 @@ export function ThreadView({
     [queued, patchRunAsync, editQueuedAsync, removeQueuedAsync],
   )
 
-  const sections = useMemo(() => mainTranscriptSections(run, thread), [run, thread])
+  const sectionsRef = useRef<{ runId: string; run: ApiRun; thread: ThreadState; sections: ReturnType<typeof mainTranscriptSections> } | undefined>(undefined)
+  const sections = useMemo(() => {
+    const previous = sectionsRef.current?.runId === run.id ? sectionsRef.current.sections : undefined
+    const next = mainTranscriptSections(run, thread, previous)
+    sectionsRef.current = { runId: run.id, run, thread, sections: next }
+    return next
+  }, [run, thread])
   // The pair status is NOT a transcript row: it has its own page (`/tasks/:id/one-and-one`).
-  const rows = useMemo(() => buildTranscriptRows(sections, run.id), [sections, run.id])
+  const rowsRef = useRef<{ runId: string; rows: ReturnType<typeof buildTranscriptRows> } | undefined>(undefined)
+  const rows = useMemo(() => {
+    const previous = rowsRef.current?.runId === run.id ? rowsRef.current.rows : undefined
+    const next = buildTranscriptRows(sections, run.id, previous)
+    rowsRef.current = { runId: run.id, rows: next }
+    return next
+  }, [sections, run.id])
   const renderAsk = useCallback((ask: ThreadAsk) => <AskCard ask={ask} run={run} />, [run])
   const messageActions = useMemo<Readonly<Record<string, TranscriptMessageActions>> | undefined>(() => {
     if (edit === undefined) return undefined

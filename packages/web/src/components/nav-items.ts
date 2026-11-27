@@ -8,7 +8,6 @@ import {
   WorkflowIcon,
   ZapIcon,
   TicketIcon,
-  MessagesSquareIcon,
 } from 'lucide-react'
 import type { ComponentType, SVGProps } from 'react'
 import type { TrackerKind } from '@onni/api-client'
@@ -54,7 +53,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/github', label: 'GitHub', icon: GithubIcon, match: ['/github'], forge: true },
   { to: '/tracker', label: 'Tracker', icon: TicketIcon, match: ['/tracker'], tracker: true },
   { to: '/automations', label: 'Automations', icon: ZapIcon, match: ['/automations'], automations: true },
-  { to: '/meetings', label: 'Meetings', icon: MessagesSquareIcon, match: ['/meetings'] },
   { to: '/terminal', label: 'Terminal', icon: SquareTerminalIcon, match: ['/terminal'] },
   { to: '/skills', label: 'Skills', icon: SparklesIcon, match: ['/skills'] },
   { to: '/workflows', label: 'Workflows', icon: WorkflowIcon, match: ['/workflows'] },

@@ -4,6 +4,7 @@ import {
   FolderPlusIcon,
   LayersIcon,
   LayoutDashboardIcon,
+  MessagesSquareIcon,
   MenuIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -552,6 +553,7 @@ function SidebarContent({
           (SIDEBAR_SECTION_LINK_CLASS) because they stack directly against each other. */}
       <div className="shrink-0 px-2">
         <DashboardLink onNavigate={onNavigate} />
+        <MeetingsLink onNavigate={onNavigate} />
       </div>
       {projectGroups ? (
         <>
@@ -760,6 +762,16 @@ function RailSidebarContent({
             <LayoutDashboardIcon className="size-4" aria-hidden="true" />
           </RouterLink>
         </IconTooltip>
+        <IconTooltip label={t('Meetings')} side="right">
+          <RouterLink
+            to="/meetings"
+            data-slot="rail-meetings-link"
+            aria-label={t('Meetings')}
+            className="flex size-8 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <MessagesSquareIcon className="size-4" aria-hidden="true" />
+          </RouterLink>
+        </IconTooltip>
         {primaryItems.map(railLink)}
       </nav>
 
@@ -818,6 +830,26 @@ function DashboardLink({ onNavigate }: { onNavigate?: () => void }) {
         <>
           <LayoutDashboardIcon className={sidebarSectionIconClass(isActive)} aria-hidden="true" />
           {t('Dashboard')}
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+/** The way into the workspace-level Meetings room list (`/meetings`); same skin as Dashboard. */
+function MeetingsLink({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useI18n()
+  return (
+    <NavLink
+      to="/meetings"
+      data-slot="meetings-link"
+      onClick={onNavigate}
+      className={({ isActive }) => cn(SIDEBAR_SECTION_LINK_CLASS, isActive && 'bg-muted')}
+    >
+      {({ isActive }) => (
+        <>
+          <MessagesSquareIcon className={sidebarSectionIconClass(isActive)} aria-hidden="true" />
+          {t('Meetings')}
         </>
       )}
     </NavLink>

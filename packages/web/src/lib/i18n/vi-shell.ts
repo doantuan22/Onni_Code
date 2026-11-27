@@ -12,6 +12,7 @@ export const viShell: Record<string, string> = {
   Workflows: 'Quy trình',
   Settings: 'Cài đặt',
   Dashboard: 'Bảng điều khiển',
+  Meetings: 'Cuộc họp',
   'All tasks': 'Tất cả nhiệm vụ',
   'New task': 'Nhiệm vụ mới',
   Navigation: 'Điều hướng',

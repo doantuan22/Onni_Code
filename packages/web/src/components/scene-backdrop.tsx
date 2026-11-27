@@ -10,6 +10,7 @@ import { useScene } from './scene-provider'
 import { useTheme } from './theme-provider'
 
 const DESKTOP_QUERY = '(min-width: 768px)'
+const SCENE_RETRY_DELAY_MS = 250
 
 function sceneSurface(pathname: string): keyof ScenePreferences['surfaces'] {
   const path = stripProjectPrefix(pathname)
@@ -36,20 +37,28 @@ type LoadedScene = {
 
 function LoadScene({ id, scene, surface }: { id: string; scene: ScenePreferences; surface: SceneSurface }) {
   const [loaded, setLoaded] = React.useState<LoadedScene>()
+  const [attempt, setAttempt] = React.useState(0)
   React.useEffect(() => {
     let cancelled = false
+    let retryTimer: number | undefined
     void Promise.all([
       import('@/lib/scenery/engine/host'),
       import('@/lib/scenery/engine'),
     ]).then(async ([{ createSceneHost }, engine]) => {
       if (cancelled) return
       const definition = await engine.sceneRegistry.load(id)
-      if (!cancelled && definition) setLoaded({ definition, engine, createHost: createSceneHost })
+      if (!definition) throw new Error('Scene unavailable')
+      if (!cancelled) setLoaded({ definition, engine, createHost: createSceneHost })
     }).catch(() => {
-      // A failed chunk leaves the normal cockpit background in place.
+      if (!cancelled && attempt < 1) {
+        retryTimer = window.setTimeout(() => setAttempt((current) => current + 1), SCENE_RETRY_DELAY_MS)
+      }
     })
-    return () => { cancelled = true }
-  }, [id])
+    return () => {
+      cancelled = true
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+    }
+  }, [id, attempt])
 
   return loaded ? <SceneCanvas loaded={loaded} scene={scene} surface={surface} /> : null
 }
@@ -84,6 +93,7 @@ function SceneCanvas({ loaded, scene, surface }: { loaded: LoadedScene; scene: S
   const [background, setBackground] = React.useState<number>()
   const [ready, setReady] = React.useState(false)
   const [failed, setFailed] = React.useState(false)
+  const [retryCount, setRetryCount] = React.useState(0)
 
   React.useLayoutEffect(() => {
     const element = layer.current
@@ -106,7 +116,7 @@ function SceneCanvas({ loaded, scene, surface }: { loaded: LoadedScene; scene: S
   const { visibility, speed, motion, timeSource } = scene
   // 'theme' leaves time undefined so the renderer uses the scene's themeDefaultTime.
   const time = timeSource === 'clock' ? 'auto' : timeSource === 'fixed' ? scene.time : undefined
-  React.useLayoutEffect(() => {
+  React.useEffect(() => {
     setBackground(readBackground())
   }, [resolvedTheme])
 
@@ -114,6 +124,15 @@ function SceneCanvas({ loaded, scene, surface }: { loaded: LoadedScene; scene: S
     hostRef.current?.dispose()
     hostRef.current = null
   }, [])
+
+  React.useEffect(() => {
+    if (!failed || retryCount >= 1) return
+    const retryTimer = window.setTimeout(() => {
+      setRetryCount((count) => count + 1)
+      setFailed(false)
+    }, SCENE_RETRY_DELAY_MS)
+    return () => window.clearTimeout(retryTimer)
+  }, [failed, retryCount])
 
   React.useEffect(() => {
     if (failed || background === undefined || !size || !canvas.current) {
@@ -152,7 +171,6 @@ function SceneCanvas({ loaded, scene, surface }: { loaded: LoadedScene; scene: S
     }
   }, [loaded, size, background, resolvedTheme, time, visibility, speed, motion, narrow, failed])
 
-  if (failed) return null
   return (
     <div
       aria-hidden="true"
@@ -162,6 +180,7 @@ function SceneCanvas({ loaded, scene, surface }: { loaded: LoadedScene; scene: S
       data-mode={mode}
       data-narrow={narrow ? '' : undefined}
       data-ready={ready && background !== undefined ? '' : undefined}
+      data-failed={failed ? '' : undefined}
     >
       <div ref={layer} data-slot="scene-layer">
         <canvas ref={canvas} className="block size-full [image-rendering:pixelated]" />

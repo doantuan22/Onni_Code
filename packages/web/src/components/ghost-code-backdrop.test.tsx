@@ -19,24 +19,42 @@ import { GhostCodeBackdrop } from './ghost-code-backdrop'
 
 /** jsdom ships no `matchMedia` at all, so stub rather than spy (same convention as theme.test). */
 function stubMatchMedia(reduce: boolean) {
-  const listeners = new Set<(event: MediaQueryListEvent) => void>()
+  const reducedQuery = '(prefers-reduced-motion: reduce)'
+  const wideQuery = '(min-width: 1280px)'
+  const queries = new Map<string, { matches: boolean; listeners: Set<(event: MediaQueryListEvent) => void> }>()
+  const stateFor = (media: string) => {
+    let state = queries.get(media)
+    if (!state) {
+      state = { matches: media === reducedQuery ? reduce : media === wideQuery, listeners: new Set() }
+      queries.set(media, state)
+    }
+    return state
+  }
   vi.stubGlobal(
     'matchMedia',
     vi.fn(
-      (media: string) =>
-        ({
+      (media: string) => {
+        const state = stateFor(media)
+        return {
           media,
-          matches: reduce,
-          addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
-            listeners.add(listener),
-          removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
-            listeners.delete(listener),
-        }) as unknown as MediaQueryList,
+          get matches() { return state.matches },
+          addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => state.listeners.add(listener),
+          removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => state.listeners.delete(listener),
+        } as unknown as MediaQueryList
+      },
     ),
   )
-  /** Fire an OS-level change of the preference at every subscribed listener. */
-  return (matches: boolean) => {
-    for (const listener of listeners) listener({ matches } as MediaQueryListEvent)
+  return {
+    emitPreferenceChange(matches: boolean) {
+      const state = stateFor(reducedQuery)
+      state.matches = matches
+      for (const listener of state.listeners) listener({ matches } as MediaQueryListEvent)
+    },
+    emitViewportChange(matches: boolean) {
+      const state = stateFor(wideQuery)
+      state.matches = matches
+      for (const listener of state.listeners) listener({ matches } as MediaQueryListEvent)
+    },
   }
 }
 
@@ -127,7 +145,7 @@ describe('GhostCodeBackdrop', () => {
   })
 
   it('loops on the scene length when motion is allowed, and stops live when it is revoked', () => {
-    const emitPreferenceChange = stubMatchMedia(false)
+    const { emitPreferenceChange } = stubMatchMedia(false)
     const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
     const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
     const { container } = render(<GhostCodeBackdrop />)
@@ -136,6 +154,29 @@ describe('GhostCodeBackdrop', () => {
     // The CSS half re-evaluates on an OS toggle, so the timer has to unwind with it.
     setTimeoutSpy.mockClear()
     act(() => emitPreferenceChange(true))
+    expect(clearTimeoutSpy).toHaveBeenCalled()
+    expect(scheduledLoop(setTimeoutSpy.mock.calls, cycleMsOf(container))).toBe(false)
+  })
+
+  it('pauses its loop when the viewport is narrow or the tab is hidden', () => {
+    const { emitViewportChange } = stubMatchMedia(false)
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
+    const { container } = render(<GhostCodeBackdrop />)
+    expect(scheduledLoop(setTimeoutSpy.mock.calls, cycleMsOf(container))).toBe(true)
+
+    setTimeoutSpy.mockClear()
+    act(() => emitViewportChange(false))
+    expect(clearTimeoutSpy).toHaveBeenCalled()
+    expect(scheduledLoop(setTimeoutSpy.mock.calls, cycleMsOf(container))).toBe(false)
+
+    setTimeoutSpy.mockClear()
+    act(() => emitViewportChange(true))
+    expect(scheduledLoop(setTimeoutSpy.mock.calls, cycleMsOf(container))).toBe(true)
+
+    setTimeoutSpy.mockClear()
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
     expect(clearTimeoutSpy).toHaveBeenCalled()
     expect(scheduledLoop(setTimeoutSpy.mock.calls, cycleMsOf(container))).toBe(false)
   })

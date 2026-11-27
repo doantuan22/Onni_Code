@@ -70,6 +70,32 @@ describe('browser scenery host', () => {
     host.dispose()
   })
 
+  it('rebuilds the renderer when its theme or theme-selected time changes', async () => {
+    const solid = (color: number) => ({ dawn: [color], day: [color], dusk: [color], night: [color] })
+    const themedFixture = {
+      ...fixture,
+      themePalettes: {
+        light: { dawn: [0xff0000], day: [0xff0000], dusk: [0xff0000], night: [0xffff00] },
+        dark: solid(0x0000ff),
+      },
+      themeDefaultTime: { light: 'day' as const, dark: 'night' as const },
+    }
+    const canvas = document.createElement('canvas')
+    const host = createSceneHost(canvas, { ...options, theme: 'light', motion: false }, {
+      loadScene: async () => themedFixture,
+    })
+    await host.ready
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([255, 0, 0, 255])
+
+    await host.update({ theme: 'dark' })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([0, 0, 255, 255])
+    await host.update({ theme: 'light', time: 'night' })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([255, 255, 0, 255])
+    await host.update({ time: undefined })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([255, 0, 0, 255])
+    host.dispose()
+  })
+
   it('uses worker rendering, forwards lifecycle updates and closes bitmap resources', async () => {
     const w = fakeWorker()
     const host = createSceneHost(document.createElement('canvas'), options, { createWorker: () => w as unknown as Worker })

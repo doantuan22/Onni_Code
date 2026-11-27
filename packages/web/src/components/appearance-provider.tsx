@@ -25,6 +25,56 @@ type AppearanceContextValue = {
   setScene: (scene: ScenePreferences) => void
 }
 
+type ScenePatch = Partial<Omit<ScenePreferences, 'surfaces' | 'mode'>> & {
+  surfaces?: Partial<ScenePreferences['surfaces']>
+  mode?: Partial<ScenePreferences['mode']>
+}
+type AppearancePatch = Partial<Pick<Appearance, 'density' | 'width'>> & { scene?: ScenePatch }
+
+function sceneChanges(previous: ScenePreferences, next: ScenePreferences): ScenePatch {
+  const patch: ScenePatch = {}
+  for (const key of ['on', 'id', 'visibility', 'speed', 'time', 'timeSource', 'motion'] as const) {
+    if (previous[key] !== next[key]) Object.assign(patch, { [key]: next[key] })
+  }
+  for (const key of ['surfaces', 'mode'] as const) {
+    const changes: Record<string, unknown> = {}
+    for (const field of Object.keys(previous[key]) as Array<keyof ScenePreferences[typeof key]>) {
+      if (previous[key][field] !== next[key][field]) changes[field] = next[key][field]
+    }
+    if (Object.keys(changes).length > 0) Object.assign(patch, { [key]: changes })
+  }
+  return patch
+}
+
+function applyPatch(appearance: Appearance, patch: AppearancePatch): Appearance {
+  const scene = patch.scene
+    ? {
+        ...appearance.scene,
+        ...patch.scene,
+        surfaces: { ...appearance.scene.surfaces, ...patch.scene.surfaces },
+        mode: { ...appearance.scene.mode, ...patch.scene.mode },
+      }
+    : appearance.scene
+  return normalizeAppearance({ ...appearance, ...patch, scene })
+}
+
+function mergePatches(previous: AppearancePatch, next: AppearancePatch): AppearancePatch {
+  return {
+    ...previous,
+    ...next,
+    ...(previous.scene || next.scene
+      ? {
+          scene: {
+            ...previous.scene,
+            ...next.scene,
+            surfaces: { ...previous.scene?.surfaces, ...next.scene?.surfaces },
+            mode: { ...previous.scene?.mode, ...next.scene?.mode },
+          },
+        }
+      : {}),
+  }
+}
+
 const AppearanceContext = React.createContext<AppearanceContextValue | null>(null)
 
 /** Owns the density + width preferences (Settings → Appearance, R6 Step 1.3).
@@ -51,16 +101,36 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   const queryClient = useQueryClient()
   const uiState = useWorkspaceUiState()
   const [appearance, setAppearanceState] = React.useState<Appearance>(readStoredAppearance)
+  const appearanceRef = React.useRef(appearance)
+  const hydratedRef = React.useRef(false)
+  const pendingPatchRef = React.useRef<AppearancePatch>({})
+  const writeQueueRef = React.useRef(Promise.resolve())
+
+  const enqueueWrite = React.useCallback((next: Appearance) => {
+    const request = writeQueueRef.current.then(() => putWorkspaceUiState({ appearance: next }))
+    writeQueueRef.current = request.then(() => {}, () => {})
+    void request.then((merged) => {
+      queryClient.setQueryData(workspaceQueryKeys.uiState, merged)
+    }).catch((error: unknown) => {
+      toast(error instanceof Error ? error.message : String(error), { tone: 'danger' })
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.uiState })
+    })
+  }, [queryClient])
 
   // The server's word wins over the mirror — including "no appearance key" meaning defaults,
   // so wiping ui-state.json honestly resets every browser that visits.
   const serverAppearance = uiState.data
   React.useEffect(() => {
-    if (serverAppearance === undefined) return
-    const next = normalizeAppearance(serverAppearance.appearance)
+    if (serverAppearance === undefined || hydratedRef.current) return
+    hydratedRef.current = true
+    const pendingPatch = pendingPatchRef.current
+    pendingPatchRef.current = {}
+    const next = applyPatch(normalizeAppearance(serverAppearance.appearance), pendingPatch)
+    appearanceRef.current = next
     setAppearanceState(next)
     writeStoredAppearance(next)
-  }, [serverAppearance])
+    if (Object.keys(pendingPatch).length > 0) enqueueWrite(next)
+  }, [serverAppearance, enqueueWrite])
 
   // Layout effect, not effect: the attributes must land before the browser paints the tree.
   React.useLayoutEffect(() => {
@@ -68,33 +138,32 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   }, [appearance])
 
   const save = React.useCallback(
-    (next: Appearance) => {
-      const normalized = normalizeAppearance(next)
-      setAppearanceState(normalized)
-      writeStoredAppearance(normalized)
-      putWorkspaceUiState({ appearance: normalized })
-        .then((merged) => queryClient.setQueryData(workspaceQueryKeys.uiState, merged))
-        .catch((error: unknown) => {
-          toast(error instanceof Error ? error.message : String(error), { tone: 'danger' })
-          // Fall back to the server's truth rather than keep painting an unsaved choice.
-          void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.uiState })
-        })
+    (patch: AppearancePatch) => {
+      const effectivePatch = patch.scene
+        ? { ...patch, scene: sceneChanges(appearanceRef.current.scene, patch.scene as ScenePreferences) }
+        : patch
+      const next = applyPatch(appearanceRef.current, effectivePatch)
+      appearanceRef.current = next
+      setAppearanceState(next)
+      writeStoredAppearance(next)
+      if (hydratedRef.current) enqueueWrite(next)
+      else pendingPatchRef.current = mergePatches(pendingPatchRef.current, effectivePatch)
     },
-    [queryClient],
+    [enqueueWrite],
   )
 
   const setDensity = React.useCallback(
-    (density: Density) => save({ ...appearance, density }),
-    [save, appearance],
+    (density: Density) => save({ density }),
+    [save],
   )
   const setWidth = React.useCallback(
-    (width: Width) => save({ ...appearance, width }),
-    [save, appearance],
+    (width: Width) => save({ width }),
+    [save],
   )
 
   const setScene = React.useCallback(
-    (scene: ScenePreferences) => save({ ...appearance, scene }),
-    [save, appearance],
+    (scene: ScenePreferences) => save({ scene }),
+    [save],
   )
 
   const value = React.useMemo<AppearanceContextValue>(

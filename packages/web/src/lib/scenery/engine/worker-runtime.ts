@@ -35,7 +35,7 @@ export function installSceneWorker(port: WorkerPort): void {
   }
   async function apply(options: WorkerOptions): Promise<void> {
     const token = ++generation
-    const rebuild = !current || options.sceneId !== current.sceneId || options.width !== current.width || options.height !== current.height || options.seed !== current.seed
+    const rebuild = !current || options.sceneId !== current.sceneId || options.width !== current.width || options.height !== current.height || options.seed !== current.seed || options.theme !== current.theme || (options.time !== current.time && options.time !== 'auto')
     if (!rebuild && renderer && loop) {
       renderer.setPalette(resolveTime(options.time), options)
       current = options

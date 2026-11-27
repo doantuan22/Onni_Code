@@ -9,6 +9,7 @@ import type { HostOptions } from '@/lib/scenery/engine/host-types'
 import { SceneBackdrop } from './scene-backdrop'
 import { SceneProvider } from './scene-provider'
 import { ThemeProvider } from './theme-provider'
+import { useTheme } from './theme-provider'
 
 const { evaluateHost, evaluateEngine, createHost, dispose, update, loadScene } = vi.hoisted(() => ({
   evaluateHost: vi.fn(),
@@ -38,10 +39,16 @@ vi.mock('@/lib/scenery/engine', async (importOriginal) => {
 
 const enabled = { ...DEFAULT_SCENE_PREFERENCES, id: 'vn-halong', on: true }
 
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme()
+  return <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Toggle theme</button>
+}
+
 function sceneTree(entry: string, scene: ScenePreferences) {
   return (
     <ThemeProvider>
       <SceneProvider scene={scene} onChange={() => {}}>
+        <ThemeToggle />
         <MemoryRouter initialEntries={[entry]}>
           <Link to="/p/onni/tasks/run-1">Chat</Link>
           <Link to="/p/onni/tasks/run-1/changes">Changes</Link>
@@ -82,6 +89,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.removeItem('onni-theme')
   document.documentElement.removeAttribute('style')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -148,6 +156,44 @@ describe('SceneBackdrop', () => {
     expect(update.mock.lastCall![0].width).toBeLessThanOrEqual(240)
     expect(update.mock.lastCall![0].motion).toBe(false)
     expect(createHost).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates theme palette and background tokens without resizing', async () => {
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => ({
+      getPropertyValue: (name: string) => name === '--background'
+        ? (element.classList.contains('light') ? '#f0f0f0' : '#101010')
+        : '',
+    }) as CSSStyleDeclaration)
+    const rendered = render(sceneTree('/new', enabled))
+    await waitFor(expectReady)
+    expect(createHost.mock.calls[0]![1].theme).toBe('light')
+    expect(createHost.mock.calls[0]![1].background).toBe(0xf0f0f0)
+
+    fireEvent.click(rendered.getByRole('button', { name: 'Toggle theme' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      theme: 'dark', background: 0x101010,
+    })))
+    expect(createHost).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a transient scene import failure in place', async () => {
+    loadScene.mockRejectedValueOnce(new Error('temporary import failure'))
+    const callsBefore = loadScene.mock.calls.length
+    render(sceneTree('/new', enabled))
+
+    await waitFor(() => expect(loadScene.mock.calls.length).toBe(callsBefore + 2))
+    await waitFor(expectReady)
+    expect(createHost).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a transient renderer failure without remounting the scene surface', async () => {
+    const rendered = render(sceneTree('/new', enabled))
+    await waitFor(expectReady)
+    const surface = backdrop()
+    createHost.mock.calls[0]![1].onError?.(new Error('temporary renderer failure'))
+
+    await waitFor(() => expect(createHost).toHaveBeenCalledTimes(2))
+    expect(backdrop()).toBe(surface)
   })
 
   it('does not create a host if the scene finishes loading after turning it off', async () => {

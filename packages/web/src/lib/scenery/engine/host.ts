@@ -121,7 +121,8 @@ export function createSceneHost(canvas: HTMLCanvasElement, initial: HostOptions,
       if (disposed) return
       const previous = options
       options = { ...options, ...next }
-      const rebuild = ['sceneId', 'width', 'height', 'seed'].some((key) => previous[key as keyof HostOptions] !== options[key as keyof HostOptions])
+      const rebuild = ['sceneId', 'width', 'height', 'seed', 'theme'].some((key) => previous[key as keyof HostOptions] !== options[key as keyof HostOptions])
+        || (previous.time !== options.time && options.time !== 'auto')
       if (worker) {
         if (rebuild) resize()
         signals()

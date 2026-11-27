@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import { cn } from '@/lib/utils'
 
@@ -202,6 +202,7 @@ function GhostBlock({ block, cycleMs }: { block: SceneBlock; cycleMs: number }) 
 }
 
 const REDUCE_MOTION = '(prefers-reduced-motion: reduce)'
+const WIDE_VIEWPORT = '(min-width: 1280px)'
 
 /** Live `prefers-reduced-motion`, inverted: the CSS half re-evaluates the moment the OS setting
  *  flips, so the loop timer has to follow it rather than read it once at mount — same
@@ -221,18 +222,49 @@ function useMotionSafe(): boolean {
   return motionSafe
 }
 
+function useBackdropVisible(): boolean {
+  const [visible, setVisible] = useState(
+    () => typeof window.matchMedia === 'function'
+      && window.matchMedia(WIDE_VIEWPORT).matches
+      && !document.hidden,
+  )
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(WIDE_VIEWPORT)
+    const update = () => setVisible(query.matches && !document.hidden)
+    query.addEventListener('change', update)
+    document.addEventListener('visibilitychange', update)
+    update()
+    return () => {
+      query.removeEventListener('change', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+  return visible
+}
+
 export function GhostCodeBackdrop() {
   const [cycle, setCycle] = useState(0)
   const motionSafe = useMotionSafe()
+  const visible = useBackdropVisible()
+  const wasVisible = useRef(visible)
   // A fresh random scene each loop — `cycle` is the retrigger, not data the scene reads.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scene = useMemo(() => buildScene(), [cycle])
   useEffect(() => {
+    if (!visible) {
+      wasVisible.current = false
+      return
+    }
+    if (!wasVisible.current) setCycle((current) => current + 1)
+    wasVisible.current = true
+  }, [visible])
+  useEffect(() => {
     // Under reduced motion the CSS renders the scene static — re-rolling it would be churn.
-    if (!motionSafe) return
+    if (!motionSafe || !visible) return
     const id = window.setTimeout(() => setCycle((current) => current + 1), scene.cycleMs)
     return () => window.clearTimeout(id)
-  }, [cycle, motionSafe, scene.cycleMs])
+  }, [cycle, motionSafe, scene.cycleMs, visible])
   return (
     <div
       data-slot="ghost-code-backdrop"

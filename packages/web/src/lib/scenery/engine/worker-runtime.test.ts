@@ -60,6 +60,30 @@ describe('OffscreenCanvas worker runtime', () => {
     await send({ type: 'dispose' })
   })
 
+  it('rebuilds themed palettes and theme-default time without changing canvas size', async () => {
+    const dark = { dawn: [0x0000ff], day: [0x0000ff], dusk: [0x0000ff], night: [0x0000ff] }
+    const themedFixture = {
+      ...fixture,
+      themePalettes: {
+        light: { dawn: [0xff0000], day: [0xff0000], dusk: [0xff0000], night: [0xffff00] },
+        dark,
+      },
+      themeDefaultTime: { light: 'day' as const, dark: 'night' as const },
+    }
+    vi.mocked(sceneRegistry.load).mockResolvedValue(themedFixture)
+    const { send } = setup()
+    await send({ type: 'init', options: { ...options, theme: 'light', motion: false } })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([255, 0, 0, 255])
+
+    await send({ type: 'update', options: { ...options, theme: 'dark', motion: false } })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([0, 0, 255, 255])
+    await send({ type: 'update', options: { ...options, theme: 'light', time: 'night', motion: false } })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([255, 255, 0, 255])
+    await send({ type: 'update', options: { ...options, theme: 'light', time: undefined, motion: false } })
+    expect(Array.from(context.putImageData.mock.calls.at(-1)![0].data.slice(0, 4))).toEqual([255, 0, 0, 255])
+    await send({ type: 'dispose' })
+  })
+
   it('signals offscreen capability failures to the fallback host', async () => {
     vi.stubGlobal('OffscreenCanvas', class { getContext() { return null } })
     const { port, send } = setup()

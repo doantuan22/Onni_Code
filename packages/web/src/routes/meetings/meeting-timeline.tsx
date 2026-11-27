@@ -4,6 +4,7 @@ import type { MeetingMessage, MeetingParticipant } from './meeting-types'
 import { Streamdown } from 'streamdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type MeetingTimelineProps = {
@@ -15,12 +16,13 @@ export type MeetingTimelineProps = {
 const colors = ['bg-sky-500', 'bg-violet-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'bg-cyan-500']
 
 export function MeetingTimeline({ messages, participants, liveDeltas = {} }: MeetingTimelineProps) {
+  const { t } = useI18n()
   const participantById = useMemo(() => new Map(participants.map((participant) => [participant.id, participant])), [participants])
   const liveMessages = Object.entries(liveDeltas).filter(([, text]) => text)
   return (
     <div data-testid="meeting-timeline" className="flex flex-col gap-5 p-4 md:p-6">
       {messages.length === 0 && liveMessages.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No messages yet. Start the discussion.</div>
+        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">{t('No messages yet. Start the discussion.')}</div>
       ) : null}
       {messages.map((message) => {
         const participant = message.participantId ? participantById.get(message.participantId) : undefined
@@ -31,9 +33,9 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
         const participant = participantById.get(participantId)
         return (
           <div key={`live-${participantId}`} data-testid="live-turn" className="flex gap-3">
-            <Avatar name={participant?.displayName ?? 'Agent'} color={colors[Math.max(0, participants.findIndex((item) => item.id === participantId)) % colors.length] ?? colors[0]!} />
+            <Avatar name={participant?.displayName ?? t('Agent')} color={colors[Math.max(0, participants.findIndex((item) => item.id === participantId)) % colors.length] ?? colors[0]!} />
             <div className="min-w-0 flex-1 rounded-lg border border-primary/30 bg-primary/5 p-3">
-              <div className="mb-1 flex items-center gap-2 text-xs font-semibold"><span>{participant?.displayName ?? 'Agent'}</span><span className="text-muted-foreground">thinking…</span></div>
+              <div className="mb-1 flex items-center gap-2 text-xs font-semibold"><span>{participant?.displayName ?? t('Agent')}</span><span className="text-muted-foreground">{t('thinking…')}</span></div>
               <div className="thread-markdown text-sm"><Streamdown>{content}</Streamdown></div>
             </div>
           </div>
@@ -44,6 +46,7 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
 }
 
 function TimelineMessage({ message, participant, color }: { message: MeetingMessage; participant?: MeetingParticipant; color: string }) {
+  const { tn, language } = useI18n()
   const tools = message.toolSummary ?? []
   return (
     <div data-testid="timeline-message" className="flex gap-3">
@@ -52,13 +55,13 @@ function TimelineMessage({ message, participant, color }: { message: MeetingMess
         <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold">{message.displayName}</span>
           {participant?.role ? <Badge variant="outline" className="h-5 text-[10px]">{participant.role}</Badge> : null}
-          <span className="text-muted-foreground">{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+          <span className="text-muted-foreground">{new Date(message.createdAt).toLocaleTimeString(language, { hour: 'numeric', minute: '2-digit' })}</span>
         </div>
         <div className={cn('rounded-lg border p-3', message.authorType === 'user' ? 'bg-muted/50' : 'bg-card')}>
           <div className="thread-markdown text-sm"><Streamdown>{message.content}</Streamdown></div>
           {tools.length ? (
             <Collapsible className="mt-3 border-t pt-2">
-              <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground"><ChevronDownIcon className="size-3" /> <WrenchIcon className="size-3" /> {tools.length} tool call{tools.length === 1 ? '' : 's'}</CollapsibleTrigger>
+              <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground"><ChevronDownIcon className="size-3" /> <WrenchIcon className="size-3" /> {tn(tools.length, '{count} tool call', '{count} tool calls')}</CollapsibleTrigger>
               <CollapsibleContent className="mt-2 space-y-1 text-xs text-muted-foreground">{tools.map((tool) => <div key={tool}>{tool}</div>)}</CollapsibleContent>
             </Collapsible>
           ) : null}

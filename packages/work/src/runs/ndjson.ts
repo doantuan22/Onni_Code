@@ -17,7 +17,7 @@ export async function* readBoundedNdjsonLines(
   input: AsyncIterable<Buffer>,
   maxLineBytes = MAX_RUN_EVENT_LINE_BYTES,
 ): AsyncGenerator<BoundedNdjsonLine> {
-  let carry = Buffer.alloc(0);
+  let carry: Buffer = Buffer.alloc(0);
   let carryBytes = 0;
   let oversized = false;
 

@@ -2091,7 +2091,7 @@ export class RunStore extends EventEmitter {
     try {
       fd = openSync(filePath, 'r');
       const events: RunEvent[] = [];
-      let carry = Buffer.alloc(0);
+      let carry: Buffer = Buffer.alloc(0);
       let carryBytes = 0;
       let oversized = false;
       const append = (left: Buffer, right: Buffer): Buffer => {

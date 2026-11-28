@@ -1,6 +1,6 @@
 {
   "name": "@onni/api-client",
-  "version": "0.17.0",
+  "version": "0.1.0",
   "description": "Typed client and shared contract types for the onni cockpit HTTP API.",
   "license": "MIT",
   "private": true,
@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
-    "@onni/contract": "^0.17.0",
+    "@onni/contract": "^0.1.0",
     "hono": "^4.6.0"
   },
   "devDependencies": {

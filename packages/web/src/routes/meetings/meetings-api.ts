@@ -17,9 +17,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = raw
   }
   if (!response.ok) {
-    const message = typeof body === 'object' && body !== null && 'message' in body
-      ? String((body as { message?: unknown }).message)
-      : `Meeting request failed (${response.status})`
+    // The server answers `{ error }`; older paths used `{ message }`.
+    const detail = typeof body === 'object' && body !== null
+      ? ((body as { error?: unknown }).error ?? (body as { message?: unknown }).message)
+      : undefined
+    const message = typeof detail === 'string' && detail ? detail : `Meeting request failed (${response.status})`
     throw new Error(message)
   }
   return body as T

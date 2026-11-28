@@ -10,7 +10,7 @@ import * as api from './meetings-api'
 
 vi.mock('./meetings-api')
 vi.mock('@/api/ws', () => ({ subscribeTopic: () => () => {} }))
-vi.mock('@/api/queries', () => ({ useProjects: () => ({ data: { projects: [] } }) }))
+vi.mock('@/api/queries', () => ({ useProjects: () => ({ data: { projects: [] } }), useRunnerModels: () => ({ data: undefined, isPending: false, isError: false }) }))
 
 const detail: MeetingDetail = {
   meeting: { id: 'room', title: 'Design review', status: 'discussing', participants: [{ id: 'ada', displayName: 'Ada', runner: 'claude' }], projects: [], maxAutoTurns: 5, createdAt: '', updatedAt: '', lastActivityAt: '' },
@@ -62,6 +62,15 @@ describe('Meetings audit regressions', () => {
     expect(await screen.findByRole('complementary')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle details' }))
     expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('shows an ended meeting as closed and disables the controls and composer', async () => {
+    vi.mocked(api.getMeeting).mockResolvedValue({ ...detail, meeting: { ...detail.meeting, status: 'concluded' } })
+    mount()
+    const ended = await screen.findByRole('button', { name: 'Meeting ended' })
+    expect((ended as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true)
   })
 
   it('locks the control group while pending and displays rejection', async () => {

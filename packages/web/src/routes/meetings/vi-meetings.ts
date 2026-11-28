@@ -42,6 +42,8 @@ export const viMeetings: Readonly<Record<string, string>> = {
   'Back to meetings': 'Quay lại danh sách cuộc họp',
   'Stop turn': 'Dừng lượt',
   'End meeting': 'Kết thúc cuộc họp',
+  'Meeting ended': 'Cuộc họp đã kết thúc',
+  'This meeting has ended': 'Cuộc họp đã kết thúc',
   'Toggle details': 'Ẩn/hiện chi tiết',
   'Meeting details': 'Chi tiết cuộc họp',
   'Message the room… Use @ to mention an agent': 'Nhắn tin cho phòng… Dùng @ để nhắc đến agent',

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunEvent } from '@onni/contract';
 import {
   HistoryCursorError,
+  MAX_HISTORY_METADATA_PAIRS,
   __clearContextCacheForTests,
   __clearHistoryCacheForTests,
   canonicalSessionItems,
@@ -14,6 +15,7 @@ import {
   readRunHistoryPage,
   streamRunEvents,
 } from './event-history.ts';
+import { MAX_RUN_EVENT_LINE_BYTES } from './ndjson.ts';
 
 const dirs: string[] = [];
 
@@ -167,6 +169,36 @@ describe('readRunHistoryPage', () => {
     const page = await readRunHistoryPage('/no/such/transcript.ndjson');
     expect(page).toMatchObject({ events: [], itemCount: 0, asOfSeq: 0, hasOlder: false });
     expect(page.liveCursor).toBeTypeOf('string');
+  });
+
+  it('replaces an oversized transcript line with a small truncation marker', async () => {
+    const file = fixture([
+      { seq: 1, type: 'note', message: 'x'.repeat(MAX_RUN_EVENT_LINE_BYTES + 32) },
+      { seq: 2, type: 'note', message: 'kept' },
+    ]);
+    const page = await readRunHistoryPage(file);
+    const marker = page.events.find(event => event.type === 'history-truncated');
+
+    expect(marker).toMatchObject({ seq: 1, type: 'history-truncated', truncated: true });
+    expect(JSON.stringify(marker).length).toBeLessThan(128);
+    const streamed: Array<{ seq: number; type: string; truncated?: boolean }> = [];
+    for await (const event of streamRunEvents(file)) streamed.push(event);
+    expect(streamed[0]).toMatchObject({ seq: 1, type: 'history-truncated', truncated: true });
+    expect(streamed[1]).toMatchObject({ seq: 2, type: 'note' });
+  });
+
+  it('caps retained offset/length metadata pairs for a huge transcript', async () => {
+    const file = fixture(Array.from({ length: MAX_HISTORY_METADATA_PAIRS + 1 }, (_, index) => ({
+      seq: index + 1, type: 'note', message: 'x',
+    })));
+    let retainedMetadataPairs = -1;
+    const page = await readRunHistoryPage(file, undefined, instrumentation => {
+      retainedMetadataPairs = instrumentation.retainedMetadataPairs ?? -1;
+    });
+
+    expect(retainedMetadataPairs).toBe(MAX_HISTORY_METADATA_PAIRS);
+    expect(page.events.length).toBeGreaterThan(0);
+    expect(page.hasOlder).toBe(true);
   });
 
   it('rejects malformed cursors without touching a path from cursor data', async () => {
@@ -395,8 +427,12 @@ describe('readRunHistoryPage', () => {
 
   it('evicts projections by retained bytes as well as entry count', async () => {
     const files = Array.from({ length: 3 }, () => fixture([
-      { seq: 1, type: 'item.completed', item: { kind: 'message', id: 'large', role: 'assistant', text: 'x'.repeat(2 * 1024 * 1024) } },
-      { seq: 2, type: 'note', message: 'tail' },
+      ...Array.from({ length: 8 }, (_, index) => ({
+        seq: index + 1,
+        type: 'item.completed',
+        item: { kind: 'message', id: `large-${index}`, role: 'assistant', text: 'x'.repeat(200_000) },
+      })),
+      { seq: 9, type: 'note', message: 'tail' },
     ]));
     for (const file of files) await readRunHistoryPage(file);
     const reads: number[] = [];
@@ -759,8 +795,8 @@ describe('deriveRunContextEvents — per-file fold cache', () => {
 
   it('evicts cached contexts when their combined retained bytes exceed the budget', async () => {
     const files: string[] = [];
-    const largePlan = 'p'.repeat(2 * 1024 * 1024);
-    for (let index = 0; index < 4; index += 1) {
+    const largePlan = 'p'.repeat(261_500);
+    for (let index = 0; index < 32; index += 1) {
       files.push(fixture([
         { seq: 1, type: 'plan.updated', entries: [{ content: largePlan, status: 'in_progress' }] },
       ]));

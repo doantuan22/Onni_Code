@@ -1,7 +1,7 @@
 import { createReadStream, type Stats } from 'node:fs';
 import { open, stat } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
 import { z } from 'zod';
+import { MAX_RUN_EVENT_LINE_BYTES, readBoundedNdjsonLines, truncatedRunEvent } from './ndjson.ts';
 
 import {
   RUN_HISTORY_PAGE_ITEMS,
@@ -70,9 +70,13 @@ export function decodeLiveCursor(cursor: string): z.infer<typeof liveCursorSchem
   return parsed.data;
 }
 
-function parseLine(line: string): RunHistoryEvent | null {
+function parseLine(line: string | Buffer, oversized = false): RunHistoryEvent | null {
+  const bytes = Buffer.isBuffer(line) ? line : Buffer.from(line, 'utf8');
+  if (oversized || bytes.length > MAX_RUN_EVENT_LINE_BYTES) {
+    return truncatedRunEvent(bytes) as RunHistoryEvent;
+  }
   try {
-    const value = JSON.parse(line) as Partial<RunHistoryEvent>;
+    const value = JSON.parse(bytes.toString('utf8')) as Partial<RunHistoryEvent>;
     return typeof value.seq === 'number' && typeof value.type === 'string' && typeof value.ts === 'string'
       ? (value as RunHistoryEvent)
       : null;
@@ -86,27 +90,44 @@ function parseLine(line: string): RunHistoryEvent | null {
  * NDJSON separators are single-byte ASCII, so complete records can be decoded safely after the
  * first LF while the raw prefix waits for the preceding byte chunk.
  */
-function completeReverseLines(chunk: Buffer, suffix: Buffer): { prefix: Buffer; lines: string[]; offsets: number[]; lengths: number[] } {
+function completeReverseLines(
+  chunk: Buffer,
+  suffix: Buffer,
+  suffixBytes = suffix.length,
+): { prefix: Buffer; prefixBytes: number; lines: string[]; offsets: number[]; lengths: number[]; oversized: boolean[] } {
   const combined = suffix.length === 0 ? chunk : Buffer.concat([chunk, suffix]);
   const firstNewline = combined.indexOf(0x0a);
-  if (firstNewline === -1) return { prefix: Buffer.from(combined), lines: [], offsets: [], lengths: [] };
+  if (firstNewline === -1) {
+    return {
+      prefix: Buffer.from(combined.subarray(0, MAX_RUN_EVENT_LINE_BYTES)),
+      prefixBytes: chunk.length + suffixBytes,
+      lines: [], offsets: [], lengths: [], oversized: [],
+    };
+  }
   const lines: string[] = [];
   const offsets: number[] = [];
   const lengths: number[] = [];
+  const oversized: boolean[] = [];
   let start = firstNewline + 1;
   for (;;) {
     const newline = combined.indexOf(0x0a, start);
     offsets.push(start);
-    lengths.push((newline === -1 ? combined.length : newline) - start);
+    const storedLength = (newline === -1 ? combined.length : newline) - start;
+    const hiddenSuffixBytes = newline === -1 ? Math.max(0, suffixBytes - suffix.length) : 0;
+    const lineBytes = storedLength + hiddenSuffixBytes;
+    lengths.push(lineBytes);
+    oversized.push(lineBytes > MAX_RUN_EVENT_LINE_BYTES);
     lines.push(combined.subarray(start, newline === -1 ? combined.length : newline).toString('utf8'));
     if (newline === -1) break;
     start = newline + 1;
   }
   return {
-    prefix: Buffer.from(combined.subarray(0, firstNewline)),
+    prefix: Buffer.from(combined.subarray(0, Math.min(firstNewline, MAX_RUN_EVENT_LINE_BYTES))),
+    prefixBytes: firstNewline,
     lines,
     offsets,
     lengths,
+    oversized,
   };
 }
 
@@ -134,6 +155,7 @@ function projectionEvent(event: RunHistoryEvent): RunHistoryEvent {
   const { seq, ts, type, stepId, id, toolCallId, status } = event;
   const result: RunHistoryEvent = { seq, ts, type, stepId, id, toolCallId, status };
   if (type === 'text') result.text = event.text;
+  if (event.truncated === true) result.truncated = true;
   const item = event.item;
   if (type.startsWith('item.') && typeof item === 'object' && item !== null && !Array.isArray(item)) {
     const { id, kind, text } = item as { id?: unknown; kind?: unknown; text?: unknown };
@@ -144,6 +166,9 @@ function projectionEvent(event: RunHistoryEvent): RunHistoryEvent {
 
 const HISTORY_CACHE_ENTRIES = 32;
 const HISTORY_CACHE_BYTES = 8 * 1024 * 1024;
+/** Each retained offset/length pair costs about 128 bytes across two Maps and their numeric entries. */
+export const MAX_HISTORY_METADATA_PAIRS = 16_384;
+const HISTORY_METADATA_PAIR_BYTES = 96;
 const historyCache = new Map<string, { identity: string; scan: HistoryScan; bytes: number }>();
 let historyCacheBytes = 0;
 
@@ -162,7 +187,7 @@ function removeHistoryCache(filePath: string): void {
 
 function cacheHistoryScan(filePath: string, identity: string, scan: HistoryScan): void {
   removeHistoryCache(filePath);
-  let bytes = (scan.offsets.size + scan.lengths.size) * 96 + filePath.length * 2 +
+  let bytes = scan.offsets.size * HISTORY_METADATA_PAIR_BYTES + filePath.length * 2 +
     (scan.canonical ?? []).reduce((bytes, item) => bytes + item.key.length * 2 + 64, 0);
   for (const event of scan.events) {
     bytes += Buffer.byteLength(JSON.stringify(event)) * 2;
@@ -176,6 +201,17 @@ function cacheHistoryScan(filePath: string, identity: string, scan: HistoryScan)
     if (oldest === undefined) break;
     removeHistoryCache(oldest);
   }
+}
+
+function rememberMetadataPair(offsets: Map<number, number>, lengths: Map<number, number>, seq: number, offset: number, length: number): boolean {
+  if (!offsets.has(seq) && offsets.size >= MAX_HISTORY_METADATA_PAIRS) return false;
+  offsets.set(seq, offset);
+  lengths.set(seq, length);
+  return true;
+}
+
+function metadataTruncationMarker(event: RunHistoryEvent): RunHistoryEvent {
+  return { seq: event.seq, ts: event.ts, type: 'history-truncated', truncated: true };
 }
 
 function cachedHistoryScan(
@@ -212,6 +248,7 @@ const STANDALONE_TYPES = new Set([
   'check-output',
   'ask.requested',
   'provider-auth-required',
+  'history-truncated',
 ]);
 
 function stringField(event: RunEvent, key: string): string | undefined {
@@ -356,6 +393,7 @@ async function reverseEventsUntil(
   // Spec 2026-07-28: offsets skip the newer archive; the preceding turn still folds in full.
   let position = beforeOffset ?? fileSize;
   let suffix: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  let suffixBytes = 0;
   const reversed: RunHistoryEvent[] = [];
   const pendingTurn: RunHistoryEvent[] = [];
   const canonicalItems = new Map<string, CanonicalItem>();
@@ -366,6 +404,7 @@ async function reverseEventsUntil(
   let totalBytesRead = 0;
   let fileHighWater = 0;
   let canonical: CanonicalItem[] | undefined;
+  let metadataTruncated = false;
   const mergeTurn = (events: RunHistoryEvent[]) => {
     const turnItems = canonicalSessionItems(events);
     for (const item of turnItems) {
@@ -380,7 +419,7 @@ async function reverseEventsUntil(
     foldedTurns += 1;
   };
   try {
-    while (position > 0) {
+    while (position > 0 && !metadataTruncated) {
       signal?.throwIfAborted();
       const length = Math.min(READ_CHUNK_BYTES, position);
       position -= length;
@@ -388,17 +427,23 @@ async function reverseEventsUntil(
       const { bytesRead } = await handle.read(buffer, 0, length, position);
       signal?.throwIfAborted();
       totalBytesRead += bytesRead;
-      const split = completeReverseLines(buffer.subarray(0, bytesRead), suffix);
+      const split = completeReverseLines(buffer.subarray(0, bytesRead), suffix, suffixBytes);
       suffix = split.prefix;
+      suffixBytes = split.prefixBytes;
       const { lines } = split;
       let foundBoundary = false;
       for (let index = lines.length - 1; index >= 0; index -= 1) {
-        const parsed = parseLine(lines[index]!);
+        const parsed = parseLine(lines[index]!, split.oversized[index]);
         const event = parsed === null ? null : projectionEvent(parsed);
         if (event) {
           fileHighWater = Math.max(fileHighWater, event.seq);
-          offsets.set(event.seq, position + split.offsets[index]!);
-          lengths.set(event.seq, split.lengths[index]!);
+          if (!rememberMetadataPair(offsets, lengths, event.seq, position + split.offsets[index]!, split.lengths[index]!)) {
+            const marker = metadataTruncationMarker(event);
+            canonicalItems.set(`standalone:${marker.seq}:metadata-budget`, { key: `standalone:${marker.seq}:metadata-budget`, firstSeq: marker.seq, lastSeq: marker.seq });
+            reversed.push(marker);
+            metadataTruncated = true;
+            break;
+          }
           reversed.push(event);
           if (event.type === 'user-message' || event.type === 'turn.started') {
             mergeTurn([event, ...pendingTurn.reverse()]);
@@ -409,17 +454,27 @@ async function reverseEventsUntil(
       }
       if (foundBoundary && [...canonicalItems.values()].filter(item => item.firstSeq < beforeSeq).length >= wantedItems + 1) break;
     }
-    if (position === 0) {
+    if (position === 0 && !metadataTruncated) {
       reachedStart = true;
-      const parsed = parseLine(suffix.toString('utf8'));
+      const parsed = parseLine(suffix, suffixBytes > MAX_RUN_EVENT_LINE_BYTES);
       const event = parsed === null ? null : projectionEvent(parsed);
       if (event) {
         fileHighWater = Math.max(fileHighWater, event.seq);
-        offsets.set(event.seq, 0);
-        lengths.set(event.seq, suffix.length);
+        if (!rememberMetadataPair(offsets, lengths, event.seq, 0, suffixBytes)) {
+          const marker = metadataTruncationMarker(event);
+          canonicalItems.set(`standalone:${marker.seq}:metadata-budget`, { key: `standalone:${marker.seq}:metadata-budget`, firstSeq: marker.seq, lastSeq: marker.seq });
+          reversed.push(marker);
+          metadataTruncated = true;
+        }
+        if (!metadataTruncated) {
         reversed.push(event);
         pendingTurn.push(event);
+        }
       }
+    } else if (metadataTruncated) {
+      // Keep the bounded recent projection from a huge turn and mark its older omitted tail.
+      mergeTurn(pendingTurn.reverse());
+      pendingTurn.length = 0;
     } else {
       for (const event of pendingTurn) {
         offsets.delete(event.seq);
@@ -458,6 +513,7 @@ async function readFileTail(filePath: string, signal?: AbortSignal): Promise<{ f
   const handle = await open(filePath, 'r');
   let position = fileSize;
   let suffix: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  let suffixBytes = 0;
   let totalBytesRead = 0;
   try {
     while (position > 0) {
@@ -468,17 +524,18 @@ async function readFileTail(filePath: string, signal?: AbortSignal): Promise<{ f
       const { bytesRead } = await handle.read(buffer, 0, length, position);
       signal?.throwIfAborted();
       totalBytesRead += bytesRead;
-      const split = completeReverseLines(buffer.subarray(0, bytesRead), suffix);
+      const split = completeReverseLines(buffer.subarray(0, bytesRead), suffix, suffixBytes);
       suffix = split.prefix;
+      suffixBytes = split.prefixBytes;
       const { lines } = split;
       for (let index = lines.length - 1; index >= 0; index -= 1) {
-        const event = parseLine(lines[index]!);
+        const event = parseLine(lines[index]!, split.oversized[index]);
         if (event) return { fileSize, fileHighWater: event.seq, bytesRead: totalBytesRead };
       }
     }
     return {
       fileSize,
-      fileHighWater: parseLine(suffix.toString('utf8'))?.seq ?? 0,
+      fileHighWater: parseLine(suffix, suffixBytes > MAX_RUN_EVENT_LINE_BYTES)?.seq ?? 0,
       bytesRead: totalBytesRead,
     };
   } finally {
@@ -498,16 +555,22 @@ async function forwardEventsUntil(
   const lengths = new Map<number, number>();
   let canonical: CanonicalItem[] = [];
   let reachedEnd = true;
+  let metadataTruncated = false;
   let input: ReturnType<typeof createReadStream> | undefined;
-  let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   let offset = start;
   let fileSize = 0;
-  const accept = (line: Buffer): boolean => {
-    const parsed = parseLine(line.toString('utf8'));
+  const accept = (line: Buffer, oversized: boolean, byteLength: number): boolean => {
+    const parsed = parseLine(line, oversized);
     if (!parsed) return false;
     const event = projectionEvent(parsed);
-    offsets.set(event.seq, offset);
-    lengths.set(event.seq, line.length);
+    if (!rememberMetadataPair(offsets, lengths, event.seq, offset, byteLength)) {
+      const marker = metadataTruncationMarker(event);
+      events.push(marker);
+      canonical = canonicalSessionItems(events);
+      canonical.push({ key: `standalone:${marker.seq}:metadata-budget`, firstSeq: marker.seq, lastSeq: marker.seq });
+      metadataTruncated = true;
+      return true;
+    }
     if (event.type === 'turn.started' || event.type === 'user-message') {
       canonical = canonicalSessionItems(events);
       if (canonical.filter(item => item.firstSeq > afterSeq).length >= wantedItems + 1) return true;
@@ -518,21 +581,15 @@ async function forwardEventsUntil(
   try {
     fileSize = (await stat(filePath)).size;
     input = createReadStream(filePath, { start, signal });
-    scan: for await (const chunk of input as AsyncIterable<Buffer>) {
+    scan: for await (const { line, oversized, byteLength, terminated } of readBoundedNdjsonLines(input as AsyncIterable<Buffer>)) {
       signal?.throwIfAborted();
-      const combined = carry.length === 0 ? chunk : Buffer.concat([carry, chunk]);
-      let lineStart = 0;
-      for (let newline = combined.indexOf(0x0a); newline !== -1; newline = combined.indexOf(0x0a, lineStart)) {
-        if (accept(combined.subarray(lineStart, newline))) {
-          reachedEnd = false;
-          break scan;
-        }
-        offset += newline + 1 - lineStart;
-        lineStart = newline + 1;
+      if (accept(line, oversized, byteLength)) {
+        if (metadataTruncated) offset += byteLength + (terminated ? 1 : 0);
+        reachedEnd = false;
+        break scan;
       }
-      carry = Buffer.from(combined.subarray(lineStart));
+      offset += byteLength + (terminated ? 1 : 0);
     }
-    if (reachedEnd && carry.length > 0) accept(carry);
     canonical = canonicalSessionItems(events);
     signal?.throwIfAborted();
   } catch {
@@ -553,6 +610,7 @@ async function hydrateHistoryPage(
   if (events.length === 0) return { events: [], bytesRead: 0 };
   const ranges: Array<{ start: number; end: number }> = [];
   for (const event of events) {
+    if (event.type === 'history-truncated') continue;
     const start = scan.offsets.get(event.seq);
     const length = scan.lengths.get(event.seq);
     if (start === undefined || length === undefined) throw new Error('missing history projection offset');
@@ -585,6 +643,7 @@ async function hydrateHistoryPage(
     await handle.close();
   }
   return { events: events.map(event => {
+    if (event.type === 'history-truncated') return event;
     const raw = hydrated.get(event.seq);
     if (!raw) throw new HistoryCursorError(409, 'history changed while reading — reload the newest page');
     return raw;
@@ -641,6 +700,8 @@ export interface HistoryReadInstrumentation {
   bytesRead: number;
   /** Raw page payloads; the disposable projection retains only classification evidence/offsets. */
   retainedEvents: number;
+  /** Offset/length pairs retained by this scan, when available. */
+  retainedMetadataPairs?: number;
 }
 
 export async function readRunHistoryPage(
@@ -698,6 +759,7 @@ export async function readRunHistoryPage(
     fileSize: highWaterRead.fileSize,
     bytesRead: scan.bytesRead + highWaterRead.bytesRead + pageBytesRead,
     retainedEvents: events.length,
+    retainedMetadataPairs: scan.offsets.size,
   });
   return {
     events,
@@ -898,29 +960,16 @@ async function foldLinesFrom(
   onEvent: (event: RunHistoryEvent) => void,
 ): Promise<{ end: number; bytesRead: number }> {
   const input = createReadStream(filePath, { start });
-  let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   let consumed = start;
   try {
-    for await (const chunk of input as AsyncIterable<Buffer>) {
-      const combined = carry.length === 0 ? chunk : Buffer.concat([carry, chunk]);
-      let lineStart = 0;
-      for (let newline = combined.indexOf(0x0a); newline !== -1; newline = combined.indexOf(0x0a, lineStart)) {
-        const event = parseLine(combined.subarray(lineStart, newline).toString('utf8'));
-        if (event) onEvent(event);
-        consumed += newline + 1 - lineStart;
-        lineStart = newline + 1;
-      }
-      carry = Buffer.from(combined.subarray(lineStart));
+    for await (const { line, oversized, byteLength, terminated } of readBoundedNdjsonLines(input as AsyncIterable<Buffer>)) {
+      const event = parseLine(line, oversized);
+      if (event) onEvent(event);
+      if (terminated) consumed += byteLength + 1;
+      else if (event) consumed += byteLength;
     }
   } finally {
     input.destroy();
-  }
-  if (carry.length > 0) {
-    const event = parseLine(carry.toString('utf8'));
-    if (event) {
-      onEvent(event);
-      consumed += carry.length;
-    }
   }
   return { end: consumed, bytesRead: input.bytesRead };
 }
@@ -1084,10 +1133,9 @@ export function deriveRunContextEvents(
 export async function* streamRunEvents(filePath: string): AsyncGenerator<RunHistoryEvent> {
   let input: ReturnType<typeof createReadStream> | undefined;
   try {
-    input = createReadStream(filePath, { encoding: 'utf8' });
-    const lines = createInterface({ input, crlfDelay: Infinity });
-    for await (const line of lines) {
-      const event = parseLine(line);
+    input = createReadStream(filePath);
+    for await (const { line, oversized } of readBoundedNdjsonLines(input)) {
+      const event = parseLine(line, oversized);
       if (event) yield event;
     }
   } catch {
@@ -1114,14 +1162,13 @@ export async function* readEventsAfterLiveCursor(
     throw new HistoryCursorError(409, 'history cursor is no longer valid — reload the newest page');
   }
   if (decoded.offset === fileSize || signal?.aborted) return;
-  const input = createReadStream(filePath, { encoding: 'utf8', start: decoded.offset });
+  const input = createReadStream(filePath, { start: decoded.offset });
   const abort = () => input.destroy();
   signal?.addEventListener('abort', abort, { once: true });
   try {
-    const lines = createInterface({ input, crlfDelay: Infinity });
-    for await (const line of lines) {
+    for await (const { line, oversized } of readBoundedNdjsonLines(input)) {
       if (signal?.aborted) return;
-      const event = parseLine(line);
+      const event = parseLine(line, oversized);
       if (event) yield event;
     }
   } finally {

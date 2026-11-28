@@ -2087,26 +2087,53 @@ export class RunStore extends EventEmitter {
   readEvents(runId: string): RunEvent[] {
     const filePath = resolveRunEventsPath(this.dataDir, runId);
     if (!filePath) return [];
+    let fd: number | undefined;
     try {
-      const raw = readFileSync(filePath);
+      fd = openSync(filePath, 'r');
       const events: RunEvent[] = [];
-      let start = 0;
-      for (let end = raw.indexOf(0x0a); end !== -1; end = raw.indexOf(0x0a, start)) {
-        const line = raw.subarray(start, end);
-        if (line.length > MAX_RUN_EVENT_LINE_BYTES) events.push(truncatedRunEvent(line));
+      let carry = Buffer.alloc(0);
+      let carryBytes = 0;
+      let oversized = false;
+      const append = (left: Buffer, right: Buffer): Buffer => {
+        if (left.length === 0) return Buffer.from(right.subarray(0, MAX_RUN_EVENT_LINE_BYTES));
+        if (right.length === 0) return left;
+        return Buffer.concat([left, right], Math.min(MAX_RUN_EVENT_LINE_BYTES, left.length + right.length));
+      };
+      const consume = (line: Buffer, lineOversized: boolean) => {
+        if (lineOversized) events.push(truncatedRunEvent(line));
         else if (line.length > 0) {
           try { events.push(JSON.parse(line.toString('utf8')) as RunEvent); } catch { /* Ignore malformed records. */ }
         }
-        start = end + 1;
+      };
+      const chunk = Buffer.allocUnsafe(64 * 1024);
+      for (;;) {
+        const bytesRead = readSync(fd, chunk, 0, chunk.length, null);
+        if (bytesRead === 0) break;
+        const bytes = chunk.subarray(0, bytesRead);
+        let start = 0;
+        for (let newline = bytes.indexOf(0x0a, start); newline !== -1; newline = bytes.indexOf(0x0a, start)) {
+          const part = bytes.subarray(start, newline);
+          const lineBytes = carryBytes + part.length;
+          const lineOversized = oversized || lineBytes > MAX_RUN_EVENT_LINE_BYTES;
+          consume(lineOversized ? append(carry, part) : Buffer.concat([carry, part], lineBytes), lineOversized);
+          carry = Buffer.alloc(0);
+          carryBytes = 0;
+          oversized = false;
+          start = newline + 1;
+        }
+        const part = bytes.subarray(start);
+        if (part.length > 0) {
+          carryBytes += part.length;
+          if (carryBytes > MAX_RUN_EVENT_LINE_BYTES) oversized = true;
+          carry = append(carry, part);
+        }
       }
-      const last = raw.subarray(start);
-      if (last.length > MAX_RUN_EVENT_LINE_BYTES) events.push(truncatedRunEvent(last));
-      else if (last.length > 0) {
-        try { events.push(JSON.parse(last.toString('utf8')) as RunEvent); } catch { /* Ignore malformed records. */ }
-      }
+      if (carryBytes > 0) consume(carry, oversized || carryBytes > MAX_RUN_EVENT_LINE_BYTES);
       return events;
     } catch {
       return [];
+    } finally {
+      if (fd !== undefined) closeSync(fd);
     }
   }
 

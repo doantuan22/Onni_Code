@@ -2615,6 +2615,23 @@ describe('RunStore — readEventsTail (plan v2 §7)', () => {
     expect(store.readEventsTail(run.id, 1)[0]).toMatchObject({ seq: 9, type: 'history-truncated', truncated: true });
     expect(JSON.stringify(store.readEvents(run.id)[0]).length).toBeLessThan(128);
   });
+
+  it('reads full history in bounded chunks when a single record exceeds the line budget', () => {
+    const store = RunStore.open(dataDir);
+    const run = store.createRun({ title: 't', workflow: 'w', task: 't', steps: [] });
+    const path = join(dataDir, 'runs', `${run.id}.ndjson`);
+    writeFileSync(path, [
+      JSON.stringify({ seq: 1, ts: 'x', type: 'note', message: 'before' }),
+      JSON.stringify({ seq: 2, ts: 'x', type: 'note', message: 'x'.repeat(MAX_RUN_EVENT_LINE_BYTES * 2) }),
+      JSON.stringify({ seq: 3, ts: 'x', type: 'note', message: 'after' }),
+    ].join('\n') + '\n');
+
+    expect(store.readEvents(run.id)).toMatchObject([
+      { seq: 1, type: 'note', message: 'before' },
+      { seq: 2, type: 'history-truncated', truncated: true },
+      { seq: 3, type: 'note', message: 'after' },
+    ]);
+  });
 });
 
 describe('RunStore — runs.json encoding', () => {

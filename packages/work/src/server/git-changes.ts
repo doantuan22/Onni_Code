@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { rmSync, watch } from 'node:fs';
 import { lstat, open, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -8,6 +8,7 @@ import { resolveTaskDiffBase, type RepointedHead } from '../git-diff-base.ts';
 import { isSafeGitRef } from '../git-refs.ts';
 import { resolveTaskRemotes, splitRemoteRef } from '../git-remotes.ts';
 import { branchesCheckedOutElsewhere, gitHasIdentity, unresolvedConflicts } from '../git-worktree.ts';
+import type { TopicPublisher } from './ws.ts';
 
 /**
  * Session git plumbing for the cockpit's Changes & Files tabs (redesign spec
@@ -101,6 +102,8 @@ export function syncFailureReason(res: GitResult, fallback: string): string {
 
 /** Per-file patch cap — the GUI shows a "truncated" note past this. */
 const PATCH_CAP = 200_000;
+/** Aggregate patch text budget, independent of the metadata needed to render the file list. */
+const PATCH_BUDGET = 1_000_000;
 
 export interface ChangedFile {
   path: string;
@@ -311,11 +314,20 @@ interface SharedChangesRead {
 // Active tabs poll the same worktree; share only an identical live snapshot, never a stale result.
 const changesInFlight = new Map<string, SharedChangesRead>();
 
+function truncateUtf8(value: string, maxBytes: number): string {
+  if (Buffer.byteLength(value, 'utf8') <= maxBytes) return value;
+  const marker = '\n… (patch truncated)';
+  const markerBytes = Buffer.byteLength(marker, 'utf8');
+  const bodyBytes = Math.max(0, maxBytes - markerBytes);
+  return bodyBytes === 0 ? '' : `${Buffer.from(value).subarray(0, bodyBytes).toString('utf8')}${marker}`;
+}
+
 export function collectChanges(
   dir: string,
   baseBranch: string,
   opts: {
     patchCap?: number;
+    patchBudget?: number;
     intentToAdd?: boolean;
     taskBranch?: string;
     runStartedAt?: string;
@@ -328,7 +340,7 @@ export function collectChanges(
   if (!isSafeGitRef(baseBranch)) return Promise.resolve({ ok: false, error: 'refusing option-like base ref' });
   if (opts.signal?.aborted) return Promise.resolve({ ok: false, error: gitAbortReason(opts.signal) });
   const key = JSON.stringify([
-    resolve(dir), baseBranch, opts.patchCap ?? PATCH_CAP, opts.intentToAdd ?? true,
+    resolve(dir), baseBranch, opts.patchCap ?? PATCH_CAP, opts.patchBudget ?? PATCH_BUDGET, opts.intentToAdd ?? true,
     opts.taskBranch ?? null, opts.runStartedAt ?? null, opts.excludeOnniData ?? false,
     opts.timeoutMs ?? GIT_READ_TIMEOUT_MS,
   ]);
@@ -352,6 +364,91 @@ export function collectChanges(
     });
   }
   return consumeChangesRead(shared, opts.signal);
+}
+
+/** A cached worktree snapshot plus the demand-driven WS publisher used by the Changes view. */
+export function createChangesPublisher(
+  dir: string,
+  readFresh: () => Promise<ChangesResult>,
+  runId: string,
+  pollMs = 4_000,
+): { read(signal?: AbortSignal): Promise<ChangesResult>; publisher: TopicPublisher } {
+  let cached: ChangesResult | undefined;
+  let cachedAt = 0;
+  let signature: string | undefined;
+  let revision = 0;
+  let inFlight: Promise<ChangesResult> | undefined;
+  let publish: ((data: unknown) => void) | undefined;
+
+  const refresh = (): Promise<ChangesResult> => {
+    if (inFlight) return inFlight;
+    inFlight = readFresh().catch((error: unknown) => ({
+      ok: false as const,
+      error: error instanceof Error ? error.message : 'Git changes read failed',
+    })).then((result) => {
+      const nextSignature = JSON.stringify(result);
+      cached = result;
+      cachedAt = Date.now();
+      if (signature !== undefined && signature !== nextSignature) {
+        revision += 1;
+        if (result.ok) publish?.({ runId, revision, changes: result.changes });
+      }
+      signature = nextSignature;
+      return result;
+    }).finally(() => {
+      inFlight = undefined;
+    });
+    return inFlight;
+  };
+
+  const read = async (signal?: AbortSignal): Promise<ChangesResult> => {
+    if (signal?.aborted) return { ok: false, error: gitAbortReason(signal) };
+    const result = cached && Date.now() - cachedAt < 1_000 ? Promise.resolve(cached) : refresh();
+    if (!signal) return result;
+    return new Promise((resolveResult) => {
+      const onAbort = () => resolveResult({ ok: false, error: gitAbortReason(signal) });
+      signal.addEventListener('abort', onAbort, { once: true });
+      void result.then((value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolveResult(value);
+      });
+    });
+  };
+
+  const publisher: TopicPublisher = {
+    snapshot: async () => {
+      const result = await read();
+      return result.ok ? { runId, revision, changes: result.changes } : result;
+    },
+    start: (send) => {
+      publish = send;
+      let debounce: ReturnType<typeof setTimeout> | undefined;
+      const refreshSoon = () => {
+        if (debounce) clearTimeout(debounce);
+        debounce = setTimeout(() => void refresh(), 150);
+        debounce.unref?.();
+      };
+      let watcher: ReturnType<typeof watch> | undefined;
+      try {
+        // Recursive watch catches edits in nested files; the timer below repairs missed events.
+        const nextWatcher = watch(dir, { recursive: true }, refreshSoon);
+        nextWatcher.on('error', () => nextWatcher.close());
+        watcher = nextWatcher;
+      } catch {
+        // Recursive watching is not available on every filesystem; polling remains authoritative.
+      }
+      const timer = setInterval(() => void refresh(), pollMs);
+      timer.unref?.();
+      void refresh();
+      return () => {
+        clearInterval(timer);
+        if (debounce) clearTimeout(debounce);
+        watcher?.close();
+        publish = undefined;
+      };
+    },
+  };
+  return { read, publisher };
 }
 
 function consumeChangesRead(shared: SharedChangesRead, signal?: AbortSignal): Promise<ChangesResult> {
@@ -379,6 +476,7 @@ async function collectChangesUnshared(
   baseBranch: string,
   opts: {
     patchCap?: number;
+    patchBudget?: number;
     intentToAdd?: boolean;
     taskBranch?: string;
     runStartedAt?: string;
@@ -430,21 +528,37 @@ async function collectChangesUnshared(
     await runGit(['update-index', '-q', '--refresh']);
     const readEnv = { ...env, GIT_OPTIONAL_LOCKS: '0' };
     const scope = opts.excludeOnniData ? ['--', '.', ONNI_DATA_EXCLUDE] : [];
-    const [nameStatus, numstat, patchOut, baseRev] = await Promise.all([
+    // Read the compact summary first. The full patch is fetched only after the file list and
+    // counts are known, and its contribution to the response is bounded below.
+    const [nameStatus, numstat, baseRev] = await Promise.all([
       runGit(['diff', '--name-status', '-z', '-M', base, ...scope], readEnv),
       runGit(['diff', '--numstat', '-z', '-M', base, ...scope], readEnv),
-      runGit(['diff', '--patch', '-M', '--no-color', base, ...scope], readEnv),
       runGit(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], readEnv),
     ]);
-    for (const listing of [nameStatus, numstat, patchOut]) {
+    for (const listing of [nameStatus, numstat]) {
       if (!listing.ok) return { ok: false, error: gitReason(listing, 'git diff failed') };
     }
+    const patchCap = opts.patchCap ?? PATCH_CAP;
+    let patchBudget = Math.max(0, opts.patchBudget ?? PATCH_BUDGET);
+    const patchChunks: string[] = [];
+    // Fetch patches only after the compact summary. One file at a time lets us stop at the
+    // aggregate budget instead of materializing a potentially enormous repository-wide diff.
+    for (const entry of parseNameStatusZ(nameStatus.stdout)) {
+      if (patchBudget <= 0) break;
+      const patchResult = await runGit(['diff', '--patch', '-M', '--no-color', base, '--', entry.path], readEnv);
+      if (!patchResult.ok) return { ok: false, error: gitReason(patchResult, 'git diff failed') };
+      const maxBytes = Math.min(patchBudget, patchCap + Buffer.byteLength('\n… (patch truncated)', 'utf8'));
+      const limited = truncateUtf8(patchResult.stdout, maxBytes);
+      patchChunks.push(limited);
+      patchBudget = Math.max(0, patchBudget - Buffer.byteLength(limited, 'utf8'));
+    }
+    const patchOut = { stdout: patchChunks.join(''), ok: true as const };
     const baseSha = baseRev.ok ? baseRev.stdout.trim() : '';
 
     return {
       ok: true,
       changes: {
-        ...assemblePayload(nameStatus.stdout, numstat.stdout, patchOut.stdout, patchCap),
+        ...assemblePayload(nameStatus.stdout, numstat.stdout, patchOut.stdout, patchCap, opts.patchBudget ?? PATCH_BUDGET),
         ...(repointedHead ? { repointedHead } : {}),
         ...(isCommitSha(baseSha) ? { baseSha } : {}),
       },
@@ -470,6 +584,7 @@ export function assemblePayload(
   numstatOut: string,
   patchOut: string,
   patchCap: number,
+  patchBudget = PATCH_BUDGET,
 ): ChangesPayload {
   const statuses = parseNameStatusZ(nameStatusOut);
   const counts = parseNumstatZ(numstatOut);
@@ -477,11 +592,20 @@ export function assemblePayload(
   const countByPath = new Map(counts.map((entry) => [entry.path, entry]));
   const patchesByPath = patchByPath(patches);
   const alignable = patches.length === statuses.length;
+  let remainingBytes = Math.max(0, patchBudget);
 
   const files: ChangedFile[] = statuses.map((entry, idx) => {
     const count = countByPath.get(entry.path);
     let patch = patchesByPath.get(entry.path) ?? (alignable ? (patches[idx] ?? '') : '');
     if (patch.length > patchCap) patch = `${patch.slice(0, patchCap)}\n… (patch truncated)`;
+    const patchBytes = Buffer.byteLength(patch, 'utf8');
+    if (patchBytes > remainingBytes) {
+      const marker = '\n… (patch truncated)';
+      const markerBytes = Buffer.byteLength(marker, 'utf8');
+      const allowed = Math.max(0, remainingBytes - markerBytes);
+      patch = allowed === 0 ? '' : `${Buffer.from(patch).subarray(0, allowed).toString('utf8')}${marker}`;
+    }
+    remainingBytes = Math.max(0, remainingBytes - Buffer.byteLength(patch, 'utf8'));
     return {
       path: entry.path,
       ...(entry.oldPath ? { oldPath: entry.oldPath } : {}),

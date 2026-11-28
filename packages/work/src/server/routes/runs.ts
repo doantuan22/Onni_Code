@@ -60,6 +60,7 @@ import {
   pushCurrentBranch,
   worktreeGitStatus,
   readWorktreePath,
+  type ChangesResult,
 } from '../git-changes.ts';
 import { loadConfig } from '../../config.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
@@ -289,6 +290,10 @@ type RunsRouteDeps = {
   withWorktreeMutation: <T>(project: ProjectContext, runId: string, mutate: () => Promise<T>) => Promise<T>;
   workingDirectoryOf: (run: RunRecord, repoRoot: string) => string | null;
   worktreeOf: (run: RunRecord) => string | null;
+  changesTopic?: (projectId: string, runId: string, dir: string, readFresh: () => Promise<ChangesResult>) => {
+    read(signal?: AbortSignal): Promise<ChangesResult>;
+    topic: string;
+  };
 };
 
 /** The project-scoped run API. Shared lifecycle, terminal and provider closures stay in createApp and enter through deps. */
@@ -318,6 +323,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
     withWorktreeMutation,
     workingDirectoryOf,
     worktreeOf,
+    changesTopic,
   } = deps;
   return new Hono<ProjectApiEnv>()
     // `workflowDef` is ~1.3 MB per run; the list leaves it out (`?full=1` opts back in, GET /runs/:id is always complete).
@@ -1084,11 +1090,18 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       if (!run) return c.json({ error: 'not found' }, 404);
       const workingDirectory = workingDirectoryOf(run, repoRoot);
       if (!workingDirectory) return c.json({ error: NO_WORKTREE }, 409);
-      const result = await collectChanges(workingDirectory, run.baseBranch ?? 'HEAD', {
+      const readFresh = () => collectChanges(workingDirectory, run.baseBranch ?? 'HEAD', {
         taskBranch: run.branch,
         // Anchors a repointed worktree at the branch as this run found it (#751).
         runStartedAt: run.startedAt,
         // A read-only GET against the user's real checkout must never modify its index.
+        intentToAdd: run.worktreePath ? undefined : false,
+        excludeOnniData: !run.worktreePath,
+      });
+      const publisher = changesTopic?.(c.get('project').id, run.id, workingDirectory, readFresh);
+      const result = publisher ? await publisher.read(c.req.raw.signal) : await collectChanges(workingDirectory, run.baseBranch ?? 'HEAD', {
+        taskBranch: run.branch,
+        runStartedAt: run.startedAt,
         intentToAdd: run.worktreePath ? undefined : false,
         excludeOnniData: !run.worktreePath,
         signal: c.req.raw.signal,

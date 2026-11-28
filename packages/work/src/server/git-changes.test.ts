@@ -10,6 +10,7 @@ import {
   FILE_CONTENT_CAP,
   assemblePayload,
   collectChanges,
+  createChangesPublisher,
   collectRunCommits,
   commitAll,
   createOrSwitchBranch,
@@ -332,6 +333,37 @@ describe('assemblePayload — patches attach to files by path, not by position (
     expect(byPath.get('a.txt')?.patch).toContain('+new-a');
     expect(byPath.get('a.txt')?.patch).not.toContain('new-b');
     expect(byPath.get('b.txt')?.patch).toContain('+new-b');
+  });
+
+  it('applies the aggregate byte budget after the per-file cap', () => {
+    const payload = assemblePayload(nameStatus, numstat, `${patchA}${patchB}`, 10_000, 32);
+    const total = payload.files.reduce((sum, file) => sum + Buffer.byteLength(file.patch, 'utf8'), 0);
+    expect(total).toBeLessThanOrEqual(32);
+    expect(payload.files.some((file) => file.patch.includes('patch truncated'))).toBe(true);
+  });
+});
+
+describe('createChangesPublisher — cached worktree topic', () => {
+  it('publishes the initial snapshot only when the next read differs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'onni-changes-publisher-'));
+    try {
+      const first = { ok: true as const, changes: { files: [], stat: { adds: 0, dels: 0, files: 0 } } };
+      const next = { ok: true as const, changes: { files: [], stat: { adds: 1, dels: 0, files: 1 } } };
+      let current = first;
+      const publisher = createChangesPublisher(dir, async () => current, 'run-1', 20);
+      await publisher.read();
+      const events: unknown[] = [];
+      const stop = publisher.publisher.start((data) => events.push(data));
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(events).toEqual([]);
+      current = next;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({ runId: 'run-1', changes: next.changes });
+      stop();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

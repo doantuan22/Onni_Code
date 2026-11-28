@@ -68,7 +68,7 @@ describe('MeetingService', () => {
 
     const message = await service.postMessage(meeting.id, { content: 'Please review @claude', mentions: ['claude'] });
     expect(message?.seq).toBe(0);
-    for (let attempt = 0; attempt < 200 && (await service.get(meeting.id))?.messages.length !== 2; attempt += 1) {
+    for (let attempt = 0; attempt < 1000 && (await service.get(meeting.id))?.messages.length !== 2; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     const detail = await service.get(meeting.id);

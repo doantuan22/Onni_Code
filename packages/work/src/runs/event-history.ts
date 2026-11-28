@@ -94,7 +94,7 @@ function completeReverseLines(
   chunk: Buffer,
   suffix: Buffer,
   suffixBytes = suffix.length,
-): { prefix: Buffer; prefixBytes: number; lines: string[]; offsets: number[]; lengths: number[]; oversized: boolean[] } {
+): { prefix: Buffer; prefixBytes: number; lines: Buffer[]; offsets: number[]; lengths: number[]; oversized: boolean[] } {
   const combined = suffix.length === 0 ? chunk : Buffer.concat([chunk, suffix]);
   const firstNewline = combined.indexOf(0x0a);
   if (firstNewline === -1) {
@@ -104,7 +104,7 @@ function completeReverseLines(
       lines: [], offsets: [], lengths: [], oversized: [],
     };
   }
-  const lines: string[] = [];
+  const lines: Buffer[] = [];
   const offsets: number[] = [];
   const lengths: number[] = [];
   const oversized: boolean[] = [];
@@ -117,7 +117,10 @@ function completeReverseLines(
     const lineBytes = storedLength + hiddenSuffixBytes;
     lengths.push(lineBytes);
     oversized.push(lineBytes > MAX_RUN_EVENT_LINE_BYTES);
-    lines.push(combined.subarray(start, newline === -1 ? combined.length : newline).toString('utf8'));
+    const line = combined.subarray(start, newline === -1 ? combined.length : newline);
+    lines.push(lineBytes > MAX_RUN_EVENT_LINE_BYTES
+      ? Buffer.from(line.subarray(0, MAX_RUN_EVENT_LINE_BYTES))
+      : Buffer.from(line));
     if (newline === -1) break;
     start = newline + 1;
   }

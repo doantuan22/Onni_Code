@@ -55,15 +55,20 @@ export async function* readBoundedNdjsonLines(
 
 /** A compact placeholder keeps the gap visible without parsing or retaining the oversized JSON. */
 export function truncatedRunEvent(prefix: Uint8Array): RunEvent {
-  const header = Buffer.from(prefix).subarray(0, 4_096).toString('utf8');
+  // Copy only the small header window; callers may pass a view into a multi-megabyte file buffer.
+  const header = Buffer.from(prefix.subarray(0, 4_096)).toString('utf8');
   const seqMatch = /"seq"\s*:\s*(\d+)/.exec(header);
   const tsMatch = /"ts"\s*:\s*("(?:\\.|[^"\\])*")/.exec(header);
   let ts = '1970-01-01T00:00:00.000Z';
   if (tsMatch) {
-    try { ts = JSON.parse(tsMatch[1]!) as string; } catch { /* Use the stable fallback. */ }
+    try {
+      const parsed = JSON.parse(tsMatch[1]!) as unknown;
+      if (typeof parsed === 'string') ts = parsed;
+    } catch { /* Use the stable fallback. */ }
   }
+  const parsedSeq = seqMatch === null ? 0 : Number(seqMatch[1]);
   return {
-    seq: seqMatch ? Number(seqMatch[1]) : 0,
+    seq: Number.isSafeInteger(parsedSeq) && parsedSeq >= 0 ? parsedSeq : 0,
     ts,
     type: 'history-truncated',
     truncated: true,

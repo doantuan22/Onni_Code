@@ -15,7 +15,7 @@ import {
   readRunHistoryPage,
   streamRunEvents,
 } from './event-history.ts';
-import { MAX_RUN_EVENT_LINE_BYTES } from './ndjson.ts';
+import { MAX_RUN_EVENT_LINE_BYTES, readBoundedNdjsonLines, type BoundedNdjsonLine } from './ndjson.ts';
 
 const dirs: string[] = [];
 
@@ -33,6 +33,32 @@ function fixture(events: Array<Partial<RunEvent> & Pick<RunEvent, 'seq' | 'type'
 afterEach(() => {
   __clearHistoryCacheForTests();
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+describe('readBoundedNdjsonLines', () => {
+  it('retains only the configured prefix of an oversized line and keeps following records', async () => {
+    const oversized = Buffer.from(JSON.stringify({
+      seq: 7,
+      ts: '2026-07-30T00:00:00.000Z',
+      type: 'note',
+      message: 'x'.repeat(MAX_RUN_EVENT_LINE_BYTES + 300),
+    }));
+    const following = Buffer.from(JSON.stringify({ seq: 8, ts: '2026-07-30T00:00:01.000Z', type: 'note' }));
+    async function* chunks() {
+      const combined = Buffer.concat([oversized, Buffer.from('\n'), following, Buffer.from('\n')]);
+      for (let offset = 0; offset < combined.length; offset += 17_003) {
+        yield combined.subarray(offset, Math.min(offset + 17_003, combined.length));
+      }
+    }
+
+    const lines: BoundedNdjsonLine[] = [];
+    for await (const line of readBoundedNdjsonLines(chunks())) lines.push(line);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ oversized: true, byteLength: oversized.length, terminated: true });
+    expect(lines[0]!.line).toHaveLength(MAX_RUN_EVENT_LINE_BYTES);
+    expect(lines[1]).toMatchObject({ oversized: false, byteLength: following.length, terminated: true });
+    expect(JSON.parse(lines[1]!.line.toString('utf8'))).toMatchObject({ seq: 8, type: 'note' });
+  });
 });
 
 describe('canonicalSessionItems', () => {
@@ -185,6 +211,17 @@ describe('readRunHistoryPage', () => {
     for await (const event of streamRunEvents(file)) streamed.push(event);
     expect(streamed[0]).toMatchObject({ seq: 1, type: 'history-truncated', truncated: true });
     expect(streamed[1]).toMatchObject({ seq: 2, type: 'note' });
+  });
+
+  it('keeps an oversized multi-chunk newest line as a marker during reverse paging', async () => {
+    const file = fixture([
+      { seq: 1, type: 'note', message: 'older' },
+      { seq: 2, type: 'note', message: 'x'.repeat(MAX_RUN_EVENT_LINE_BYTES * 5) },
+    ]);
+
+    const page = await readRunHistoryPage(file);
+    expect(page.events).toContainEqual(expect.objectContaining({ seq: 2, type: 'history-truncated', truncated: true }));
+    expect(page.events).toContainEqual(expect.objectContaining({ seq: 1, type: 'note' }));
   });
 
   it('caps retained offset/length metadata pairs for a huge transcript', async () => {

@@ -9,10 +9,10 @@
  * beside it (what PowerShell's `Get-Command` names) is read the same way (telemetry 3626ac13), and
  * a `.js` override gets the same treatment.
  *
- * A bare `codex` never reached the shim: Node hands the name to CreateProcess, which appends only
- * `.exe` and knows nothing of `PATH`'s `.cmd`. So a bare name is first resolved the way cmd.exe
- * finds it — `PATH` × `PATHEXT` — and the hit then unwrapped. Nothing is cached: a CLI installed
- * while the server runs is found by the next probe.
+ * A bare agent name never reaches an npm shim: Node hands it to CreateProcess, which appends only
+ * `.exe` and knows nothing of `PATH`'s `.cmd`. Resolve the name the way Windows does — `PATH` ×
+ * `PATHEXT` — and unwrap the match. Nothing is cached, so a CLI installed while the server runs is
+ * found by the next probe.
  */
 import { closeSync, existsSync, openSync, readSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
@@ -37,13 +37,10 @@ export interface ShimOptions {
   cwd?: string;
 }
 
-/**
- * A desktop/service process can start with a trimmed PATH that omits npm's per-user global bin,
- * even though the user's default Codex CLI is installed there. Add that bin only when it really
- * contains the requested Codex shim; this keeps the zero-config Windows install discoverable.
- */
-export function withWindowsCodexNpmBin(env: NodeJS.ProcessEnv, program: string, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
-  if (platform !== 'win32' || program !== 'codex') return env;
+/** A desktop can inherit a PATH without npm's global bin. Only add an existing bin for the
+ *  requested bare program, after the original PATH so an explicit installation keeps priority. */
+export function withWindowsNpmBin(env: NodeJS.ProcessEnv, program: string, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  if (platform !== 'win32' || isAbsolute(program) || /[\\/]/.test(program)) return env;
   const appData = readEnvCaseInsensitive(env, 'APPDATA');
   const userProfile = readEnvCaseInsensitive(env, 'USERPROFILE');
   const npmPrefix = readEnvCaseInsensitive(env, 'NPM_CONFIG_PREFIX');
@@ -52,7 +49,8 @@ export function withWindowsCodexNpmBin(env: NodeJS.ProcessEnv, program: string, 
     appData ? join(appData, 'npm') : undefined,
     userProfile ? join(userProfile, 'AppData', 'Roaming', 'npm') : undefined,
   ].filter((candidate): candidate is string => Boolean(candidate));
-  const npmBin = candidates.find((candidate) => existsSync(join(candidate, 'codex.cmd')) || existsSync(join(candidate, 'codex.exe')));
+  const names = extname(program) ? [program] : [`${program}.cmd`, `${program}.exe`];
+  const npmBin = candidates.find((candidate) => names.some((name) => existsSync(join(candidate, name))));
   if (!npmBin) return env;
 
   const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
@@ -169,8 +167,10 @@ export function spawnableCommand(
   args: readonly string[],
   opts: ShimOptions = {},
 ): [string, string[]] {
-  if ((opts.platform ?? process.platform) !== 'win32') return [program, [...args]];
-  let found = resolveOnPath(program, opts.env ?? process.env) ?? program;
+  const platform = opts.platform ?? process.platform;
+  if (platform !== 'win32') return [program, [...args]];
+  const env = withWindowsNpmBin(opts.env ?? process.env, program, platform);
+  let found = resolveOnPath(program, env) ?? program;
   // spec 2026-11-20-windows-agent-launch-audit: CreateProcessW's explicit application
   // name cannot execute the POSIX twin beside an explicitly selected Windows binary.
   if (extname(found) === '' && (isAbsolute(found) || /[\\/]/.test(found))) {

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = vi.hoisted(() => ({ exec: vi.fn(), spawn: vi.fn() }));
@@ -78,6 +81,33 @@ describe('background CLI commands stay hidden on Windows', () => {
     await Promise.resolve().then(async () => { await run(); }).catch(() => undefined);
     expect(calls.spawn).toHaveBeenCalledOnce();
     expect((calls.spawn.mock.calls[0]?.[2] as { windowsHide?: boolean }).windowsHide).toBe(true);
+  });
+
+  it.each([
+    ['Claude', (cwd: string, bin: string) => discoverClaudeModels({ cwd, bin })],
+    ['Cline', (cwd: string, bin: string) => discoverClineModels({ cwd, bin })],
+    ['OpenCode', (cwd: string, bin: string) => discoverOpencodeModels({ cwd, bin })],
+    ['Pi', (cwd: string, bin: string) => discoverPiModels({ cwd, bin })],
+    ['Codex', (cwd: string, bin: string) => spawnCodexAppServer(bin, cwd)],
+    ['Junie', (cwd: string, bin: string) => spawnJunieAcp(bin, cwd)],
+  ] as const)('%s discovery resolves relative Windows shims against the child cwd', async (_name, run) => {
+    if (process.platform !== 'win32') return;
+    const root = mkdtempSync(join(tmpdir(), 'onni-model-cwd-'));
+    try {
+      const cwd = join(root, 'project');
+      mkdirSync(cwd);
+      const script = join(cwd, 'entry.js');
+      writeFileSync(script, '');
+      writeFileSync(join(cwd, 'probe.cmd'), '"%dp0%\\entry.js" %*');
+      await Promise.resolve().then(async () => { await run(cwd, './probe.cmd'); }).catch(() => undefined);
+      expect(calls.spawn).toHaveBeenCalledOnce();
+      const [file, args, options] = calls.spawn.mock.calls[0] ?? [];
+      expect(file).toBe(process.execPath);
+      expect((args as string[])[0]).toBe(script);
+      expect((options as { cwd: string }).cwd).toBe(cwd);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('preserves discovery cwd, environment and process options while hiding the launcher', () => {

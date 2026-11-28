@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { disclaimedCommand } from './disclaim-spawn.ts';
-import { shimScript, shimTarget, spawnableCommand, withWindowsCodexNpmBin } from './windows-shim.ts';
+import { shimScript, shimTarget, spawnableCommand, withWindowsNpmBin } from './windows-shim.ts';
 
 // Verbatim shapes of what `npm i -g` (cmd-shim) and pnpm write on Windows.
 const NPM_SHIM = [
@@ -142,10 +142,40 @@ describe('spawnableCommand (telemetry a330744e)', () => {
     writeFileSync(script, '');
     writeFileSync(join(npmBin, 'codex.cmd'), NPM_SHIM);
 
-    const env = withWindowsCodexNpmBin({ APPDATA: join(dir, 'AppData', 'Roaming'), Path: 'C:\\Windows\\System32' }, 'codex', 'win32');
+    const env = withWindowsNpmBin({ APPDATA: join(dir, 'AppData', 'Roaming'), Path: 'C:\\Windows\\System32' }, 'codex', 'win32');
     expect(env.Path).toBe(`C:\\Windows\\System32;${npmBin}`);
     expect(spawnableCommand('codex', ['app-server'], { platform: 'win32', nodePath: 'NODE', env }))
       .toEqual(['NODE', [script, 'app-server']]);
+  });
+
+  it.each(['claude', 'codex', 'opencode', 'pi', 'junie', 'cline'])('finds %s in the per-user npm bin even with a trimmed desktop PATH', (program) => {
+    const appData = join(dir, 'AppData', 'Roaming');
+    const npmBin = join(appData, 'npm');
+    const script = join(npmBin, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    mkdirSync(join(script, '..'), { recursive: true });
+    writeFileSync(script, '');
+    writeFileSync(join(npmBin, `${program}.cmd`), NPM_SHIM);
+
+    expect(spawnableCommand(program, ['models'], {
+      platform: 'win32', nodePath: 'NODE', env: { AppData: appData, Path: 'C:\\Windows\\System32' },
+    })).toEqual(['NODE', [script, 'models']]);
+  });
+
+  it('finds an npm CLI under a custom prefix without changing PATH precedence', () => {
+    const { script } = npmInstall();
+    const fallback = join(dir, 'fallback');
+    const fallbackScript = join(fallback, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    mkdirSync(join(fallbackScript, '..'), { recursive: true });
+    writeFileSync(fallbackScript, '');
+    writeFileSync(join(fallback, 'codex.cmd'), NPM_SHIM);
+    const env = { PATH: dir, NPM_CONFIG_PREFIX: fallback };
+
+    expect(spawnableCommand('codex', [], { platform: 'win32', nodePath: 'NODE', env }))
+      .toEqual(['NODE', [script]]);
+    expect(spawnableCommand('codex', [], { platform: 'win32', nodePath: 'NODE', env: { ...env, PATH: '' } }))
+      .toEqual(['NODE', [fallbackScript]]);
+    const missing = join(dir, 'missing', 'codex.cmd');
+    expect(spawnableCommand(missing, [], { platform: 'win32', env })).toEqual([missing, []]);
   });
 
   it('resolves a bare native binary on PATH to its absolute path', () => {

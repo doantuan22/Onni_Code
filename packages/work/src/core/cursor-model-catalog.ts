@@ -52,7 +52,7 @@ export async function discoverCursorModels(
   const run =
     options.run ??
     (async (executable, runEnv, timeout) =>
-      exec(...spawnableCommand(executable, ['models']), {
+      exec(...spawnableCommand(executable, ['models'], { env: runEnv }), {
         windowsHide: true,
         timeout,
         env: runEnv,

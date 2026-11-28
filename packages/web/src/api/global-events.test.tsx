@@ -931,6 +931,26 @@ describe('useGlobalEvents — provider status', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('invalidates only the connected agent model catalog after a successful login event', () => {
+    client.setQueryData(workspaceQueryKeys.models('codex'), {
+      runner: 'codex', models: [], source: 'unavailable', stale: false,
+    })
+    client.setQueryData(workspaceQueryKeys.models('cursor'), {
+      runner: 'cursor', models: [{ id: 'composer', label: 'Composer', description: '' }], source: 'live', stale: false,
+    })
+    const { source } = mount()
+
+    source.emit('provider-status', JSON.stringify({
+      provider: 'codex',
+      status: 'connected',
+      enabled: true,
+    }))
+
+    expect(client.getQueryState(workspaceQueryKeys.models('codex'))?.isInvalidated).toBe(true)
+    expect(client.getQueryState(workspaceQueryKeys.models('cursor'))?.isInvalidated).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('ignores malformed frames without poisoning the next provider-status event', () => {
     client.setQueryData(workspaceQueryKeys.providerStatus, CONNECTED_PROVIDERS)
     const { source } = mount()

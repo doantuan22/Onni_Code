@@ -159,6 +159,28 @@ describe('RunnerModelCatalog', () => {
     expect(discover).toHaveBeenCalledTimes(2);
   });
 
+  it('invalidates unavailable catalogs and ignores a discovery already in flight', async () => {
+    let rejectFirst!: (error: Error) => void;
+    const discover = vi.fn()
+      .mockImplementationOnce(() => new Promise<ModelOption[]>((_, reject) => { rejectFirst = reject; }))
+      .mockResolvedValueOnce(models)
+      .mockResolvedValueOnce(nextModels);
+    const catalog = new RunnerModelCatalog({ adapters: { codex: { discover } } });
+
+    const oldRead = catalog.get('codex');
+    catalog.invalidate('codex');
+    await expect(catalog.get('codex')).resolves.toMatchObject({ source: 'live', models });
+    rejectFirst(new Error('old discovery failed'));
+    await expect(oldRead).resolves.toMatchObject({ source: 'unavailable', models: [] });
+
+    await expect(catalog.get('codex')).resolves.toMatchObject({ source: 'cache', models });
+    expect(discover).toHaveBeenCalledTimes(2);
+
+    catalog.invalidate();
+    await expect(catalog.get('codex')).resolves.toMatchObject({ source: 'live', models: nextModels });
+    expect(discover).toHaveBeenCalledTimes(3);
+  });
+
   it('does not let one runner cache or in-flight request affect another', async () => {
     const codex = vi.fn(async () => models);
     const claude = vi.fn(async () => [{ id: 'opus', label: 'Opus', description: '' }]);

@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -22,6 +22,20 @@ describe('programFingerprint', () => {
 
     writeFileSync(bin, 'version two');
     expect(programFingerprint(bin)).not.toBe(first);
+  });
+
+  it('finds and fingerprints a per-user npm CLI when the Windows desktop PATH is trimmed', () => {
+    if (process.platform !== 'win32') return;
+    const npmBin = join(dir, 'AppData', 'Roaming', 'npm');
+    const script = join(npmBin, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    mkdirSync(join(script, '..'), { recursive: true });
+    writeFileSync(script, 'v1');
+    writeFileSync(join(npmBin, 'codex.cmd'), '"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*');
+    const env = { APPDATA: join(dir, 'AppData', 'Roaming'), Path: 'C:\\Windows\\System32' };
+    const first = programFingerprint('codex', { cwd: dir, env });
+    expect(first).toContain(script);
+    writeFileSync(script, 'updated version');
+    expect(programFingerprint('codex', { cwd: dir, env })).not.toBe(first);
   });
 
   it('is null for a CLI that is not installed yet', () => {

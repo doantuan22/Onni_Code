@@ -412,6 +412,7 @@ export function useTrackerItem(association: TrackerAssociation | null | undefine
  */
 export const workspaceQueryKeys = {
   dashboard: ['workspace', 'dashboard'] as const,
+  modelsAll: ['workspace', 'models'] as const,
   models: (runner: string) => ['workspace', 'models', runner] as const,
   providerStatus: ['workspace', 'providers', 'status'] as const,
   projects: ['workspace', 'projects'] as const,
@@ -458,10 +459,8 @@ export const workspaceQueryKeys = {
  * Codex, which is why OpenCode had nothing but stale presets to show). Cursor (#807) discovers
  * the same way — nothing runner-specific lives here, `runnerDiscoversModels` already knows it.
  *
- * A runner with no host catalog never fetches and never resolves data, so its picker falls back
- * to static presets — callers can pass any runner and read `data`/`isError` without checking
- * first. Claude joined the discovering runners in #784; `pi` is the one that still takes the
- * fallback path today.
+ * A runner with no host catalog never fetches and resolves no data, so its picker uses static
+ * presets. Claude and pi are discovery-backed too; Copilot is the only runner without host discovery.
  *
  * `enabled` lets a caller that only MIGHT render the model pills (the thread's Continue — hooks
  * cannot be called conditionally) skip the fetch when it definitely won't.
@@ -475,7 +474,12 @@ export function useRunnerModels(runner: Runner, enabled = true) {
       runnerDiscoversModels(runner)
         ? getRunnerModels(runner, { signal })
         : Promise.reject(new Error(`${runner} has no host model catalog`)),
-    staleTime: 5 * 60 * 1_000,
+    // A successful HTTP response can still be failed discovery; keep it retryable on recovery events.
+    staleTime: (query) => query.state.data?.stale || query.state.data?.source === 'unavailable'
+      ? 0
+      : 5 * 60 * 1_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     enabled: enabled && runnerDiscoversModels(runner),
   })
 }
@@ -533,10 +537,13 @@ export function useRefreshProviderStatus() {
   return useMutation({
     mutationFn: () => getProviderStatus(true),
     onMutate: () => queryClient.getQueryData<ProviderStatusResponse>(workspaceQueryKeys.providerStatus),
-    onSuccess: (result, _variables, requestStart) => queryClient.setQueryData<ProviderStatusResponse>(
-      workspaceQueryKeys.providerStatus,
-      (cached) => mergeProviderStatusResponse(requestStart, cached, result),
-    ),
+    onSuccess: (result, _variables, requestStart) => {
+      queryClient.setQueryData<ProviderStatusResponse>(
+        workspaceQueryKeys.providerStatus,
+        (cached) => mergeProviderStatusResponse(requestStart, cached, result),
+      )
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.modelsAll })
+    },
   })
 }
 
@@ -554,6 +561,7 @@ export function useRetryProviderAuth() {
     onSuccess: (result, variables, requestStart) => {
       queryClient.setQueryData<ProviderStatusResponse>(workspaceQueryKeys.providerStatus, (cached) =>
         mergeProviderStatusResponse(requestStart, cached, result, variables.authFailureId))
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.models(variables.provider) })
     },
   })
 }

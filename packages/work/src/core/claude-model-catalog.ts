@@ -82,10 +82,11 @@ const DISCOVERY_ARGS = [
 ];
 
 function spawnClaudeProbe(bin: string, cwd: string): ChildProcessWithoutNullStreams {
-  return nodeSpawn(...spawnableCommand(bin, DISCOVERY_ARGS), {
+  const env = buildChildEnv({ backend: 'claude' });
+  return nodeSpawn(...spawnableCommand(bin, DISCOVERY_ARGS, { env, cwd }), {
     windowsHide: true,
     cwd,
-    env: buildChildEnv({ backend: 'claude' }),
+    env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }

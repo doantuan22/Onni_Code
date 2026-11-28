@@ -709,6 +709,9 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void 
     }
 
     const applyProviderStatusEvent = (row: ProviderStatusEventRow): void => {
+      if (row.status === 'connected') {
+        void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.models(row.provider) })
+      }
       const key = workspaceQueryKeys.providerStatus
       const response = queryClient.getQueryData<ProviderStatusResponse>(key)
       const updated = applyProviderStatusRow(response, row)

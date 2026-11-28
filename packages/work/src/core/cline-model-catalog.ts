@@ -117,10 +117,11 @@ function spawnCline(
   args: readonly string[],
   cwd: string,
 ): ChildProcessWithoutNullStreams {
-  const child = nodeSpawn(...spawnableCommand(bin, args), {
+  const env = buildChildEnv({ backend: 'cline' });
+  const child = nodeSpawn(...spawnableCommand(bin, args, { env, cwd }), {
     windowsHide: true,
     cwd,
-    env: buildChildEnv({ backend: 'cline' }),
+    env,
   });
   // Closing a pipe the child already dropped reports EPIPE as an async 'error'; the read loop and
   // the teardown own settlement.

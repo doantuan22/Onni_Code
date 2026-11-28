@@ -134,10 +134,11 @@ export async function discoverPiModels(options: PiModelDiscoveryOptions): Promis
 }
 
 function spawnPi(bin: string, cwd: string): ChildProcessWithoutNullStreams {
-  const child = nodeSpawn(...spawnableCommand(bin, ['--list-models']), {
+  const env = buildChildEnv({ backend: 'pi' });
+  const child = nodeSpawn(...spawnableCommand(bin, ['--list-models'], { env, cwd }), {
     windowsHide: true,
     cwd,
-    env: buildChildEnv({ backend: 'pi' }),
+    env,
   });
   // Closing a pipe the child already dropped reports EPIPE as an async 'error'; 'close' owns
   // settlement. Nothing is ever written, and an open stdin is what makes a CLI that expects a

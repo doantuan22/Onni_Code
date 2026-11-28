@@ -44,6 +44,8 @@ export async function discoverJunieModels(
   options: JunieModelDiscoveryOptions,
 ): Promise<ModelOption[]> {
   const child = (options.spawn ?? spawnJunieAcp)(resolveJunieExecutable(options.bin), options.cwd);
+  child.stderr.resume();
+  child.stderr.on('error', () => {});
   const rpc = new JunieAcpRpc(child);
   let readerError: Error | undefined;
   const reader = (async () => {

@@ -29,7 +29,7 @@ const pageSchema = z.object({
   nextCursor: z.string().nullable().optional(),
 }).passthrough();
 
-const DEFAULT_DISCOVERY_TIMEOUT_MS = 5_000;
+const DEFAULT_DISCOVERY_TIMEOUT_MS = 15_000;
 const MAX_MODEL_PAGES = 25;
 const MAX_MODELS = 500;
 
@@ -39,6 +39,8 @@ export async function discoverCodexModels(options: CodexModelDiscoveryOptions): 
     resolveCodexExecutable(options.bin),
     options.cwd,
   );
+  child.stderr.resume();
+  child.stderr.on('error', () => {});
   const rpc = new CodexAppServerRpc(child);
   let readerError: Error | undefined;
   const reader = (async () => {

@@ -871,35 +871,35 @@ export function createApp(deps: ServerDeps) {
     adapters: {
       claude: {
         discover: () => discoverClaudeModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolveClaudeExecutable()),
+        fingerprint: () => programFingerprint(resolveClaudeExecutable(), { cwd: bootRoot }),
       },
       codex: {
         discover: () => discoverCodexModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolveCodexExecutable()),
+        fingerprint: () => programFingerprint(resolveCodexExecutable(), { cwd: bootRoot }),
       },
       opencode: {
         discover: () => discoverOpencodeModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolveOpencodeExecutable()),
+        fingerprint: () => programFingerprint(resolveOpencodeExecutable(), { cwd: bootRoot }),
       },
       junie: {
         discover: () => discoverJunieModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolveJunieExecutable()),
+        fingerprint: () => programFingerprint(resolveJunieExecutable(), { cwd: bootRoot }),
       },
       cursor: {
         discover: () => discoverCursorModels(),
-        fingerprint: () => programFingerprint(resolveCursorAgentBin()),
+        fingerprint: () => programFingerprint(resolveCursorAgentBin(), { cwd: bootRoot }),
       },
       antigravity: {
         discover: () => discoverAntigravityModels(),
-        fingerprint: () => programFingerprint(resolveAntigravityExecutable()),
+        fingerprint: () => programFingerprint(resolveAntigravityExecutable(), { cwd: bootRoot }),
       },
       pi: {
         discover: () => discoverPiModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolvePiExecutable()),
+        fingerprint: () => programFingerprint(resolvePiExecutable(), { cwd: bootRoot }),
       },
       cline: {
         discover: () => discoverClineModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolveClineExecutable()),
+        fingerprint: () => programFingerprint(resolveClineExecutable(), { cwd: bootRoot }),
       },
     },
   });
@@ -910,6 +910,7 @@ export function createApp(deps: ServerDeps) {
     mergeWrite: mergeWriteWorkspaceConfig,
   };
   const providerStatus = async (options?: { refresh?: boolean }): Promise<ProviderStatusResponse> => {
+    if (options?.refresh) modelCatalog.invalidate();
     if (providerAuthChecksDisabled()) {
       return applyProviderEnablement(
         await providerAuth.status(options?.refresh ? { refresh: true } : undefined),

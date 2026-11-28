@@ -54,6 +54,8 @@ export class RunnerModelCatalog {
   readonly #usableTtlMs: number;
   readonly #cache = new Map<RunnerId, CachedCatalog>();
   readonly #inFlight = new Map<RunnerId, Promise<RunnerModelCatalogResult>>();
+  readonly #generation = new Map<RunnerId, number>();
+  readonly #invalidated = new Set<RunnerId>();
 
   constructor(options: RunnerModelCatalogOptions) {
     this.#adapters = options.adapters;
@@ -62,13 +64,26 @@ export class RunnerModelCatalog {
     this.#usableTtlMs = options.usableTtlMs ?? DEFAULT_USABLE_TTL_MS;
   }
 
+  /** Force the next read to rediscover one runner (or every configured runner). */
+  invalidate(runner?: RunnerId): void {
+    const affected = runner
+      ? [runner]
+      : [...new Set([...Object.keys(this.#adapters), ...this.#cache.keys(), ...this.#inFlight.keys(), ...this.#invalidated])] as RunnerId[];
+    for (const id of affected) {
+      this.#invalidated.add(id);
+      this.#generation.set(id, (this.#generation.get(id) ?? 0) + 1);
+      this.#inFlight.delete(id);
+    }
+  }
+
   get(runner: RunnerId): Promise<RunnerModelCatalogResult> {
     const cached = this.#cache.get(runner);
+    const forced = this.#invalidated.has(runner);
     const now = this.#now();
     // A CLI update rewrites the binary (or the script an npm shim runs), so its token differs.
     // Waiting out the TTL would keep showing the old catalog while the new models are installed.
     const outdated = cached !== undefined && this.#fingerprint(runner) !== cached.fingerprint;
-    if (cached && !outdated && now < cached.refreshAfter) {
+    if (!forced && cached && !outdated && now < cached.refreshAfter) {
       if (cached.failureReason) {
         return Promise.resolve({
           runner,
@@ -82,7 +97,7 @@ export class RunnerModelCatalog {
     }
 
     // Keep discovery latency off the picker path while a healthy answer is still usable.
-    if (cached && !outdated && !cached.failureReason && cached.models.length > 0 && now < cached.expiresAt) {
+    if (!forced && cached && !outdated && !cached.failureReason && cached.models.length > 0 && now < cached.expiresAt) {
       this.#refreshInBackground(runner, cached);
       return Promise.resolve({ runner, models: cached.models, source: 'cache', stale: false });
     }
@@ -90,19 +105,26 @@ export class RunnerModelCatalog {
     const pending = this.#inFlight.get(runner);
     if (pending) return pending;
 
-    const refresh = this.#refresh(runner, cached).finally(() => {
-      this.#inFlight.delete(runner);
+    // The forced rediscovery starts here; without clearing the flag every later read would force again.
+    this.#invalidated.delete(runner);
+    const refresh = this.#refresh(runner, cached, this.#generation.get(runner) ?? 0);
+    let tracked: Promise<RunnerModelCatalogResult>;
+    tracked = refresh.finally(() => {
+      if (this.#inFlight.get(runner) === tracked) this.#inFlight.delete(runner);
     });
-    this.#inFlight.set(runner, refresh);
-    return refresh;
+    this.#inFlight.set(runner, tracked);
+    return tracked;
   }
 
   #refreshInBackground(runner: RunnerId, cached: CachedCatalog): void {
     if (this.#inFlight.has(runner)) return;
-    const refresh = this.#refresh(runner, cached).finally(() => {
-      this.#inFlight.delete(runner);
+    const generation = this.#generation.get(runner) ?? 0;
+    const refresh = this.#refresh(runner, cached, generation);
+    let tracked: Promise<RunnerModelCatalogResult>;
+    tracked = refresh.finally(() => {
+      if (this.#inFlight.get(runner) === tracked) this.#inFlight.delete(runner);
     });
-    this.#inFlight.set(runner, refresh);
+    this.#inFlight.set(runner, tracked);
     // #refresh handles adapter failures, but keep this detached path safe if an
     // unexpected implementation error escapes it.
     void refresh.catch(() => undefined);
@@ -111,6 +133,7 @@ export class RunnerModelCatalog {
   async #refresh(
     runner: RunnerId,
     cached: CachedCatalog | undefined,
+    generation: number,
   ): Promise<RunnerModelCatalogResult> {
     // Read before discovering: a binary replaced mid-probe then reads as a change on the next
     // request instead of being recorded as already current.
@@ -126,28 +149,32 @@ export class RunnerModelCatalog {
         expiresAt: now + this.#usableTtlMs,
         fingerprint,
       };
-      this.#cache.set(runner, value);
+      if ((this.#generation.get(runner) ?? 0) === generation) this.#cache.set(runner, value);
       return { runner, models: value.models, source: 'live', stale: false };
     } catch {
       const reason = unavailableReason(runner);
       if (cached) {
-        this.#cache.set(runner, {
-          models: cached.models,
-          refreshAfter: this.#now() + this.#ttlMs,
-          expiresAt: cached.expiresAt,
-          failureReason: reason,
-          fingerprint,
-        });
+        if ((this.#generation.get(runner) ?? 0) === generation) {
+          this.#cache.set(runner, {
+            models: cached.models,
+            refreshAfter: this.#now() + this.#ttlMs,
+            expiresAt: cached.expiresAt,
+            failureReason: reason,
+            fingerprint,
+          });
+        }
         return { runner, models: cached.models, source: 'cache', stale: true, reason };
       }
       const now = this.#now();
-      this.#cache.set(runner, {
-        models: [],
-        refreshAfter: now + this.#ttlMs,
-        expiresAt: now,
-        failureReason: reason,
-        fingerprint,
-      });
+      if ((this.#generation.get(runner) ?? 0) === generation) {
+        this.#cache.set(runner, {
+          models: [],
+          refreshAfter: now + this.#ttlMs,
+          expiresAt: now,
+          failureReason: reason,
+          fingerprint,
+        });
+      }
       return { runner, models: [], source: 'unavailable', stale: false, reason };
     }
   }

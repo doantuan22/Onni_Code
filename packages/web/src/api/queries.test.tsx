@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { Component, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -69,8 +69,7 @@ function deferredResponse() {
 
 /** A client per test: a shared cache would let one test's data satisfy the next test's query,
  *  and "loading → data" would pass without a fetch ever happening. */
-function wrapper() {
-  const client = createQueryClient()
+function wrapper(client = createQueryClient()) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
   }
@@ -159,6 +158,61 @@ class FakeHealthSocket {
 }
 
 describe('useRunnerModels', () => {
+  afterEach(() => {
+    focusManager.setFocused(undefined)
+    onlineManager.setOnline(true)
+  })
+
+  it.each([
+    { source: 'unavailable', stale: false, event: 'focus' },
+    { source: 'cache', stale: true, event: 'focus' },
+    { source: 'unavailable', stale: false, event: 'reconnect' },
+    { source: 'cache', stale: true, event: 'reconnect' },
+  ] as const)('recovers a $source catalog on $event without refetching a fresh runner', async ({ source, stale, event }) => {
+    let recovered = false
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/v1/models?runner=codex') {
+        return json(recovered
+          ? { runner: 'codex', models: [{ id: 'recovered', label: 'Recovered', description: '' }], source: 'live', stale: false }
+          : { runner: 'codex', models: [], source, stale, reason: 'Sign in again' })
+      }
+      if (url === '/api/v1/models?runner=cursor') {
+        return json({ runner: 'cursor', models: [{ id: 'composer', label: 'Composer', description: '' }], source: 'live', stale: false })
+      }
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const client = createQueryClient()
+    const { result } = renderHook(() => ({ codex: useRunnerModels('codex'), cursor: useRunnerModels('cursor') }), {
+      wrapper: wrapper(client),
+    })
+    await waitFor(() => {
+      expect(result.current.codex.isSuccess).toBe(true)
+      expect(result.current.cursor.isSuccess).toBe(true)
+    })
+    expect(result.current.codex.isStale).toBe(true)
+    expect(result.current.cursor.isStale).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(client.getQueryCache().find({ queryKey: workspaceQueryKeys.models('codex') })?.observers[0]?.options.refetchInterval).toBe(false)
+
+    recovered = true
+    await act(async () => {
+      if (event === 'focus') {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+      } else {
+        onlineManager.setOnline(false)
+        onlineManager.setOnline(true)
+      }
+    })
+
+    await waitFor(() => expect(result.current.codex.data?.models[0]?.id).toBe('recovered'))
+    expect(result.current.codex.isStale).toBe(false)
+    expect(result.current.cursor.data?.models[0]?.id).toBe('composer')
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('runner=cursor'))).toHaveLength(1)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('runner=codex'))).toHaveLength(2)
+  })
+
   // One cache entry per runner (#794 for OpenCode, #784 for Claude): every runner onni ships is
   // read from its own host catalog, so the fetch must follow the pick rather than name one CLI.
   it.each([
@@ -208,11 +262,15 @@ describe('useRunnerModels', () => {
       if (url === '/api/v1/models?runner=cursor') return new Response('boom', { status: 500 })
       return new Promise<never>(() => {})
     })
-    const { result: codex } = renderHook(() => useRunnerModels('codex'), { wrapper: wrapper() })
-    const { result: cursor } = renderHook(() => useRunnerModels('cursor'), { wrapper: wrapper() })
-    await waitFor(() => expect(cursor.current.isError).toBe(true), { timeout: 5000 })
-    await waitFor(() => expect(codex.current.isSuccess).toBe(true))
-    expect(codex.current.data?.models[0]?.id).toBe('gpt-future')
+    const client = createQueryClient()
+    const { result } = renderHook(() => ({ codex: useRunnerModels('codex'), cursor: useRunnerModels('cursor') }), {
+      wrapper: wrapper(client),
+    })
+    await waitFor(() => expect(result.current.cursor.isError).toBe(true), { timeout: 5000 })
+    await waitFor(() => expect(result.current.codex.isSuccess).toBe(true))
+    expect(result.current.codex.data?.models[0]?.id).toBe('gpt-future')
+    expect(client.getQueryData(workspaceQueryKeys.models('codex'))).toBe(result.current.codex.data)
+    expect(client.getQueryData(workspaceQueryKeys.models('cursor'))).toBeUndefined()
   })
 })
 
@@ -355,6 +413,50 @@ describe('provider status workspace query', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/v1/providers/status?refresh=1')
     expect(client.getQueryData(workspaceQueryKeys.providerStatus)).toEqual(refreshed)
+  })
+
+  it.each(['refresh', 'auth retry'] as const)('refreshes model catalogs after a successful provider %s', async (action) => {
+    let recovered = false
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/v1/providers/status?refresh=1' || url === '/api/v1/providers/codex/retry') {
+        recovered = true
+        return json(PROVIDERS)
+      }
+      if (url === '/api/v1/models?runner=codex') {
+        return json(recovered
+          ? { runner: 'codex', models: [{ id: 'recovered', label: 'Recovered', description: '' }], source: 'live', stale: false }
+          : { runner: 'codex', models: [], source: 'unavailable', stale: false })
+      }
+      if (url === '/api/v1/models?runner=cursor') {
+        return json({ runner: 'cursor', models: [{ id: recovered ? 'refreshed-composer' : 'composer', label: 'Composer', description: '' }], source: 'live', stale: false })
+      }
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const client = createQueryClient()
+    client.setQueryData(workspaceQueryKeys.models('claude'), { runner: 'claude', models: [], source: 'unavailable', stale: false })
+    const { result } = renderHook(() => ({
+      codex: useRunnerModels('codex'),
+      cursor: useRunnerModels('cursor'),
+      refresh: useRefreshProviderStatus(),
+      retry: useRetryProviderAuth(),
+    }), { wrapper: wrapper(client) })
+    await waitFor(() => {
+      expect(result.current.codex.isSuccess).toBe(true)
+      expect(result.current.cursor.isSuccess).toBe(true)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      if (action === 'refresh') await result.current.refresh.mutateAsync()
+      else await result.current.retry.mutateAsync({ provider: 'codex', authFailureId: 'incident-1' })
+    })
+
+    await waitFor(() => expect(result.current.codex.data?.models[0]?.id).toBe('recovered'))
+    expect(result.current.cursor.data?.models[0]?.id).toBe(action === 'refresh' ? 'refreshed-composer' : 'composer')
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('runner=codex'))).toHaveLength(2)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('runner=cursor'))).toHaveLength(action === 'refresh' ? 2 : 1)
+    expect(client.getQueryState(workspaceQueryKeys.models('claude'))?.isInvalidated).toBe(action === 'refresh')
   })
 
   it('does not let a deferred polling response clear an SSE runtime incident', async () => {

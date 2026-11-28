@@ -49,6 +49,8 @@ export interface DisclaimOptions {
   hostEnv?: NodeJS.ProcessEnv;
   /** Where agent-named clones live; defaults to `~/.cache/onni/agent-exec`. */
   cloneDir?: string;
+  /** The child directory used to resolve relative Windows launchers. */
+  cwd?: string;
   /** The name a privacy prompt should show; defaults to `program`'s file name. */
   name?: string;
 }
@@ -67,7 +69,7 @@ export function disclaimedCommand(
   opts: DisclaimOptions = {},
 ): [string, string[]] {
   if (!disclaimActive(opts)) {
-    return spawnableCommand(program, args, { platform: opts.platform, env: childEnv });
+    return spawnableCommand(program, args, { platform: opts.platform, env: childEnv, cwd: opts.cwd });
   }
   const trampoline = (opts.hostEnv ?? process.env).ONNI_DISCLAIM_EXEC!;
   const path = childEnv?.PATH ?? process.env.PATH;

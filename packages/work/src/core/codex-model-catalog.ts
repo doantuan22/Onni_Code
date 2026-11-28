@@ -29,7 +29,7 @@ const pageSchema = z.object({
   nextCursor: z.string().nullable().optional(),
 }).passthrough();
 
-const DEFAULT_DISCOVERY_TIMEOUT_MS = 15_000;
+const DEFAULT_DISCOVERY_TIMEOUT_MS = 45_000;
 const MAX_MODEL_PAGES = 25;
 const MAX_MODELS = 500;
 

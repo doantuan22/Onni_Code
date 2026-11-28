@@ -31,6 +31,7 @@ export interface RunnerModelCatalogOptions {
   now?: () => number;
   ttlMs?: number;
   usableTtlMs?: number;
+  failureRetryMs?: number;
 }
 
 interface CachedCatalog {
@@ -45,6 +46,8 @@ interface CachedCatalog {
 
 const DEFAULT_TTL_MS = 5 * 60 * 1_000;
 const DEFAULT_USABLE_TTL_MS = 60 * 60 * 1_000;
+// A failed probe is retried soon: one slow cold start must not hide the models for a full TTL.
+const DEFAULT_FAILURE_RETRY_MS = 15 * 1_000;
 
 /** Host-level, in-memory model discovery cache shared by every workspace. */
 export class RunnerModelCatalog {
@@ -52,6 +55,7 @@ export class RunnerModelCatalog {
   readonly #now: () => number;
   readonly #ttlMs: number;
   readonly #usableTtlMs: number;
+  readonly #failureRetryMs: number;
   readonly #cache = new Map<RunnerId, CachedCatalog>();
   readonly #inFlight = new Map<RunnerId, Promise<RunnerModelCatalogResult>>();
   readonly #generation = new Map<RunnerId, number>();
@@ -62,6 +66,7 @@ export class RunnerModelCatalog {
     this.#now = options.now ?? Date.now;
     this.#ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.#usableTtlMs = options.usableTtlMs ?? DEFAULT_USABLE_TTL_MS;
+    this.#failureRetryMs = Math.min(options.failureRetryMs ?? DEFAULT_FAILURE_RETRY_MS, this.#ttlMs);
   }
 
   /** Force the next read to rediscover one runner (or every configured runner). */
@@ -157,7 +162,7 @@ export class RunnerModelCatalog {
         if ((this.#generation.get(runner) ?? 0) === generation) {
           this.#cache.set(runner, {
             models: cached.models,
-            refreshAfter: this.#now() + this.#ttlMs,
+            refreshAfter: this.#now() + this.#failureRetryMs,
             expiresAt: cached.expiresAt,
             failureReason: reason,
             fingerprint,
@@ -169,7 +174,7 @@ export class RunnerModelCatalog {
       if ((this.#generation.get(runner) ?? 0) === generation) {
         this.#cache.set(runner, {
           models: [],
-          refreshAfter: now + this.#ttlMs,
+          refreshAfter: now + this.#failureRetryMs,
           expiresAt: now,
           failureReason: reason,
           fingerprint,

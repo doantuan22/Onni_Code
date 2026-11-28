@@ -14,6 +14,7 @@ import type { ModelOption } from './runner-model-catalog.ts';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 60_000;
+const MODELS_TIMEOUT_MS = 45_000;
 const MAX_MODELS = 200;
 
 export type AntigravityProbe<T> =
@@ -107,10 +108,11 @@ export function parseAntigravityModels(text: string): ModelOption[] {
 
 /** `agy models` → the account's models. An empty list is a failure: it means no usable login. */
 export function probeAntigravityModels(options: AntigravityProbeOptions = {}): Promise<AntigravityProbe<ModelOption[]>> {
+  // `agy models` calls the network and measured 7-17 s cold; the 15 s default timed it out.
   return probe('models', ['models'], (out) => {
     const models = parseAntigravityModels(out);
     return models.length > 0 ? models : undefined;
-  }, options);
+  }, { timeoutMs: MODELS_TIMEOUT_MS, ...options });
 }
 
 /** Model discovery for the picker: throws like the other runners' `discover*Models`. */

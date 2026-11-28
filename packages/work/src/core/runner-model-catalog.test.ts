@@ -181,6 +181,18 @@ describe('RunnerModelCatalog', () => {
     expect(discover).toHaveBeenCalledTimes(3);
   });
 
+  it('retries a failed discovery after the short failure window, not the full ttl', async () => {
+    let now = 0;
+    const discover = vi.fn().mockRejectedValueOnce(new Error('timed out')).mockResolvedValueOnce(models);
+    const catalog = new RunnerModelCatalog({
+      adapters: { codex: { discover } }, now: () => now, ttlMs: 300_000, failureRetryMs: 1_000,
+    });
+
+    await expect(catalog.get('codex')).resolves.toMatchObject({ source: 'unavailable' });
+    now = 1_000;
+    await expect(catalog.get('codex')).resolves.toMatchObject({ source: 'live', models });
+  });
+
   it('does not let one runner cache or in-flight request affect another', async () => {
     const codex = vi.fn(async () => models);
     const claude = vi.fn(async () => [{ id: 'opus', label: 'Opus', description: '' }]);

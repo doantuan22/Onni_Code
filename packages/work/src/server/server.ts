@@ -86,6 +86,7 @@ import { createTrackerRoutes } from './routes/tracker.ts';
 import { createDispatchRoutes } from './routes/dispatch.ts';
 import { createMemoryRoutes } from './routes/memory.ts';
 import { createRunsRoutes } from './routes/runs.ts';
+import { createChangesPublisher, type ChangesResult } from './git-changes.ts';
 import { createAutomationChecksRoutes, type ManualCheck } from './routes/automation-checks.ts';
 import { createAutomationsRoutes } from './routes/automations.ts';
 import { z } from 'zod';
@@ -2175,6 +2176,21 @@ export function createApp(deps: ServerDeps) {
 
   const projectTerminalRoutes = createProjectTerminalRoutes({ capabilities, terminalSessions, helpers: terminalHelpers });
 
+  // Changes is a demand-driven topic per worktree. The route and WS publisher share this cache,
+  // so opening several Changes panes does one summary/patch read and publishes only real edits.
+  const changesPublishers = new Map<string, ReturnType<typeof createChangesPublisher>>();
+  const changesTopic = (projectId: string, runId: string, dir: string, readFresh: () => Promise<ChangesResult>) => {
+    const topic = `changes:${projectId}:${runId}`;
+    const key = `${topic}:${resolve(dir)}`;
+    let current = changesPublishers.get(key);
+    if (!current) {
+      current = createChangesPublisher(dir, readFresh, runId);
+      changesPublishers.set(key, current);
+      deps.socketHub?.registerTopic(topic, current.publisher);
+    }
+    return { ...current, topic };
+  };
+
   const runsRoutes = createRunsRoutes({
     FILE_FORMATS,
     FILE_TYPES,
@@ -2200,6 +2216,7 @@ export function createApp(deps: ServerDeps) {
     withWorktreeMutation,
     workingDirectoryOf,
     worktreeOf,
+    changesTopic,
   });
 
   const v1 = new Hono<ProjectApiEnv>()

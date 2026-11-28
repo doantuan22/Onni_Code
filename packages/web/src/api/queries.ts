@@ -1209,6 +1209,22 @@ export function useRunDiff(id: string | undefined) {
  *  worktree whose directory is unavailable) is a real answer, not a network hiccup — retrying
  *  cannot change it, so retries are off and the view renders the server's own reason. */
 export function useRunChanges(id: string | undefined, live = false) {
+  const queryClient = useQueryClient()
+  const scope = queryScope()
+  useEffect(() => {
+    if (!id) return
+    const topic = `changes:${scope}:${id}`
+    return subscribeTopic(topic, (data) => {
+      if (!data || typeof data !== 'object') return
+      const event = data as { changes?: unknown }
+      if (event.changes && typeof event.changes === 'object') {
+        queryClient.setQueryData(queryKeys.runs.changes(id), event.changes)
+      }
+    }, () => {
+      // HTTP remains the bounded fallback when a browser cannot use the shared socket.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runs.changes(id) })
+    })
+  }, [id, queryClient, scope])
   return useQuery({
     queryKey: queryKeys.runs.changes(id ?? ''),
     queryFn: ({ signal }) => getRunChanges(id as string, { signal }),
@@ -1216,7 +1232,9 @@ export function useRunChanges(id: string | undefined, live = false) {
     retry: false,
     // While the run is active the agent is still writing — poll so the Changes tab keeps up
     // instead of showing a stale empty snapshot from before the first write (#changes-live).
-    refetchInterval: live ? 4000 : false,
+    // The server publisher watches the worktree and polls as a backstop. Keep a slower HTTP
+    // fallback for browsers where the shared socket is unavailable.
+    refetchInterval: live ? 15_000 : false,
     // Once a run finishes, polling stops (live === false) — but final agent/post-run-hook
     // writes and the user editing files in the worktree still change the diff. Scope a
     // focus refetch and a zero staleTime to THIS query (the global client keeps

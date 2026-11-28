@@ -7,6 +7,7 @@ import { compactContinuationContext, freshContinuationContext } from '../workflo
 import { latestRequest } from '../workflows/run/settlement.ts';
 import type { SettlementContext } from '../workflows/run/internal-types.ts';
 import { RunStore } from './store.ts';
+import { MAX_RUN_EVENT_LINE_BYTES } from './ndjson.ts';
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>();
@@ -51,6 +52,21 @@ it('degrades missing continuation history to an empty conversation', async () =>
   const run = store.createRun({ title: 't', workflow: 'w', task: 'original', steps: [] });
   expect(await store.readContinuationEvents(run.id)).toEqual([]);
   expect(await store.readContinuationEvents('../escape')).toEqual([]);
+});
+
+it('marks and skips an oversized NDJSON entry in continuation reads', async () => {
+  const run = store.createRun({ title: 't', workflow: 'w', task: 'original', steps: [] });
+  const path = join(dataDir, 'runs', `${run.id}.ndjson`);
+  writeFileSync(path, [
+    JSON.stringify({ seq: 1, ts: 'x', type: 'user-message', text: 'keep this instruction' }),
+    JSON.stringify({ seq: 2, ts: 'x', type: 'text', text: 'x'.repeat(MAX_RUN_EVENT_LINE_BYTES + 32) }),
+    JSON.stringify({ seq: 3, ts: 'x', type: 'text', text: 'keep this answer' }),
+  ].join('\n') + '\n');
+
+  const events = await store.readContinuationEvents(run.id);
+  expect(events.map(event => event.type)).toEqual(['user-message', 'history-truncated', 'text']);
+  expect(events[1]).toMatchObject({ seq: 2, truncated: true });
+  expect(JSON.stringify(events[1]).length).toBeLessThan(128);
 });
 
 it('streams conversation only, preserving user instructions, attachments, v2 preference and step exclusion', async () => {

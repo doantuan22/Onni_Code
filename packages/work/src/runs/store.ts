@@ -22,8 +22,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { createInterface } from 'node:readline';
 import { z } from 'zod';
+import { MAX_RUN_EVENT_LINE_BYTES, readBoundedNdjsonLines, truncatedRunEvent } from './ndjson.ts';
 
 export const SAFE_RUN_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -692,6 +692,10 @@ function clearPin(run: RunRecord): void {
 
 function parseSeq(line: string): number | undefined {
   if (line.trim() === '') return undefined;
+  if (Buffer.byteLength(line, 'utf8') > MAX_RUN_EVENT_LINE_BYTES) {
+    const seq = /"seq"\s*:\s*(\d+)/.exec(line.slice(0, 4_096))?.[1];
+    return seq === undefined ? undefined : Number(seq);
+  }
   try {
     const seq = (JSON.parse(line) as { seq?: unknown }).seq;
     return typeof seq === 'number' ? seq : undefined;
@@ -2084,18 +2088,23 @@ export class RunStore extends EventEmitter {
     const filePath = resolveRunEventsPath(this.dataDir, runId);
     if (!filePath) return [];
     try {
-      const raw = readFileSync(filePath, 'utf8');
-      return raw
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          try {
-            return JSON.parse(line) as RunEvent;
-          } catch {
-            return null;
-          }
-        })
-        .filter((e): e is RunEvent => e !== null);
+      const raw = readFileSync(filePath);
+      const events: RunEvent[] = [];
+      let start = 0;
+      for (let end = raw.indexOf(0x0a); end !== -1; end = raw.indexOf(0x0a, start)) {
+        const line = raw.subarray(start, end);
+        if (line.length > MAX_RUN_EVENT_LINE_BYTES) events.push(truncatedRunEvent(line));
+        else if (line.length > 0) {
+          try { events.push(JSON.parse(line.toString('utf8')) as RunEvent); } catch { /* Ignore malformed records. */ }
+        }
+        start = end + 1;
+      }
+      const last = raw.subarray(start);
+      if (last.length > MAX_RUN_EVENT_LINE_BYTES) events.push(truncatedRunEvent(last));
+      else if (last.length > 0) {
+        try { events.push(JSON.parse(last.toString('utf8')) as RunEvent); } catch { /* Ignore malformed records. */ }
+      }
+      return events;
     } catch {
       return [];
     }
@@ -2122,6 +2131,7 @@ export class RunStore extends EventEmitter {
       fd = openSync(path, 'r');
       let pos = fstatSync(fd).size;
       let suffix = Buffer.alloc(0);
+      let suffixOversized = false;
       while (pos > 0) {
         const length = Math.min(pos, 64 * 1024);
         pos -= length;
@@ -2129,15 +2139,22 @@ export class RunStore extends EventEmitter {
         const read = readSync(fd, chunk, 0, length, pos);
         const bytes = Buffer.concat([chunk.subarray(0, read), suffix]);
         const boundary = pos === 0 ? -1 : bytes.indexOf(0x0a);
-        if (boundary === -1 && pos > 0) { suffix = bytes; continue; }
+        if (boundary === -1 && pos > 0) {
+          suffixOversized ||= bytes.length > MAX_RUN_EVENT_LINE_BYTES;
+          suffix = Buffer.from(bytes.subarray(0, MAX_RUN_EVENT_LINE_BYTES));
+          continue;
+        }
         const lines = bytes.subarray(boundary + 1).toString('utf8').split('\n');
-        suffix = boundary === -1 ? Buffer.alloc(0) : Buffer.from(bytes.subarray(0, boundary));
         for (let i = lines.length - 1; i >= 0; i--) {
+          if (suffixOversized && i === lines.length - 1) continue;
+          if (Buffer.byteLength(lines[i]!) > MAX_RUN_EVENT_LINE_BYTES) continue;
           try {
             const event = JSON.parse(lines[i]!) as RunEvent;
             if (event?.type === 'user-message' && typeof event.text === 'string' && event.text.trim()) return event.text;
           } catch { /* Ignore torn records, as readEvents does. */ }
         }
+        suffix = boundary === -1 ? Buffer.alloc(0) : Buffer.from(bytes.subarray(0, boundary));
+        suffixOversized = false;
       }
     } catch { /* Missing/unreadable history falls back to the original task. */ }
     finally { if (fd !== undefined) closeSync(fd); }
@@ -2162,13 +2179,16 @@ export class RunStore extends EventEmitter {
       while (events.length > 1 && chars - textOf(events[0]!).length > 60_000) chars -= textOf(events.shift()!).length;
       return chars;
     };
-    const stream = createReadStream(path, { encoding: 'utf8' });
-    const lines = createInterface({ input: stream, crlfDelay: Infinity });
+    const stream = createReadStream(path);
     try {
-      for await (const line of lines) {
+      for await (const { line, oversized } of readBoundedNdjsonLines(stream)) {
         let event: RunEvent;
-        try { event = JSON.parse(line) as RunEvent; } catch { continue; }
+        if (oversized) event = truncatedRunEvent(line);
+        else {
+          try { event = JSON.parse(line.toString('utf8')) as RunEvent; } catch { continue; }
+        }
         if (!event || (excludeStepId !== undefined && event.stepId === excludeStepId)) continue;
+        if (event.type === 'history-truncated') { users.push(event); continue; }
         if (event.type === 'user-message') users.push(event);
         else if (event.type === 'text' && typeof event.text === 'string' && event.text.trim()) {
           legacyChars = retain(legacy, event, legacyChars);
@@ -2180,7 +2200,7 @@ export class RunStore extends EventEmitter {
         }
       }
     } catch { /* Preserve any readable prefix on an I/O error. */ }
-    finally { lines.close(); stream.destroy(); }
+    finally { stream.destroy(); }
     return [...users, ...legacy, ...messages].sort((a, b) => a.seq - b.seq);
   }
 
@@ -2299,7 +2319,7 @@ export class RunStore extends EventEmitter {
           if (seq !== undefined) return seq;
           end = Math.max(newline, 0);
         }
-        tail = Buffer.from(combined.subarray(0, end));
+        tail = Buffer.from(combined.subarray(0, Math.min(end, MAX_RUN_EVENT_LINE_BYTES)));
       }
       return 0;
     } catch {
@@ -2557,7 +2577,10 @@ export function readEventsTailFromPath(filePath: string, count: number, runsDir?
     const events: RunEvent[] = [];
     for (const line of complete.slice(-count)) {
       try {
-        events.push(JSON.parse(line) as RunEvent);
+        const bytes = Buffer.from(line, 'utf8');
+        events.push(bytes.length > MAX_RUN_EVENT_LINE_BYTES
+          ? truncatedRunEvent(bytes)
+          : JSON.parse(line) as RunEvent);
       } catch {
         // A torn write at the tail is not an event.
       }

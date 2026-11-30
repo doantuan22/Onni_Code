@@ -51,6 +51,23 @@ describe('managerPrompt', () => {
     }
     expect(prompt.indexOf('ONLY when the user has asked')).toBeLessThan(prompt.indexOf('Dispatch EVERY independent part first'));
   });
+  it('makes a One & One manager plan first and give one small order at a time', () => {
+    const pair = oneAndOneManagerPrompt({ runner: 'codex', model: 'gpt-5' } as never);
+    expect(pair).toContain('## Plan first, then small orders');
+    expect(pair).toContain('SIMPLE: at most 2 files and about 40 changed lines');
+    expect(pair).toContain('Never hand the whole request to the worker as one order');
+    expect(pair).toContain('onni task pair message "<plan>" --kind note');
+    expect(pair).toContain('Give ONE step per order');
+    expect(pair).toContain('`--scope`');
+    expect(pair).toContain('`--success`');
+    expect(pair).toContain('`--evidence`');
+    expect(pair).toContain('do not widen an order to include the next step');
+    // The sizing rule applies only once work was requested, so it must follow the intent gate.
+    expect(pair.indexOf('ONLY when the user has asked')).toBeLessThan(pair.indexOf('## Plan first, then small orders'));
+    expect(pair.length).toBeLessThanOrEqual(PROMPT_MAX_CHARS);
+    // Roster mode has no pair messages, so it must not receive the pair-only plan command.
+    expect(prompt).not.toContain('onni task pair message');
+  });
   it('includes manager message, cancel and redirect commands within the dedicated command budget', () => {
     const commands = managerCommandsBlock();
     expect(commands.length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);

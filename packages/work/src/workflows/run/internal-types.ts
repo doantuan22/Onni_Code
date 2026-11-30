@@ -288,6 +288,8 @@ export interface ManagerStateActive {
   pairAcceptedTurnSeq?: number;
   complexityWarned?: boolean;
   autoContinues?: number;
+  /** ONNI:DONE attempts the integration gate has refused in this session (bounded by DONE_GATE_MAX_BLOCKS). */
+  doneGateBlocks?: number;
   session?: {
     open: boolean;
     sendMessage(content: ContentBlock[]): boolean;

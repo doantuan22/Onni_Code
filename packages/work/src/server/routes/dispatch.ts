@@ -16,6 +16,7 @@ import {
   PEEK_TAIL_MAX_LINES,
   treePlanPatchSchema,
   treePlanPutSchema,
+  workerDecisionInputSchema,
   type MergeResult,
 } from '@onni/contract';
 import type { ProjectContext } from '../project-context.ts';
@@ -44,6 +45,7 @@ export function createDispatchRoutes(deps: {
     .use('/runs/:id/budget', deps.requireDispatch)
     .use('/runs/:id/peek', deps.requireDispatch)
     .use('/runs/:id/verify', deps.requireDispatch)
+    .use('/runs/:id/worker-decision', deps.requireDispatch)
     .use('/runs/:id/conflicts', deps.requireDispatch)
     .use('/runs/:id/worker-message', deps.requireDispatch)
     .use('/runs/:id/worker-cancel', deps.requireDispatch)
@@ -227,6 +229,21 @@ export function createDispatchRoutes(deps: {
       const { manager } = c.get('project');
       const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'));
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+
+    /** `onni task decide`: the root manager's accept / leave-out on one settled worker. An accept needs a
+     *  passing verify at the worker's head, or `manual`. 403 non-root, 404 unknown, 409 state or refusal. */
+    .post('/runs/:id/worker-decision', jsonZodValidator(workerDecisionInputSchema), async (c) => {
+      const { manager } = c.get('project');
+      const outcome = await manager.decideWorkerFor(c.req.param('id'), c.req.valid('json'));
+      if ('denied' in outcome) {
+        switch (outcome.status) {
+          case 403: return c.json({ error: outcome.denied }, 403);
+          case 404: return c.json({ error: outcome.denied }, 404);
+          default: return c.json({ error: outcome.denied }, 409);
+        }
+      }
       return c.json(outcome);
     })
 

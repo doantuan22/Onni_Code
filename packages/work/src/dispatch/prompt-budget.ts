@@ -8,15 +8,15 @@ import { MANAGER_MEMORY_MAX_BYTES } from '@onni/contract';
 
 /** The fixed part of the existing brief (role, rules, integration procedure, complexity policy),
  *  measured against the shipped text in `docs/design/manager-worker.md` (Phụ lục B): 6 · 413 at
- *  the worst-case roster. The 4 000 placeholder could never bound the text it describes, and a
+ *  the worst-case roster; the review-and-decide procedure added ~600. The 4 000 placeholder could never bound the text it describes, and a
  *  budget below its own text passes only until the next block is added. */
-export const MANAGER_PROMPT_BASE_MAX_CHARS = 7_000;
+export const MANAGER_PROMPT_BASE_MAX_CHARS = 7_600;
 /** Roster: `ROSTER_MAX_WORKERS` capability lines. */
 export const MANAGER_CAPABILITIES_MAX_CHARS = 1_200;
-/** The command block generated from `dispatch/commands.ts`. 2 400 holds every manager command
+/** The command block generated from `dispatch/commands.ts`. 2 600 holds every manager command
  *  with its brief (the roster entry alone is ~230 chars); at 2 100 the tail line `onni task tree`
  *  was silently dropped. */
-export const MANAGER_COMMANDS_MAX_CHARS = 2_400;
+export const MANAGER_COMMANDS_MAX_CHARS = 2_600;
 /** Project memory: the file's own byte cap plus its two header/footer lines. */
 export const MANAGER_MEMORY_PROMPT_MAX_CHARS = MANAGER_MEMORY_MAX_BYTES + 100;
 /** The tree plan's block. */

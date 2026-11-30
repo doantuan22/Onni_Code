@@ -22,6 +22,7 @@ import {
   buildVerifyEnv,
   capWarnings,
   resolveVerifyCommands,
+  verifyIncomplete,
   verifyStateOf,
   verifySummary,
   type RawCommandRun,
@@ -294,9 +295,10 @@ async function runVerify(
     runsMax: VERIFY_MAX_RUNS_PER_WORKER,
     warnings: capWarnings(warnings.map(redact)),
   };
-  if (pairWorkspace && result.state === 'passed' && (results.length !== resolved.commands.length || results.some((entry) => entry.outcome !== 'passed'))) {
+  // A skipped check (deadline, abort, spawn error) is not a pass; before this only pair mode knew it.
+  if (result.state === 'passed' && verifyIncomplete(results, resolved.commands.length)) {
     result.state = 'unavailable';
-    result.reasonCode = 'git-unreadable';
+    result.reasonCode = 'incomplete';
     result.reason = 'Not all verification commands completed; skipped checks are not a pass';
   }
   const lastSource = resolved.source === 'none' ? undefined : resolved.source;

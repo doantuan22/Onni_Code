@@ -185,7 +185,8 @@ export type DispatchPeek = z.infer<typeof dispatchPeekSchema>;
 
 export const VERIFY_STATES = ['passed', 'failed', 'unavailable'] as const;
 export const VERIFY_SOURCES = ['required-checks', 'discovered', 'none'] as const;
-export const VERIFY_UNAVAILABLE_CODES = ['no-bash', 'no-commands', 'no-worktree', 'dry-run', 'git-unreadable'] as const;
+/** `incomplete`: a command was skipped (deadline, abort, spawn error) — nothing failed, but not every check ran. */
+export const VERIFY_UNAVAILABLE_CODES = ['no-bash', 'no-commands', 'no-worktree', 'dry-run', 'git-unreadable', 'incomplete'] as const;
 export const VERIFY_OUTCOMES = ['passed', 'failed', 'timed-out', 'skipped'] as const;
 
 /**
@@ -539,6 +540,41 @@ export const dispatchManagerCancelInputSchema = z.strictObject({
 });
 export type DispatchManagerCancelInput = z.infer<typeof dispatchManagerCancelInputSchema>;
 
+/**
+ * `POST /runs/:id/worker-decision` (`onni task decide`): the root manager's recorded verdict on one
+ * settled worker. `accept` needs a passing `onni task verify` at the worker's current head, or
+ * `manual: true` when verify cannot give one (unavailable, or failures that pre-exist on the base).
+ * The note says what was checked; the ONNI:DONE gate counts a worker as integrated only once decided.
+ */
+export const WORKER_DECISIONS = ['accept', 'leave-out'] as const;
+export const WORKER_DECISION_NOTE_MIN_CHARS = 10;
+export const WORKER_DECISION_NOTE_MAX_CHARS = 1_000;
+export const workerDecisionInputSchema = z.strictObject({
+  target: z.string().trim().min(1).max(200),
+  decision: z.enum(WORKER_DECISIONS),
+  note: z.string().trim().min(WORKER_DECISION_NOTE_MIN_CHARS).max(WORKER_DECISION_NOTE_MAX_CHARS),
+  manual: z.boolean().optional(),
+});
+export type WorkerDecisionInput = z.infer<typeof workerDecisionInputSchema>;
+
+/** Persisted on the WORKER's record. `verified` says what an `accept` rests on. */
+export const workerDecisionRecordSchema = z.object({
+  decision: z.enum(WORKER_DECISIONS),
+  note: z.string().max(WORKER_DECISION_NOTE_MAX_CHARS),
+  at: z.string(),
+  verified: z.enum(['passed', 'manual']).optional(),
+  headCommit: z.string().max(40).optional(),
+});
+export type WorkerDecisionRecord = z.infer<typeof workerDecisionRecordSchema>;
+
+export const workerDecisionResultSchema = z.strictObject({
+  targetId: z.string().min(1).max(MANAGER_DELIVERY_STRING_MAX_CHARS),
+  decision: z.enum(WORKER_DECISIONS),
+  at: z.string(),
+  verified: z.enum(['passed', 'manual']).optional(),
+});
+export type WorkerDecisionResult = z.infer<typeof workerDecisionResultSchema>;
+
 export const dispatchManagerRedirectInputSchema = z.strictObject({
   target: z.string().trim().min(1).max(200),
   instruction: z.string().trim().min(1).max(MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS),
@@ -695,6 +731,8 @@ export const dispatchSchema = z.object({
   /** `onni task verify` bookkeeping on the WORKER's record (wave A1): runs used and the last verdict. No tails. */
   /** The manager's original dispatch scope, retained for advisory conflicts reports (wave A2). */
   scope: z.string().max(1_000).optional(),
+  /** The root manager's accept / leave-out verdict on this worker (`onni task decide`). */
+  decision: workerDecisionRecordSchema.optional(),
   verify: z
     .object({
       runs: z.number().int().nonnegative(),

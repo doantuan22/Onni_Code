@@ -34,6 +34,7 @@ import {
 export { AUTONOMOUS_NUDGE, AUTOSAVE_INTERVAL_MS, MAX_AUTO_CONTINUES, MONITORING_LIVENESS_MS, periodicAutosaveEnabled };
 import { executeRun as runExecute } from './run/execute.ts';
 import { retryBaselineCleanup as retryVerifyBaselineCleanup, verifyFor as verifyWorkerFor } from './run/verify.ts';
+import { decideWorkerFor } from './run/worker-decision.ts';
 import {
   applyTemplate,
   captureCheckArtifacts,
@@ -252,7 +253,7 @@ import {
 } from './run/agent-step.ts';
 export { makeRunTitle };
 import { WorktreeLifecycleCoordinator } from '../worktree-lifecycle/coordinator.ts';
-import { DEFAULT_AGENT_PERMISSION_LEVEL, VERIFY_TOTAL_TIMEOUT_MS, CONFLICTS_FILES_MAX, CONFLICTS_MAX_PAIRS, CONFLICTS_TRIAL_MAX, type DispatchConflicts, type DispatchConflictWorker, type DispatchTrialMerge, type DispatchVerifyInput, type DispatchVerifyResult, MANAGER_MEMORY_MAX_BYTES, PEEK_ALL_MAX_CHARS_TOTAL, PEEK_FILES_MAX, PEEK_MAX_ENTRIES, PEEK_TAIL_MAX_CHARS_PER_LINE, PEEK_TAIL_MAX_LINES, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchPeek, type DispatchPeekEntry, type ManagerAskInput, type ManagerAskResponse, type ManagerMemoryAdd, type ManagerMemoryPut, type ManagerMemoryRead, type ManagerRosterUpdateInput, type TreePlan, type TreePlanPatch, type TreePlanPut, type WebhookAttentionRequest, type TrackerAssociation, type UsageWindowsObservation } from '@onni/contract';
+import { DEFAULT_AGENT_PERMISSION_LEVEL, VERIFY_TOTAL_TIMEOUT_MS, CONFLICTS_FILES_MAX, CONFLICTS_MAX_PAIRS, CONFLICTS_TRIAL_MAX, type DispatchConflicts, type DispatchConflictWorker, type DispatchTrialMerge, type DispatchVerifyInput, type DispatchVerifyResult, type WorkerDecisionInput, type WorkerDecisionResult, MANAGER_MEMORY_MAX_BYTES, PEEK_ALL_MAX_CHARS_TOTAL, PEEK_FILES_MAX, PEEK_MAX_ENTRIES, PEEK_TAIL_MAX_CHARS_PER_LINE, PEEK_TAIL_MAX_LINES, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchPeek, type DispatchPeekEntry, type ManagerAskInput, type ManagerAskResponse, type ManagerMemoryAdd, type ManagerMemoryPut, type ManagerMemoryRead, type ManagerRosterUpdateInput, type TreePlan, type TreePlanPatch, type TreePlanPut, type WebhookAttentionRequest, type TrackerAssociation, type UsageWindowsObservation } from '@onni/contract';
 import { saveUsageWindows } from '../workspace/usage-windows.ts';
 import { probeCodexIdentity, probeCodexUsageWindows } from '../core/codex-usage-probe.ts';
 import { TrackerAgentBindingError } from '../server/tracker/agent-credentials.ts';
@@ -897,6 +898,8 @@ interface ActiveRun {
   /** Backend-neutral turn identity used to fence same-turn pair acceptance and completion. */
   pairTurnSeq?: number;
   pairAcceptedTurnSeq?: number;
+  /** ONNI:DONE attempts the roster integration gate refused this session (`handleDispatchTurn`). */
+  doneGateBlocks?: number;
   /** The USER pressed Finish on the long-lived pair (`finishPair`; the manager has no marker for it): `settleSuccess`
    *  finalizes instead of parking at `user_wait`. */
   pairFinishRequested?: boolean;
@@ -2094,6 +2097,11 @@ export class RunManager {
     input: DispatchVerifyInput,
   ): Promise<DispatchVerifyResult | { denied: string; status: 400 | 403 | 404 | 409 }> {
     return verifyWorkerFor(this.verifyContext(), callerId, input);
+  }
+
+  /** `POST /runs/:id/worker-decision` (`onni task decide`): the root manager's accept / leave-out on one settled worker. */
+  decideWorkerFor(callerId: string, input: WorkerDecisionInput): Promise<WorkerDecisionResult | { denied: string; status: 403 | 404 | 409 }> {
+    return decideWorkerFor(this.verifyContext(), callerId, input);
   }
 
   private retryBaselineCleanup(path: string): void {

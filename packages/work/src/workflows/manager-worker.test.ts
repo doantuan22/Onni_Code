@@ -325,8 +325,13 @@ describe('manager–worker engine (dry-run)', () => {
       await commitInWorker(w.id, 'from-worker.txt');
 
       expect(await manager.mergeFromAgent(m.id, { into: 'task', source: 'not-a-worker' })).toEqual({ denied: expect.stringContaining('is not a worker of this task') });
+      // Unchecked work is refused; a passing verify at the branch's head opens the merge and implies an accept.
+      expect(await manager.mergeFromAgent(m.id, { into: 'task', source: w.id.slice(0, 8) })).toEqual({ denied: expect.stringContaining('cannot merge: it has not been verified') });
+      const head = (await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: store.getRun(w.id)!.worktreePath! })).stdout.trim();
+      store.updateRun(w.id, { dispatch: { ...store.getRun(w.id)!.dispatch!, verify: { runs: 1, last: { at: 'now', headCommit: head, state: 'passed', source: 'discovered', results: [] } } } });
       const first = await manager.mergeFromAgent(m.id, { into: 'task', source: w.id.slice(0, 8) });
       expect(first).toMatchObject({ outcome: 'merged' });
+      expect(store.getRun(w.id)!.dispatch?.decision).toMatchObject({ decision: 'accept', verified: 'passed' });
       expect(existsSync(join(store.getRun(m.id)!.worktreePath!, 'from-worker.txt'))).toBe(true);
 
       const second = await manager.mergeFromAgent(m.id, { into: 'base' });
@@ -334,6 +339,60 @@ describe('manager–worker engine (dry-run)', () => {
       expect(existsSync(join(repoRoot, 'from-worker.txt'))).toBe(true);
       const notes = store.readEvents(m.id).map((e) => String((e as { message?: string }).message ?? ''));
       expect(notes.filter((n) => n.startsWith('merge (')).length).toBe(2);
+    }, 120_000);
+  });
+
+  describe('integration gate: decide, and ONNI:DONE waits for a decision per worker', () => {
+    const fakeState = () => {
+      const sendMessage = vi.fn(() => true);
+      return { state: { cancelled: false, session: { open: true, sendMessage } } as never, sendMessage };
+    };
+    const doneTurn = (id: string, state: never) =>
+      (manager as unknown as { handleDispatchTurn(id: string, text: string, ctx: { state: never; stepId: string; done: boolean }): { doneBlocked?: boolean; rePrompted: boolean } })
+        .handleDispatchTurn(id, 'all good\nONNI:DONE', { state, stepId: 'task', done: true });
+    /** A worker record that settled `done` without a report (the dry-run mock parks instead of settling). */
+    const settled = async (parentId: string, title: string) => {
+      const w = store.createRun({ title, workflow: 'quick-task', task: 't', steps: [] });
+      store.updateRun(w.id, { status: 'done', dispatch: { rootRunId: parentId, parentRunId: parentId } });
+      return store.getRun(w.id)!;
+    };
+
+    it('holds ONNI:DONE until every settled worker is accepted or left out', async () => {
+      const m = await parked();
+      const a = await settled(m.id, 'docs a');
+      const b = await settled(m.id, 'docs b');
+      const { state, sendMessage } = fakeState();
+      expect(doneTurn(m.id, state)).toMatchObject({ doneBlocked: true, rePrompted: true });
+      expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('no decision yet');
+
+      expect(await manager.decideWorkerFor(m.id, { target: a.id, decision: 'accept', note: 'read the diff carefully' }))
+        .toMatchObject({ status: 409, denied: expect.stringContaining('has not been verified') });
+      expect(await manager.decideWorkerFor(m.id, { target: a.id, decision: 'accept', note: 'read the diff; no checks in repo', manual: true }))
+        .toMatchObject({ decision: 'accept', verified: 'manual' });
+      expect(doneTurn(m.id, state)).toMatchObject({ doneBlocked: true });
+      expect(await manager.decideWorkerFor(m.id, { target: b.id.slice(0, 8), decision: 'leave-out', note: 'duplicate of docs a' }))
+        .toMatchObject({ decision: 'leave-out' });
+      expect(doneTurn(m.id, fakeState().state).doneBlocked).toBeFalsy();
+      expect(store.getRun(a.id)!.dispatch?.decision).toMatchObject({ decision: 'accept', verified: 'manual' });
+      const notes = store.readEvents(m.id).map((e) => String((e as { message?: string }).message ?? ''));
+      expect(notes.some((n) => n.startsWith('accept ') && n.includes('manual review'))).toBe(true);
+    }, 120_000);
+
+    it('refuses a decision on a live worker or from a worker, and never traps the session', async () => {
+      const m = await parked();
+      const live = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'live' });
+      await waitFor(live.id, (x) => x?.activity === 'monitoring');
+      expect(await manager.decideWorkerFor(m.id, { target: live.id, decision: 'leave-out', note: 'not needed anymore' }))
+        .toMatchObject({ status: 409, denied: expect.stringContaining('still') });
+      expect(await manager.decideWorkerFor(live.id, { target: live.id, decision: 'leave-out', note: 'not needed anymore' }))
+        .toMatchObject({ status: 403 });
+      const { state } = fakeState();
+      expect(doneTurn(m.id, state)).toMatchObject({ doneBlocked: true });
+      expect(doneTurn(m.id, state)).toMatchObject({ doneBlocked: true });
+      // The bound: the third attempt goes through, flagged.
+      expect(doneTurn(m.id, state).doneBlocked).toBeFalsy();
+      const notes = store.readEvents(m.id).map((e) => String((e as { message?: string }).message ?? ''));
+      expect(notes.some((n) => n.startsWith('completed with workers not integrated') && n.includes('still running'))).toBe(true);
     }, 120_000);
   });
 

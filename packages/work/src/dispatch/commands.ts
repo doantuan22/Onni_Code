@@ -128,6 +128,13 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     oneLine: "have onni run the repository's checks in a settled worker's worktree",
   },
   {
+    name: 'decide',
+    role: 'manager',
+    usage: 'onni task decide <worker id> accept|leave-out --note "<what you checked>" [--manual]   record your verdict on a settled worker; accept needs a passing verify at its head, or --manual',
+    brief: 'onni task decide <worker> accept|leave-out --note "<what you checked>" [--manual]   your verdict per settled worker; ONNI:DONE waits for one each',
+    oneLine: 'record accept or leave-out for a settled worker',
+  },
+  {
     name: 'conflicts',
     role: 'manager',
     usage: 'onni task conflicts [<worker id>]   ADVISORY: show shared changed files, files outside a path-like scope and trial-merge results; never blocks a merge',

@@ -1,6 +1,6 @@
 import type { ExtractSchema } from 'hono/types';
 import { describe, expect, it } from 'vitest';
-import { dispatchManagerCancelInputSchema, dispatchManagerMessageInputSchema, dispatchManagerRedirectInputSchema, managerRosterUpdateInputSchema, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterUpdateInputSchema, setWorkspaceUiStateInputSchema } from '@onni/contract';
+import { dispatchManagerCancelInputSchema, workerDecisionInputSchema, dispatchManagerMessageInputSchema, dispatchManagerRedirectInputSchema, managerRosterUpdateInputSchema, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterUpdateInputSchema, setWorkspaceUiStateInputSchema } from '@onni/contract';
 import type { z } from 'zod';
 import type { AppType } from './app-type.ts';
 
@@ -52,6 +52,7 @@ describe('every mutating route carries a typed body into AppType', () => {
     Assert<HasTypedBody<'/api/v1/runs/:id/pair/accept', '$post'>>,
     Assert<HasTypedBody<'/api/v1/runs/:id/worker-message', '$post'>>,
     Assert<HasTypedBody<'/api/v1/runs/:id/worker-cancel', '$post'>>,
+    Assert<HasTypedBody<'/api/v1/runs/:id/worker-decision', '$post'>>,
     Assert<HasTypedBody<'/api/v1/runs/:id/worker-redirect', '$post'>>,
     Assert<HasTypedBody<'/api/v1/runs/:id/roster', '$put'>>,
     Assert<HasTypedBody<'/api/v1/runs/:id/roster', '$patch'>>,
@@ -102,6 +103,9 @@ describe('every mutating route carries a typed body into AppType', () => {
   >;
   type _ManagerCancelInputCheck = Assert<
     Mutual<z.input<typeof dispatchManagerCancelInputSchema>, Schema['/api/v1/runs/:id/worker-cancel']['$post']['input']['json']>
+  >;
+  type _WorkerDecisionInputCheck = Assert<
+    Mutual<z.input<typeof workerDecisionInputSchema>, Schema['/api/v1/runs/:id/worker-decision']['$post']['input']['json']>
   >;
   type _ManagerRedirectInputCheck = Assert<
     Mutual<z.input<typeof dispatchManagerRedirectInputSchema>, Schema['/api/v1/runs/:id/worker-redirect']['$post']['input']['json']>

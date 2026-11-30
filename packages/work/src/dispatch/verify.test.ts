@@ -8,6 +8,7 @@ import {
   capWarnings,
   formatVerify,
   resolveVerifyCommands,
+  verifyIncomplete,
   verifyStateOf,
   type RawCommandRun,
 } from './verify.ts';
@@ -119,6 +120,9 @@ describe('assembleCommandResults', () => {
   it('maps state: failed iff something failed or timed out; skipped alone is not a failure', () => {
     expect(verifyStateOf([{ outcome: 'passed' }, { outcome: 'skipped' }])).toBe('passed');
     expect(verifyStateOf([{ outcome: 'passed' }, { outcome: 'timed-out' }])).toBe('failed');
+    expect(verifyIncomplete([{ outcome: 'passed' }, { outcome: 'skipped' }], 2)).toBe(true);
+    expect(verifyIncomplete([{ outcome: 'passed' }], 2)).toBe(true);
+    expect(verifyIncomplete([{ outcome: 'passed' }, { outcome: 'passed' }], 2)).toBe(false);
     expect(capWarnings(Array.from({ length: 9 }, (_, i) => `w${i}`))).toHaveLength(5);
   });
 });

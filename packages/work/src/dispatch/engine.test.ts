@@ -235,6 +235,25 @@ describe('childSettleReport', () => {
 
     const silent = childSettleReport(record({ status: 'done' }));
     expect(silent.report.result).toContain('no structured report');
+    expect(silent.text).toContain('status done (onni: done, no worker report — unconfirmed');
+    expect(silent.text).toContain('evidence: none given');
+  });
+
+  it('sets the order’s success criteria and required evidence beside the claim', () => {
+    const order = {
+      objective: 'o', title: 't', kind: 'implement' as const, retryLimit: 0, backend: 'codex' as const, after: [],
+      successCriteria: 'GET /users returns 200 with paging', requiredEvidence: 'a test that pages twice',
+    };
+    const { text } = childSettleReport(record({ status: 'done', dispatch: { rootRunId: 'm', parentRunId: 'm', order } }));
+    expect(text).toContain("your order's success criteria: GET /users returns 200 with paging");
+    expect(text).toContain('evidence you required: a test that pages twice');
+    const bare = childSettleReport(record({ status: 'done', dispatch: { rootRunId: 'm', parentRunId: 'm', order: { ...order, successCriteria: undefined, requiredEvidence: undefined } } }));
+    expect(bare.text).toContain('your order set no --success or --evidence');
+    const block = pendingReportsBlock(
+      [{ fromRunId: 'c1', title: 't', at: 'x', report: { status: 'done', result: 'r', evidence: [], side_effects: [], errors: [], checks: [], suggestions: [] } }],
+      () => order,
+    );
+    expect(block).toContain("your order's success criteria");
   });
 
   /**

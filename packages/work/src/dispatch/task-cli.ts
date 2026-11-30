@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_TOTAL_TIMEOUT_MS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan } from '@onni/contract';
+import { MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
 import { missingCockpitMessage } from '../cockpit-address.ts';
 import { formatBudgetLine } from './budget-format.ts';
 import { formatPeek } from './peek.ts';
@@ -609,6 +609,29 @@ export async function runTaskCommand(
           return result.baseline.verdict === 'no-new-failures' ? 0 : result.baseline.verdict === 'new-failures' ? 3 : 4;
         }
         return result.state === 'passed' ? 0 : result.state === 'failed' ? 3 : 4;
+      }
+      case 'decide': {
+        const { values, positionals } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: { note: { type: 'string' }, manual: { type: 'boolean' } },
+        });
+        if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running task can decide on a worker');
+        const [target, decision] = positionals.map((word) => word.trim());
+        if (!target || positionals.length !== 2 || (decision !== 'accept' && decision !== 'leave-out')) {
+          throw new Error('usage: onni task decide <worker id> accept|leave-out --note "<what you checked>" [--manual]');
+        }
+        const note = values.note?.trim() ?? '';
+        if (note.length < WORKER_DECISION_NOTE_MIN_CHARS || note.length > WORKER_DECISION_NOTE_MAX_CHARS) {
+          throw new Error(`--note must be ${WORKER_DECISION_NOTE_MIN_CHARS}-${WORKER_DECISION_NOTE_MAX_CHARS} characters: say what you checked against the order`);
+        }
+        const result = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/worker-decision`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ target, decision, note, ...(values.manual ? { manual: true } : {}) }),
+        }, 'decide refused —')) as WorkerDecisionResult;
+        io.log(`${result.decision} recorded for worker ${result.targetId}${result.verified ? ` (${result.verified === 'passed' ? 'verify passed' : 'manual review'})` : ''}`);
+        return 0;
       }
       case 'conflicts': {
         const { positionals } = parseArgs({ args: rest, allowPositionals: true, options: {} });

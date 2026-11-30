@@ -1004,6 +1004,9 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       if ('denied' in outcome) throw new Error(outcome.denied);
       expect(outcome.results.map((entry) => entry.outcome)).toEqual(['passed', 'skipped', 'skipped']);
       expect(calls).toEqual(['one']);
+      // A partial run is not a pass, and it must not become the worker's stored verdict.
+      expect(outcome).toMatchObject({ state: 'unavailable', reasonCode: 'incomplete' });
+      expect(store.getRun(worker.id)?.dispatch?.verify?.last).toBeUndefined();
     }, 60_000);
 
     it('replaces the worker-reported label for the same head and marks it stale after the branch moves', async () => {

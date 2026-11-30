@@ -805,6 +805,16 @@ and a top-level task created over raw HTTP is not bound to a roster. Cost, token
 the subtask cap and the wait expiry apply to the whole tree (see Limits above); `POST /runs` accepts
 `roster`, and workspace presets live in `~/.onni/config.json` (`managerWorker`).
 
+Each worker report shown to the manager repeats that order's `--success` and `--evidence`, and marks a
+`done` without an `onni task report` as unconfirmed. The manager records a verdict per settled worker with
+`onni task decide <worker id> accept|leave-out --note "<what was checked>"`. `accept` needs a passing
+`onni task verify` at the worker's current head, or `--manual` when verify cannot give one (unavailable,
+or failures that pre-exist on the base). Verify reports `unavailable` (`incomplete`) when a check was
+skipped, so a partial run is never a pass. `onni task merge` (Full manager access) takes only an accepted
+worker or one with a passing verify at its head. The manager's `ONNI:DONE` is held while a worker is still
+running or a settled worker with work has no decision; after two refusals it goes through with a warning
+note, so the gate never traps a session. Review workers and redirected runs need no decision.
+
 With the complexity policy on, the manager is instructed to save a tree plan before assigning
 complex work, give independently verifiable parts separate file scopes, and dispatch all ready
 parts in the same turn. It uses the roster's roles, tiers and kinds to assign specialized parts

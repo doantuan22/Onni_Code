@@ -12,6 +12,7 @@ import {
   REPORT_FILES_MAX,
   type DispatchCheck,
   type DispatchInput,
+  type DispatchOrderSnapshot,
   type DispatchPendingReport,
   type DispatchReport,
   type RunDispatch,
@@ -144,7 +145,7 @@ export function handoffSectionExcerpt(text: string, header: string, maxLines = 4
 /** What a settled run's onni status means as a REPORT status, for a child that never filed a
  *  report of its own (`onni task report`). `review` is work finished and waiting for a human, not
  *  a failure; `cancelled` is neither done nor failed — somebody stopped it, which is a block. */
-function statusToReportStatus(status: string): DispatchReport['status'] {
+export function statusToReportStatus(status: string): DispatchReport['status'] {
   if (status === 'done' || status === 'review') return 'done';
   if (status === 'failed') return 'failed';
   if (status === 'cancelled') return 'blocked';
@@ -235,7 +236,7 @@ function claimedChecksLine(checks: readonly DispatchCheck[]): string {
 type VerifyLast = NonNullable<NonNullable<RunDispatch['verify']>['last']>;
 
 /** Heads compare as sha prefixes (>= 7 chars): the report's is short, verify's may be longer. */
-function sameHead(a: string | undefined, b: string | undefined): boolean {
+export function sameHead(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b || a.length < 7 || b.length < 7) return false;
   return a.startsWith(b) || b.startsWith(a);
 }
@@ -344,8 +345,13 @@ export function childSettleReport(
   const where = child.branch
     ? `${child.id}, branch ${child.branch}${child.baseBranch ? ` off ${child.baseBranch}` : ''}`
     : `${child.id}, no branch — it ran in the repository working tree`;
-  const parts: string[] = [`status ${report.status} (onni: ${child.status})`, report.result];
+  // No `onni task report`: a `done` here is only the run's exit status, never the worker's claim.
+  const unreported = !ownReport && !unanswered && report.status === 'done'
+    ? ', no worker report — unconfirmed, review the diff yourself' : '';
+  const parts: string[] = [`status ${report.status} (onni: ${child.status}${unreported})`, report.result];
   if (report.evidence.length) parts.push(`evidence: ${report.evidence.join(' · ')}`);
+  else if (report.status === 'done' || report.status === 'partial') parts.push('evidence: none given');
+  if (child.dispatch?.order) parts.push(orderContractLine(child.dispatch.order));
   if (report.errors.length) parts.push(`errors: ${report.errors.join(' · ')}`);
   if (report.side_effects.length) parts.push(`side effects: ${report.side_effects.join(' · ')}`);
   if (report.verdict) parts.push(`verdict: ${report.verdict}`);
@@ -365,6 +371,20 @@ export function childSettleReport(
   return { text, report };
 }
 
+/**
+ * What the manager asked for, set beside what the worker claims, so a report is judged against
+ * the order instead of the manager's memory of it (which compaction may have dropped).
+ */
+export function orderContractLine(order: Pick<DispatchOrderSnapshot, 'successCriteria' | 'requiredEvidence'> | undefined): string {
+  const success = order?.successCriteria?.trim();
+  const evidence = order?.requiredEvidence?.trim();
+  if (!success && !evidence) return 'your order set no --success or --evidence: judge the diff against the objective itself';
+  return [
+    success ? `your order's success criteria: ${success.slice(0, 600)}` : '',
+    evidence ? `evidence you required: ${evidence.slice(0, 600)} — check each item against the evidence above` : '',
+  ].filter(Boolean).join('; ');
+}
+
 /** Append a report to a parent's pending list, keeping the newest `MAX_PENDING_REPORTS`. */
 export function withPendingReport(dispatch: RunDispatch, entry: DispatchPendingReport): RunDispatch {
   const pendingReports = [...(dispatch.pendingReports ?? []), entry].slice(-MAX_PENDING_REPORTS);
@@ -376,11 +396,16 @@ export function withPendingReport(dispatch: RunDispatch, entry: DispatchPendingR
  * Rendered as prose rather than JSON for the same reason the delivered message is:
  * a commander reads its children's reports, it does not parse them.
  */
-export function pendingReportsBlock(reports: readonly DispatchPendingReport[]): string | undefined {
+export function pendingReportsBlock(
+  reports: readonly DispatchPendingReport[],
+  orderOf: (runId: string) => DispatchOrderSnapshot | undefined = () => undefined,
+): string | undefined {
   if (reports.length === 0) return undefined;
   const lines = reports.map((entry) => {
     const parts = [`status ${entry.report.status}`, entry.report.result];
     if (entry.report.evidence.length) parts.push(`evidence: ${entry.report.evidence.join(' · ')}`);
+    const order = orderOf(entry.fromRunId);
+    if (order) parts.push(orderContractLine(order));
     if (entry.report.errors.length) parts.push(`errors: ${entry.report.errors.join(' · ')}`);
     const checks = reconcileChecks(entry.report.checks, undefined, undefined);
     if (checks) parts.push(checks);

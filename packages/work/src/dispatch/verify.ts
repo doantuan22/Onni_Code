@@ -185,6 +185,11 @@ export function verifyStateOf(results: readonly Pick<DispatchVerifyCommandResult
   return results.some((result) => result.outcome === 'failed' || result.outcome === 'timed-out') ? 'failed' : 'passed';
 }
 
+/** True when nothing failed but not every expected command ran: a partial run is not a pass. */
+export function verifyIncomplete(results: readonly Pick<DispatchVerifyCommandResult, 'outcome'>[], expected: number): boolean {
+  return results.length !== expected || results.some((result) => result.outcome === 'skipped');
+}
+
 export function capWarnings(warnings: readonly string[]): string[] {
   return warnings.slice(0, VERIFY_WARNINGS_MAX).map((warning) => warning.slice(0, 300));
 }

@@ -19,7 +19,7 @@ import {
 import type { AskRequest } from '../../core/ask.ts';
 import { parseAskMarker } from '../../core/ask.ts';
 import type { MergeInput } from '@onni/contract';
-import { autosaveCommit, worktreeShortstat } from '../../git-worktree.ts';
+import { autosaveCommit, worktreeHeadShort, worktreeShortstat } from '../../git-worktree.ts';
 import type { UiEventSink } from '../../runs/ui-event-sink.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import { appendLedger, findPlanCycle, inboxDigest, inboxName, listInbox, patchPlanPart, readPlan, taskPaths, writeInboxMessage, writePlan } from '../../dispatch/tree-fs.ts';
@@ -30,6 +30,7 @@ import { managerDoingComplexAlone, SOFT_ASK_EXPIRED_NUDGE } from '../manager-wor
 import { PairStore } from '../../dispatch/pair-store.ts';
 import { mirrorPairState } from './pair-runtime.ts';
 import { runManagerMerge, type MergeOutcome } from '../manager-merge.ts';
+import { acceptBasis, integrationGaps, recordImpliedAccept } from './worker-decision.ts';
 import type { PastedContent } from './preparation.ts';
 import type { DispatchTurnResult, ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
 
@@ -328,7 +329,7 @@ export function flushPendingReports(context: ManagerStateContext, runId: string)
   if (!dispatch || !pending?.length) return undefined;
   const { pendingReports: _flushed, ...rest } = dispatch;
   context.store.updateRun(runId, { dispatch: rest });
-  const block = pendingReportsBlock(pending);
+  const block = pendingReportsBlock(pending, (childId) => context.store.getRun(childId)?.dispatch?.order);
   const board = workerStatusBoard(context.store.listRuns(), dispatch.rootRunId);
   return board && block ? `${block}\n\n${board}` : block;
 }
@@ -415,12 +416,52 @@ export function handleDispatchTurn(
     }
     return { hasDispatch: true, dispatched, overBudget: false, rePrompted: false };
   }
-  if (ctx.done) return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false };
+  if (ctx.done) {
+    const gate = run?.roster && run.id === dispatch.rootRunId ? integrationGate(context, runId, ctx) : undefined;
+    if (gate) return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: gate.rePrompted, doneBlocked: true };
+    return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false };
+  }
   const overBudget = context.enforceDispatchBudget(runId, note);
   const rePrompted = !dispatched && !overBudget && deliverOwnInbox(context, runId, ctx.state, ctx.stepId, turnText);
   // The filesystem channel's SIGNAL: this turn may have written into a sibling's or the root's inbox.
   notifyTreeInboxes(context, dispatch.rootRunId, runId);
   return { hasDispatch: true, dispatched, overBudget, rePrompted };
+}
+
+/** Refusals before an ONNI:DONE goes through anyway, noted as a danger — the gate must never trap a session. */
+export const DONE_GATE_MAX_BLOCKS = 2;
+
+/**
+ * The roster manager's ONNI:DONE integration gate: refused while a worker is still running or a
+ * settled worker with work has no accept / leave-out (`onni task decide`). Returns undefined to let
+ * the DONE through. After DONE_GATE_MAX_BLOCKS refusals it lets it through with a danger note.
+ */
+function integrationGate(
+  context: ManagerStateContext,
+  runId: string,
+  ctx: ManagerStateTurnContext,
+): { rePrompted: boolean } | undefined {
+  const { live, undecided } = integrationGaps(context.store.listRuns(), runId, (id) => context.active.has(id));
+  if (live.length === 0 && undecided.length === 0) return undefined;
+  const gaps = [
+    live.length ? `still running: ${live.join(', ')}` : '',
+    undecided.length ? `no decision yet: ${undecided.join(', ')}` : '',
+  ].filter(Boolean).join('; ');
+  const blocks = ctx.state.doneGateBlocks ?? 0;
+  if (blocks >= DONE_GATE_MAX_BLOCKS) {
+    context.store.appendEvent(runId, {
+      type: 'note',
+      stepId: ctx.stepId,
+      message: `completed with workers not integrated — ${gaps}`,
+      tone: 'danger',
+    });
+    return undefined;
+  }
+  ctx.state.doneGateBlocks = blocks + 1;
+  context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: `ONNI:DONE held — ${gaps}` });
+  const message = `ONNI:DONE was not accepted yet — ${gaps}. For each settled worker: read its diff against your order's success criteria, run onni task verify <id>, then record onni task decide <id> accept|leave-out --note "<what you checked>" (--manual only when verify cannot give a pass). Wait for running workers with ONNI:MONITORING, or cancel them. Then end with ONNI:DONE again.`;
+  const rePrompted = ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: message }]) === true;
+  return { rePrompted };
 }
 
 export async function mergeFromAgent(
@@ -441,6 +482,7 @@ export async function mergeFromAgent(
   }
   if (!run.worktreePath || !run.branch || !existsSync(run.worktreePath)) return { denied: 'the manager has no worktree to merge in' };
   let sourceBranch: string | undefined;
+  let impliedAccept: { worker: RunRecord; head: string | undefined } | undefined;
   if (input.into === 'task' && !input.abort) {
     const ref = input.source ?? '';
     const members = context.store.listRuns().filter((r) => r.dispatch?.rootRunId === runId && r.id !== runId && r.branch);
@@ -450,6 +492,23 @@ export async function mergeFromAgent(
       return { denied: `"${ref}" is not a worker of this task. Workers: ${known}` };
     }
     sourceBranch = hit.branch;
+    // The merge tool takes only checked work: an explicit accept, or a passing verify at the branch's head.
+    const decided = hit.dispatch?.decision?.decision;
+    if (decided === 'leave-out') {
+      const denied = `worker ${hit.id.slice(0, 8)} was left out (onni task decide); decide accept first if you changed your mind`;
+      note(`merge refused — ${denied}`, 'danger');
+      return { denied };
+    }
+    if (decided !== 'accept') {
+      const head = hit.worktreePath && existsSync(hit.worktreePath) ? await worktreeHeadShort(hit.worktreePath) : undefined;
+      const basis = acceptBasis(hit, head, false);
+      if ('refused' in basis) {
+        const denied = basis.refused.replace(/^cannot accept/, 'cannot merge');
+        note(`merge refused — ${denied}`, 'danger');
+        return { denied };
+      }
+      impliedAccept = { worker: hit, head };
+    }
   }
   const saved = await autosaveCommit(run.worktreePath, 'wip before merge');
   if (saved === 'refused' || saved === 'failed') {
@@ -479,6 +538,14 @@ export async function mergeFromAgent(
     after: 'after' in result ? result.after ?? null : null,
   });
   if (result.outcome === 'refused') return { denied: result.message };
+  if (impliedAccept && (result.outcome === 'merged' || result.outcome === 'up-to-date')) {
+    recordImpliedAccept({
+      store: context.store,
+      dataDir: context.dataDir,
+      currentStepId: (id) => context.active.get(id)?.currentStepId,
+      updateDispatch: context.updateDispatch,
+    }, run, impliedAccept.worker, impliedAccept.head);
+  }
   return result;
 }
 

@@ -34,7 +34,6 @@ use std::os::windows::process::CommandExt;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-#[cfg(any(windows, test))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod disclaim;
@@ -48,9 +47,9 @@ use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWind
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(60);
 const LOG_TAIL: usize = 60;
-#[cfg(any(windows, test))]
+
 const DIAGNOSTIC_LOG_MAX_BYTES: u64 = 4 * 1024 * 1024;
-#[cfg(any(windows, test))]
+
 static DIAGNOSTIC_LOG_LOCK: Mutex<()> = Mutex::new(());
 /// The cockpit's conventional port, tried first so `http://localhost:4321` works in a browser
 /// beside the app whenever it can; a busy one falls through to the next few, then to any.
@@ -570,6 +569,7 @@ fn show_versions_menu(app: AppHandle, window: WebviewWindow, shell: tauri::State
 }
 
 pub fn run() {
+    install_panic_log_hook();
     let shell = Arc::new(Shell {
         child: Mutex::new(None),
         port: AtomicU16::new(0),
@@ -605,7 +605,7 @@ pub fn run() {
         // Desktop notifications for finished / failed / limit-hit / needs-you tasks; the cockpit
         // reaches it through the same `__TAURI_INTERNALS__.invoke` seam the title bar uses.
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![restart_app, show_versions_menu])
+        .invoke_handler(tauri::generate_handler![restart_app, show_versions_menu, export_support_bundle])
         .setup(move |app| {
             app.manage(shell_for_state.clone());
             let handle = app.handle().clone();
@@ -1263,26 +1263,102 @@ fn spawn_sidecar(entry: &Path, port: u16, project: Option<&Path>, log: Arc<Mutex
     })
 }
 
-/// Windows startup diagnostics stay on the user's machine. A failed write never changes launch behavior.
+/// Startup diagnostics stay on the user's machine. A failed write never changes launch behavior.
 fn desktop_diagnostic(line: &str) {
-    #[cfg(all(windows, not(test)))]
+    #[cfg(not(test))]
     if let Some(path) = diagnostic_log_path() {
         let _ = append_diagnostic_line(&path, line);
     }
-    #[cfg(any(not(windows), test))]
+    #[cfg(test)]
     let _ = line;
 }
 
-#[cfg(all(windows, not(test)))]
-fn diagnostic_log_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| Some(onni_home()))
-        .map(|base| base.join("Onni Work").join("logs").join("desktop-sidecar.log"))
+/// Windows: `%LOCALAPPDATA%\Onni Work\logs`; macOS: `~/Library/Logs/Onni Work`; elsewhere:
+/// `$XDG_STATE_HOME` (else `~/.local/state`)`/onni-work/logs`. Falls back to the Onni home.
+#[cfg(not(test))]
+fn diagnostic_log_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(onni_home)
+            .join("Onni Work")
+            .join("logs")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        home_dir().join("Library").join("Logs").join("Onni Work")
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_STATE_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join(".local").join("state"))
+            .join("onni-work")
+            .join("logs")
+    }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(not(test))]
+fn diagnostic_log_path() -> Option<PathBuf> {
+    Some(diagnostic_log_dir().join("desktop-sidecar.log"))
+}
+
+/// A panic anywhere in the shell lands in the same log (message + location) before the default hook runs.
+fn install_panic_log_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        desktop_diagnostic(&format!("panic: {info}"));
+        previous(info);
+    }));
+}
+
+/// "Export Support Bundle": copies the desktop log (already redacted at write time) and a version
+/// note into `<onni home>/support-bundles/<timestamp>/` and returns that folder for the user to attach.
+#[tauri::command]
+fn export_support_bundle(window: WebviewWindow, shell: tauri::State<'_, Arc<Shell>>) -> Result<String, String> {
+    if !caller_is_trusted(&window, &shell) {
+        return Err("untrusted caller".into());
+    }
+    write_support_bundle(&onni_home().join("support-bundles"), &diagnostic_sources())
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(test))]
+fn diagnostic_sources() -> Vec<PathBuf> {
+    let log = diagnostic_log_path();
+    log.into_iter().flat_map(|path| {
+        let rotated = path.file_name().map(|name| path.with_file_name(format!("{}.1", name.to_string_lossy())));
+        std::iter::once(path).chain(rotated)
+    }).collect()
+}
+
+#[cfg(test)]
+fn diagnostic_sources() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+fn write_support_bundle(root: &Path, sources: &[PathBuf]) -> std::io::Result<PathBuf> {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let dir = root.join(stamp.to_string());
+    std::fs::create_dir_all(&dir)?;
+    for source in sources {
+        if let (true, Some(name)) = (source.is_file(), source.file_name()) {
+            std::fs::copy(source, dir.join(name))?;
+        }
+    }
+    std::fs::write(
+        dir.join("about.txt"),
+        format!("Onni Work desktop {}
+platform: {}
+", env!("CARGO_PKG_VERSION"), std::env::consts::OS),
+    )?;
+    Ok(dir)
+}
+
 fn append_diagnostic_line(path: &Path, line: &str) -> std::io::Result<()> {
     let _guard = DIAGNOSTIC_LOG_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(parent) = path.parent() {
@@ -2414,6 +2490,18 @@ mod tests {
             ),
             "C:\\Users\\test\\.onni"
         );
+    }
+
+    #[test]
+    fn support_bundle_copies_existing_logs_and_notes_the_platform() {
+        let scratch = Scratch::new("support-bundle");
+        let log = scratch.0.join("desktop-sidecar.log");
+        std::fs::write(&log, "[1] started").unwrap();
+        let missing = scratch.0.join("desktop-sidecar.log.1");
+        let dir = write_support_bundle(&scratch.0.join("bundles"), &[log, missing]).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("desktop-sidecar.log")).unwrap(), "[1] started");
+        assert!(!dir.join("desktop-sidecar.log.1").exists());
+        assert!(std::fs::read_to_string(dir.join("about.txt")).unwrap().contains(std::env::consts::OS));
     }
 
     #[test]

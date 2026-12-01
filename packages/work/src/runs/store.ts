@@ -44,6 +44,18 @@ const runIndexTombstonesPath = (dataDir: string) => join(dataDir, 'runs', '.inde
 const runIndexTombstonesSchema = z.array(safeRunIdSchema);
 
 /** Missing on older projects. Other read failures cannot safely stand for no deletions. */
+/** Keep the file bounded: a tombstone only has to outlive a stale row another cockpit still holds, so the oldest
+ *  entries (Set order is insertion order, preserved through the JSON array) go first past the cap. */
+export const MAX_RUN_INDEX_TOMBSTONES = 5_000;
+export function compactRunIndexTombstones(tombstones: Set<string>, max = MAX_RUN_INDEX_TOMBSTONES): void {
+  let excess = tombstones.size - max;
+  if (excess <= 0) return;
+  for (const id of tombstones) {
+    if (excess-- <= 0) break;
+    tombstones.delete(id);
+  }
+}
+
 export function readRunIndexTombstones(dataDir: string): Set<string> {
   try {
     return new Set(runIndexTombstonesSchema.parse(JSON.parse(readFileSync(runIndexTombstonesPath(dataDir), 'utf8'))));
@@ -2504,6 +2516,7 @@ export class RunStore extends EventEmitter {
       };
       if (this.pendingDeletions.size) {
         for (const id of this.pendingDeletions) tombstones.add(id);
+        compactRunIndexTombstones(tombstones);
         // Commit deletions first so readers can hide the old row if index replacement fails.
         writeIndexFile(runIndexTombstonesPath(this.dataDir), JSON.stringify([...tombstones]));
         this.pendingDeletions.clear();

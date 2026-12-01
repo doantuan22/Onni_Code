@@ -79,16 +79,15 @@
 - [x] **Bổ sung cơ chế xác thực Bearer Token cho chế độ Hosted / Remote**
   - **Đã xử lý (2026-12-01):** Chính sách đã chốt: opt-in, chỉ bật khi đặt `ONNI_AUTH_TOKEN`. Thêm `server/auth-token.ts` (so khớp timing-safe), áp cho `/api/*` (trừ `/health`) và WS upgrade, các CLI `onni task|runs|stop|automation` tự gửi Bearer, ghi vào `.env.example`. Chưa làm cờ `--trust-proxy-auth`; trình duyệt cockpit không tự gửi được header nên cần proxy chèn header.
   - **Vị trí:** `packages/work/src/server/server.ts:1189-1202`, `packages/work/src/index.ts:387-393`, `.env.example`
-  - **Còn lại:** Thêm middleware kiểm tra `ONNI_AUTH_TOKEN` (timing-safe Bearer check cho HTTP + WS) khi bind non-loopback hoặc yêu cầu cờ `--trust-proxy-auth`, đồng thời cập nhật `.env.example`.
 
 ### 2.2. Desktop Shell Tauri (`packages/desktop`)
 - [x] **Xử lý Sidecar chết do signal (`status.code() == None`) & reset `shell.port = 0` trong `supervise`**
   - **Đã xử lý (2026-12-01):** `packages/desktop/src-tauri/src/lib.rs:836-860` đã reset `shell.port.store(0, Ordering::SeqCst)` khi sidecar thoát, dùng `.unwrap_or_else(|e| e.into_inner())` chống mutex poisoning ở `supervise`, và gọi `fail(...)` cho nhánh `None` thay vì treo UI im lặng.
   - **Còn lại:** Graceful shutdown sidecar trên Windows/Linux (trước khi fallback `child.kill()`), auto-restart backoff có giới hạn và thông báo desktop khi đang thu nhỏ xuống Tray.
 
-- [ ] **Xây dựng hệ thống Diagnostic Log đa nền tảng & nút "Export Support Bundle"**
+- [x] **Xây dựng hệ thống Diagnostic Log đa nền tảng & nút "Export Support Bundle"** *(phần Rust xong; chưa có nút trong UI)*
+  - **Đã xử lý (2026-12-01):** log xoay vòng giờ chạy trên Windows/macOS/Linux, `panic::set_hook` ghi vào cùng log, thêm lệnh Tauri `export_support_bundle` (chép log đã lọc secret + `about.txt` vào `<onni home>/support-bundles/<ts>/`). `cargo test` PASS. **Còn lại:** gắn lệnh này vào một nút trong cockpit/menu.
   - **Vị trí:** `packages/desktop/src-tauri/src/lib.rs:1255-1271`
-  - **Còn lại:** Mở rộng rotated log cho macOS & Linux dưới `OnniCode/logs/`, cài `std::panic::set_hook`, thêm nút Export Support Bundle (đã lọc secret).
 
 ### 2.3. Giao diện, Hiệu năng Frontend & CI Đa Nền Tảng
 - [x] **Thêm thanh banner toàn cục báo trạng thái mất kết nối / đang kết nối lại server**
@@ -113,14 +112,15 @@
   - **Đã xử lý (2026-12-01):** Chuẩn hóa `.toLowerCase()` trên `win32` trong `contains()` (`packages/work/src/server/fs-browse.ts:99-104`). Đã kiểm chứng `fs-browse.test.ts` (21/21 PASS).
 
 - [x] **Tăng độ bền ghi file & bộ nhớ của `RunStore`**
-  - **Đã xử lý (2026-12-01):** Dùng `renameSyncWithRetry` trong `lockRunIndex()` và `saveNow()`, thêm exponential backoff (tối đa 30s) cho `scheduleSave()`, xóa `this.seqs.delete(id)` trong `forget(id)` (`packages/work/src/runs/store.ts`). *(Còn lại: nén/hết hạn `.index-tombstones.json` định kỳ.)*
+  - **Đã xử lý (2026-12-01):** Thêm backoff (tối đa 30s) cho `scheduleSave()`, chỉ bắt đầu sau 3 lần lỗi liên tiếp (lỗi ngắn vẫn thử mỗi giây); KHÔNG dùng `renameSyncWithRetry` ở đây vì nó chặn đồng bộ bằng `Atomics.wait`, xóa `this.seqs.delete(id)` trong `forget(id)` (`packages/work/src/runs/store.ts`). Tombstones giờ bị chặn ở 5.000 mục (`compactRunIndexTombstones`, bỏ mục cũ nhất).
 
 - [x] **Sửa các điểm hở nhỏ khác ở Backend & Desktop:**
   - [x] `packages/work/src/workflows/manager-merge.ts`: thêm `timeout: 120_000` + `GIT_TERMINAL_PROMPT: '0'`, tách dòng porcelain bằng `/\r?\n/` (`manager-merge.test.ts` 13/13 PASS).
   - [x] `packages/work/src/server/server.ts:2575`: truyền `deps.env` vào `verifyWsUpgrade`.
   - [x] `packages/work/src/server/routes/runs.ts:1051-1080`: chặn `file === '.' || file === '..'`, kiểm tra `statSync(path).isFile()`, luôn gắn `x-content-type-options: nosniff`.
   - [x] `packages/desktop/src-tauri/src/lib.rs:144-155`: bỏ `innerHTML` ở `INIT_SCRIPT`, tạo DOM nodes an toàn bằng `textContent`.
-  - [ ] Còn lại: chuyển `.safeParse()` ở `routes/github.ts:71` & `projects.ts:201, 278` lên middleware `paramZodValidator`; cân nhắc mã hóa token Jira/Linear qua OS keychain; xử lý port TOCTOU race & truyền crash log qua Tauri command trong `lib.rs`.
+  - [x] `routes/github.ts` (`/github/comments/...`) đã chuyển sang `paramZodValidator`. `projects.ts:201, 278` giữ nguyên có chủ đích: chúng trả 404 `unknown project` (không phải 400) và phải chạy sau kiểm tra single-project 409.
+  - [ ] Còn lại: cân nhắc mã hóa token Jira/Linear qua OS keychain; xử lý port TOCTOU race & truyền crash log qua Tauri command trong `lib.rs`.
 
 ### 3.2. Hoàn thiện UI/UX, Accessibility, Bản địa hóa & Tài liệu
 - [x] **Sửa `api/ws.ts` tôn trọng `apiBaseUrl` và thêm exponential backoff** (`packages/web/src/api/ws.ts`, `ws.test.ts` 14/14 PASS).
@@ -131,7 +131,8 @@
   - [x] Thêm link `Skip to main content` + `id="main-content"` trong `packages/web/src/components/app-shell.tsx`.
   - [x] Thêm tiêu đề trang `/terminal` trong `packages/web/src/routes.tsx:342`.
   - [x] Cập nhật `docs/project-overview.md` đủ 9 backend (bổ sung `antigravity`).
-  - [ ] Còn lại: thêm ô tìm kiếm nhanh trong Settings sidebar; nâng cấp thẻ Onboarding 3 bước khi chưa có task/provider; dịch nốt 43 khóa tiếng Việt trong `untranslated-keys.json`; sinh `THIRD-PARTY-LICENSES.txt` / SBOM; viết hướng dẫn cài đặt riêng cho người dùng cuối.
+  - [x] `THIRD-PARTY-LICENSES.txt` (`npm run licenses`, 388 gói, 0 không rõ license) và hướng dẫn cài đặt người dùng cuối `docs/install.md`. SBOM CycloneDX chưa làm (`npm sbom` lỗi vì root không có version).
+  - [ ] Còn lại: thêm ô tìm kiếm nhanh trong Settings sidebar; nâng cấp thẻ Onboarding 3 bước khi chưa có task/provider; dịch nốt 43 khóa tiếng Việt trong `untranslated-keys.json`.
 
 ### 3.3. Tái cấu trúc giảm nợ kỹ thuật (Sau GA)
 - [ ] Tách dần các module quá lớn ("God Modules") theo domain:

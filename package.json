@@ -20,6 +20,7 @@
     "build:web": "npm run build -w @onni/web",
     "check:pack": "npm run check:pack -w @onni/work",
     "dev": "node scripts/dev.mjs",
+    "licenses": "node scripts/generate-third-party-licenses.mjs",
     "dev:server": "npm run dev -w @onni/work --",
     "dev:web": "npm run dev -w @onni/web --",
     "server-install": "npm run server-install -w @onni/work --",

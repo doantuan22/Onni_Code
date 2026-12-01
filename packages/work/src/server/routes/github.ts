@@ -66,13 +66,9 @@ export function createGithubRoutes<QueryValueType extends QueryValue, RefreshQue
       },
     )
 
-    .get('/github/comments/:kind/:number', queryZodValidator(refreshQuery), async (c) => {
+    .get('/github/comments/:kind/:number', paramZodValidator(commentsParams, { message: 'invalid kind or number' }), queryZodValidator(refreshQuery), async (c) => {
       const { root: repoRoot } = c.get('project');
-      const parsed = commentsParams.safeParse({
-        kind: c.req.param('kind'),
-        number: c.req.param('number'),
-      });
-      if (!parsed.success) return c.json({ error: 'invalid kind or number' }, 400);
+      const parsed = { data: c.req.valid('param') };
       return c.json(
         await fetchGithubComments(repoRoot, parsed.data.kind, parsed.data.number, c.req.valid('query').refresh === '1'),
       );

@@ -27,7 +27,7 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
       {messages.map((message) => {
         const participant = message.participantId ? participantById.get(message.participantId) : undefined
         const colorIndex = participant ? participants.findIndex((item) => item.id === participant.id) : -1
-        return <TimelineMessage key={message.id} message={message} participant={participant} color={colors[Math.max(0, colorIndex) % colors.length] ?? colors[0]!} />
+        return <TimelineMessage key={message.id} message={message} participant={participant} participants={participants} color={colors[Math.max(0, colorIndex) % colors.length] ?? colors[0]!} />
       })}
       {liveMessages.map(([participantId, content]) => {
         const participant = participantById.get(participantId)
@@ -45,8 +45,9 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
   )
 }
 
-function TimelineMessage({ message, participant, color }: { message: MeetingMessage; participant?: MeetingParticipant; color: string }) {
-  const { tn, language } = useI18n()
+function TimelineMessage({ message, participant, participants, color }: { message: MeetingMessage; participant?: MeetingParticipant; participants: readonly MeetingParticipant[]; color: string }) {
+  const { t, tn, language } = useI18n()
+  const addressed = (message.mentions ?? []).map((id) => participants.find((item) => item.id === id)?.displayName).filter((name): name is string => Boolean(name))
   const tools = message.toolSummary ?? []
   return (
     <div data-testid="timeline-message" className="flex gap-3">
@@ -55,6 +56,7 @@ function TimelineMessage({ message, participant, color }: { message: MeetingMess
         <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold">{message.displayName}</span>
           {participant?.role ? <Badge variant="outline" className="h-5 text-[10px]">{participant.role}</Badge> : null}
+          {addressed.length ? <span data-testid="message-addressees" className="text-muted-foreground">{t('To: {names}', { names: addressed.map((name) => `@${name}`).join(', ') })}</span> : null}
           <span className="text-muted-foreground">{new Date(message.createdAt).toLocaleTimeString(language, { hour: 'numeric', minute: '2-digit' })}</span>
         </div>
         <div className={cn('rounded-lg border p-3', message.authorType === 'user' ? 'bg-muted/50' : 'bg-card')}>

@@ -8,6 +8,8 @@ export const MEETING_MAX_PROJECTS = 12;
 export const MEETING_DEFAULT_MAX_AUTO_TURNS = 4;
 export const MEETING_MAX_AUTO_TURNS = 20;
 export const MEETING_MAX_MESSAGE_LENGTH = 50_000;
+export const MEETING_MAX_NOTE_LENGTH = 2_000;
+export const MEETING_MAX_NOTES_LENGTH = 20_000;
 
 const id = z.string().min(1).max(120);
 const timestamp = z.string().min(1).max(40);
@@ -57,6 +59,8 @@ export const meetingDecisionSchema = z.object({
   sourceMessageSeq: z.number().int().optional(),
   proposedBy: z.string(),
   status: meetingDecisionStatusSchema,
+  /** The user's own reason or remark when recording, accepting or rejecting. */
+  note: z.string().max(MEETING_MAX_NOTE_LENGTH).optional(),
   createdAt: timestamp,
 });
 export type MeetingDecision = z.infer<typeof meetingDecisionSchema>;
@@ -78,6 +82,8 @@ export const meetingSchema = z.object({
   participants: z.array(meetingParticipantSchema).max(MEETING_MAX_PARTICIPANTS),
   projects: z.array(meetingProjectRefSchema).max(MEETING_MAX_PROJECTS),
   maxAutoTurns: z.number().int().min(1).max(MEETING_MAX_AUTO_TURNS),
+  /** Free-form notes the user keeps for the room; agents read them too. */
+  notes: z.string().max(MEETING_MAX_NOTES_LENGTH).optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
   lastActivityAt: timestamp,
@@ -122,6 +128,7 @@ export const patchMeetingBodySchema = z.object({
   participants: z.array(meetingParticipantSchema).min(1).max(MEETING_MAX_PARTICIPANTS).optional(),
   projects: z.array(meetingProjectInputSchema).max(MEETING_MAX_PROJECTS).optional(),
   maxAutoTurns: z.number().int().min(1).max(MEETING_MAX_AUTO_TURNS).optional(),
+  notes: z.string().max(MEETING_MAX_NOTES_LENGTH).optional(),
 });
 export type PatchMeetingBody = z.infer<typeof patchMeetingBodySchema>;
 
@@ -143,8 +150,11 @@ export const meetingDecisionBodySchema = z.union([
     title: z.string().min(1).max(300),
     detail: z.string().max(MEETING_MAX_MESSAGE_LENGTH).default(''),
     sourceMessageSeq: z.number().int().optional(),
+    /** A decision the user records themselves is usually final; omitted keeps the old `proposed`. */
+    status: z.enum(['proposed', 'accepted']).optional(),
+    note: z.string().max(MEETING_MAX_NOTE_LENGTH).optional(),
   }),
-  z.object({ action: z.enum(['accept', 'reject']), decisionId: id }),
+  z.object({ action: z.enum(['accept', 'reject']), decisionId: id, note: z.string().max(MEETING_MAX_NOTE_LENGTH).optional() }),
 ]);
 export type MeetingDecisionBody = z.infer<typeof meetingDecisionBodySchema>;
 

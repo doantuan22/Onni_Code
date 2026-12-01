@@ -221,7 +221,7 @@ export class MeetingOrchestrator {
     const spec: AgentRunSpec = {
       cwd: this.store.workspaceDir(meeting.id),
       additionalDirectories: participant.runner === 'antigravity' ? [] : meeting.projects.map((project) => project.root),
-      systemPrompt: meetingSystemPrompt(meeting, participant, this.store.workspaceDir(meeting.id)),
+      systemPrompt: meetingSystemPrompt(meeting, participant, this.store.workspaceDir(meeting.id), await this.store.getDecisions(meeting.id)),
       userPrompt: fallback
         ? formatRecoveryContext(await this.store.readSummary(meeting.id), history.slice(0, -20), messages)
         : formatUnseenTranscript(messages),
@@ -348,14 +348,24 @@ export class MeetingOrchestrator {
   }
 }
 
-function mentionsInText(content: string, participants: MeetingParticipant[]): string[] {
+export function mentionsInText(content: string, participants: MeetingParticipant[]): string[] {
   const aliases = new Map<string, string>();
   for (const participant of participants) {
     aliases.set(participant.id.toLowerCase(), participant.id);
     aliases.set(participant.displayName.toLowerCase().replace(/[^a-z0-9]/g, ''), participant.id);
   }
   const matches: string[] = [];
-  for (const match of content.matchAll(/@([a-z0-9_-]+)/gi)) {
+  // Display names may hold spaces ("@Ada Lovelace"): match the longest name first and consume it.
+  let rest = content;
+  for (const participant of [...participants].sort((x, y) => y.displayName.length - x.displayName.length)) {
+    const escaped = participant.displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const next = rest.replace(new RegExp(`@${escaped}(?![\\p{L}\\p{N}_-])`, 'giu'), ' ');
+    if (next !== rest) {
+      matches.push(participant.id);
+      rest = next;
+    }
+  }
+  for (const match of rest.matchAll(/@([a-z0-9_-]+)/gi)) {
     const mention = match[1];
     if (!mention) continue;
     const id = aliases.get(mention.toLowerCase()) ?? aliases.get(mention.toLowerCase().replace(/[^a-z0-9]/g, ''));

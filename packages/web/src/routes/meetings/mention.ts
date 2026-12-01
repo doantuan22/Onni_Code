@@ -25,3 +25,19 @@ export function applyMention(
   const nextValue = `${value.slice(0, tokenStart)}${replacement}${value.slice(caret)}`
   return { value: nextValue, caret: tokenStart + replacement.length }
 }
+
+/** Participant ids tagged in `content`, by `@Display Name` (longest name first) or `@id`; mirrors the server parser. */
+export function extractMentions(content: string, participants: readonly MentionCandidate[]): string[] {
+  const found: string[] = []
+  let rest = content
+  for (const participant of [...participants].sort((a, b) => b.displayName.length - a.displayName.length)) {
+    const escaped = participant.displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const next = rest.replace(new RegExp(`@${escaped}(?![\\p{L}\\p{N}_-])`, 'giu'), ' ')
+    if (next !== rest) { found.push(participant.id); rest = next }
+  }
+  for (const match of rest.matchAll(/@([a-z0-9_-]+)/gi)) {
+    const id = participants.find((participant) => participant.id === match[1]!.toLowerCase())?.id
+    if (id && !found.includes(id)) found.push(id)
+  }
+  return found
+}

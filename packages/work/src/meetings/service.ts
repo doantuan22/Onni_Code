@@ -132,6 +132,7 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
         ...(body.participants !== undefined ? { participants: body.participants } : {}),
         ...(body.projects !== undefined ? { projects: await resolveProjects(body.projects) } : {}),
         ...(body.maxAutoTurns !== undefined ? { maxAutoTurns: body.maxAutoTurns } : {}),
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
         updatedAt: now(), lastActivityAt: now(),
       });
       await store.saveMeeting(meeting);
@@ -189,7 +190,8 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
       if (body.action === 'create') {
         const decision = meetingDecisionSchema.parse({
           id: randomUUID(), title: body.title, detail: body.detail, sourceMessageSeq: body.sourceMessageSeq,
-          proposedBy: 'user', status: 'proposed', createdAt: now(),
+          proposedBy: 'user', status: body.status ?? 'proposed', createdAt: now(),
+          ...(body.note ? { note: body.note } : {}),
         });
         const decisions = await store.getDecisions(id);
         decisions.push(decision);
@@ -201,7 +203,7 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
       const decisions = await store.getDecisions(id);
       const index = decisions.findIndex((decision) => decision.id === body.decisionId);
       if (index < 0) return null;
-      const decision = meetingDecisionSchema.parse({ ...decisions[index]!, status: body.action === 'accept' ? 'accepted' : 'rejected' });
+      const decision = meetingDecisionSchema.parse({ ...decisions[index]!, status: body.action === 'accept' ? 'accepted' : 'rejected', ...(body.note ? { note: body.note } : {}) });
       decisions[index] = decision;
       await store.saveDecisions(id, decisions);
       emit(id, { type: 'decision_updated', decision });
@@ -219,7 +221,8 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
         `# ${meeting.title}`, '', `Status: ${meeting.status}`, '',
         '## Participants', ...meeting.participants.map((participant) => `- ${participant.displayName}${participant.role ? ` — ${participant.role}` : ''}`), '',
         '## Projects', ...(meeting.projects.length ? meeting.projects.map((project) => `- ${project.name}: ${project.root}`) : ['- None']), '',
-        '## Decisions', ...(decisions.length ? decisions.map((decision) => `- **${decision.title}** (${decision.status}) — ${decision.detail}`) : ['- None']), '',
+        '## Decisions', ...(decisions.length ? decisions.map((decision) => `- **${decision.title}** (${decision.status}) — ${decision.detail}${decision.note ? ` _Note: ${decision.note}_` : ''}`) : ['- None']), '',
+        ...(meeting.notes?.trim() ? ['## Notes', meeting.notes.trim(), ''] : []),
         '## Transcript', ...messages.map((message) => `### ${message.displayName}\n\n${message.content}`), '',
       ].join('\n');
       const path = await store.writeSummary(id, markdown);

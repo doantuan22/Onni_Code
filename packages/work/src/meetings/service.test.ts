@@ -65,6 +65,9 @@ describe('MeetingService', () => {
     const decision = await service.decide(meeting.id, { action: 'create', title: 'Use design A', detail: 'It meets requirements.' });
     expect(decision?.status).toBe('proposed');
     expect((await service.decide(meeting.id, { action: 'accept', decisionId: decision!.id }))?.status).toBe('accepted');
+    const own = await service.decide(meeting.id, { action: 'create', title: 'Ship v1 first', detail: 'Scope stays small.', status: 'accepted', note: 'owner: me' });
+    expect(own).toMatchObject({ proposedBy: 'user', status: 'accepted', note: 'owner: me' });
+    expect((await service.patch(meeting.id, { notes: 'Keep v1 small.' }))?.notes).toBe('Keep v1 small.');
 
     const message = await service.postMessage(meeting.id, { content: 'Please review @claude', mentions: ['claude'] });
     expect(message?.seq).toBe(0);
@@ -77,6 +80,8 @@ describe('MeetingService', () => {
     const exported = await service.exportSummary(meeting.id);
     expect(exported?.markdown).toContain('# Architecture Review');
     expect(exported?.markdown).toContain('Use design A');
+    expect(exported?.markdown).toContain('_Note: owner: me_');
+    expect(exported?.markdown).toContain('## Notes\nKeep v1 small.');
     expect(readFileSync(exported!.path, 'utf8')).toBe(exported?.markdown);
     expect(events).toContain('message_added');
     expect(listEvents).toContain('created');

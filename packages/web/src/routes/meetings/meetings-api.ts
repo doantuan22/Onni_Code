@@ -1,5 +1,5 @@
 ﻿import { API_PREFIX, getApiBaseUrl } from '@onni/api-client'
-import type { CreateMeetingBody, Meeting, MeetingControlBody, MeetingDecisionBody, MeetingDetail, MeetingListResponse, MeetingMessage, MeetingSummaryExport, PostMeetingMessageBody } from './meeting-types'
+import type { CreateMeetingBody, Meeting, MeetingControlBody, MeetingDecisionBody, MeetingDetail, MeetingListResponse, MeetingMessage, MeetingSummaryExport, PatchMeetingBody, PostMeetingMessageBody } from './meeting-types'
 
 const basePath = `${API_PREFIX}/meetings`
 
@@ -38,6 +38,8 @@ export const getMeeting = (id: string): Promise<MeetingDetail> => request(`/${en
 export const createMeeting = (body: CreateMeetingBody): Promise<Meeting> => request('', json(body))
 export const postMeetingMessage = (id: string, body: PostMeetingMessageBody): Promise<MeetingMessage> =>
   request(`/${encodeURIComponent(id)}/messages`, json(body))
+export const patchMeeting = (id: string, body: PatchMeetingBody): Promise<Meeting> =>
+  request(`/${encodeURIComponent(id)}`, { ...json(body), method: 'PATCH' })
 export const controlMeeting = (id: string, body: MeetingControlBody): Promise<Meeting> =>
   request(`/${encodeURIComponent(id)}/control`, json(body))
 export const decideMeeting = (id: string, body: MeetingDecisionBody) =>

@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { authedFetch } from '../server/auth-token.ts';
 import { stopAllResponseSchema } from '@onni/contract';
 
 export interface StopCliEnv {
@@ -18,7 +19,7 @@ const USAGE = `onni stop --all [--port <n>]   emergency stop: cancel every queue
 export async function runStopCommand(
   args: string[],
   env: StopCliEnv = process.env,
-  io: StopCliIo = { fetch, log: console.log, error: console.error },
+  io: StopCliIo = { fetch: authedFetch(), log: console.log, error: console.error },
 ): Promise<number> {
   let values: { all?: boolean; port?: string; help?: boolean };
   try {

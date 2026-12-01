@@ -20,6 +20,7 @@ import { trackerAutomationOptionsSchema, SCHEDULE_TYPES, parseCron, parseSchedul
 import { missingCockpitMessage } from '../cockpit-address.ts';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
 import { AUTOMATION_SCHEMA_REFERENCE } from './prompts.ts';
+import { authedFetch } from '../server/auth-token.ts';
 
 export interface AutomationCliEnv {
   ONNI_API_URL?: string;
@@ -226,7 +227,7 @@ function shortEvents(events: unknown): string {
 export async function runAutomationCommand(
   args: string[],
   env: AutomationCliEnv = process.env,
-  io: AutomationCliIo = { fetch, log: console.log, error: console.error },
+  io: AutomationCliIo = { fetch: authedFetch(), log: console.log, error: console.error },
 ): Promise<number> {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') {

@@ -1,3 +1,4 @@
+import { bearerMatches, configuredAuthToken } from './auth-token.ts';
 import { createWebhookRoutes } from './webhooks.ts';
 import { WebhookCoordinator } from '../webhooks/coordinator.ts';
 import { webhooksEnabled } from '../webhooks/service.ts';
@@ -13,7 +14,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 
 import { deleteRunLayouts } from '../runs/layouts.ts';
 import { DetectedUrls } from './terminal/detected-urls.ts';
-import { TerminalSessions } from './terminal/sessions.ts';
+import { closeAllTerminals, TerminalSessions } from './terminal/sessions.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { AutomationStore } from '../automations/store.ts';
 import { AutomationCoordinator } from '../automations/coordinator.ts';
@@ -1188,6 +1189,11 @@ export function createApp(deps: ServerDeps) {
   const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
   const isHostedMode = () => !resolveCapabilities(env, bindHost).localHandoff;
   app.use('/api/*', async (c, next) => {
+    // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes.
+    const authToken = configuredAuthToken(env);
+    if (authToken && c.req.path !== `${V1_PREFIX}/health` && !bearerMatches(c.req.header('authorization'), authToken)) {
+      return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
+    }
     const hostName = hostnameOfHost(c.req.header('host'));
     // Strict twin of `isLoopbackHost`: a *missing* Host is untrusted here (an
     // absent header is not the "we defaulted to the loopback bind" case), and
@@ -2508,14 +2514,27 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
       })).then(() => { if (!shutdownPromise) automationScheduler.start(); }).catch(() => undefined);
     }).catch(() => undefined);
   });
-  server.once('close', () => { for (const cleanup of appCleanups) cleanup(); unsubscribe(); automationScheduler.stop(); });
-  socketHub.attach(server, (req) => verifyWsUpgrade(req, deps.bindHost));
+  let cleanedUp = false;
+  const runAppCleanups = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    for (const cleanup of appCleanups) cleanup();
+    unsubscribe();
+    automationScheduler.stop();
+  };
+  server.once('close', runAppCleanups);
+  socketHub.attach(server, (req) => verifyWsUpgrade(req, deps.bindHost, deps.env));
   return Object.assign(server, {
     shutdownLifecycle(): Promise<void> {
       if (shutdownPromise) return shutdownPromise;
-      // Stop HTTP admission and automatic task sources before draining detached scripts.
+      // Stop HTTP admission, SSE keep-alives, PTY shells, design proxies, and automatic task sources
+      // before draining detached lifecycle scripts.
       server.close();
-      automationScheduler.stop();
+      if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+      runAppCleanups();
+      closeAllTerminals();
       shutdownPromise = (async () => {
         const results = await Promise.allSettled([deps.manager.lifecycle.shutdown(), sharedContexts.shutdownAll()]);
         deps.manager.dispose();
@@ -2561,11 +2580,13 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
  * provably the cockpit itself: a same-authority Origin, a no-Origin native
  * client, or a dev proxy the browser vouches for via `Sec-Fetch-Site`.
  */
-export function verifyWsUpgrade(req: IncomingMessage, bindHost?: string): WsUpgradeVerdict {
+export function verifyWsUpgrade(req: IncomingMessage, bindHost?: string, env: NodeJS.ProcessEnv = process.env): WsUpgradeVerdict {
   const host = req.headers.host;
   const hostName = hostnameOfHost(host);
-  const hosted = !resolveCapabilities(process.env, bindHost).localHandoff;
+  const hosted = !resolveCapabilities(env, bindHost).localHandoff;
   if (!hosted && !isLoopbackHostHeader(hostName)) return false;
+  const authToken = configuredAuthToken(env);
+  if (authToken && !bearerMatches(req.headers.authorization, authToken)) return false;
   const origin = req.headers.origin;
   if (origin === undefined) return { trusted: true }; // non-browser client — no Origin to spoof
   // Scheme-checked, like the HTTP guard's comparison: `authorityOfOrigin` is

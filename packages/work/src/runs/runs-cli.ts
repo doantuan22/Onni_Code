@@ -18,6 +18,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { runRecordSchema, runStatusSchema, type RunStatus } from '@onni/contract';
 import { missingCockpitMessage } from '../cockpit-address.ts';
+import { authedFetch } from '../server/auth-token.ts';
 
 export interface RunsCliEnv {
   ONNI_API_URL?: string;
@@ -109,7 +110,7 @@ function parseStatuses(value: string | undefined): Set<RunStatus> | null {
 export async function runRunsCommand(
   args: string[],
   env: RunsCliEnv = process.env,
-  io: RunsCliIo = { fetch, log: console.log, error: console.error },
+  io: RunsCliIo = { fetch: authedFetch(), log: console.log, error: console.error },
 ): Promise<number> {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') {

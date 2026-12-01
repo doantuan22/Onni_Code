@@ -1,4 +1,5 @@
 import { rosterSchema, type Roster, type RunLimitsRequest } from '@onni/contract';
+import { authedFetch } from '../server/auth-token.ts';
 
 /** `claude`, `claude:opus`, `opencode:openai/gpt-5` → backend + optional model (split at the FIRST colon). */
 function parseEntry(spec: string, flag: string): { runner: string; model?: string } {
@@ -40,7 +41,7 @@ export interface ManagerRunIo {
 export async function startManagedRun(
   args: { task: string; roster: Roster; limits?: RunLimitsRequest; port?: string },
   env: { ONNI_API_URL?: string; ONNI_PROJECT_ID?: string } = process.env,
-  io: ManagerRunIo = { fetch, log: console.log, error: console.error },
+  io: ManagerRunIo = { fetch: authedFetch(), log: console.log, error: console.error },
 ): Promise<number> {
   const url = (env.ONNI_API_URL ?? `http://127.0.0.1:${args.port ?? '4321'}`).replace(/\/+$/, '');
   const scope = env.ONNI_PROJECT_ID ? `${url}/api/v1/p/${encodeURIComponent(env.ONNI_PROJECT_ID)}` : `${url}/api/v1`;

@@ -18,6 +18,7 @@ import { formatVerify } from './verify.ts';
 import { formatConflicts } from './conflicts.ts';
 import { sanitizeMemoryEntry } from './memory.ts';
 import { taskUsage } from './commands.ts';
+import { authedFetch } from '../server/auth-token.ts';
 
 export interface TaskCliEnv {
   ONNI_API_URL?: string;
@@ -158,7 +159,7 @@ function workerIdentity(raw: string): Pick<RosterWorker, 'runner'> & { model?: s
 export async function runTaskCommand(
   args: string[],
   env: TaskCliEnv = process.env,
-  io: TaskCliIo = { fetch, log: console.log, error: console.error },
+  io: TaskCliIo = { fetch: authedFetch(), log: console.log, error: console.error },
 ): Promise<number> {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') {

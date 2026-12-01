@@ -356,6 +356,15 @@ describe('verifyWsUpgrade', () => {
     else process.env.ONNI_REMOTE = savedRemote;
   });
 
+  it('requires the bearer when ONNI_AUTH_TOKEN is set, and only then', () => {
+    const env = { ONNI_AUTH_TOKEN: 's3cret' } as NodeJS.ProcessEnv;
+    const host = '127.0.0.1:4321';
+    expect(verifyWsUpgrade(req({ host }), undefined, env)).toBe(false);
+    expect(verifyWsUpgrade(req({ host, authorization: 'Bearer nope' }), undefined, env)).toBe(false);
+    expect(verifyWsUpgrade(req({ host, authorization: 'Bearer s3cret' }), undefined, env)).toEqual({ trusted: true });
+    expect(verifyWsUpgrade(req({ host }), undefined, {} as NodeJS.ProcessEnv)).toEqual({ trusted: true });
+  });
+
   it('trusts a loopback Host with no Origin (non-browser client)', () => {
     expect(verifyWsUpgrade(req({ host: '127.0.0.1:4321' }))).toEqual({ trusted: true });
   });
@@ -422,6 +431,28 @@ describe('verifyWsUpgrade', () => {
         req({ host: '127.0.0.1:4321', origin: 'http://localhost:5173', 'sec-fetch-site': 'same-origin' }),
       ),
     ).toEqual({ trusted: true });
+  });
+
+  it('destroys the socket without crashing on a malformed Upgrade URL', async () => {
+    const server = createServer((_req, res) => {
+      res.statusCode = 404;
+      res.end();
+    });
+    const hub = createSocketHub({});
+    hub.attach(server, () => ({ trusted: true }));
+    servers.push(server);
+    hubs.push(hub);
+
+    let destroyed = false;
+    const fakeSocket = {
+      destroy: () => {
+        destroyed = true;
+      },
+      write: () => true,
+    };
+    const badReq = { url: 'http://[::1', headers: { host: '127.0.0.1:4321' } } as unknown as IncomingMessage;
+    expect(() => server.emit('upgrade', badReq, fakeSocket, Buffer.alloc(0))).not.toThrow();
+    expect(destroyed).toBe(true);
   });
 
   it('the cockpit itself passes trusted on authority alone, whatever Sec-Fetch-Site says', () => {

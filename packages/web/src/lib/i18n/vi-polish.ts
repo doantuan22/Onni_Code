@@ -223,4 +223,8 @@ export const viPolish: Record<string, string> = {
   "This removes the scheduled start and cannot be undone.": "Thao tác này xoá lịch bắt đầu và không thể hoàn tác.",
   "This view ran into an error": "Màn hình này gặp lỗi",
   "Try rendering the page again, or switch to another view from the sidebar.": "Hãy thử hiển thị lại trang, hoặc chuyển sang màn hình khác từ thanh bên.",
+  "Support bundle": "Gói hỗ trợ",
+  "Export support bundle": "Xuất gói hỗ trợ",
+  "Support bundle saved to {folder}": "Đã lưu gói hỗ trợ tại {folder}",
+  "Copies the desktop log (secrets are already redacted) into a folder you can attach to a bug report. Nothing is uploaded.": "Sao chép nhật ký ứng dụng desktop (bí mật đã được che sẵn) vào một thư mục để bạn đính kèm báo lỗi. Không có gì được tải lên.",
 }

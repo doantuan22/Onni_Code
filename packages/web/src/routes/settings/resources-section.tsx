@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/toaster'
 import { useI18n } from '@/lib/i18n'
 import { LimitsPanel } from './limits-section'
 import { MachineCard } from './machine-card'
+import { SupportBundle } from './support-bundle'
 import { SettingsField, SettingsGroup } from './settings-field'
 import { AppSelect } from '@/components/ui/app-select'
 import { Switch } from '@/components/ui/switch'
@@ -387,6 +388,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <div className="lg:sticky lg:top-6 lg:order-2 lg:self-start">
         <MachineCard />
+        <SupportBundle />
       </div>
     </div>
   )

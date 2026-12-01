@@ -85,8 +85,8 @@
   - **Đã xử lý (2026-12-01):** `packages/desktop/src-tauri/src/lib.rs:836-860` đã reset `shell.port.store(0, Ordering::SeqCst)` khi sidecar thoát, dùng `.unwrap_or_else(|e| e.into_inner())` chống mutex poisoning ở `supervise`, và gọi `fail(...)` cho nhánh `None` thay vì treo UI im lặng.
   - **Còn lại:** Graceful shutdown sidecar trên Windows/Linux (trước khi fallback `child.kill()`), auto-restart backoff có giới hạn và thông báo desktop khi đang thu nhỏ xuống Tray.
 
-- [x] **Xây dựng hệ thống Diagnostic Log đa nền tảng & nút "Export Support Bundle"** *(phần Rust xong; chưa có nút trong UI)*
-  - **Đã xử lý (2026-12-01):** log xoay vòng giờ chạy trên Windows/macOS/Linux, `panic::set_hook` ghi vào cùng log, thêm lệnh Tauri `export_support_bundle` (chép log đã lọc secret + `about.txt` vào `<onni home>/support-bundles/<ts>/`). `cargo test` PASS. **Còn lại:** gắn lệnh này vào một nút trong cockpit/menu.
+- [x] **Xây dựng hệ thống Diagnostic Log đa nền tảng & nút "Export Support Bundle"** 
+  - **Đã xử lý (2026-12-01):** log xoay vòng giờ chạy trên Windows/macOS/Linux, `panic::set_hook` ghi vào cùng log, thêm lệnh Tauri `export_support_bundle` (chép log đã lọc secret + `about.txt` vào `<onni home>/support-bundles/<ts>/`). `cargo test` PASS. Nút **Export support bundle** nằm ở Settings → Resources (chỉ hiện trong vỏ desktop, `routes/settings/support-bundle.tsx`).
   - **Vị trí:** `packages/desktop/src-tauri/src/lib.rs:1255-1271`
 
 ### 2.3. Giao diện, Hiệu năng Frontend & CI Đa Nền Tảng

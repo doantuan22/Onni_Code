@@ -193,8 +193,10 @@ describe('manager–worker engine (dry-run)', () => {
     const wt = store.getRun(m.id)!.worktreePath!;
     const gitDir = (await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: wt })).stdout.trim();
     const lock = join(gitDir, 'index.lock');
-    writeFileSync(join(wt, 'half-written.txt'), 'partial conte');
+    // Lock first: the parked manager's own autosave may run at any moment, and a file written before the
+    // lock could be committed by it (leaving nothing for the dispatch to refuse on) when the machine is busy.
     writeFileSync(lock, '');
+    writeFileSync(join(wt, 'half-written.txt'), 'partial conte');
     try {
       const reason = await refused(m.id, 'mock:done fork', { backend: 'pi', title: 'fork' });
       expect(reason).toContain('could not be committed before forking');

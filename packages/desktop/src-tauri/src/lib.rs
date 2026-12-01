@@ -494,15 +494,15 @@ fn refresh_versions_menu(app: &AppHandle, shell: &Shell) {
 
 /// How long a stopping sidecar gets to run its own shutdown before it is killed. onni's SIGTERM
 /// handler flushes run state, bounded at 1.5 s.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 const SIDECAR_STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// Stop the sidecar the way Ctrl-C in a terminal would: SIGTERM first, so onni's own shutdown
 /// runs (`store.flush()`), then SIGKILL if it is still there after `SIDECAR_STOP_GRACE`. A bare
-/// `kill()` is SIGKILL — it skipped all of that. Only macOS links `libc` (Cargo.toml); elsewhere
-/// this keeps the hard kill.
+/// `kill()` is SIGKILL — it skipped all of that. Unix links `libc` (Cargo.toml); Windows has no
+/// SIGTERM, so it keeps the hard kill (the job object still reaps the tree).
 fn stop_sidecar(child: &mut ManagedSidecar) {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     {
         // SAFETY: `kill(2)` on our own child's pid; a pid that already exited is a harmless ESRCH.
         if unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) } == 0 {
@@ -716,6 +716,16 @@ pub fn run() {
 
 /// Spawn → wait for health → show cockpit → wait for exit → relaunch on a requested restart,
 /// report otherwise. With no built engine in place, show the page that says how to provide one.
+/// Unexpected sidecar exits are restarted this many times in a row before the failure page appears.
+const MAX_AUTO_RESTARTS: u32 = 3;
+/// A sidecar that stayed up this long counts as healthy: the restart budget resets.
+const RESTART_BUDGET_RESET: Duration = Duration::from_secs(60);
+
+/// Delay before automatic restart number `attempt` (1-based): 1 s, 2 s, 4 s, then give up.
+fn restart_delay(attempt: u32) -> Option<Duration> {
+    (1..=MAX_AUTO_RESTARTS).contains(&attempt).then(|| Duration::from_secs(1 << (attempt - 1)))
+}
+
 fn supervise(app: AppHandle, shell: Arc<Shell>) {
     if shell.supervising.swap(true, Ordering::SeqCst) {
         return;
@@ -747,6 +757,7 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
     }
     desktop_diagnostic(&format!("event=node-check-ok node_program={:?}", node_program()));
 
+    let mut auto_restarts: u32 = 0;
     loop {
         let entry = match resolve_entry() {
             Some(entry) => {
@@ -820,6 +831,7 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
         }
 
         *shell.child.lock().unwrap() = Some(child);
+        let up_since = Instant::now();
         let status = loop {
             let mut guard = shell.child.lock().unwrap();
             match guard.as_mut() {
@@ -837,25 +849,48 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
         shell.port.store(0, Ordering::SeqCst);
 
         let requested = shell.restart_requested.swap(false, Ordering::SeqCst);
-        match status.and_then(|s| s.code()) {
-            _ if requested => {
-                splash_reset(&window, "Restarting OnniCode…", "Switching to the newly installed version.");
+        if requested {
+            auto_restarts = 0;
+            splash_reset(&window, "Restarting OnniCode…", "Switching to the newly installed version.");
+            continue;
+        }
+        let exit_code = status.and_then(|s| s.code());
+        desktop_diagnostic(&match exit_code {
+            Some(code) => format!("event=sidecar-exit exit_code={code} pid={pid}"),
+            None => format!("event=sidecar-exit-without-code pid={pid}"),
+        });
+        // A clean exit (0) was somebody stopping it on purpose; anything else is a crash worth one more try.
+        if exit_code != Some(0) {
+            if up_since.elapsed() >= RESTART_BUDGET_RESET {
+                auto_restarts = 0;
+            }
+            auto_restarts += 1;
+            if let Some(delay) = restart_delay(auto_restarts) {
+                desktop_diagnostic(&format!("event=sidecar-auto-restart attempt={auto_restarts} delay_ms={}", delay.as_millis()));
+                notify_if_hidden(&app, &window, "OnniCode restarted its engine", "The background engine stopped unexpectedly and is starting again.");
+                splash_reset(&window, "Restarting OnniCode…", "The background engine stopped unexpectedly.");
+                std::thread::sleep(delay);
                 continue;
             }
-            Some(code) => {
-                desktop_diagnostic(&format!("event=sidecar-exit exit_code={code} pid={pid}"));
-                let tail = log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("\n");
-                fail(&window, "OnniCode stopped", &stopped_detail(code), &tail);
-                return;
-            }
-            None => {
-                desktop_diagnostic(&format!("event=sidecar-exit-without-code pid={pid}"));
-                let tail = log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("\n");
-                fail(&window, "OnniCode stopped", "The background engine terminated unexpectedly.", &tail);
-                return;
-            }
         }
+        let tail = log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("
+");
+        match exit_code {
+            Some(code) => fail(&window, "OnniCode stopped", &stopped_detail(code), &tail),
+            None => fail(&window, "OnniCode stopped", "The background engine terminated unexpectedly.", &tail),
+        }
+        notify_if_hidden(&app, &window, "OnniCode stopped", "The background engine is no longer running. Open OnniCode to restart it.");
+        return;
     }
+}
+
+/// A system notification, but only when nobody is looking at the window (minimized or hidden in the tray).
+fn notify_if_hidden(app: &AppHandle, window: &WebviewWindow, title: &str, body: &str) {
+    if window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
 }
 
 // ---- Node.js — the one prerequisite ---------------------------------------------------------
@@ -2502,6 +2537,15 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("desktop-sidecar.log")).unwrap(), "[1] started");
         assert!(!dir.join("desktop-sidecar.log.1").exists());
         assert!(std::fs::read_to_string(dir.join("about.txt")).unwrap().contains(std::env::consts::OS));
+    }
+
+    #[test]
+    fn sidecar_auto_restart_backs_off_then_gives_up() {
+        assert_eq!(restart_delay(0), None);
+        assert_eq!(restart_delay(1), Some(Duration::from_secs(1)));
+        assert_eq!(restart_delay(2), Some(Duration::from_secs(2)));
+        assert_eq!(restart_delay(3), Some(Duration::from_secs(4)));
+        assert_eq!(restart_delay(4), None);
     }
 
     #[test]

@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
+import { ASSIST_WAIT_MAX_SECONDS, MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type AssistListResponse, type AssistResponse, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
 import { missingCockpitMessage } from '../cockpit-address.ts';
 import { formatBudgetLine } from './budget-format.ts';
 import { formatPeek } from './peek.ts';
@@ -257,6 +257,81 @@ export async function runTaskCommand(
         }, 'ask refused —')) as { requestId: string };
         io.log(`asked the user — question ${asked.requestId}. Keep working: the answer arrives as a message that names this question.`);
         return 0;
+      }
+      case 'ask-manager': {
+        const { values, positionals } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: { run: { type: 'string' }, wait: { type: 'string' }, check: { type: 'string' } },
+        });
+        if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running worker can ask its manager');
+        const wait = number(values.wait, 'wait') ?? 60;
+        if (!Number.isInteger(wait) || wait < 0 || wait > ASSIST_WAIT_MAX_SECONDS) throw new Error(`--wait must be 0-${ASSIST_WAIT_MAX_SECONDS} seconds`);
+        let requestId = values.check?.trim();
+        if (!requestId) {
+          const text = positionals.join(' ').trim();
+          if (!text) throw new Error('usage: onni task ask-manager "<question>" [--run "<command>"] [--wait <seconds>]');
+          const made = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ text, ...(values.run?.trim() ? { command: values.run.trim() } : {}) }),
+          }, 'ask-manager refused —', { missingIsRefusal: true })) as AssistResponse;
+          requestId = made.request.id;
+          io.log(`asked the manager — request ${requestId}`);
+        }
+        const polled = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist/${encodeURIComponent(requestId)}?waitSeconds=${wait}`, {
+          method: 'GET',
+        }, 'ask-manager refused —', { missingIsRefusal: true })) as AssistResponse;
+        const request = polled.request;
+        if (request.state === 'open') {
+          io.log(`no answer yet (request ${request.id}). Keep working on what does not depend on it; wait again with: onni task ask-manager --check ${request.id}`);
+          return 0;
+        }
+        if (request.result) {
+          io.log(`command: ${request.command ?? ''}`);
+          io.log(`exit code: ${request.result.exitCode ?? 'none'}${request.result.timedOut ? ' (timed out)' : ''}`);
+          io.log(request.result.output);
+        } else {
+          io.log(request.answer ?? `the manager marked the request ${request.state}`);
+        }
+        return request.state === 'declined' || request.state === 'failed' ? 3 : 0;
+      }
+      case 'requests': {
+        if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can list requests');
+        const list = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist`, { method: 'GET' }, 'requests refused —', { missingIsRefusal: true })) as AssistListResponse;
+        if (list.requests.length === 0) io.log('no open worker requests');
+        for (const request of list.requests) {
+          io.log(`${request.id}  ${request.kind}  worker ${request.workerId.slice(0, 8)}  ${request.text}`);
+          if (request.command) io.log(`    command: ${request.command}`);
+        }
+        return 0;
+      }
+      case 'answer': {
+        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { decline: { type: 'boolean' } } });
+        if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can answer');
+        const [requestId, ...words] = positionals;
+        const text = words.join(' ').trim();
+        if (!requestId || (!text && !values.decline)) throw new Error('usage: onni task answer <request id> "<answer>" [--decline]');
+        const done = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist/${encodeURIComponent(requestId)}/answer`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...(text ? { text } : {}), ...(values.decline ? { decline: true } : {}) }),
+        }, 'answer refused —', { missingIsRefusal: true })) as AssistResponse;
+        io.log(`request ${done.request.id} ${done.request.state}; the worker is told`);
+        return 0;
+      }
+      case 'approve': {
+        const { positionals } = parseArgs({ args: rest, allowPositionals: true, options: {} });
+        if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can approve');
+        const requestId = positionals[0]?.trim();
+        if (!requestId || positionals.length !== 1) throw new Error('usage: onni task approve <request id>');
+        const done = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist/${encodeURIComponent(requestId)}/approve`, {
+          method: 'POST',
+        }, 'approve refused —', { missingIsRefusal: true })) as AssistResponse;
+        const result = done.request.result;
+        io.log(`request ${done.request.id} ${done.request.state}: exit ${result?.exitCode ?? 'none'}${result?.timedOut ? ' (timed out)' : ''}; the worker is told`);
+        if (result?.output) io.log(result.output);
+        return done.request.state === 'ran' ? 0 : 3;
       }
       case 'report': {
         const { values } = parseArgs({

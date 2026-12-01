@@ -1,5 +1,8 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import {
+  ASSIST_WAIT_MAX_SECONDS,
+  assistAnswerInputSchema,
+  assistCreateInputSchema,
   dispatchInputSchema,
   dispatchManagerCancelInputSchema,
   dispatchManagerMessageInputSchema,
@@ -51,6 +54,8 @@ export function createDispatchRoutes(deps: {
     .use('/runs/:id/worker-cancel', deps.requireDispatch)
     .use('/runs/:id/worker-redirect', deps.requireDispatch)
     .use('/runs/:id/ask', deps.requireDispatch)
+    .use('/runs/:id/assist', deps.requireDispatch)
+    .use('/runs/:id/assist/*', deps.requireDispatch)
     .use('/runs/:id/plan', deps.requireDispatch)
     .use('/runs/:id/plan/parts/:partId', deps.requireDispatch)
     .use('/runs/:id/roster', deps.requireDispatch)
@@ -116,6 +121,42 @@ export function createDispatchRoutes(deps: {
       }
       if ('error' in outcome) return c.json(outcome, 409);
       return c.json(outcome, 200);
+    })
+
+    /** Manager assist (opt-in `ONNI_MANAGER_ASSIST=1`, else 409). A worker asks (`POST`, `GET :requestId`
+     *  long-polls); the root manager lists, answers, or approves the RECORDED command. Never a Guard answer. */
+    .post('/runs/:id/assist', jsonZodValidator(assistCreateInputSchema), (c) => {
+      const { manager } = c.get('project');
+      const outcome = manager.assistCreateFor(c.req.param('id'), c.req.valid('json'));
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+    .get('/runs/:id/assist', (c) => {
+      const { manager } = c.get('project');
+      const outcome = manager.assistListFor(c.req.param('id'));
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+    .get('/runs/:id/assist/:requestId', queryZodValidator(z.object({
+      waitSeconds: z.coerce.number().int().min(0).max(ASSIST_WAIT_MAX_SECONDS).optional(),
+    }), { message: `waitSeconds must be 0-${ASSIST_WAIT_MAX_SECONDS}` }), async (c) => {
+      const { manager } = c.get('project');
+      const { waitSeconds } = c.req.valid('query');
+      const outcome = await manager.assistWaitFor(c.req.param('id'), c.req.param('requestId'), waitSeconds ?? 0, c.req.raw.signal);
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+    .post('/runs/:id/assist/:requestId/answer', jsonZodValidator(assistAnswerInputSchema), (c) => {
+      const { manager } = c.get('project');
+      const outcome = manager.assistAnswerFor(c.req.param('id'), c.req.param('requestId'), c.req.valid('json'));
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+    .post('/runs/:id/assist/:requestId/approve', async (c) => {
+      const { manager } = c.get('project');
+      const outcome = await manager.assistApproveFor(c.req.param('id'), c.req.param('requestId'));
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
     })
 
     /** The manager's merge tool. The permission is checked in `mergeFromAgent`; a denial is 409

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   TASK_COMMANDS,
   briefCommands,
@@ -8,11 +8,11 @@ import {
   taskUsage,
   workerCommandsBlock,
 } from './commands.ts';
-import { MANAGER_COMMANDS_MAX_CHARS } from './prompt-budget.ts';
+import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS } from './prompt-budget.ts';
 
 /** The subcommands `runTaskCommand` actually answers; a command missing from the table is invisible
  *  to both help and the briefs (plan v2 §5 H5). */
-const CLI_COMMANDS = ['create', 'ask', 'report', 'pair', 'merge', 'list', 'budget', 'roster', 'peek', 'message', 'cancel', 'redirect', 'verify', 'decide', 'conflicts', 'memory', 'plan', 'tree'];
+const CLI_COMMANDS = ['create', 'ask', 'ask-manager', 'requests', 'answer', 'approve', 'report', 'pair', 'merge', 'list', 'budget', 'roster', 'peek', 'message', 'cancel', 'redirect', 'verify', 'decide', 'conflicts', 'memory', 'plan', 'tree'];
 
 describe('the command table is the one source of help and briefs', () => {
   it('holds every command the CLI answers, with a usage line and a one-line description', () => {
@@ -39,7 +39,7 @@ describe('the command table is the one source of help and briefs', () => {
     expect(managerCommandsBlock()).not.toContain('onni task report');
     expect(workerCommandsBlock()).toContain('onni task report');
     expect(workerCommandsBlock()).not.toContain('onni task create');
-    for (const command of TASK_COMMANDS.filter((c) => c.brief)) {
+    for (const command of TASK_COMMANDS.filter((c) => c.brief && !c.optIn)) {
       expect(briefCommands(command.role === 'both' ? 'manager' : command.role)).toContain(command.brief!);
     }
   });
@@ -49,7 +49,7 @@ describe('the command table is the one source of help and briefs', () => {
     expect(workerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);
     // The block clamps tail lines, so a new command must not silently cost the manager one that was there.
     expect(managerCommandsBlock()).toContain('onni task tree');
-    for (const command of TASK_COMMANDS.filter((c) => c.role === 'manager' && c.brief)) {
+    for (const command of TASK_COMMANDS.filter((c) => c.role === 'manager' && c.brief && !c.optIn)) {
       expect(managerCommandsBlock()).toContain(command.brief!);
     }
   });
@@ -58,6 +58,28 @@ describe('the command table is the one source of help and briefs', () => {
     expect(taskCommand('merge')?.role).toBe('manager');
     expect(taskCommand('pair')?.role).toBe('both');
     expect(taskCommand('nope')).toBeUndefined();
+  });
+});
+
+describe('manager assist commands are opt-in', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('stay out of both briefs by default but remain in the help', () => {
+    for (const name of ['ask-manager', 'requests', 'answer', 'approve']) {
+      expect(managerCommandsBlock()).not.toContain(`onni task ${name}`);
+      expect(workerCommandsBlock()).not.toContain(`onni task ${name}`);
+      expect(taskUsage()).toContain(`onni task ${name}`);
+    }
+  });
+
+  it('reach the role that may use them, inside the budget, when ONNI_MANAGER_ASSIST=1', () => {
+    vi.stubEnv('ONNI_MANAGER_ASSIST', '1');
+    expect(workerCommandsBlock()).toContain('onni task ask-manager');
+    expect(workerCommandsBlock()).not.toContain('onni task approve');
+    for (const name of ['requests', 'answer', 'approve']) expect(managerCommandsBlock()).toContain(`onni task ${name}`);
+    expect(managerCommandsBlock()).toContain('onni task tree');
+    expect(managerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS + MANAGER_ASSIST_COMMANDS_EXTRA_CHARS);
+    expect(workerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);
   });
 });
 

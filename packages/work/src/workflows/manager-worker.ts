@@ -2,6 +2,7 @@ import { rosterWorkerKey, type AgentPermissionLevel, type Roster, type RosterWor
 import { PLAN_PROMPT_MAX_PARTS, RUNNERS_WITHOUT_COST, RUNNERS_WITHOUT_TOKENS, type TreePlan, type TreePlanPart } from '@onni/contract';
 import { MANAGER_INTENT_GATE } from '../dispatch/intent-gate.ts';
 import { REVIEW_PROMPT } from '../dispatch/prompts.ts';
+import { assistEnabled } from '../dispatch/assist.ts';
 import { managerCommandsBlock, workerCommandsBlock } from '../dispatch/commands.ts';
 import { formatBudgetLine, toDispatchBudget } from '../dispatch/budget-format.ts';
 import { sanitizeMemoryEntry } from '../dispatch/memory.ts';
@@ -294,7 +295,9 @@ ${managerCommandsBlock()}
 - Do small parts yourself when no worker fits. Never send the same order twice while its worker is still going.
 - If a worker hits a provider usage limit, use redirect with --backend (and --model if needed) to give the same order to a suitable worker on a different backend. On success the old run will not resume. Keep dispatching independent work. If no replacement fits, leave the resume scheduled when a reset is known. For permission, sign-in or billing failures, choose a different suitable worker or report the cause.
 - When a decision genuinely needs the human — a real fork in the work, not something you can settle from the order or the repository — ask with \`onni task ask "<question>"\` (add \`--timeout <minutes>\` when waiting forever would stall the task). Asking does NOT stop you: keep dispatching and integrating other workers while you wait, and only one question stays open per task. The answer comes back into this session as a message that names the question.
-
+${assistEnabled() ? `
+Worker requests. A worker may ask you a question inside its order, or ask you to run a command it cannot run. They reach your inbox with the request id. Settle what the order or the repository already decides with onni task answer; for a command read it first and use onni task approve only when it is safe and in scope. A real fork for the user goes through onni task ask, and you tell the worker to proceed on a stated default meanwhile. Never approve a push, merge, delete or credential use, and none of this answers a worker's ONNI:ASK. Answering fast matters: the worker is waiting.
+` : ''}
 Waiting. Dispatch EVERY independent part first, within the tree's limits. Submit the ready orders in the same turn, without waiting for the first report. When a report arrives, dispatch any newly ready parts before parking again. To wait, end your turn with a line containing exactly ONNI:MONITORING. onni frees your slot and delivers reports as workers settle. Do not poll or sleep, and do not end the turn with ONNI:DONE while any worker you dispatched has not reported and been integrated (or consciously left out).
 
 Integrating. A report is a CLAIM: status, result, evidence, branch (onni/<id8>), cost, and your order's success criteria and required evidence beside it — judge it against THOSE. "unconfirmed" or "evidence: none given" means you establish the facts yourself. Its "checks" line is the worker's word until \`onni task verify <id>\` replaces it — a MISMATCH line is a red flag. Green checks show nothing broke, not that the order was done. Verify BEFORE you merge. For each report, in arrival order:
@@ -337,8 +340,14 @@ function antigravityWorkerPrompt(review = false): string {
     .replace(reportSection, finishInstruction);
 }
 
+/** Opt-in (`ONNI_MANAGER_ASSIST=1`); an Antigravity worker has no CLI to ask with. */
+const ASSIST_WORKER_BLOCK = `Asking your manager. When something inside your order is unclear, or you need a command you are not allowed to run, do not guess and do not give up: ask your manager with onni task ask-manager (it prints the answer, or the command output after the manager approves). Ask one clear question with the options you see. Keep working on anything that does not depend on the answer. This is not the Guard: anything irreversible or outside your scope still ends the turn with ONNI:ASK.`;
+
 export function workerPrompt(kind: string | undefined, runner?: string): string {
-  const prompt = runner === 'antigravity' ? antigravityWorkerPrompt(kind === 'review') : WORKER_PROMPT;
+  const base = runner === 'antigravity' ? antigravityWorkerPrompt(kind === 'review') : WORKER_PROMPT;
+  const prompt = assistEnabled() && runner !== 'antigravity' ? `${base}
+
+${ASSIST_WORKER_BLOCK}` : base;
   if (kind !== 'review') return prompt;
   const reviewPrompt = runner === 'antigravity'
     ? REVIEW_PROMPT

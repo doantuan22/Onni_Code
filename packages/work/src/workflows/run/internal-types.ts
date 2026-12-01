@@ -1060,6 +1060,8 @@ export interface AgentStepActiveRun extends ContinuationActiveRun {
 
 /** Narrow façade passed to the agent-step, usage, and naming functions. */
 export interface AgentStepContext {
+  /** A worker's command was refused by its backend; manager assist tells the manager (opt-in, best effort). */
+  noteDeniedTool?: (runId: string, item: { input?: unknown; title: string }) => void;
   store: RunStore;
   repoRoot: string;
   dataDir: string;

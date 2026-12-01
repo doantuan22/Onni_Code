@@ -17,6 +17,8 @@ export const MANAGER_CAPABILITIES_MAX_CHARS = 1_200;
  *  with its brief (the roster entry alone is ~230 chars); at 2 100 the tail line `onni task tree`
  *  was silently dropped. */
 export const MANAGER_COMMANDS_MAX_CHARS = 2_600;
+/** Room the opt-in manager-assist commands (`ONNI_MANAGER_ASSIST=1`) add; zero cost while it is off. */
+export const MANAGER_ASSIST_COMMANDS_EXTRA_CHARS = 650;
 /** Project memory: the file's own byte cap plus its two header/footer lines. */
 export const MANAGER_MEMORY_PROMPT_MAX_CHARS = MANAGER_MEMORY_MAX_BYTES + 100;
 /** The tree plan's block. */

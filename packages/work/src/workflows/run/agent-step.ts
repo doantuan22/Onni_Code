@@ -644,6 +644,8 @@ export function handleRunnerUiEvent(
   if (state.cancelled || (ctx.active.has(runId) && ctx.active.get(runId) !== state)) return;
   ctx.recordUsageUiEvent(runId, state, event);
   sink.handle(event);
+  if (ctx.noteDeniedTool && (event.type === 'item.completed' || event.type === 'item.updated') && event.item.kind === 'tool'
+    && event.item.status === 'declined' && event.item.toolKind === 'execute') ctx.noteDeniedTool(runId, event.item);
   if (event.type === 'turn.started') state.pairTurnSeq = (state.pairTurnSeq ?? 0) + 1;
   if (event.type !== 'ask.requested' || state.cancelled) return;
   ctx.clearIdleTimer(state);

@@ -19,6 +19,7 @@ export * from './zoned-time.ts';
 export * from './automation-schedule.ts';
 export * from './automations.ts';
 export * from './dispatch.ts';
+export * from './assist.ts';
 export * from './limits.ts';
 export * from './roster.ts';
 export * from './one-and-one.ts';

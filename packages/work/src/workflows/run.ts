@@ -242,6 +242,16 @@ import {
   writeTreePlan as writeManagerTreePlan,
 } from './run/manager-state.ts';
 import {
+  answerAssistFor,
+  approveAssistFor,
+  createAssistFor,
+  listAssistFor,
+  noteDeniedFor,
+  waitAssistFor,
+  type AssistContext,
+} from './run/assist.ts';
+import type { AssistAnswerInput, AssistCreateInput } from '@onni/contract';
+import {
   autoNameRun as autoNameRunTask,
   awaitGeneratedBranch as awaitGeneratedBranchTask,
   beginUsageInvocation as beginAgentStepUsageInvocation,
@@ -1320,6 +1330,8 @@ export class RunManager {
   /** See the constructor option of the same name. */
   private readonly secrets: SecretStore;
   private readonly managerEnv: () => NodeJS.ProcessEnv;
+  private readonly assistWaiting = new Map<string, number>();
+  private readonly assistExecuting = new Set<string>();
 
   /** See the constructor option of the same name. */
   private readonly resolveTrackerEnv: ((root: string, expected: TrackerAssociation | undefined) => Promise<Record<string, string>>) | undefined;
@@ -2163,6 +2175,39 @@ export class RunManager {
 
   private assignPlanPart(rootRunId: string, partId: string, childRunId: string, updateWorker?: boolean): Promise<void> {
     return assignManagerPlanPart(this.managerStateContext(), rootRunId, partId, childRunId, updateWorker);
+  }
+
+  /** Manager assist (`ONNI_MANAGER_ASSIST=1`): a worker's questions and command requests to its manager. */
+  private assistContext(): AssistContext {
+    return {
+      store: this.store,
+      dataDir: this.dataDir,
+      verifyDeps: this.verifyDeps,
+      managerState: this.managerStateContext(),
+      deliverToWorker: (runId, text) => this.deliverMessage(runId, [{ type: 'text', text }], false),
+      waiting: this.assistWaiting,
+      executing: this.assistExecuting,
+    };
+  }
+
+  assistCreateFor(workerId: string, input: AssistCreateInput) {
+    return createAssistFor(this.assistContext(), workerId, input, this.managerEnv());
+  }
+
+  assistWaitFor(workerId: string, requestId: string, waitSeconds: number, signal?: AbortSignal) {
+    return waitAssistFor(this.assistContext(), workerId, requestId, waitSeconds, this.managerEnv(), signal);
+  }
+
+  assistListFor(managerId: string) {
+    return listAssistFor(this.assistContext(), managerId, this.managerEnv());
+  }
+
+  assistAnswerFor(managerId: string, requestId: string, input: AssistAnswerInput) {
+    return answerAssistFor(this.assistContext(), managerId, requestId, input, this.managerEnv());
+  }
+
+  assistApproveFor(managerId: string, requestId: string) {
+    return approveAssistFor(this.assistContext(), managerId, requestId, this.managerEnv());
   }
 
   askUser(runId: string, input: ManagerAskInput): ManagerAskResponse | { denied: string; status: 403 | 404 | 409 } {
@@ -3292,6 +3337,7 @@ export class RunManager {
         recordAgentStepUsageUiEvent(this.agentStepContext(), runId, state, event),
       persistUsageCheckpoint: (runId, stepId, patch) =>
         persistAgentStepUsageCheckpoint(this.agentStepContext(), runId, stepId, patch),
+      noteDeniedTool: (runId, item) => noteDeniedFor(this.assistContext(), runId, item, this.managerEnv()),
     };
   }
 

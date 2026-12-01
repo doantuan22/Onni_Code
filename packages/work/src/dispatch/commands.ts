@@ -5,7 +5,8 @@
  * the line from the table is the off switch.
  */
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { MANAGER_COMMANDS_MAX_CHARS } from './prompt-budget.ts';
+import { assistEnabled } from './assist.ts';
+import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS } from './prompt-budget.ts';
 
 export interface TaskCommand {
   name: string;
@@ -16,6 +17,8 @@ export interface TaskCommand {
   brief?: string;
   /** One-line description for the brief when `brief` is not a full usage line. */
   oneLine: string;
+  /** Briefed only while the opt-in `ONNI_MANAGER_ASSIST=1` is on; help always lists it. */
+  optIn?: 'assist';
 }
 
 const CREATE_USAGE = `onni task create "<objective>" [--title "…"] [--kind implement|review] [--review-of <branch|run>]
@@ -42,6 +45,39 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task ask "<question>" [--option "<label>" …] [--timeout <minutes>]   ask the user without stopping your turn',
     brief: 'onni task ask "<question>" [--option "<label>" …] [--timeout <minutes>]   ask the user a decision you cannot make; keep working on other workers while you wait, one question open per task',
     oneLine: 'ask the user a question without stopping your turn',
+  },
+  {
+    name: 'ask-manager',
+    role: 'worker',
+    optIn: 'assist',
+    usage: `onni task ask-manager "<question>" [--run "<command>"] [--wait <seconds>]   ask your manager, or have it run a command you cannot
+  onni task ask-manager --check <request id> [--wait <seconds>]   wait again for an open request`,
+    brief: 'onni task ask-manager "<question>" [--run "<command>"] [--wait <seconds>]   ask your MANAGER (not the user) to settle a question inside your order, or to run a command you cannot; it prints the answer or the command output. Keep working on what does not depend on it. onni task ask-manager --check <id> waits again. Push, merge, delete and credentials are not for the manager to approve: end the turn with ONNI:ASK',
+    oneLine: 'ask your manager a question or to run a command',
+  },
+  {
+    name: 'requests',
+    role: 'manager',
+    optIn: 'assist',
+    usage: 'onni task requests                    open questions and command requests from your workers',
+    brief: 'onni task requests   open worker questions and command requests (also in your inbox)',
+    oneLine: 'list open worker questions and command requests',
+  },
+  {
+    name: 'answer',
+    role: 'manager',
+    optIn: 'assist',
+    usage: 'onni task answer <request id> "<answer>" [--decline]   answer or decline a worker request',
+    brief: 'onni task answer <request id> "<answer>" [--decline]   settle a worker question; never answers a worker ONNI:ASK',
+    oneLine: 'answer or decline a worker request',
+  },
+  {
+    name: 'approve',
+    role: 'manager',
+    optIn: 'assist',
+    usage: 'onni task approve <request id>      run the command a worker asked for, in its worktree',
+    brief: 'onni task approve <request id>   run the command recorded in a worker request, in its worktree (5 min); read it first',
+    oneLine: "run a worker's requested command in its worktree",
   },
   {
     name: 'report',
@@ -178,7 +214,7 @@ export function taskUsage(commands: readonly TaskCommand[] = TASK_COMMANDS): str
 /** Brief lines for one role, in table order. */
 export function briefCommands(role: 'manager' | 'worker', commands: readonly TaskCommand[] = TASK_COMMANDS): string {
   return commands
-    .filter((command) => (command.role === role || command.role === 'both') && command.brief)
+    .filter((command) => (command.role === role || command.role === 'both') && command.brief && (!command.optIn || assistEnabled()))
     .map((command) => `  ${command.brief}`)
     .join('\n');
 }
@@ -202,7 +238,7 @@ export function clampLines(text: string, maxChars: number): string {
 
 /** The manager's command block, capped by its own budget (§3). */
 export function managerCommandsBlock(): string {
-  return clampLines(briefCommands('manager'), MANAGER_COMMANDS_MAX_CHARS);
+  return clampLines(briefCommands('manager'), MANAGER_COMMANDS_MAX_CHARS + (assistEnabled() ? MANAGER_ASSIST_COMMANDS_EXTRA_CHARS : 0));
 }
 
 /** The worker's command block, capped by its own budget (§3). */

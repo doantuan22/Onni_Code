@@ -87,7 +87,18 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
       store,
       // Only routes that never reach the manager are exercised, plus
       // `isActive` guards on 404-paths — a stub keeps the suite hermetic.
-      manager: { isActive: () => false, cancel: () => true, pairSnapshotFor: async () => ({ denied: 'run is not part of a One & One pair', status: 404 }) } as unknown as RunManager,
+      manager: {
+        isActive: () => false,
+        cancel: () => true,
+        pairSnapshotFor: async () => ({ denied: 'run is not part of a One & One pair', status: 404 }),
+        assistListFor: () => ({ denied: 'manager assist is off', status: 409 }),
+        assistWaitFor: async () => ({ denied: 'manager assist is off', status: 409 }),
+        dispatchBudgetFor: () => null,
+        readTreePlan: async () => ({ denied: 'run has no worker tree', status: 404 }),
+        peekFor: async () => ({ denied: 'run has no worker tree', status: 404 }),
+        conflictsFor: async () => ({ denied: 'run has no worker tree', status: 404 }),
+        readManagerMemory: async () => ({ content: '', revision: 'empty', updatedAt: null }),
+      } as unknown as RunManager,
       version: '0.0.0-test',
       contexts,
     });
@@ -154,6 +165,8 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
     const unprefixed = await answer(a, init?.());
     const scoped = await answer(b, init?.());
     const aliased = await answer(c, init?.());
+    // Prevent false-green parity when a missing stub or handler bug returns 500 across all 3 spellings.
+    expect(unprefixed.status, `${unprefixed.url} returned 5xx: ${unprefixed.body}`).toBeLessThan(500);
     // Compare against the legacy spelling — THE protected surface.
     for (const other of [scoped, aliased]) {
       expect(other.status, `${other.url} vs ${unprefixed.url}`).toBe(unprefixed.status);

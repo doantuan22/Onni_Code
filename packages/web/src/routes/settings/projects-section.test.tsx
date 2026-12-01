@@ -411,7 +411,7 @@ describe('Global settings → Projects', () => {
     await waitFor(() => expect(confirmButton()).not.toBeNull())
     fireEvent.click(confirmButton()!)
 
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(error))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(error))
     // Refused means untouched — the row is still there.
     expect(row('shop-backend')).not.toBeNull()
   })
@@ -677,7 +677,7 @@ describe('Global settings → Projects', () => {
       // `getAllByRole`: the successful first add left its own toast up, so there are two.
       await waitFor(() =>
         expect(
-          screen.getAllByRole('status').some((toast) => toast.textContent?.includes('tag too long')),
+          screen.getAllByRole('alert').some((toast) => toast.textContent?.includes('tag too long')),
         ).toBe(true),
       )
       await waitFor(() => expect(tagChips('onni')).toEqual(['infra']))

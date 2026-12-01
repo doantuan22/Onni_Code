@@ -8,6 +8,7 @@ import type { RunManager } from '../workflows/run.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
 import { createApp } from './server.ts';
 import { onRunDeleted, onRunEvent } from './sse-subscriptions.ts';
+import { streamRunEvents } from '../runs/event-history.ts';
 
 describe('shared SSE subscriptions (#1222)', () => {
   let root: string;
@@ -147,7 +148,11 @@ describe('shared SSE subscriptions (#1222)', () => {
     const run = store.createRun({ title: 'resume', workflow: 'w', task: 't', steps: [] });
     store.appendEvent(run.id, { type: 'stdout', text: 'received' } as never);
     store.appendEvent(run.id, { type: 'stdout', text: 'x'.repeat(1_048_577) } as never);
-    const [first, second] = store.readEvents(run.id);
+    // `readEvents` caps at 1 MiB and swaps the oversized frame for a truncation marker; the SSE
+    // route replays the full frame from disk, so read the file the way the route does.
+    const durable: Array<{ seq: number }> = [];
+    for await (const event of streamRunEvents(join(root, '.ai/onni', 'runs', `${run.id}.ndjson`))) durable.push(event);
+    const [first, second] = durable;
     const response = await apiRequest(app, `/api/v1/runs/${run.id}/events`, {
       headers: { 'Last-Event-ID': String(first!.seq) },
     });

@@ -74,5 +74,5 @@ function TimelineMessage({ message, participant, participants, color }: { messag
 }
 
 function Avatar({ name, color, type = 'agent' }: { name: string; color: string; type?: MeetingMessage['authorType'] }) {
-  return <div aria-hidden="true" className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white', color)}>{type === 'user' ? <UserRoundIcon className="size-4" /> : type === 'system' ? <CircleAlertIcon className="size-4" /> : name.slice(0, 1).toUpperCase()}</div>
+  return <div aria-hidden="true" className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-[oklch(1_0_0)]', color)}>{type === 'user' ? <UserRoundIcon className="size-4" /> : type === 'system' ? <CircleAlertIcon className="size-4" /> : name.slice(0, 1).toUpperCase()}</div>
 }

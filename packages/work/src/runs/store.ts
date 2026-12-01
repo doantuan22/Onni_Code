@@ -575,6 +575,16 @@ function keepLimit(name: string, fallback: number): number {
   return Number.isFinite(n) && n >= 1 ? n : fallback;
 }
 /** Every save rewrites the whole index, and a live run touches its record at event rate. */
+/** `seq` and `ts` lead the serialized line so an oversized event's truncation marker (parsed from the
+ *  line header, `ndjson.ts`) still carries its real seq — otherwise it reads 0 and a resume skips it. */
+function withLeadingSeq(event: { type: string; [key: string]: unknown }, seq: number): RunEvent {
+  const ts = new Date().toISOString();
+  const out: Record<string, unknown> = { seq, ts, ...event };
+  out.seq = seq;
+  out.ts = ts;
+  return out as unknown as RunEvent;
+}
+
 const SAVE_DEBOUNCE_MS = 1_000;
 /** Statuses the run manager still acts on — a record in one of them must outlive pruning. */
 const LIVE_STATUSES: ReadonlySet<string> = new Set<RunStatus>(['queued', 'running', 'waiting']);
@@ -1245,6 +1255,7 @@ export class RunStore extends EventEmitter {
   /** Local deletions waiting to be recorded under the index lock. */
   private pendingDeletions = new Set<string>();
   private saveTimer: NodeJS.Timeout | null = null;
+  private saveFailures = 0;
   // Preserve failed-load evidence even after a later save rewrites the index. A workspace
   // summary must not call an owner that silently dropped records a complete empty project.
   private indexReadHealth: { state: 'complete' | 'unavailable'; omittedRuns: number; reason?: string } = { state: 'complete', omittedRuns: 0 };
@@ -1280,18 +1291,32 @@ export class RunStore extends EventEmitter {
     if (existsSync(indexPath)) {
       try {
         const raw = JSON.parse(readFileSync(indexPath, 'utf8'));
-        const parsed = z.array(runRecordSchema).safeParse(raw);
-        if (parsed.success) {
+        if (Array.isArray(raw)) {
           const tombstones = readRunIndexTombstones(dataDir);
-          for (const run of parsed.data) {
+          let omitted = 0;
+          for (const entry of raw) {
+            const parsed = runRecordSchema.safeParse(entry);
+            if (!parsed.success) {
+              omitted += 1;
+              continue;
+            }
+            const run = parsed.data;
             if (tombstones.has(run.id)) continue;
             store.persisted.set(run.id, JSON.stringify(run));
             store.runs.set(run.id, reconcileLoadedRun(run, opts));
           }
-          // Only behind an index that actually loaded — an unreadable one would orphan every layout.
-          pruneOrphanLayouts(dataDir, new Set(store.runs.keys()), ORPHAN_LAYOUT_GRACE_MS);
+          if (omitted > 0) {
+            store.indexReadHealth = {
+              state: 'unavailable',
+              omittedRuns: omitted,
+              reason: `${omitted} task record${omitted === 1 ? '' : 's'} could not be loaded by this server`,
+            };
+          } else {
+            // Only behind an index that loaded completely — an unreadable record could own a layout.
+            pruneOrphanLayouts(dataDir, new Set(store.runs.keys()), ORPHAN_LAYOUT_GRACE_MS);
+          }
         } else {
-          store.indexReadHealth = { state: 'unavailable', omittedRuns: Array.isArray(raw) ? raw.length : 0, reason: 'Task index could not be loaded by this server' };
+          store.indexReadHealth = { state: 'unavailable', omittedRuns: 0, reason: 'Task index could not be loaded by this server' };
         }
       } catch {
         store.indexReadHealth = { state: 'unavailable', omittedRuns: 0, reason: 'Task index could not be loaded by this server' };
@@ -1814,7 +1839,7 @@ export class RunStore extends EventEmitter {
     // Scrub credentials before the event touches disk or the live wire (#427):
     // tool-result output is persisted verbatim and served back over the API, so
     // a secret in an agent's command output would otherwise land in `.ai/onni/`.
-    const full: RunEvent = this.redact({ ...event, seq, ts: new Date().toISOString() }, runId);
+    const full: RunEvent = this.redact(withLeadingSeq(event, seq), runId);
     // Sync append keeps event order without a write queue; local NDJSON
     // appends at agent-event rates are effectively free.
     this.persistEvent(runId, full);
@@ -2393,6 +2418,7 @@ export class RunStore extends EventEmitter {
     this.pendingDeletions.add(id);
     this.observeLifecycle(id, undefined);
     this.persisted.delete(id);
+    this.seqs.delete(id);
     return this.runs.delete(id);
   }
 
@@ -2442,13 +2468,23 @@ export class RunStore extends EventEmitter {
     }
   }
 
-  /** Debounced so token-usage updates don't rewrite the index per event. */
+  /** Debounced so token-usage updates don't rewrite the index per event. Backoff caps retry spam on full/read-only disks. */
   private scheduleSave(): void {
     if (this.saveTimer) return;
+    // Brief contention retries at the debounce cadence (a peer ticket clears in seconds); only a
+    // persistent failure (full/read-only disk) backs off. Never block: no Atomics.wait here.
+    const delayMs = this.saveFailures < 3
+      ? SAVE_DEBOUNCE_MS
+      : Math.min(30_000, SAVE_DEBOUNCE_MS * 2 ** Math.min(this.saveFailures - 2, 8));
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      if (!this.saveNow()) this.scheduleSave();
-    }, SAVE_DEBOUNCE_MS);
+      if (this.saveNow()) {
+        this.saveFailures = 0;
+      } else {
+        this.saveFailures += 1;
+        this.scheduleSave();
+      }
+    }, delayMs);
     this.saveTimer.unref?.();
   }
 

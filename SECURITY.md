@@ -7,15 +7,15 @@ Please upgrade to the newest release before reporting an issue.
 
 | Version  | Supported          |
 | -------- | ------------------ |
-| 0.15.x   | :white_check_mark: |
-| < 0.15   | :x:                |
+| 0.1.x    | :white_check_mark: |
+| < 0.1    | :x:                |
 
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues,
 pull requests or discussions.**
 
-Instead, email **[security@openmercato.com](mailto:security@openmercato.com)** with:
+Instead, open a private report via **[GitHub Private Vulnerability Reporting](https://github.com/doantuan22/Onni_Work/security/advisories/new)** with:
 
 - a description of the vulnerability and its potential impact,
 - the affected version (`onni --version`) and platform (OS, Node version),

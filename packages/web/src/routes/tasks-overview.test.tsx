@@ -1658,6 +1658,7 @@ describe('TasksOverviewRoute — scheduled tasks gate', () => {
     await waitFor(() => expect(screen.getAllByRole('region', { name: 'Scheduled tasks' })).toHaveLength(2))
     fireEvent.click(screen.getByText('Later', { selector: 'span.font-medium' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel task' }))
     await waitFor(() => expect(screen.queryByText('Later', { selector: 'span.font-medium' })).toBeNull())
     expect(screen.getByRole('link', { name: 'View run 1' }).getAttribute('href')).toBe('/tasks/started-run')
   })

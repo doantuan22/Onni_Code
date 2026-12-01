@@ -11,7 +11,7 @@
 
 OnniCode là cockpit **local** để chạy và theo dõi nhiều task của AI coding agent trên một repo.
 Người dùng nhập task, chọn backend (`claude`, `codex`, `opencode`, `cursor`, `pi`, `junie`,
-`copilot`, `cline`) và workflow; mỗi task chạy trong **một git worktree riêng**, stream realtime các bước,
+`copilot`, `cline`, `antigravity`) và workflow; mỗi task chạy trong **một git worktree riêng**, stream realtime các bước,
 tool call, token và diff, rồi dừng ở một trạng thái kết thúc do người dùng quyết định.
 
 Ba nguyên tắc:
@@ -56,7 +56,7 @@ mà tarball không thể resolve từ npm.
 ┌───────────────▼──────────────────────────────────────────────────────┐
 │  SERVICE + ENGINE — packages/work (Node 20+, TypeScript ESM)          │
 │  Hono: /api/v1 · SSE /api/v1/workspace/events · WS /api/v1/ws         │
-│  RunManager + workflow runner + 7 runner adapter                      │
+│  RunManager + workflow runner + 9 runner adapter                      │
 │  git worktree mỗi task · diff base · draft PR qua gh                  │
 │  dispatch, automations, skills, tracker, webhooks, agent-config       │
 └───────────────┬──────────────────────────────────────────────────────┘
@@ -92,7 +92,7 @@ tới cockpit. Cùng engine đó chạy được không cần desktop: `node pac
 
 ### 3.2 Backend agent
 
-`RUNNER_IDS = ['claude','codex','opencode','cursor','pi','junie','copilot','cline']` trong
+`RUNNER_IDS = ['claude','codex','opencode','cursor','pi','junie','copilot','cline','antigravity']` trong
 `core/agent-runner.ts` là nguồn duy nhất; `runnerSchema` trong contract phải khớp.
 `claude-cli` là id cũ, chỉ giữ để đọc run record cũ. Mỗi backend implement cùng một seam và phát
 đồng thời stream v1 + v2. `ONNI_DRY_RUN=1` dùng mock agent: không login, không mạng.

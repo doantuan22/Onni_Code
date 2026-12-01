@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router'
 import { GlobalEventsProvider } from './api/global-events'
 import { HostUsageProvider } from './api/host-usage'
 import { createQueryClient } from './api/query-client'
+import { AppErrorBoundary, RouteErrorBoundary } from './components/app-error-boundary'
 import { AppShellContainer } from './components/app-shell-container'
 import { AppearanceProvider } from './components/appearance-provider'
 import { LastLocationController } from './components/last-location-controller'
@@ -34,7 +35,8 @@ export function App() {
   const [queryClient] = useState(createQueryClient)
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
       {/* UI-only bilingual layer: English is the default and the identity path, so nothing below
           changes until someone picks Vietnamese in Settings → Appearance. */}
       <I18nProvider>
@@ -68,7 +70,9 @@ export function App() {
                           styles (::view-transition-old/new). Unsupported engines keep the
                           synchronous, no-animation swap React falls back to. */}
                       <ViewTransition default="route-fade">
-                        <AppRoutes />
+                        <RouteErrorBoundary>
+                          <AppRoutes />
+                        </RouteErrorBoundary>
                       </ViewTransition>
                     </AppShellContainer>
                   </ReferenceStatusRegistry>
@@ -81,5 +85,6 @@ export function App() {
         </GlobalEventsProvider>
       </I18nProvider>
     </QueryClientProvider>
+    </AppErrorBoundary>
   )
 }

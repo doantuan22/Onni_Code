@@ -23,27 +23,31 @@ import {
 import type { ComponentType, SVGProps } from 'react'
 
 import type { Capabilities } from '@onni/api-client'
-import { AccountsSection } from './accounts-section'
-import { AgentConfigSection } from './agent-config-section'
-import { AgentsSection } from './agents-section'
-import { AppearanceSection } from './appearance'
-import { GlobalInstructionsSection } from './global-instructions-section'
-import { InstructionsSection } from './instructions-section'
-import { KeyboardSection } from './keyboard-section'
-import { BookmarkletsSection } from './bookmarklets-section'
-import { NotificationsSection } from './notifications-section'
-import { ProjectsSection } from './projects-section'
-import { AgentPermissionsSection } from './agent-permissions-section'
-import { ManagerWorkerSection } from './manager-worker-section'
-import { ManagerMemorySection } from './manager-memory-section'
-import { ResourcesSection } from './resources-section'
-import { SkillsSection } from './skills-section'
-import { TasksSection } from './tasks-section'
-import { WorktreesSection } from './worktrees-section'
-import { TrackerSection } from './tracker-section'
-import { ProjectSecretsSection, WorkspaceSecretsSection } from './secrets-section'
-import { WebhooksSection } from './webhooks-section'
-import { IntegrationsSection } from './integrations-section'
+import { lazyRoute } from '@/lib/lazy-route'
+
+// Lazy-load every settings section so the main entry bundle never pays for all 22 forms on boot.
+const AccountsSection = lazyRoute(() => import('./accounts-section').then((m) => ({ default: m.AccountsSection })))
+const AgentConfigSection = lazyRoute(() => import('./agent-config-section').then((m) => ({ default: m.AgentConfigSection })))
+const AgentsSection = lazyRoute(() => import('./agents-section').then((m) => ({ default: m.AgentsSection })))
+const AppearanceSection = lazyRoute(() => import('./appearance').then((m) => ({ default: m.AppearanceSection })))
+const GlobalInstructionsSection = lazyRoute(() => import('./global-instructions-section').then((m) => ({ default: m.GlobalInstructionsSection })))
+const InstructionsSection = lazyRoute(() => import('./instructions-section').then((m) => ({ default: m.InstructionsSection })))
+const KeyboardSection = lazyRoute(() => import('./keyboard-section').then((m) => ({ default: m.KeyboardSection })))
+const BookmarkletsSection = lazyRoute(() => import('./bookmarklets-section').then((m) => ({ default: m.BookmarkletsSection })))
+const NotificationsSection = lazyRoute(() => import('./notifications-section').then((m) => ({ default: m.NotificationsSection })))
+const ProjectsSection = lazyRoute(() => import('./projects-section').then((m) => ({ default: m.ProjectsSection })))
+const AgentPermissionsSection = lazyRoute(() => import('./agent-permissions-section').then((m) => ({ default: m.AgentPermissionsSection })))
+const ManagerWorkerSection = lazyRoute(() => import('./manager-worker-section').then((m) => ({ default: m.ManagerWorkerSection })))
+const ManagerMemorySection = lazyRoute(() => import('./manager-memory-section').then((m) => ({ default: m.ManagerMemorySection })))
+const ResourcesSection = lazyRoute(() => import('./resources-section').then((m) => ({ default: m.ResourcesSection })))
+const SkillsSection = lazyRoute(() => import('./skills-section').then((m) => ({ default: m.SkillsSection })))
+const TasksSection = lazyRoute(() => import('./tasks-section').then((m) => ({ default: m.TasksSection })))
+const WorktreesSection = lazyRoute(() => import('./worktrees-section').then((m) => ({ default: m.WorktreesSection })))
+const TrackerSection = lazyRoute(() => import('./tracker-section').then((m) => ({ default: m.TrackerSection })))
+const ProjectSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.ProjectSecretsSection })))
+const WorkspaceSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.WorkspaceSecretsSection })))
+const WebhooksSection = lazyRoute(() => import('./webhooks-section').then((m) => ({ default: m.WebhooksSection })))
+const IntegrationsSection = lazyRoute(() => import('./integrations-section').then((m) => ({ default: m.IntegrationsSection })))
 
 /**
  * The Settings section registry (R6 Step 1.3, spec §"Settings"): the ONE place a section is
@@ -105,7 +109,55 @@ export interface SettingsSection {
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
-  // ---- project scope (`/p/<projectId>/settings/…`) — settings that describe THIS repo -------
+  // ---- project scope (`/p/<projectId>/settings/…`) — core repo settings first, integrations after ---
+  {
+    id: 'agents',
+    title: 'Agents',
+    description: 'Providers, default runner and models.',
+    icon: BotIcon,
+    component: AgentsSection,
+    scope: 'project',
+  },
+  {
+    id: 'tasks',
+    title: 'Tasks',
+    description: 'Development model, landing, required checks, base branch, review, live titles.',
+    icon: ListChecksIcon,
+    component: TasksSection,
+    scope: 'project',
+  },
+  {
+    id: 'instructions',
+    title: 'Project instructions',
+    description: 'What you write for the models: system prompt, branch naming, prompt templates.',
+    icon: MessageSquareTextIcon,
+    component: InstructionsSection,
+    scope: 'project',
+  },
+  {
+    id: 'worktrees',
+    title: 'Worktrees',
+    description: 'How many finished task worktrees this project keeps on disk.',
+    icon: FolderGit2Icon,
+    component: WorktreesSection,
+    scope: 'project',
+  },
+  {
+    id: 'agent-config',
+    title: 'Agent config',
+    description: 'Edit the coding agents’ own config files, per scope.',
+    icon: FileCogIcon,
+    component: AgentConfigSection,
+    scope: 'project',
+  },
+  {
+    id: 'manager-memory',
+    title: 'Manager memory',
+    description: 'Lessons managers leave for later tasks in this project.',
+    icon: BrainIcon,
+    component: ManagerMemorySection,
+    scope: 'project',
+  },
   {
     id: 'tracker',
     title: 'Issue tracker',
@@ -136,54 +188,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'Third-party tools onni installs and wires into this project — test frameworks first.',
     icon: BlocksIcon,
     component: IntegrationsSection,
-    scope: 'project',
-  },
-  {
-    id: 'agents',
-    title: 'Agents',
-    description: 'Providers, default runner and models.',
-    icon: BotIcon,
-    component: AgentsSection,
-    scope: 'project',
-  },
-  {
-    id: 'instructions',
-    title: 'Project instructions',
-    description: 'What you write for the models: system prompt, branch naming, prompt templates.',
-    icon: MessageSquareTextIcon,
-    component: InstructionsSection,
-    scope: 'project',
-  },
-  {
-    id: 'manager-memory',
-    title: 'Manager memory',
-    description: 'Lessons managers leave for later tasks in this project.',
-    icon: BrainIcon,
-    component: ManagerMemorySection,
-    scope: 'project',
-  },
-  {
-    id: 'tasks',
-    title: 'Tasks',
-    description: 'Development model, landing, required checks, base branch, review, live titles.',
-    icon: ListChecksIcon,
-    component: TasksSection,
-    scope: 'project',
-  },
-  {
-    id: 'agent-config',
-    title: 'Agent config',
-    description: 'Edit the coding agents’ own config files, per scope.',
-    icon: FileCogIcon,
-    component: AgentConfigSection,
-    scope: 'project',
-  },
-  {
-    id: 'worktrees',
-    title: 'Worktrees',
-    description: 'How many finished task worktrees this project keeps on disk.',
-    icon: FolderGit2Icon,
-    component: WorktreesSection,
     scope: 'project',
   },
   {
@@ -247,7 +251,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'skills',
     title: 'Skills',
-    description: 'Updates for skills installed on this machine.',
+    description: 'Organisation skill repositories shared across every project.',
     icon: PackageCheckIcon,
     component: SkillsSection,
     scope: 'global',

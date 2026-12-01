@@ -266,8 +266,15 @@ export function createSocketHub(options: SocketHubOptions = {}): SocketHub {
       if (heartbeat !== undefined) throw new Error('ws hub already attached');
       server.on('upgrade', (req, socket, head) => {
         // `req.url` on an upgrade is the request path (+query); the base is
-        // only there to satisfy URL parsing of a relative reference.
-        const pathname = new URL(req.url ?? '', 'http://localhost').pathname;
+        // only there to satisfy URL parsing of a relative reference. Guard
+        // against malformed request targets so a bad upgrade never crashes the process.
+        let pathname: string;
+        try {
+          pathname = new URL(req.url ?? '', 'http://localhost').pathname;
+        } catch {
+          socket.destroy();
+          return;
+        }
         if (pathname !== WS_PATH) {
           // With an `upgrade` listener installed, Node no longer auto-destroys
           // unhandled upgrades — do it explicitly or the socket leaks.

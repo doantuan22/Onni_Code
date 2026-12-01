@@ -1,5 +1,7 @@
+import { XIcon } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 /**
@@ -45,6 +47,7 @@ const listeners = new Set<() => void>()
 /** Every pending lifetime/exit timer, so `resetToasts()` can cancel them — an orphaned timer
  *  would publish into the *next* test's store. */
 const timers = new Set<ReturnType<typeof setTimeout>>()
+const toastTimers = new Map<number, { handle?: ReturnType<typeof setTimeout>; remaining: number; startedAt: number }>()
 
 function publish(next: readonly ToastItem[]): void {
   items = next
@@ -66,12 +69,49 @@ export function onDangerToast(listener: (message: string) => void): () => void {
 }
 
 /** `setTimeout` that keeps its handle cancellable until it actually runs. */
-function schedule(fn: () => void, ms: number): void {
+function schedule(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
   const handle = setTimeout(() => {
     timers.delete(handle)
     fn()
   }, ms)
   timers.add(handle)
+  return handle
+}
+
+function beginExit(id: number): void {
+  const entry = toastTimers.get(id)
+  if (entry?.handle !== undefined) {
+    clearTimeout(entry.handle)
+    timers.delete(entry.handle)
+  }
+  toastTimers.delete(id)
+  if (!items.some((t) => t.id === id)) return
+  publish(items.map((t) => (t.id === id ? { ...t, exiting: true } : t)))
+  schedule(() => publish(items.filter((t) => t.id !== id)), EXIT_MS)
+}
+
+function armToastTimer(id: number, ms: number): void {
+  const handle = schedule(() => beginExit(id), ms)
+  toastTimers.set(id, { handle, remaining: ms, startedAt: Date.now() })
+}
+
+export function dismissToast(id: number): void {
+  beginExit(id)
+}
+
+function pauseToast(id: number): void {
+  const entry = toastTimers.get(id)
+  if (!entry || entry.handle === undefined) return
+  clearTimeout(entry.handle)
+  timers.delete(entry.handle)
+  const elapsed = Date.now() - entry.startedAt
+  toastTimers.set(id, { remaining: Math.max(250, entry.remaining - elapsed), startedAt: Date.now() })
+}
+
+function resumeToast(id: number): void {
+  const entry = toastTimers.get(id)
+  if (!entry || entry.handle !== undefined) return
+  armToastTimer(id, entry.remaining)
 }
 
 /**
@@ -127,10 +167,7 @@ export function toast(
   }
   // Two phases, one clock per toast: mark it exiting so the renderer can animate it out, then
   // remove it once the animation has played.
-  schedule(() => {
-    publish(items.map((t) => (t.id === item.id ? { ...t, exiting: true } : t)))
-    schedule(() => publish(items.filter((t) => t.id !== item.id)), EXIT_MS)
-  }, lifetime)
+  armToastTimer(item.id, lifetime)
 }
 
 /** Test seam: clears the module-level queue *and* every pending timer, so one test's toasts
@@ -138,11 +175,13 @@ export function toast(
 export function resetToasts(): void {
   for (const handle of timers) clearTimeout(handle)
   timers.clear()
+  toastTimers.clear()
   publish([])
 }
 
 export function Toaster() {
   const current = useSyncExternalStore(subscribe, () => items)
+  const { t } = useI18n()
   if (current.length === 0) return null
   return (
     <div
@@ -160,12 +199,16 @@ export function Toaster() {
       {current.map((item) => (
         <div
           key={item.id}
-          role="status"
+          role={item.tone === 'danger' ? 'alert' : 'status'}
           data-slot="toast"
           data-tone={item.tone}
           data-state={item.exiting ? 'closed' : 'open'}
+          onMouseEnter={() => pauseToast(item.id)}
+          onMouseLeave={() => resumeToast(item.id)}
+          onFocus={() => pauseToast(item.id)}
+          onBlur={() => resumeToast(item.id)}
           className={cn(
-            'pointer-events-auto max-w-[min(360px,calc(100vw-32px))] break-words [overflow-wrap:anywhere] rounded-md px-3.5 py-2.5 text-[13px] font-medium shadow-modal',
+            'pointer-events-auto flex max-w-[min(360px,calc(100vw-32px))] items-start gap-2 break-words [overflow-wrap:anywhere] rounded-md px-3.5 py-2.5 text-[13px] font-medium shadow-modal',
             // tw-animate-css utilities (imported in styles/index.css), the same vocabulary the
             // shadcn primitives use. motion-safe: so `prefers-reduced-motion` keeps the instant
             // appear/disappear it had before.
@@ -176,23 +219,33 @@ export function Toaster() {
               : 'bg-contrast text-contrast-foreground',
           )}
         >
-          {item.message}
-          {item.action ? (
-            <>
-              {' '}
-              <a
-                data-slot="toast-action"
-                href={item.action.href}
-                target="_blank"
-                // Same reasoning as the sidebar's ⭐ chip: a local cockpit's URL is nobody's
-                // business, least of all the site the toast is pointing at.
-                rel="noopener noreferrer"
-                className="font-semibold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                {item.action.label}
-              </a>
-            </>
-          ) : null}
+          <div className="min-w-0 flex-1">
+            {item.message === UNREACHABLE_TOAST ? t(UNREACHABLE_TOAST) : item.message}
+            {item.action ? (
+              <>
+                {' '}
+                <a
+                  data-slot="toast-action"
+                  href={item.action.href}
+                  target="_blank"
+                  // Same reasoning as the sidebar's ⭐ chip: a local cockpit's URL is nobody's
+                  // business, least of all the site the toast is pointing at.
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  {item.action.label}
+                </a>
+              </>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            aria-label={t('Dismiss')}
+            onClick={() => dismissToast(item.id)}
+            className="mt-0.5 shrink-0 rounded p-0.5 opacity-75 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <XIcon className="size-3.5" aria-hidden="true" />
+          </button>
         </div>
       ))}
     </div>

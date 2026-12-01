@@ -101,6 +101,7 @@ describe('Global settings → Skills', () => {
       expect(puts().at(-1)?.body).toEqual({ orgSkillsRepos: [{ repo: 'acme/skills', ref: 'main' }] }),
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Remove acme/skills' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove repository' }))
     await waitFor(() => expect(puts().at(-1)?.body).toEqual({ orgSkillsRepos: [] }))
   })
 })

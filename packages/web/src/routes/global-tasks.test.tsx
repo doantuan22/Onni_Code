@@ -1116,7 +1116,7 @@ describe('global tasks page', () => {
         .querySelector<HTMLButtonElement>('[data-action="archive-run"]')!,
     )
 
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('still running'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('still running'))
     // Rolled back: the row is still in the Active list.
     await waitFor(() => expect(rowIds()).toEqual(['a1', 'w1', 'i1']))
   })

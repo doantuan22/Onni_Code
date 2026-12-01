@@ -619,7 +619,7 @@ function applyGlobalEvent(
  * and a handful of components each opening their own stream would spend that budget on duplicate
  * copies of the same messages and then stall every other request behind them.
  */
-export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void {
+export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL, connection?: ConnectionStore): void {
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -629,6 +629,7 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void 
     if (typeof Source !== 'function') return
 
     let source: EventSource | null = null
+    let disconnectGraceTimer: ReturnType<typeof setTimeout> | undefined
     let lifecycleTimer: ReturnType<typeof setTimeout> | undefined
     let lifecycleMaxTimer: ReturnType<typeof setTimeout> | undefined
     const lifecycleScopes = new Set<string>()
@@ -786,6 +787,9 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void 
       current.addEventListener('open', () => {
         if (disposed || source !== current) return
         lastFrameAt = Date.now()
+        clearTimeout(disconnectGraceTimer)
+        disconnectGraceTimer = undefined
+        connection?.set('connected')
         // Not the first one: at boot the queries are fetching anyway, and invalidating them here
         // would only ask the same questions twice. Every later open is a *re*connect — we were
         // disconnected, events happened without us, and the cache is now a guess.
@@ -981,6 +985,12 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void 
         // boots). Nothing would ever reopen it, so the cockpit would sit there looking live and
         // showing yesterday's state.
         dashboardLive.connected(false)
+        if (connection && disconnectGraceTimer === undefined) {
+          disconnectGraceTimer = setTimeout(() => {
+            disconnectGraceTimer = undefined
+            if (!disposed) connection.set('disconnected')
+          }, DISCONNECT_BANNER_GRACE_MS)
+        }
         if (current.readyState === CLOSED) reopenLater()
       })
     }
@@ -1051,8 +1061,18 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void 
     window.addEventListener('pageshow', onPageShow)
     connect()
 
+    connection?.setRetry(() => {
+      if (disposed) return
+      clearTimeout(reopenTimer)
+      reopenTimer = undefined
+      reconcileOnReopen()
+      connect()
+    })
+
     return () => {
       disposed = true
+      connection?.setRetry(null)
+      clearTimeout(disconnectGraceTimer)
       clearTimeout(reopenTimer)
       clearTimeout(reopenReconcileTimer)
       clearInterval(livenessTimer)
@@ -1075,8 +1095,55 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL): void 
       dashboardLive.connected(false)
       current?.close()
     }
-  }, [queryClient, usage, url])
+  }, [connection, queryClient, usage, url])
 }
+
+const DISCONNECT_BANNER_GRACE_MS = 2_000
+
+type ServerConnectionStatus = 'connected' | 'disconnected'
+
+interface ConnectionStore {
+  get: () => ServerConnectionStatus
+  set: (next: ServerConnectionStatus) => void
+  subscribe: (listener: () => void) => () => void
+  setRetry: (fn: (() => void) | null) => void
+  retry: () => void
+}
+
+function createConnectionStore(): ConnectionStore {
+  let status: ServerConnectionStatus = 'connected'
+  let retryFn: (() => void) | null = null
+  const listeners = new Set<() => void>()
+  return {
+    get: () => status,
+    set: (next) => {
+      if (status === next) return
+      status = next
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    setRetry: (fn) => { retryFn = fn },
+    retry: () => { retryFn?.() },
+  }
+}
+
+const ConnectionContext = createContext<ConnectionStore | null>(null)
+
+export function useServerConnection(): { status: ServerConnectionStatus; retry: () => void } {
+  const store = useContext(ConnectionContext)
+  const status = useSyncExternalStore(
+    store ? store.subscribe : noopSubscribe,
+    store ? store.get : getConnectedStatus,
+    getConnectedStatus,
+  )
+  return { status, retry: store ? store.retry : noopRetry }
+}
+
+const getConnectedStatus = (): ServerConnectionStatus => 'connected'
+const noopRetry = (): void => undefined
 
 const UsageContext = createContext<UsageStore | null>(null)
 
@@ -1089,12 +1156,17 @@ export function GlobalEventsProvider({ children }: { children: ReactNode }) {
   // One store per provider instance, created lazily: a module-level singleton would let one test's
   // ticks bleed into the next, and StrictMode's double-invoked render still yields exactly one.
   const [usage] = useState(createUsageStore)
-  useGlobalEvents(usage)
+  const [connection] = useState(createConnectionStore)
+  useGlobalEvents(usage, undefined, connection)
   // The ONE session-long `health` topic subscription (queries.ts): here, at the root that is
   // mounted for the app's whole life, so health stays live continuously instead of flapping with
   // the lifecycles of the ~15 `useHealth` readers below.
   useHealthSubscription()
-  return <UsageContext.Provider value={usage}>{children}</UsageContext.Provider>
+  return (
+    <ConnectionContext.Provider value={connection}>
+      <UsageContext.Provider value={usage}>{children}</UsageContext.Provider>
+    </ConnectionContext.Provider>
+  )
 }
 
 /**

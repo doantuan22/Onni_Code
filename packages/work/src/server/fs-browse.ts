@@ -97,8 +97,10 @@ export function resolveBrowseRoot(browseRoot: string): string {
  *  stops `/home/bob-evil` from passing as inside `/home/bob`; the `endsWith`
  *  guard keeps a root of `/` from becoming the prefix `//`. */
 function contains(root: string, candidate: string): boolean {
-  if (candidate === root) return true;
-  return candidate.startsWith(root.endsWith(sep) ? root : root + sep);
+  const normRoot = process.platform === 'win32' ? root.toLowerCase() : root;
+  const normCandidate = process.platform === 'win32' ? candidate.toLowerCase() : candidate;
+  if (normCandidate === normRoot) return true;
+  return normCandidate.startsWith(normRoot.endsWith(sep) ? normRoot : normRoot + sep);
 }
 
 /**

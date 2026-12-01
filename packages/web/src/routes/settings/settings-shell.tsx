@@ -813,6 +813,7 @@ export function SettingsSectionRoute({
   capabilities?: CapabilityProps
 }) {
   const Body = section.component
+  const { t } = useI18n()
   return (
     <SettingsFrame
       scope={scope}
@@ -820,7 +821,9 @@ export function SettingsSectionRoute({
       capabilities={capabilities}
       routeName={scope === 'global' ? `settings-global-${section.id}` : `settings-${section.id}`}
     >
-      <Body />
+      <React.Suspense fallback={<p className="p-4 text-[12.5px] text-soft-foreground">{t('Loading…')}</p>}>
+        <Body />
+      </React.Suspense>
     </SettingsFrame>
   )
 }

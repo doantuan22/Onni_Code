@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { BASH_MISSING_MESSAGE, resolveBash, withBashPath } from '../../src/core/bash-path.ts';
 
@@ -61,6 +61,17 @@ function makeFixture(withSetsid: boolean): { root: string; path: string } {
     const target = commandPath(command);
     const extension = process.platform === 'win32' && target.endsWith('.exe') ? '.exe' : '';
     symlinkSync(target, join(root, 'bin', `${command}${extension}`));
+  }
+  // A Windows exe reached through a symlink resolves its DLLs beside the LINK, not the target, and
+  // dies with a silent 127 (MSYS) or a hang (curl). Give the fixture's bin the runtime each real
+  // command sits next to.
+  if (process.platform === 'win32') {
+    const dirs = new Set(commands.map((command) => dirname(commandPath(command))));
+    for (const dir of dirs) {
+      for (const dll of readdirSync(dir).filter((name) => name.toLowerCase().endsWith('.dll'))) {
+        copyFileSync(join(dir, dll), join(root, 'bin', dll));
+      }
+    }
   }
   symlinkSync(process.execPath, join(root, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'));
 

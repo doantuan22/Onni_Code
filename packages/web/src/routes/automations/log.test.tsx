@@ -285,7 +285,7 @@ describe('AutomationLog', () => {
     renderLog()
     const [stuck] = await awaitRows(1)
     fireEvent.click(within(stuck!).getByRole('button', { name: 'Retry task' }))
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('automation polling lease is held by another process'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('automation polling lease is held by another process'))
   })
 
   it('shows the empty state when no checks have run', async () => {

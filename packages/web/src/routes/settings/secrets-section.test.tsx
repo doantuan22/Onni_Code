@@ -74,6 +74,7 @@ describe('Secrets settings', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
     expect(calls.find((c) => c.method === 'PUT')!.url).toMatch(/\/api\/v1\/workspace\/secrets\/LLM_KEY$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete STAGING_TOKEN' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete secret' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/workspace/secrets/STAGING_TOKEN'))).toBe(true))
   })
 
@@ -110,9 +111,11 @@ describe('Secrets settings', () => {
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('OK_NAME')
   })
 
-  it('deletes a secret with DELETE', async () => {
+  it('deletes a secret with DELETE after confirmation', async () => {
     const calls = setup()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete STAGING_TOKEN' }))
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete secret' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/secrets/STAGING_TOKEN'))).toBe(true))
   })
 })

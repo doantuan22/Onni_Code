@@ -182,6 +182,7 @@ export class TerminalSessions {
   }
 
   async create(input: CreateSessionInput): Promise<CreateSessionResult> {
+    registries.add(this);
     const pty = await this.binding();
     if (!pty.available) return { ok: false, reason: pty.reason };
     const service = input.command !== undefined;
@@ -402,6 +403,7 @@ export class TerminalSessions {
    *  a PTY child is deliberately in its OWN group and so does NOT receive the Ctrl-C that reaches
    *  onni's foreground group. */
   closeAll(): void {
+    registries.delete(this);
     if (this.entries.size === 0) return;
     // One table read for every session, before the first signal re-parents anything.
     const rows = this.tree();

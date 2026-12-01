@@ -24,7 +24,7 @@ describe('Toaster', () => {
       render(<Toaster />)
       act(() => toast(raw, { tone: 'danger' }))
 
-      expect(screen.getByRole('status').textContent).toBe(UNREACHABLE_TOAST)
+      expect(screen.getByRole('alert').textContent).toBe(UNREACHABLE_TOAST)
       expect(seen).toEqual([UNREACHABLE_TOAST])
       off()
     },
@@ -33,7 +33,7 @@ describe('Toaster', () => {
   it('leaves a message that merely mentions fetching alone', () => {
     render(<Toaster />)
     act(() => toast('Failed to fetch the PR list: 502', { tone: 'danger' }))
-    expect(screen.getByRole('status').textContent).toBe('Failed to fetch the PR list: 502')
+    expect(screen.getByRole('alert').textContent).toBe('Failed to fetch the PR list: 502')
   })
 
   it('renders nothing while the queue is empty', () => {
@@ -105,14 +105,16 @@ describe('Toaster', () => {
     act(() => vi.advanceTimersByTime(2000))
     act(() => toast('second', { tone: 'danger' }))
 
-    const toasts = screen.getAllByRole('status')
+    const toasts = [...document.querySelectorAll('[data-slot="toast"]')]
     expect(toasts.map((t) => t.textContent)).toEqual(['first', 'second'])
+    expect(toasts[0]!.getAttribute('role')).toBe('status')
+    expect(toasts[1]!.getAttribute('role')).toBe('alert')
     expect(toasts[1]!.getAttribute('data-tone')).toBe('danger')
 
     // 3s later the first (5s old) starts exiting while the second (3s old) is untouched.
     act(() => vi.advanceTimersByTime(3000))
     expect(
-      screen.getAllByRole('status').map((t) => [t.textContent, t.getAttribute('data-state')]),
+      [...document.querySelectorAll('[data-slot="toast"]')].map((t) => [t.textContent, t.getAttribute('data-state')]),
     ).toEqual([
       ['first', 'closed'],
       ['second', 'open'],
@@ -120,11 +122,11 @@ describe('Toaster', () => {
 
     // The first one's exit timer removes only itself; the second keeps its own clock running.
     act(() => vi.advanceTimersByTime(200))
-    expect(screen.getAllByRole('status').map((t) => t.textContent)).toEqual(['second'])
+    expect([...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent)).toEqual(['second'])
 
     // The second reaches its own 5s at t=7000 and then leaves the same way.
     act(() => vi.advanceTimersByTime(1800))
-    expect(screen.getByRole('status').getAttribute('data-state')).toBe('closed')
+    expect(screen.getByRole('alert').getAttribute('data-state')).toBe('closed')
     act(() => vi.advanceTimersByTime(200))
     expect(document.querySelector('[data-slot="toast"]')).toBeNull()
   })

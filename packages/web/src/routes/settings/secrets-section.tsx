@@ -9,6 +9,7 @@ import {
 } from '@/api/client'
 import { queryKeys, useProjectSecrets, useWorkspaceSecrets, workspaceQueryKeys } from '@/api/queries'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { fieldClass } from '@/components/form-field'
 import { toast } from '@/components/ui/toaster'
 import { useI18n } from '@/lib/i18n'
@@ -43,6 +44,7 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
   const { t } = useI18n()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const [value, setValue] = useState('')
   const [audiences, setAudiences] = useState<SecretAudience[]>(['checks'])
   const [error, setError] = useState<string | null>(null)
@@ -97,7 +99,7 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
                   <code className="text-[12.5px]">{stored.name}</code>
                   <p className="text-xs text-muted-foreground">{stored.audiences.map((a) => t(AUDIENCE_LABELS[a]?.split(' (')[0] ?? a)).join(' · ')}</p>
                 </div>
-                <Button variant="outline" aria-label={t('Delete {name}', { name: stored.name })} disabled={removing.isPending} onClick={() => removing.mutate(stored.name)}>
+                <Button variant="outline" aria-label={t('Delete {name}', { name: stored.name })} disabled={removing.isPending} onClick={() => setPendingDelete(stored.name)}>
                   <Trash2Icon className="size-3.5" /> {t('Delete')}
                 </Button>
               </li>
@@ -114,7 +116,7 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
             autoComplete="off" spellCheck={false} placeholder="AI_GATEWAY_API_KEY" aria-invalid={nameIssue ? true : undefined}
             className={`mt-1 ${fieldClass} font-mono`} />
         </label>
-        {nameIssue ? <p className="mt-1 text-xs text-danger">{nameIssue}</p> : null}
+        {nameIssue ? <p className="mt-1 text-xs text-danger">{t(nameIssue)}</p> : null}
         <label className="mt-3 block text-[12.5px]">{t('Value')}
           <input aria-label={t('Value')} type="password" autoComplete="off" required value={value} onChange={(event) => setValue(event.target.value)}
             className={`mt-1 ${fieldClass}`} />
@@ -134,6 +136,20 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
           <Button type="submit" disabled={saving.isPending || name === '' || value === '' || audiences.length === 0 || !!nameIssue}>{t('Save secret')}</Button>
         </div>
       </form>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+        title={t('Delete secret {name}?', { name: pendingDelete ?? '' })}
+        description={t('Stored secret values cannot be viewed or recovered once deleted.')}
+        confirmLabel={t('Delete secret')}
+        danger
+        onConfirm={() => {
+          if (!pendingDelete) return
+          const target = pendingDelete
+          setPendingDelete(null)
+          removing.mutate(target)
+        }}
+      />
     </div>
   )
 }

@@ -25,6 +25,7 @@ it('offers copying/cancellation and a re-check, but no time change, for an inval
   await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith('Preserve {{literal}}'))
   await waitFor(() => expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel task' }))
   await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith('later', 2))
 })
 it('retains retry for transient failures and displays resolved models and skill label', () => {
@@ -39,6 +40,7 @@ it('gives an uncertain launch an exit: start only the missing runs, or dismiss',
   expect((screen.getByRole('button', { name: 'Start missing runs' }) as HTMLButtonElement).disabled).toBe(false)
   expect((screen.getByRole('button', { name: 'Change time' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  fireEvent.click(document.querySelector('[data-slot="confirm-dialog-action"]')!)
   await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith('later', 2))
 })
 it('opens the entry the sidebar links to', () => {
@@ -117,6 +119,7 @@ it('keeps links after cancellation loses to launch and the scheduled row disappe
   fireEvent.click(screen.getByText('Later', { selector: 'span.font-medium' }))
   mocks.cancel.mockRejectedValueOnce(new ApiError(409, 'This scheduled task already started.', { runIds: ['run-a', 'run-b'] }))
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel task' }))
   await screen.findByText('View run 1')
   mocks.data.automations = []
   view.rerender(<MemoryRouter><ScheduledTasks /></MemoryRouter>)

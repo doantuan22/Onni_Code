@@ -1379,7 +1379,7 @@ describe('actions hit their endpoints', () => {
     renderHeader(run('done'))
     const listReadsBefore = sent.filter((r) => r.method === 'GET' && r.path === '/api/v1/runs').length
     fireEvent.click(itemActions().getByRole('button', { name: 'Archive' }))
-    const item = await screen.findByRole('status')
+    const item = await screen.findByRole('alert')
     expect(item.textContent).toBe('run is still active')
     expect(item.getAttribute('data-tone')).toBe('danger')
     await waitFor(() =>
@@ -1435,7 +1435,7 @@ describe('Terminal — the copy-command 409 fallback', () => {
     })
     renderHeader(run('done'))
     await clickTerminalResume()
-    expect((await screen.findByRole('status')).textContent).toBe('no agent session to resume')
+    expect((await screen.findByRole('alert')).textContent).toBe('no agent session to resume')
   })
 })
 

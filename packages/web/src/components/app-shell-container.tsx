@@ -1,8 +1,10 @@
 import { memo, useEffect, useMemo, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 
+import { useServerConnection } from '@/api/global-events'
 import { useHealth, useProjectRuns, useProjects, useRunsForProject, useTodos, useWorkspaceConfig } from '@/api/queries'
 import type { HealthResponse, ProjectsResponse } from '@onni/api-client'
+import { useI18n } from '@/lib/i18n'
 import { AppShell, type RepoChip } from '@/components/app-shell'
 import { CommandPalette } from '@/components/command-palette'
 import { TaskPalette } from '@/components/task-palette/task-palette'
@@ -19,6 +21,28 @@ import { useActiveForge } from '@/lib/active-forge'
 import { unreadDoneCount } from '@/lib/read-state'
 import { runTitle } from '@/lib/task-groups'
 import { pageTitleContext } from '@/routes'
+
+function ServerConnectionBanner() {
+  const { status, retry } = useServerConnection()
+  const { t } = useI18n()
+  if (status !== 'disconnected') return null
+  return (
+    <div
+      role="status"
+      data-slot="server-connection-banner"
+      className="flex items-center justify-between gap-3 border-b border-danger/30 bg-danger/10 px-4 py-2 text-xs text-danger"
+    >
+      <span>{t('Connection to onni server lost — reconnecting…')}</span>
+      <button
+        type="button"
+        onClick={retry}
+        className="shrink-0 rounded border border-danger/40 px-2 py-0.5 font-medium hover:bg-danger/15"
+      >
+        {t('Retry')}
+      </button>
+    </div>
+  )
+}
 
 /**
  * Derive the sidebar's repo chip from `/api/health`.
@@ -141,7 +165,15 @@ export const AppShellContainer = memo(function AppShellContainer({ children }: {
     () => shellRepoChip(health.data, registry, projectId, bootProjectId),
     [health.data?.repo?.root, health.data?.repo?.branch, registry, projectId, bootProjectId],
   )
-  const banner = useMemo(() => <ProviderBannerContainer />, [])
+  const banner = useMemo(
+    () => (
+      <>
+        <ServerConnectionBanner />
+        <ProviderBannerContainer />
+      </>
+    ),
+    [],
+  )
   const taskQuickList = useMemo(() => <TaskQuickListContainer />, [])
   // The sidebar glance. Created here, not inside `AppShell`, because the shell stays presentational
   // and QueryClient-free: the widget's own wrapper evaluates the viewport and transport gates and

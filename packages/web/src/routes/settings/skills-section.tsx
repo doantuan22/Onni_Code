@@ -6,6 +6,7 @@ import { putWorkspaceConfig } from '@/api/client'
 import { useWorkspaceConfig, workspaceQueryKeys } from '@/api/queries'
 import type { SetWorkspaceConfigInput, WorkspaceConfigResponse } from '@onni/api-client'
 import { CenteredState } from '@/components/centered-state'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { controlButtonClass } from '@/components/form-field'
 import { Input } from '@/components/ui/input'
@@ -51,6 +52,7 @@ function SkillsForm({ config }: { config: WorkspaceConfigResponse }) {
   })
   const [repo, setRepo] = useState('')
   const [ref, setRef] = useState('main')
+  const [pendingRemove, setPendingRemove] = useState<string | null>(null)
   const repos = config.orgSkillsRepos
   const addRepo = () => {
     const next = repo.trim()
@@ -90,7 +92,7 @@ function SkillsForm({ config }: { config: WorkspaceConfigResponse }) {
                   className={controlButtonClass}
                   aria-label={t('Remove {repo}', { repo: r.repo })}
                   disabled={save.isPending}
-                  onClick={() => save.mutate({ orgSkillsRepos: repos.filter((x) => x.repo !== r.repo) })}
+                  onClick={() => setPendingRemove(r.repo)}
                 >
                   {t('Remove')}
                 </Button>
@@ -124,6 +126,20 @@ function SkillsForm({ config }: { config: WorkspaceConfigResponse }) {
           </Button>
         </form>
       </section>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => { if (!open) setPendingRemove(null) }}
+        title={t('Remove repository {repo}?', { repo: pendingRemove ?? '' })}
+        description={t('Skills from this repository will no longer be available across your projects.')}
+        confirmLabel={t('Remove repository')}
+        danger
+        onConfirm={() => {
+          if (!pendingRemove) return
+          const target = pendingRemove
+          setPendingRemove(null)
+          save.mutate({ orgSkillsRepos: repos.filter((x) => x.repo !== target) })
+        }}
+      />
     </div>
   )
 }

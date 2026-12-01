@@ -7,10 +7,11 @@ import {
   SearchXIcon,
   TerminalIcon,
 } from 'lucide-react'
-import { Activity, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Activity, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigationType, useParams } from 'react-router'
 
 import { ApiError } from '@/api/client'
+import { lazyRoute } from '@/lib/lazy-route'
 import { useHealth, useMarkRunSeen, useRun, useRuns } from '@/api/queries'
 import { useRunHistory } from '@/api/run-history'
 import type { ApiRun } from '@onni/api-client'
@@ -84,12 +85,12 @@ import { ViewRail } from './view-rail'
 import { WorkspaceColumns, type ColumnActions } from './workspace-columns'
 
 /** Lazy: xterm is the heaviest thing on this screen, and most visits never open a shell. */
-const TerminalDrawer = lazy(() =>
+const TerminalDrawer = lazyRoute(() =>
   import('./terminal-drawer').then((m) => ({ default: m.TerminalDrawer })),
 )
 
 /** Lazy for the same reason: the graph carries `@xyflow/react` and its layout engine. */
-const GraphColumn = lazy(() =>
+const GraphColumn = lazyRoute(() =>
   import('../workflow-graph/task-graph').then((m) => ({ default: m.TaskGraphView })),
 )
 

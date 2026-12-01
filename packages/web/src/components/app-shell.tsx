@@ -127,9 +127,11 @@ const AppShellMain = React.memo(function AppShellMain({
 }) {
   return (
     <main
+      id="main-content"
+      tabIndex={-1}
       ref={mainRef}
       data-slot="main"
-      className="row-start-3 min-h-0 overflow-y-auto overscroll-contain"
+      className="row-start-3 min-h-0 overflow-y-auto overscroll-contain outline-none"
     >
       {children}
     </main>
@@ -318,6 +320,12 @@ export const AppShell = React.memo(function AppShell({
       data-chromeless={chromeless ? '' : undefined}
       className="relative isolate flex h-dvh overflow-hidden bg-background text-foreground pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-foreground focus:shadow-sm"
+      >
+        {t('Skip to main content')}
+      </a>
       {/* Desktop shell (packages/desktop, macOS): the native title bar is a transparent overlay
           with no title, 28px tall (a title bar's native height), and the traffic lights sit at
           their native offset. Nothing is PAINTED for it — each column carries 28px of top

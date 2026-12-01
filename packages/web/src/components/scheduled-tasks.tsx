@@ -6,6 +6,7 @@ import { ApiError, deleteAutomation, runAutomationNow, updateAutomation } from '
 import { automationsQueryKey, useAutomationsGate, useAutomationsQuery } from '@/routes/automations/use-automations'
 import { Link, useNavigate } from '@/lib/project-router'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { writeClipboard } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
@@ -27,11 +28,13 @@ export function ScheduledTasks({ compact = false, enabled = true }: { compact?: 
 }
 function ScheduledTask({ item, onAlreadyStarted }: { item: AutomationListEntry; onAlreadyStarted: (ids: string[]) => void }) {
   const location = useLocation()
-  const { t } = useI18n()
+  const { t, language } = useI18n()
+  const locale = language === 'vi' ? 'vi-VN' : undefined
   const state = item.deferredStart!
   const navigate = useNavigate()
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const [error, setError] = useState('')
   // Keep the revision and submitted definition together for the lifetime of an edit.
   const [editSnapshot, setEditSnapshot] = useState<AutomationListEntry | null>(null)
@@ -69,12 +72,12 @@ function ScheduledTask({ item, onAlreadyStarted }: { item: AutomationListEntry; 
   const modelLabel = state.binding.models?.map(m => `${m.step ? `${m.step}: ` : ''}${m.runner} / ${m.model ?? t('Provider default')}`).join('; ') ?? item.task.model ?? t('Resolved step models unavailable')
   const label = state.status === 'failed' ? t("Couldn't start") : state.status === 'missed' ? t('Missed') : state.status === 'launching' ? t('Starting…') : state.holdUntil ? t('Waiting for reset') : t('Scheduled')
   return <details id={anchor} open={open} onToggle={e => setOpen(e.currentTarget.open)} className="rounded-md border p-3">
-    <summary className="cursor-pointer text-[12.5px]"><span className="font-medium">{item.name}</span><span className="ml-2 text-muted-foreground">{label} · {new Date(state.notBefore).toLocaleString('en-GB', { timeZone: state.timeZone })} · {state.timeZone}</span></summary>
+    <summary className="cursor-pointer text-[12.5px]"><span className="font-medium">{item.name}</span><span className="ml-2 text-muted-foreground">{label} · {new Date(state.notBefore).toLocaleString(locale, { timeZone: state.timeZone })} · {state.timeZone}</span></summary>
     <div className="mt-3 space-y-3 text-[12.5px]">
       <p className="whitespace-pre-wrap break-words">{item.task.prompt}</p>
       <p className="text-muted-foreground">{workflowLabel} · {modelLabel} · {state.binding.accounts.map(a => `${a.runner} / ${a.id}`).join(', ')}</p>
       <p className="text-muted-foreground">{t('The server must be running. This is the earliest start; account holds and queue limits still apply.')}</p>
-      {state.holdUntil && <p>{t('Waiting until {date} for a newer observed reset.', { date: new Date(state.holdUntil).toLocaleString('en-GB', { timeZone: state.timeZone }) })}</p>}
+      {state.holdUntil && <p>{t('Waiting until {date} for a newer observed reset.', { date: new Date(state.holdUntil).toLocaleString(locale, { timeZone: state.timeZone }) })}</p>}
       {state.error && <p role="status">{state.error}</p>}
       {ambiguous && <p>{t('Check the runs below. Start missing runs creates only the ones that do not exist yet — a run you deleted starts again. Dismiss removes this entry and starts nothing.')}</p>}
       {state.runIds.map((id, index) => <Link key={id} to={`/tasks/${id}`} className="mr-3 underline">{t('Check run {count}', { count: index + 1 })}</Link>)}
@@ -82,8 +85,20 @@ function ScheduledTask({ item, onAlreadyStarted }: { item: AutomationListEntry; 
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => writeClipboard(item.task.prompt))}>{t('Copy prompt')}</Button>
         <Button size="sm" variant="outline" disabled={busy || (claimed && !ambiguous)} onClick={() => void act(async () => { const result = await runAutomationNow(item.id, item.revision); navigate(`/tasks/${result.runId}`) })}>{ambiguous ? t('Start missing runs') : state.status === 'failed' ? t('Retry') : t('Run now')}</Button>
         <Button size="sm" variant="ghost" disabled={busy || claimed || bindingInvalid} onClick={toggleEditing}>{t('Change time')}</Button>
-        <Button size="sm" variant="ghost" disabled={busy || (claimed && !ambiguous)} onClick={() => void act(() => deleteAutomation(item.id, item.revision))}>{ambiguous ? t('Dismiss') : t('Cancel')}</Button>
+        <Button size="sm" variant="ghost" disabled={busy || (claimed && !ambiguous)} onClick={() => setConfirmCancel(true)}>{ambiguous ? t('Dismiss') : t('Cancel')}</Button>
       </div>
+      <ConfirmDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title={ambiguous ? t('Dismiss scheduled task {name}?', { name: item.name }) : t('Cancel scheduled task {name}?', { name: item.name })}
+        description={t('This removes the scheduled start and cannot be undone.')}
+        confirmLabel={ambiguous ? t('Dismiss') : t('Cancel task')}
+        danger
+        onConfirm={() => {
+          setConfirmCancel(false)
+          void act(() => deleteAutomation(item.id, item.revision))
+        }}
+      />
       {editSnapshot && !bindingInvalid && <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void act(async () => {
         const [hour, minute] = time.split(':').map(Number)
         await updateAutomation(item.id, { expectedRevision: editSnapshot.revision, name: editSnapshot.name, kind: 'schedule', task: editSnapshot.task, schedule: { type: 'once', date, hour: hour ?? 0, minute: minute ?? 0 }, enabled: true })

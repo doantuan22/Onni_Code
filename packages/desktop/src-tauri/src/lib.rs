@@ -141,8 +141,17 @@ const INIT_SCRIPT: &str = r#"
         chip.onclick = function () { invoke('show_versions_menu'); };
         row.insertBefore(chip, row.firstChild);
       }
-      chip.innerHTML = '<span style="font-family:ui-monospace,Menlo,monospace;font-weight:500">v' + version +
-        '</span><span style="font-size:8px;opacity:.7">▼</span>';
+      chip.textContent = '';
+      var vSpan = document.createElement('span');
+      vSpan.style.fontFamily = 'ui-monospace,Menlo,monospace';
+      vSpan.style.fontWeight = '500';
+      vSpan.textContent = 'v' + String(version);
+      var arrow = document.createElement('span');
+      arrow.style.fontSize = '8px';
+      arrow.style.opacity = '.7';
+      arrow.textContent = '▼';
+      chip.appendChild(vSpan);
+      chip.appendChild(arrow);
     }
     function legacy() {
       // A desktop-aware cockpit shows its own controls — never two sets.
@@ -824,7 +833,8 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
             drop(guard);
             std::thread::sleep(Duration::from_millis(250));
         };
-        *shell.child.lock().unwrap() = None;
+        *shell.child.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        shell.port.store(0, Ordering::SeqCst);
 
         let requested = shell.restart_requested.swap(false, Ordering::SeqCst);
         match status.and_then(|s| s.code()) {
@@ -834,12 +844,14 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
             }
             Some(code) => {
                 desktop_diagnostic(&format!("event=sidecar-exit exit_code={code} pid={pid}"));
-                let tail = log.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("\n");
+                let tail = log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("\n");
                 fail(&window, "OnniCode stopped", &stopped_detail(code), &tail);
                 return;
             }
             None => {
                 desktop_diagnostic(&format!("event=sidecar-exit-without-code pid={pid}"));
+                let tail = log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("\n");
+                fail(&window, "OnniCode stopped", "The background engine terminated unexpectedly.", &tail);
                 return;
             }
         }
@@ -1804,8 +1816,12 @@ fn monitor_badge(app: AppHandle, shell: Arc<Shell>) {
     }
 }
 
+fn badge_count_value(count: usize) -> Option<i64> {
+    (count > 0).then_some(count.min(99) as i64)
+}
+
 fn set_badge(window: &WebviewWindow, count: usize) {
-    let count = (count <= 99).then_some(count as i64);
+    let count = badge_count_value(count);
     // Windows has no badge count; its taskbar takes an overlay icon instead.
     #[cfg(target_os = "windows")]
     let _ = window.set_overlay_icon(count.map(|n| badge_image(n as usize)));

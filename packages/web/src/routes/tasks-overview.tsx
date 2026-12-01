@@ -147,10 +147,16 @@ export function TasksOverview({
   gitRepo = true,
   scheduledTasks,
   hasScheduledTasks = !!scheduledTasks,
+  isLoading = false,
+  error = null,
+  onRetry,
 }: {
   /** Undefined while `/api/runs` has not answered: the header renders, the body stays empty —
    *  an empty state before we know there are no runs would be a lie. */
   runs: RunRecord[] | undefined
+  isLoading?: boolean
+  error?: Error | null
+  onRetry?: () => void
   scheduledTasks?: React.ReactNode
   hasScheduledTasks?: boolean
   view: ListView
@@ -373,7 +379,34 @@ export function TasksOverview({
             />
           </div>
         ) : null}
-        {runs === undefined ? null : hasScheduledTasks && all.length === 0 ? <p className="text-[12.5px] text-muted-foreground">{t('No tasks have started yet.')}</p> : visible.length === 0 ? (
+        {runs === undefined ? (
+          error ? (
+            <div
+              role="alert"
+              data-slot="tasks-error"
+              className="flex flex-1 flex-col items-center justify-center gap-3 rounded-md border border-border bg-card p-6 text-center"
+            >
+              <p className="text-[13px] font-semibold text-danger">{t('Could not load tasks')}</p>
+              <p className="max-w-md text-[12.5px] text-muted-foreground">{error.message}</p>
+              {onRetry ? (
+                <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+                  {t('Retry')}
+                </Button>
+              ) : null}
+            </div>
+          ) : isLoading ? (
+            <div
+              data-slot="tasks-loading"
+              aria-busy="true"
+              aria-label={t('Loading tasks…')}
+              className="flex flex-col gap-2 rounded-md border border-border bg-card p-4"
+            >
+              {Array.from({ length: 5 }, (_, idx) => (
+                <div key={idx} className="h-9 animate-pulse rounded bg-muted/50" />
+              ))}
+            </div>
+          ) : null
+        ) : hasScheduledTasks && all.length === 0 ? <p className="text-[12.5px] text-muted-foreground">{t('No tasks have started yet.')}</p> : visible.length === 0 ? (
           <TasksEmptyState
             view={view}
             query={query}
@@ -1693,6 +1726,9 @@ export function TasksOverviewRoute() {
         scheduledTasks={view === 'active' ? <ScheduledTasks enabled={scheduledGate} /> : undefined}
         hasScheduledTasks={view === 'active' && !!automationsQuery.data?.automations.some(a => a.deferredStart)}
         runs={runs.data}
+        isLoading={runs.isPending}
+        error={runs.isError ? runs.error : null}
+        onRetry={() => void runs.refetch()}
         view={view}
         onViewChange={setView}
         onArchiveFinished={() => archive.mutate()}

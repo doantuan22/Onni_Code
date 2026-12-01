@@ -20,13 +20,15 @@
  *   ← {type: 'error', topic?, error}        — optional per-topic recovery callback (e.g. expired dynamic handles)
  */
 
+import { resolveApiUrl } from '@onni/api-client'
+
 export type TopicListener = (data: unknown) => void
 
 const WS_PATH = '/api/v1/ws'
 
-/** Same reasoning (and value) as the SSE REOPEN_DELAY_MS: long enough not to hammer a server
- *  that is restarting, short enough that the chips are live again before the reader notices. */
+/** Base reconnect delay — grows exponentially with jitter up to MAX_RECONNECT_DELAY_MS while down. */
 const RECONNECT_DELAY_MS = 3_000
+const MAX_RECONNECT_DELAY_MS = 30_000
 
 /** Grace before closing a socket that lost its last subscription. Not an optimization —
  *  StrictMode runs every effect's cleanup and re-run back to back, and a 0-delay close would
@@ -57,6 +59,7 @@ export function createTopicSocket(url?: string): TopicSocket {
   const errors = new Map<string, Set<() => void>>()
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+  let reconnectAttempts = 0
   let idleTimer: ReturnType<typeof setTimeout> | undefined
   let watchdogTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -72,10 +75,15 @@ export function createTopicSocket(url?: string): TopicSocket {
     }, HEARTBEAT_TIMEOUT_MS)
   }
 
-  // Derived per connect, not at module load: `location` is what carries the cockpit's actual
-  // origin (dev proxy port included), and a hosted cockpit behind TLS must speak wss.
-  const socketUrl = (): string =>
-    url ?? `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${WS_PATH}`
+  // Derived per connect, not at module load: respects `setApiBaseUrl()` when the SPA is served
+  // separately from the API, falling back to `location.host` (and wss behind TLS).
+  const socketUrl = (): string => {
+    if (url) return url
+    const resolved = resolveApiUrl(WS_PATH)
+    if (resolved.startsWith('https://')) return `wss://${resolved.slice('https://'.length)}`
+    if (resolved.startsWith('http://')) return `ws://${resolved.slice('http://'.length)}`
+    return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${resolved}`
+  }
 
   const send = (frame: { type: 'subscribe' | 'unsubscribe'; topic: string }): void => {
     if (socket?.readyState === OPEN) socket.send(JSON.stringify(frame))
@@ -94,6 +102,7 @@ export function createTopicSocket(url?: string): TopicSocket {
     // replaced by a newer connect) must not mutate state that now belongs to its successor.
     ws.addEventListener('open', () => {
       if (ws !== socket) return
+      reconnectAttempts = 0
       petWatchdog() // arm liveness detection the moment the socket is usable
       // (Re)announce everything held — on a reconnect the server-side subscription state died
       // with the old socket, and each subscribe answers with a fresh snapshot, so listeners
@@ -133,10 +142,12 @@ export function createTopicSocket(url?: string): TopicSocket {
       watchdogTimer = undefined
       // Reconnect only while something is held; the idle path already closed on purpose.
       if (listeners.size > 0 && reconnectTimer === undefined) {
+        const delay = Math.min(MAX_RECONNECT_DELAY_MS, RECONNECT_DELAY_MS * 2 ** Math.min(reconnectAttempts, 4))
+        reconnectAttempts += 1
         reconnectTimer = setTimeout(() => {
           reconnectTimer = undefined
           if (listeners.size > 0) connect()
-        }, RECONNECT_DELAY_MS)
+        }, delay)
       }
     })
 

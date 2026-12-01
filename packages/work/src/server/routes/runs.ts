@@ -1,5 +1,5 @@
 import { basename, join, posix } from 'node:path';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
 import {
@@ -1049,8 +1049,14 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
       const file = basename(c.req.param('file'));
+      if (!file || file === '.' || file === '..') return c.json({ error: 'not found' }, 404);
       const path = join(dataDir, 'runs', `${run.id}-images`, file);
       if (!existsSync(path)) return c.json({ error: 'not found' }, 404);
+      try {
+        if (!statSync(path).isFile()) return c.json({ error: 'not found' }, 404);
+      } catch {
+        return c.json({ error: 'not found' }, 404);
+      }
       const ext = file.split('.').pop() ?? '';
       const image = IMAGE_TYPES[ext];
       // An image answers exactly as it always has — the cockpit renders it in an `<img>`.
@@ -1060,10 +1066,10 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         headers: {
           'content-type': type,
           'cache-control': 'private, max-age=31536000, immutable',
+          'x-content-type-options': 'nosniff',
           ...(image
             ? {}
             : {
-                'x-content-type-options': 'nosniff',
                 // Engine-generated names are `pasted-3.pdf`-shaped, but a header value is not the
                 // place to find out otherwise: anything exotic degrades to an underscore rather
                 // than to a quote that could split the header.

@@ -28,10 +28,21 @@ export type MergeOutcome =
   | { outcome: 'refused'; message: string };
 
 interface G { ok: boolean; stdout: string; stderr: string }
+const GIT_MERGE_TIMEOUT_MS = 120_000;
 const g = (cwd: string, args: string[]): Promise<G> =>
   new Promise((resolve) => {
-    execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) =>
-      resolve({ ok: !err, stdout: stdout ?? '', stderr: stderr ?? '' }),
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+        timeout: GIT_MERGE_TIMEOUT_MS,
+        windowsHide: true,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      },
+      (err, stdout, stderr) => resolve({ ok: !err, stdout: stdout ?? '', stderr: stderr ?? '' }),
     );
   });
 
@@ -133,7 +144,9 @@ export async function runManagerMerge(ctx: MergeContext): Promise<MergeOutcome> 
     const ff = await g(repoRoot, ['merge', '--ff-only', taskBranch]);
     if (!ff.ok) return { outcome: 'refused', message: `could not fast-forward ${baseBranch}: ${(ff.stderr || ff.stdout).trim().slice(0, 300)}` };
   } else {
-    const elsewhere = (await g(repoRoot, ['worktree', 'list', '--porcelain'])).stdout.includes(`branch refs/heads/${baseBranch}\n`);
+    const elsewhere = (await g(repoRoot, ['worktree', 'list', '--porcelain']))
+      .stdout.split(/\r?\n/)
+      .includes(`branch refs/heads/${baseBranch}`);
     if (elsewhere) return { outcome: 'refused', message: `${baseBranch} is checked out in another worktree; merge it there instead` };
     const moved = await g(repoRoot, ['update-ref', `refs/heads/${baseBranch}`, tip, baseTip]);
     if (!moved.ok) return { outcome: 'refused', message: `could not move ${baseBranch}: ${moved.stderr.trim().slice(0, 300)}` };

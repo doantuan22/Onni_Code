@@ -199,6 +199,17 @@ export async function recover(context: LifecycleContext): Promise<void> {
       finishedAt,
       currentStepId: undefined,
     });
+    // Reap any surviving child processes from the crashed server before spawning a replacement
+    // session in the same worktree (prevents concurrent mutations on POSIX).
+    if (taskProcessReapEnabled()) {
+      const reaped = await reapTaskProcesses({ match: (id) => id === run.id, stillSettled: () => true }).catch(() => []);
+      if (reaped.length > 0) {
+        context.store.appendEvent(run.id, {
+          type: 'lifecycle',
+          message: `stopped ${describeReaped(reaped)} — left running by an interrupted task before restart`,
+        });
+      }
+    }
     const resumed = context.continueRun(
       run.id,
       {

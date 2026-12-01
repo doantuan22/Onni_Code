@@ -1,6 +1,7 @@
 import { KeyboardIcon, RotateCcwIcon, XIcon } from 'lucide-react'
 import * as React from 'react'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toaster'
 import {
@@ -26,6 +27,7 @@ export function KeyboardSection() {
   const keybindings = useKeybindings()
   const [recording, setRecording] = React.useState<string | null>(null)
   const [problem, setProblem] = React.useState<string | null>(null)
+  const [confirmReset, setConfirmReset] = React.useState(false)
   const customized = Object.keys(keybindings.overrides).length > 0
 
   const groups = React.useMemo(() => {
@@ -100,7 +102,7 @@ export function KeyboardSection() {
             size="sm"
             data-action="reset-all-shortcuts"
             disabled={!customized || !keybindings.ready}
-            onClick={keybindings.resetAll}
+            onClick={() => setConfirmReset(true)}
           >
             <RotateCcwIcon aria-hidden="true" /> {t('Reset all')}
           </Button>
@@ -109,7 +111,7 @@ export function KeyboardSection() {
 
       {groups.map(([group, entries]) => (
         <section key={group} className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium tracking-wide text-soft-foreground uppercase">{group}</h3>
+          <h3 className="text-xs font-medium tracking-wide text-soft-foreground uppercase">{t(group)}</h3>
           <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
             {entries.map((entry) => {
               const chord = keybindings.bindings.get(entry.id)
@@ -171,6 +173,18 @@ export function KeyboardSection() {
           </ul>
         </section>
       ))}
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={t('Reset all keyboard shortcuts?')}
+        description={t('All custom task shortcuts will revert to their defaults.')}
+        confirmLabel={t('Reset all')}
+        danger
+        onConfirm={() => {
+          setConfirmReset(false)
+          keybindings.resetAll()
+        }}
+      />
     </div>
   )
 }

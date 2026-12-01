@@ -58,6 +58,9 @@ function renderContainer(client: QueryClient) {
   )
 }
 
+// Danger toasts are role="alert" too, so the banner is the alert that is not a toast.
+const bannerAlert = () => screen.queryAllByRole('alert').find((el) => el.getAttribute('data-tone') !== 'danger')
+
 describe('ProviderBannerContainer', () => {
   it('persists dismissals optimistically and keeps them hidden after remount', async () => {
     const client = createQueryClient()
@@ -127,10 +130,11 @@ describe('ProviderBannerContainer', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 
     answerPut?.(json({ error: 'could not save auth dismissals' }, 500))
-    const alert = await screen.findByRole('alert')
+    await screen.findByText('could not save auth dismissals')
+    const alert = bannerAlert()!
     expect(alert.textContent).toContain('Claude Code, OpenCode')
     expect(client.getQueryData<WorkspaceUiState>(workspaceQueryKeys.uiState)).toEqual(previous)
-    const error = screen.getByRole('status')
+    const error = screen.getByText('could not save auth dismissals').closest('[data-tone]')!
     expect(error.textContent).toBe('could not save auth dismissals')
     expect(error.getAttribute('data-tone')).toBe('danger')
   })
@@ -170,7 +174,8 @@ describe('ProviderBannerContainer', () => {
         ],
       })
     })
-    const secondAlert = await screen.findByRole('alert')
+    await waitFor(() => expect(bannerAlert()).toBeTruthy())
+    const secondAlert = bannerAlert()!
     expect(secondAlert.textContent).toContain(
       'Provider authentication failed during a task: OpenCode.',
     )
@@ -183,9 +188,9 @@ describe('ProviderBannerContainer', () => {
     await waitFor(() => expect(answerPuts).toHaveLength(2))
     answerPuts[1]?.(json({ error: 'second dismissal failed' }, 500))
 
-    const restoredAlert = await screen.findByRole('alert')
+    await screen.findByText('second dismissal failed')
     await waitFor(() =>
-      expect(restoredAlert.textContent).toContain(
+      expect(bannerAlert()?.textContent).toContain(
         'Provider authentication failed during a task: Claude Code, OpenCode.',
       ),
     )

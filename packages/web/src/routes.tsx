@@ -1,5 +1,5 @@
 import { ProjectWebhookNotifications } from './hooks/use-webhook-toasts'
-import { lazy, memo, Suspense } from 'react'
+import { memo, Suspense } from 'react'
 import {
   matchPath,
   Navigate,
@@ -37,8 +37,11 @@ import {
   settingsSectionPath,
 } from './routes/settings/settings-shell'
 import { TasksOverviewRoute } from './routes/tasks-overview'
-import { GlobalTasksRoute } from './routes/global-tasks'
 import { MeetingsLoading } from './routes/meetings/meetings-loading'
+
+const GlobalTasksRoute = lazyRoute(() =>
+  import('./routes/global-tasks').then((m) => ({ default: m.GlobalTasksRoute })),
+)
 
 // Dashboard charts, drag controls and exports are paid for only on this route.
 const DashboardRoute = lazyRoute(() =>
@@ -54,7 +57,7 @@ const CompareVariantsRoute = lazyRoute(() =>
 const TaskCommitsRoute = lazyRoute(() =>
   import('./routes/task-git/task-commits').then((m) => ({ default: m.TaskCommitsRoute })),
 )
-const ProjectTerminalRoute = lazy(() =>
+const ProjectTerminalRoute = lazyRoute(() =>
   import('./routes/terminal/project-terminal').then((m) => ({ default: m.ProjectTerminalRoute })),
 )
 /** The task workspace (spec `.ai/specs/2026-10-07-task-workspace.md`): `/tasks/:id` and its
@@ -337,6 +340,7 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/skills', pageLabel: 'Skills' },
   { pattern: '/inbox', pageLabel: 'Inbox' },
   { pattern: '/workflows/*', pageLabel: 'Workflows' },
+  { pattern: '/terminal', pageLabel: 'Terminal' },
   { pattern: '/settings/*', pageLabel: 'Settings' },
 ] as const
 
@@ -706,7 +710,7 @@ export const AppRoutes = memo(function AppRoutes() {
           EXACTLY `/tasks`, never `/tasks/*`: `/tasks/:id` is a legacy flat task link and must
           keep redirecting to the boot project's thread (`LegacyPathRedirect` below owns it).
           React Router ranks this static segment above that `*`, so the two never compete. */}
-      <Route path="/tasks" element={<GlobalTasksRoute />} />
+      <Route path="/tasks" element={<Suspense fallback={<LoadingSplash title="Loading tasks" />}><GlobalTasksRoute /></Suspense>} />
       <Route path="/dashboard" element={<Suspense fallback={<DashboardLoading />}><DashboardRoute /></Suspense>} />
 
       {/* Global settings (multi-project spec, step 3.5) — the one cockpit area that is NOT

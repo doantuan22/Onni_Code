@@ -169,7 +169,7 @@ afterEach(() => {
   document.documentElement.classList.remove('light')
 })
 
-const PROJECT_SECTIONS = ['tracker', 'secrets', 'webhooks', 'integrations', 'agents', 'instructions', 'manager-memory', 'tasks', 'agent-config', 'worktrees', 'bookmarklets']
+const PROJECT_SECTIONS = ['agents', 'tasks', 'instructions', 'worktrees', 'agent-config', 'manager-memory', 'tracker', 'secrets', 'webhooks', 'integrations', 'bookmarklets']
 const GLOBAL_SECTIONS = [
   'appearance',
   'notifications',

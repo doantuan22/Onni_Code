@@ -991,6 +991,16 @@ describe('TasksOverview — empty and loading states', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tasks')
   })
 
+  it('shows the three first-run steps and ticks the agent step once a provider is connected', () => {
+    renderOverview({ runs: [] })
+    const steps = () => document.querySelector('[data-slot="onboarding-steps"]')!
+    expect([...steps().querySelectorAll('[data-step]')].map((el) => el.getAttribute('data-step'))).toEqual(['agent', 'task', 'review'])
+    expect(steps().querySelector('[data-step="agent"]')?.hasAttribute('data-done')).toBe(false)
+    cleanup()
+    renderOverview({ runs: [], providerConnected: true })
+    expect(steps().querySelector('[data-step="agent"]')?.hasAttribute('data-done')).toBe(true)
+  })
+
   it('celebrates no-tasks-yet: primary tone, the twinkle backdrop, a New-task action', () => {
     renderOverview({ runs: [] })
     const empty = document.querySelector<HTMLElement>('[data-slot="tasks-empty"]')

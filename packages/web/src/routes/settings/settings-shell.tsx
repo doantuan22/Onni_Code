@@ -444,7 +444,14 @@ function SettingsSidebarContent({
   headerAction?: React.ReactNode
 }) {
   const { t } = useI18n()
-  const { global, project } = settingsSectionsByScope(capabilities)
+  const { global: allGlobal, project: allProject } = settingsSectionsByScope(capabilities)
+  // Quick filter over what the nav lists (title + one-liner, in the shown language).
+  const [query, setQuery] = React.useState('')
+  const needle = query.trim().toLowerCase()
+  const matches = (section: SettingsSection) =>
+    needle === '' || `${t(section.title)} ${t(section.description)}`.toLowerCase().includes(needle)
+  const global = allGlobal.filter(matches)
+  const project = allProject.filter(matches)
   const touch = Boolean(headerAction)
   // Expansion is derived from the URL — the active project is open — plus transient toggles.
   // Deliberately not persisted: nothing to configure. The toggles are keyed to the project the
@@ -505,7 +512,30 @@ function SettingsSidebarContent({
         data-scope={scope}
         className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2.5 py-1.5"
       >
-        <GroupLabel>{t('General settings')}</GroupLabel>
+        <div className="shrink-0 px-1 pb-1.5">
+          <input
+            type="search"
+            data-slot="settings-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query !== '') {
+                // First Esc clears the filter; the page-level Esc (leave settings) must not also fire.
+                event.stopPropagation()
+                setQuery('')
+              }
+            }}
+            placeholder={t('Search settings')}
+            aria-label={t('Search settings')}
+            className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-[12.5px] text-foreground outline-none placeholder:text-soft-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        </div>
+        {needle !== '' && global.length === 0 && project.length === 0 ? (
+          <p data-slot="settings-search-empty" className="px-2.5 py-2 text-[12px] text-muted-foreground">
+            {t('No matching settings')}
+          </p>
+        ) : null}
+        {global.length > 0 ? <GroupLabel>{t('General settings')}</GroupLabel> : null}
         {/* No "General" row here: the global index has no content of its own and redirects to
             the first section (spec 2026-10-13-unified-settings). */}
         {global.map((section) => {
@@ -524,9 +554,9 @@ function SettingsSidebarContent({
         })}
         {/* Global settings are per USER, not per repo — worth saying once, where the choice to
             write there is being made. */}
-        <p className="shrink-0 px-2.5 pt-1 pb-2 text-[11px] text-soft-foreground">{t('Stored in ~/.onni')}</p>
+        {global.length > 0 ? <p className="shrink-0 px-2.5 pt-1 pb-2 text-[11px] text-soft-foreground">{t('Stored in ~/.onni')}</p> : null}
 
-        {tree.projects.length > 0 ? (
+        {tree.projects.length > 0 && (needle === '' || project.length > 0) ? (
           <div data-slot="settings-project-tree" className="mt-1 flex shrink-0 flex-col gap-0.5 border-t border-border pt-3">
             {tree.flat && only ? (
               <>

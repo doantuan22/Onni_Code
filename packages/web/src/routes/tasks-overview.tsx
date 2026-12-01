@@ -32,7 +32,7 @@ import { useRunUsage } from '@/api/global-events'
 import { RunBackendBadge } from '@/components/run-backend-badge'
 import { RunLimitMeter } from '@/components/run-limit-meter'
 import { StopAllButton } from '@/components/stop-all-button'
-import { queryKeys, useHealth, usePinRun, useReferenceProjectId, useRepo, useRuns, writePatchedRunToCaches } from '@/api/queries'
+import { queryKeys, useHealth, usePinRun, useProviderStatus, useReferenceProjectId, useRepo, useRuns, writePatchedRunToCaches } from '@/api/queries'
 import type { RunRecord } from '@onni/api-client'
 import { CenteredState } from '@/components/centered-state'
 import { DiffStatLabel } from '@/components/diff-stat'
@@ -150,6 +150,7 @@ export function TasksOverview({
   isLoading = false,
   error = null,
   onRetry,
+  providerConnected,
 }: {
   /** Undefined while `/api/runs` has not answered: the header renders, the body stays empty —
    *  an empty state before we know there are no runs would be a lie. */
@@ -157,6 +158,8 @@ export function TasksOverview({
   isLoading?: boolean
   error?: Error | null
   onRetry?: () => void
+  /** At least one agent CLI is signed in; undefined while unknown. Only shades the first-run steps. */
+  providerConnected?: boolean
   scheduledTasks?: React.ReactNode
   hasScheduledTasks?: boolean
   view: ListView
@@ -418,6 +421,7 @@ export function TasksOverview({
               filterTaskTable(sortRuns(all, view), 'all', filters, automations).length > 0
             }
             onShowAll={() => onOriginChange('all')}
+            providerConnected={providerConnected}
           />
         ) : (
           <>
@@ -621,6 +625,58 @@ function TaskCardList({ cards }: { cards: React.ReactElement[] }) {
   )
 }
 
+/** First-run guide under the empty task list: sign in to an agent, describe a task, review its diff. */
+function OnboardingSteps({ providerConnected }: { providerConnected?: boolean }) {
+  const { t } = useI18n()
+  const steps = [
+    {
+      id: 'agent',
+      done: providerConnected === true,
+      label: t('Sign in to an agent CLI'),
+      hint: t('OnniCode runs the agent CLIs you already have, as you.'),
+      to: '/settings/global/accounts',
+    },
+    {
+      id: 'task',
+      done: false,
+      label: t('Describe a task'),
+      hint: t('Each task gets its own worktree and branch.'),
+      to: '/new',
+    },
+    {
+      id: 'review',
+      done: false,
+      label: t('Review the diff'),
+      hint: t('Nothing merges itself — landing is always your click.'),
+      to: undefined,
+    },
+  ]
+  return (
+    <ol data-slot="onboarding-steps" className="mt-6 flex w-full max-w-sm flex-col gap-2 text-left">
+      {steps.map((step, index) => (
+        <li
+          key={step.id}
+          data-step={step.id}
+          data-done={step.done ? '' : undefined}
+          className="flex items-start gap-3 rounded-md border border-border bg-card px-3 py-2"
+        >
+          <span aria-hidden="true" className="mt-0.5 text-[12px] font-semibold text-muted-foreground">
+            {step.done ? '✓' : index + 1}
+          </span>
+          <span className="min-w-0 text-[12.5px]">
+            {step.to && !step.done ? (
+              <Link to={step.to} className="font-medium text-foreground underline-offset-2 hover:underline">{step.label}</Link>
+            ) : (
+              <span className="font-medium text-foreground">{step.label}</span>
+            )}
+            <span className="block text-muted-foreground">{step.hint}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /**
  * What an empty list honestly means, given how it got empty — as a CenteredState, one variant
  * per cause. Only the no-tasks-at-all state is a hero moment and gets the twinkle backdrop
@@ -635,7 +691,9 @@ function TasksEmptyState({
   origin = 'all',
   hiddenByOrigin = false,
   onShowAll = () => undefined,
+  providerConnected,
 }: {
+  providerConnected?: boolean
   view: ListView
   query: string
   /** A status/workflow/automation facet is narrowing the list. */
@@ -720,7 +778,9 @@ function TasksEmptyState({
               </Link>
             </Button>
           }
-        />
+        >
+          <OnboardingSteps providerConnected={providerConnected} />
+        </CenteredState>
       )}
     </div>
   )
@@ -1638,6 +1698,7 @@ function BranchSkeleton() {
  */
 export function TasksOverviewRoute() {
   const runs = useRuns()
+  const providers = useProviderStatus()
   const health = useHealth()
   const metricVisibility = usageMetricVisibility(health.data)
   // Project-scoped, unlike health. Unknown (still loading) counts as git so a fresh task's
@@ -1729,6 +1790,7 @@ export function TasksOverviewRoute() {
         isLoading={runs.isPending}
         error={runs.isError ? runs.error : null}
         onRetry={() => void runs.refetch()}
+        providerConnected={providers.data ? providers.data.providers.some((row) => row.status === 'connected') : undefined}
         view={view}
         onViewChange={setView}
         onArchiveFinished={() => archive.mutate()}

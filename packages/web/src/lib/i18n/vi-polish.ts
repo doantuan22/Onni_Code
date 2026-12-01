@@ -227,4 +227,12 @@ export const viPolish: Record<string, string> = {
   "Export support bundle": "Xuất gói hỗ trợ",
   "Support bundle saved to {folder}": "Đã lưu gói hỗ trợ tại {folder}",
   "Copies the desktop log (secrets are already redacted) into a folder you can attach to a bug report. Nothing is uploaded.": "Sao chép nhật ký ứng dụng desktop (bí mật đã được che sẵn) vào một thư mục để bạn đính kèm báo lỗi. Không có gì được tải lên.",
+  "Search settings": "Tìm trong cài đặt",
+  "No matching settings": "Không có cài đặt phù hợp",
+  "Sign in to an agent CLI": "Đăng nhập một agent CLI",
+  "OnniCode runs the agent CLIs you already have, as you.": "OnniCode chạy các agent CLI bạn đã có, dưới danh nghĩa của bạn.",
+  "Describe a task": "Mô tả một nhiệm vụ",
+  "Each task gets its own worktree and branch.": "Mỗi nhiệm vụ có worktree và nhánh riêng.",
+  "Review the diff": "Xem lại diff",
+  "Nothing merges itself — landing is always your click.": "Không gì tự merge — việc đưa vào luôn do bạn bấm.",
 }

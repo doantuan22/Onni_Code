@@ -229,6 +229,21 @@ describe('the settings shell', () => {
     expect(settingsSectionsByScope({ singleProject: true }).global.map((s) => s.id)).not.toContain('projects')
   })
 
+  it('filters the nav as you type and says so when nothing matches', () => {
+    renderAt('/settings/agents', { projects: REGISTRY })
+    const search = document.querySelector('[data-slot="settings-search"]') as HTMLInputElement
+    fireEvent.change(search, { target: { value: 'keyboard' } })
+    expect(sectionIds(nav())).toEqual(['keyboard'])
+    expect(projectSectionLinks('boot')).toHaveLength(0)
+
+    fireEvent.change(search, { target: { value: 'zzzz-no-such-setting' } })
+    expect(sectionIds(nav())).toEqual([])
+    expect(document.querySelector('[data-slot="settings-search-empty"]')).not.toBeNull()
+
+    fireEvent.change(search, { target: { value: '' } })
+    expect(sectionIds(nav())).toEqual(GLOBAL_SECTIONS)
+  })
+
   it('renders ONE nav on a project page: the global sections, then the project tree with the URL\'s project open', () => {
     renderAt('/settings/agents', { projects: REGISTRY })
     expect(nav().getAttribute('data-scope')).toBe('project')

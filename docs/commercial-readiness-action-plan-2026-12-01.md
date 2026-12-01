@@ -83,7 +83,7 @@
 ### 2.2. Desktop Shell Tauri (`packages/desktop`)
 - [x] **Xử lý Sidecar chết do signal (`status.code() == None`) & reset `shell.port = 0` trong `supervise`**
   - **Đã xử lý (2026-12-01):** `packages/desktop/src-tauri/src/lib.rs:836-860` đã reset `shell.port.store(0, Ordering::SeqCst)` khi sidecar thoát, dùng `.unwrap_or_else(|e| e.into_inner())` chống mutex poisoning ở `supervise`, và gọi `fail(...)` cho nhánh `None` thay vì treo UI im lặng.
-  - **Còn lại:** Graceful shutdown sidecar trên Windows/Linux (trước khi fallback `child.kill()`), auto-restart backoff có giới hạn và thông báo desktop khi đang thu nhỏ xuống Tray.
+  - **Đã xử lý thêm (2026-12-01):** graceful shutdown bằng SIGTERM trên mọi `unix` (trước chỉ macOS; Linux mới biên dịch trên Windows nên chưa kiểm chứng), tự khởi động lại sidecar khi chết bất ngờ (tối đa 3 lần, backoff 1s/2s/4s, ngân sách reset sau 60s ổn định) và thông báo desktop khi cửa sổ đang ẩn/thu nhỏ. **Còn lại:** Windows vẫn dùng hard kill (không có SIGTERM; cần endpoint shutdown phía engine).
 
 - [x] **Xây dựng hệ thống Diagnostic Log đa nền tảng & nút "Export Support Bundle"** 
   - **Đã xử lý (2026-12-01):** log xoay vòng giờ chạy trên Windows/macOS/Linux, `panic::set_hook` ghi vào cùng log, thêm lệnh Tauri `export_support_bundle` (chép log đã lọc secret + `about.txt` vào `<onni home>/support-bundles/<ts>/`). `cargo test` PASS. Nút **Export support bundle** nằm ở Settings → Resources (chỉ hiện trong vỏ desktop, `routes/settings/support-bundle.tsx`).
@@ -132,7 +132,8 @@
   - [x] Thêm tiêu đề trang `/terminal` trong `packages/web/src/routes.tsx:342`.
   - [x] Cập nhật `docs/project-overview.md` đủ 9 backend (bổ sung `antigravity`).
   - [x] `THIRD-PARTY-LICENSES.txt` (`npm run licenses`, 388 gói, 0 không rõ license) và hướng dẫn cài đặt người dùng cuối `docs/install.md`. SBOM CycloneDX chưa làm (`npm sbom` lỗi vì root không có version).
-  - [ ] Còn lại: thêm ô tìm kiếm nhanh trong Settings sidebar; nâng cấp thẻ Onboarding 3 bước khi chưa có task/provider; dịch nốt 43 khóa tiếng Việt trong `untranslated-keys.json`.
+  - [x] Ô tìm kiếm nhanh trong Settings sidebar (`data-slot="settings-search"`) và thẻ Onboarding 3 bước trong trạng thái chưa có task (`OnboardingSteps`, bước đăng nhập agent tự tick khi có provider connected).
+  - [ ] Còn lại: dịch nốt 43 khóa tiếng Việt trong `untranslated-keys.json`.
 
 ### 3.3. Tái cấu trúc giảm nợ kỹ thuật (Sau GA)
 - [ ] Tách dần các module quá lớn ("God Modules") theo domain:

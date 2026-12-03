@@ -2,17 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { WorkflowGraph } from '@onni/api-client'
 
 import {
-  addFork,
-  advance,
-  advanceFork,
-  forkBranchIds,
-  forkParts,
-  setForkBranches,
   autoLayout,
   blankGraph,
   compileSteps,
-  connect,
-  freeSpot,
   loopEdges,
   routeLanes,
   nodeFootprint,
@@ -21,14 +13,10 @@ import {
   graphYamlFilename,
   skillStackOfGraph,
   stepsFromPlan,
-  newNode,
   portsOf,
   portTone,
-  removeNode,
   runOverlay,
   targetOf,
-  unwiredPorts,
-  updateNode,
 } from './workflow-graph'
 
 const LOOPING: WorkflowGraph = {
@@ -62,69 +50,11 @@ describe('ports', () => {
     expect(portTone(LOOPING.nodes[2]!, 'pass')).toBe('success')
   })
 
-  it('lists unwired ports', () => {
-    expect(unwiredPorts(LOOPING)).toEqual(['implement.failed', 'review.failed'])
-  })
-
   it('never doubles the failed port for a verdict literally named "failed"', () => {
     // The save-time schema refuses this verdict name, but portsOf also runs live, on every
     // keystroke, before that validation ever fires.
     const n = { ...LOOPING.nodes[4]!, verdicts: ['failed', 'approve'] } as (typeof LOOPING.nodes)[4]
     expect(portsOf(n)).toEqual(['failed', 'approve'])
-  })
-})
-
-describe('editing', () => {
-  it('connect replaces the previous edge of that port', () => {
-    const g = connect(LOOPING, 'tests', 'pass', 'ok')
-    expect(targetOf(g, 'tests', 'pass')).toBe('ok')
-    expect(g.edges.filter((e) => e.from.startsWith('tests.pass'))).toHaveLength(1)
-  })
-
-  it('removeNode drops its edges both ways', () => {
-    const g = removeNode(LOOPING, 'retry')
-    expect(g.edges.some((e) => e.to === 'retry' || e.from.startsWith('retry'))).toBe(false)
-  })
-
-  it('renaming a node carries edges, layout and session.continue', () => {
-    const withSession: WorkflowGraph = {
-      ...LOOPING,
-      nodes: [...LOOPING.nodes, { id: 'fix', type: 'agent', prompt: 'x', session: { continue: 'implement' } }],
-      layout: { implement: { x: 1, y: 2 } },
-    }
-    const g = updateNode(withSession, 'implement', { id: 'build', type: 'agent', prompt: '{{task}}' })
-    expect(targetOf(g, 'start', 'next')).toBe('build')
-    expect(targetOf(g, 'build', 'done')).toBe('tests')
-    expect(targetOf(g, 'retry', 'repeat')).toBe('build')
-    expect(g.layout).toEqual({ build: { x: 1, y: 2 } })
-    expect(g.nodes.find((n) => n.id === 'fix')).toMatchObject({ session: { continue: 'build' } })
-  })
-
-  it('dropping a verdict drops the edge from its port', () => {
-    const review = LOOPING.nodes[4]!
-    if (review.type !== 'agent') throw new Error('fixture')
-    const g = updateNode(LOOPING, 'review', { ...review, verdicts: ['approve'] })
-    expect(targetOf(g, 'review', 'changes')).toBeUndefined()
-    expect(targetOf(g, 'review', 'approve')).toBe('ok')
-  })
-
-  it('newNode picks a free id and working defaults', () => {
-    expect(newNode('agent', ['agent'])).toEqual({ id: 'agent-2', type: 'agent', prompt: '{{task}}' })
-    expect(newNode('loop', [])).toEqual({ id: 'loop', type: 'loop', max: 2 })
-  })
-})
-
-describe('simulation (mirror of the server advance)', () => {
-  it('loops within max, then exhausted — counter never resets', () => {
-    const loops = new Map<string, number>()
-    expect(advance(LOOPING, 'tests', 'fail', loops)).toMatchObject({ kind: 'node', node: 'implement' })
-    expect(advance(LOOPING, 'review', 'changes', loops)).toMatchObject({ kind: 'node', node: 'implement' })
-    expect(advance(LOOPING, 'tests', 'fail', loops)).toMatchObject({ kind: 'end', status: 'failed' })
-  })
-
-  it('unwired ports end the run by tone', () => {
-    expect(advance(LOOPING, 'review', 'failed', new Map())).toMatchObject({ kind: 'end', status: 'failed' })
-    expect(advance(LOOPING, 'review', 'approve', new Map())).toMatchObject({ kind: 'end', status: 'success' })
   })
 })
 
@@ -234,15 +164,19 @@ describe('skillStackOfGraph', () => {
   })
 
   it('is null for anything the compact form cannot say', () => {
-    const edit = (patch: object) => updateNode(STACK, 'om-fix', { ...STACK.nodes[1]!, ...patch } as WorkflowGraph['nodes'][number])
+    const patched = (id: string, patch: object): WorkflowGraph => ({
+      ...STACK,
+      nodes: STACK.nodes.map((n) => (n.id === id ? ({ ...n, ...patch } as WorkflowGraph['nodes'][number]) : n)),
+    })
+    const edit = (patch: object) => patched('om-fix', patch)
     expect(skillStackOfGraph(edit({ prompt: 'do it my way' }))).toBeNull()
     expect(skillStackOfGraph(edit({ name: 'Fixer' }))).toBeNull()
     expect(skillStackOfGraph(edit({ runner: 'codex' }))).toBeNull()
     expect(skillStackOfGraph(edit({ verdicts: ['ok'] }))).toBeNull()
     // A stray node, a failed-port edge, a failed end, no skill at all.
     expect(skillStackOfGraph({ ...STACK, nodes: [...STACK.nodes, { id: 'c', type: 'check', command: 'true' }] })).toBeNull()
-    expect(skillStackOfGraph(connect(STACK, 'om-fix', 'failed', 'end'))).toBeNull()
-    expect(skillStackOfGraph(updateNode(STACK, 'end', { id: 'end', type: 'end', status: 'failed' }))).toBeNull()
+    expect(skillStackOfGraph({ ...STACK, edges: [...STACK.edges, { from: 'om-fix.failed', to: 'end' }] })).toBeNull()
+    expect(skillStackOfGraph(patched('end', { status: 'failed' }))).toBeNull()
     expect(skillStackOfGraph(compileSteps([{ id: 'a', prompt: '{{task}}' }]))).toBeNull()
     expect(skillStackOfGraph(compileSteps([]))).toBeNull()
   })
@@ -297,13 +231,6 @@ describe('runOverlay (phase 3)', () => {
     const { nodes, edges } = runOverlay(LOOPING, { steps: [] })
     expect([...nodes.values()].every((n) => n.status === 'pending')).toBe(true)
     expect(edges.size).toBe(0)
-  })
-})
-
-describe('freeSpot', () => {
-  it('keeps a free spot and steps down past occupied ones', () => {
-    expect(freeSpot({ a: { x: 0, y: 0 } }, { x: 600, y: 0 })).toEqual({ x: 600, y: 0 })
-    expect(freeSpot({ a: { x: 0, y: 0 }, b: { x: 0, y: 110 } }, { x: 20, y: 30 })).toEqual({ x: 20, y: 250 })
   })
 })
 
@@ -536,40 +463,5 @@ describe('routeLanes — whole routes', () => {
         }
       }
     }
-  })
-})
-
-describe('fork scaffolding', () => {
-  const base: WorkflowGraph = { nodes: [{ id: 'start', type: 'start' }], edges: [], layout: { start: { x: 0, y: 0 } } }
-
-  it('adds a fork whole: its agents, wired in and into one join, laid out as a fan', () => {
-    const { graph, forkId } = addFork(base, { x: 100, y: 0 })
-    expect(forkParts(graph, forkId)).toEqual({ agents: ['branch-1', 'branch-2', 'branch-3'], join: 'join' })
-    expect(forkBranchIds(graph)).toEqual(new Set(['branch-1', 'branch-2', 'branch-3']))
-    const ys = ['branch-1', 'branch-2', 'branch-3'].map((id) => graph.layout?.[id]?.y)
-    expect(ys).toEqual([-96, 0, 96])
-  })
-
-  it('grows and shrinks a fork, taking the dropped agent with it', () => {
-    const { graph, forkId } = addFork(base, { x: 100, y: 0 })
-    const four = setForkBranches(graph, forkId, 4)
-    expect(forkParts(four, forkId).agents).toHaveLength(4)
-    expect(targetOf(four, 'branch-4', 'done')).toBe('join')
-    const two = setForkBranches(four, forkId, 2)
-    expect(forkParts(two, forkId)).toEqual({ agents: ['branch-1', 'branch-2'], join: 'join' })
-    expect(two.nodes.map((n) => n.id)).not.toContain('branch-3')
-  })
-
-  it('simulates a fork as one step: out through every branch, on from the join', () => {
-    const { graph, forkId } = addFork(base, { x: 100, y: 0 }, 2)
-    const r = advanceFork(graph, forkId, 'failed', new Map())
-    expect(r.transitions.map((t) => `${t.from}.${t.port}->${t.to ?? ''}`)).toEqual([
-      'fork.1->branch-1',
-      'branch-1.done->join',
-      'fork.2->branch-2',
-      'branch-2.done->join',
-      'join.failed->',
-    ])
-    expect(r).toMatchObject({ kind: 'end', status: 'failed' })
   })
 })

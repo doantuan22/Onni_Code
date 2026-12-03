@@ -58,7 +58,7 @@ import { formatCost } from '@/lib/tasks-table'
 import { useNow } from '@/lib/use-now'
 import { cn } from '@/lib/utils'
 
-import { FloatingPanel } from './workflow-graph'
+import { FloatingPanel } from './floating-panel'
 
 /**
  * The Activity view of the task Graph tab (P9): who works on what, right now.

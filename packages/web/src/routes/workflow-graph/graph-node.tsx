@@ -12,7 +12,6 @@ import {
   MessageCircleQuestionIcon,
   MessageSquareIcon,
   PlayIcon,
-  PlusIcon,
   RepeatIcon,
   SignpostIcon,
   TagIcon,
@@ -49,7 +48,7 @@ import {
 } from '@/lib/workflow-graph'
 
 /**
- * How one workflow node looks on a canvas — shared by the editor and the task view's live graph
+ * How one workflow node looks on a canvas — shared by the YAML preview and the task view's live graph
  * (spec 2026-09-30-workflow-node-editor). Deliberately quiet, n8n-style: a small tile with one
  * icon and a caption under it; agent-like nodes are a wider tile carrying title + subtitle.
  * Ports are dots on the right edge; they get a label only when a node has more than one, which is
@@ -238,8 +237,6 @@ export interface GraphNodeViewProps {
   /** Ports with an edge — an unwired one is drawn hollow (it ends the run). */
   wired?: readonly string[]
   connectable?: boolean
-  /** Editor only: an unwired port grows a `+` stub (n8n-style) that adds a node wired to it. */
-  onAddFromPort?: (port: string) => void
   /** What runs inside a card — a sub-workflow's steps, a subtask's rail — drawn in place of the
    *  subtitle as one dot per step (coloured by status once it runs). */
   inner?: readonly InnerStep[]
@@ -286,7 +283,6 @@ export const GraphNodeView = memo(function GraphNodeView({
   costUsd,
   wired,
   connectable = true,
-  onAddFromPort,
   inner,
   subtaskTo,
 }: GraphNodeViewProps) {
@@ -381,34 +377,14 @@ export const GraphNodeView = memo(function GraphNodeView({
                 className="!size-2.5 !border-[1.5px]"
                 style={{ top, borderColor: tone, background: open ? 'var(--card)' : tone }}
               />
-              {(ports.length > 1 || (open && onAddFromPort)) && (
+              {ports.length > 1 && (
                 <div className="absolute left-[calc(100%+9px)] flex -translate-y-1/2 items-center" style={{ top }}>
-                  {ports.length > 1 && (
                     <span
                       className="pointer-events-none whitespace-nowrap rounded bg-background px-1 text-[10px] leading-4"
                       style={{ color: tone }}
                     >
                       {port}
                     </span>
-                  )}
-                  {open && onAddFromPort && (
-                    <>
-                      <span aria-hidden="true" className="h-px w-6 bg-border" />
-                      <button
-                        type="button"
-                        // `nodrag nopan`: a click here is a button press, not the start of a node drag.
-                        className="nodrag nopan flex size-5 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        aria-label={t('Add a node after {node} → {port}', { node: node.name ?? node.id, port })}
-                        title={t('Add a node on “{port}”', { port })}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onAddFromPort(port)
-                        }}
-                      >
-                        <PlusIcon className="size-3" />
-                      </button>
-                    </>
-                  )}
                 </div>
               )}
             </div>

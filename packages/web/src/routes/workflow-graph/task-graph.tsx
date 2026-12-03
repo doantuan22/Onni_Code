@@ -38,7 +38,7 @@ import { GitTabLoadError, GitTabLoading } from '../task-git/git-tab-loading'
 import { ActivityGraph } from './activity-graph'
 import { RunHeader } from '../task-thread/run-header'
 import { backLanes, edgeStyle, edgeTypes, GraphNodeView } from './graph-node'
-import { FloatingPanel } from './workflow-graph'
+import { FloatingPanel } from './floating-panel'
 
 /**
  * The task view's live graph (spec 2026-09-30-workflow-node-editor, phase 3): the run's own

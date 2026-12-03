@@ -147,9 +147,6 @@ import type {
   SaveWorkflowInput,
   SaveWorkflowResponse,
   SaveWorkflowGraphInput,
-  ValidateWorkflowGraphResponse,
-  WorkflowGraph,
-  WorkflowNodeCatalogResponse,
   SetConfigInput,
   SetConfigResponse,
   SetAgentConfigInput,
@@ -2381,25 +2378,6 @@ export async function createWorkflow(input: SaveWorkflowInput): Promise<SaveWork
       json: input,
     }),
     '/workflows',
-  )
-}
-
-/** Graph workflows (spec 2026-09-30-workflow-node-editor): the palette's node catalog. */
-export async function getWorkflowNodes(opts?: ReadOptions): Promise<WorkflowNodeCatalogResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows.nodes.$get({ param: { projectId: queryScope() } }, init(opts)),
-    '/workflows/nodes',
-  )
-}
-
-/** Structural problems of a graph (`[]` when sound) — the editor calls it as you edit. */
-export async function validateWorkflowGraph(graph: WorkflowGraph): Promise<ValidateWorkflowGraphResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows.validate.$post({
-      param: { projectId: queryScope() },
-      json: { graph },
-    }),
-    '/workflows/validate',
   )
 }
 

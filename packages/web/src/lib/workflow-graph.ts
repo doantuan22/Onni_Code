@@ -2,17 +2,14 @@ import dagre from '@dagrejs/dagre'
 import type { WorkflowGraph, WorkflowGraphNode, WorkflowStepDef } from '@onni/api-client'
 
 /**
- * Pure model helpers for the workflow node editor (spec 2026-09-30-workflow-node-editor, phase 2).
+ * Pure model helpers for drawing and writing workflow graphs (spec 2026-09-30-workflow-node-editor):
+ * ports per node, edge normalization, opening v1 files as graphs, layout and the YAML text.
  *
- * The server owns the rules (`packages/work/src/workflows/graph.ts`) and validates every edit
- * through `POST /workflows/validate`; what lives here is only what the canvas needs locally and
- * instantly: ports per node, edge normalization, opening v1 files as graphs, layout, the path
- * simulator and the YAML preview. `advance`/`compileSteps` mirror the server's `advance`/
- * `compileV1` — the tests pin the same scenarios on both sides.
+ * The server owns the rules (`packages/work/src/workflows/graph.ts`) and validates the YAML;
+ * `compileSteps` mirrors its `compileV1`.
  */
 
 export type GraphNodeType = WorkflowGraphNode['type']
-export type AgentNode = Extract<WorkflowGraphNode, { type: 'agent' }>
 export type PortTone = 'success' | 'failure' | 'verdict' | 'neutral'
 
 const PORTS: Record<GraphNodeType, readonly string[]> = {
@@ -85,198 +82,10 @@ export function targetOf(graph: WorkflowGraph, node: string, port: string): stri
   })?.to
 }
 
-/** Wire `node.port → to`, replacing whatever that port was wired to (one edge per port). */
-export function connect(graph: WorkflowGraph, node: string, port: string, to: string): WorkflowGraph {
-  const edges = graph.edges.filter((e) => {
-    const f = parseFrom(e.from, graph.nodes)
-    return !(f?.node === node && f.port === port)
-  })
-  return { ...graph, edges: [...edges, { from: `${node}.${port}`, to }] }
-}
-
-export function disconnect(graph: WorkflowGraph, node: string, port: string): WorkflowGraph {
-  return {
-    ...graph,
-    edges: graph.edges.filter((e) => {
-      const f = parseFrom(e.from, graph.nodes)
-      return !(f?.node === node && f.port === port)
-    }),
-  }
-}
-
-export function removeNode(graph: WorkflowGraph, id: string): WorkflowGraph {
-  const layout = { ...graph.layout }
-  delete layout[id]
-  return {
-    nodes: graph.nodes
-      .filter((n) => n.id !== id)
-      // A deleted node can no longer be reopened — drop any dangling `session.continue` to it.
-      .map((n) => (n.type === 'agent' && n.session?.continue === id ? { ...n, session: undefined } : n)),
-    edges: graph.edges.filter((e) => e.to !== id && parseFrom(e.from, graph.nodes)?.node !== id),
-    layout,
-  }
-}
-
-/** Replace a node; a changed id is carried through every edge, the layout and `session.continue`. */
-export function updateNode(graph: WorkflowGraph, id: string, next: WorkflowGraphNode): WorkflowGraph {
-  const renamed = next.id !== id
-  const nodes = graph.nodes.map((n) => {
-    if (n.id === id) return next
-    if (renamed && n.type === 'agent' && n.session?.continue === id) return { ...n, session: { continue: next.id } }
-    return n
-  })
-  // Normalize edges against the OLD node list first, so ports removed by this edit (a verdict
-  // renamed away) drop their edges instead of dangling.
-  const edges = graph.edges.flatMap((e) => {
-    const f = parseFrom(e.from, graph.nodes)
-    if (!f) return []
-    const fromNode = f.node === id ? next.id : f.node
-    const source = nodes.find((n) => n.id === fromNode)
-    if (!source || !portsOf(source).includes(f.port)) return []
-    return [{ from: `${fromNode}.${f.port}`, to: e.to === id ? next.id : e.to }]
-  })
-  const layout = { ...graph.layout }
-  if (renamed && layout[id]) {
-    layout[next.id] = layout[id]
-    delete layout[id]
-  }
-  return { nodes, edges, layout }
-}
-
-export function uniqueId(base: string, taken: Iterable<string>): string {
+function uniqueId(base: string, taken: Iterable<string>): string {
   const ids = new Set(taken)
   if (!ids.has(base)) return base
   for (let n = 2; ; n++) if (!ids.has(`${base}-${n}`)) return `${base}-${n}`
-}
-
-/** A freshly dropped node with working defaults. */
-export function newNode(type: GraphNodeType, taken: Iterable<string>): WorkflowGraphNode {
-  switch (type) {
-    case 'start':
-      return { id: uniqueId('start', taken), type }
-    case 'end':
-      return { id: uniqueId('end', taken), type, status: 'success' }
-    case 'loop':
-      return { id: uniqueId('loop', taken), type, max: 2 }
-    case 'check':
-      return { id: uniqueId('check', taken), type, command: 'npm test' }
-    case 'agent':
-      return { id: uniqueId('agent', taken), type, prompt: '{{task}}' }
-    case 'gate.human':
-      return { id: uniqueId('gate', taken), type, message: 'Approve the changes for {{task}}?' }
-    case 'ask-user':
-      return { id: uniqueId('ask', taken), type, question: 'What should I do next?' }
-    case 'dispatch':
-      return { id: uniqueId('subtask', taken), type, prompt: '{{task}}' }
-    case 'git.commit':
-      return { id: uniqueId('commit', taken), type, message: 'chore: {{task}}' }
-    case 'github.draft-pr':
-      return { id: uniqueId('pr', taken), type }
-    case 'github.wait-ci':
-      return { id: uniqueId('ci', taken), type, timeoutMs: 60 * 60_000, pollMs: 60_000 }
-    case 'github.pr-comment':
-      return { id: uniqueId('comment', taken), type, body: 'Update: {{task}}' }
-    case 'fork':
-      return { id: uniqueId('fork', taken), type, branches: 3 }
-    case 'join':
-      return { id: uniqueId('join', taken), type, wait: 'all' }
-    case 'workflow':
-      return { id: uniqueId('subflow', taken), type, workflow: 'quick-task' }
-    case 'if':
-      return { id: uniqueId('if', taken), type, condition: { kind: 'diff-lines', op: '>', value: 500 } }
-    case 'git.push':
-      return { id: uniqueId('push', taken), type }
-    case 'git.sync-base':
-      return { id: uniqueId('sync', taken), type }
-    case 'github.pr-update':
-      return { id: uniqueId('pr-update', taken), type, ready: true }
-    case 'github.issue-comment':
-      return { id: uniqueId('issue-comment', taken), type, body: 'Update from onni: {{task}}' }
-    case 'notify.webhook':
-      return { id: uniqueId('webhook', taken), type, url: 'https://example.com/hook', body: 'onni: {{task}}' }
-  }
-}
-
-/** A fork's branch agents (port order) and the join they meet at, read off the edges. */
-export function forkParts(graph: WorkflowGraph, forkId: string): { agents: string[]; join?: string } {
-  const fork = graph.nodes.find((n) => n.id === forkId)
-  if (!fork || fork.type !== 'fork') return { agents: [] }
-  const agents = portsOf(fork).flatMap((p) => targetOf(graph, forkId, p) ?? [])
-  const join = agents.map((a) => targetOf(graph, a, 'done')).find((t) => graph.nodes.find((n) => n.id === t)?.type === 'join')
-  return { agents, ...(join ? { join } : {}) }
-}
-
-/** Agent nodes that run as a fork's branches (child tasks) — the inspector shows their extras. */
-export function forkBranchIds(graph: WorkflowGraph): Set<string> {
-  return new Set(graph.nodes.flatMap((n) => (n.type === 'fork' ? forkParts(graph, n.id).agents : [])))
-}
-
-const BRANCH_DY = 96
-const BRANCH_DX = 150
-
-function branchAgent(id: string, n: number): WorkflowGraphNode {
-  return { id, type: 'agent', name: `Branch ${n}`, prompt: '{{task}}' }
-}
-
-/**
- * A fork arrives whole: the fork, one agent per branch and the join they meet at, wired and laid
- * out as a fan. A lone fork is unrunnable, and wiring the fan by hand is the tedious part.
- */
-export function addFork(graph: WorkflowGraph, at: { x: number; y: number }, branches = 3): { graph: WorkflowGraph; forkId: string } {
-  const ids = graph.nodes.map((n) => n.id)
-  const fork = newNode('fork', ids) as Extract<WorkflowGraphNode, { type: 'fork' }>
-  const join = newNode('join', [...ids, fork.id])
-  const taken = [...ids, fork.id, join.id]
-  const agents: WorkflowGraphNode[] = []
-  for (let i = 1; i <= branches; i++) {
-    const agent = branchAgent(uniqueId(`branch-${i}`, taken), i)
-    taken.push(agent.id)
-    agents.push(agent)
-  }
-  const layout = { ...graph.layout, [fork.id]: at }
-  agents.forEach((a, i) => {
-    layout[a.id] = { x: at.x + TILE + BRANCH_DX, y: at.y + (i - (branches - 1) / 2) * BRANCH_DY }
-  })
-  layout[join.id] = { x: at.x + TILE + BRANCH_DX + WIDE_WIDTH + BRANCH_DX, y: at.y }
-  return {
-    forkId: fork.id,
-    graph: {
-      nodes: [...graph.nodes, { ...fork, branches }, ...agents, join],
-      edges: [
-        ...graph.edges,
-        ...agents.flatMap((a, i) => [
-          { from: `${fork.id}.${i + 1}`, to: a.id },
-          { from: `${a.id}.done`, to: join.id },
-        ]),
-      ],
-      layout,
-    },
-  }
-}
-
-/** Change a fork's branch count: a new branch is an agent wired in and into the join; a dropped
- *  one takes its agent with it. */
-export function setForkBranches(graph: WorkflowGraph, forkId: string, count: number): WorkflowGraph {
-  const fork = graph.nodes.find((n) => n.id === forkId)
-  if (!fork || fork.type !== 'fork') return graph
-  const { agents, join } = forkParts(graph, forkId)
-  let next = graph
-  for (let i = count + 1; i <= fork.branches; i++) {
-    const agent = targetOf(next, forkId, String(i))
-    next = agent ? removeNode(next, agent) : disconnect(next, forkId, String(i))
-  }
-  next = { ...next, nodes: next.nodes.map((n) => (n.id === forkId ? { ...fork, branches: count } : n)) }
-  const last = agents.length ? next.layout?.[agents[agents.length - 1]!] : undefined
-  for (let i = fork.branches + 1; i <= count; i++) {
-    const agent = branchAgent(uniqueId(`branch-${i}`, next.nodes.map((n) => n.id)), i)
-    const at = last ? { x: last.x, y: last.y + (i - fork.branches) * BRANCH_DY } : undefined
-    next = {
-      nodes: [...next.nodes, agent],
-      edges: [...next.edges, { from: `${forkId}.${i}`, to: agent.id }, ...(join ? [{ from: `${agent.id}.done`, to: join }] : [])],
-      layout: at ? { ...next.layout, [agent.id]: freeSpot(next.layout, at) } : next.layout,
-    }
-  }
-  return next
 }
 
 /** A new workflow's canvas: start → agent → success end. */
@@ -395,9 +204,6 @@ const PORT_CHAR = 6.2
 /** Horizontal gap between columns, vertical gap between nodes in a column. */
 const RANK_GAP = 60
 const NODE_GAP = 8
-
-/** Vertical rhythm for placing one node under the rest (click-add). */
-export const LAYOUT_DY = 130
 
 /**
  * The canvas area a node really occupies — its tile or card, the caption under a tile, the port
@@ -605,60 +411,6 @@ export function graphForWorkflow(def: { steps: readonly WorkflowStepDef[]; graph
   return complete ? graph : { ...graph, layout: { ...autoLayout(graph), ...graph.layout } }
 }
 
-export interface SimTransition {
-  from: string
-  port: string
-  to: string | null
-}
-
-export type SimResult =
-  | { kind: 'node'; node: string; transitions: SimTransition[] }
-  | { kind: 'end'; status: 'success' | 'failed'; transitions: SimTransition[] }
-
-/** Follow `from.port` through loop nodes to the next agent/check node or the end (mirror of the
- *  server's `advance`). `loops` holds per-loop counters for the whole simulated run. */
-export function advance(graph: WorkflowGraph, from: string, port: string, loops: Map<string, number>): SimResult {
-  const transitions: SimTransition[] = []
-  let cur = from
-  let curPort = port
-  for (let guard = 0; guard < 10_000; guard++) {
-    const to = targetOf(graph, cur, curPort)
-    transitions.push({ from: cur, port: curPort, to: to ?? null })
-    if (!to) return { kind: 'end', status: FAILURE_PORTS.has(curPort) ? 'failed' : 'success', transitions }
-    const node = graph.nodes.find((n) => n.id === to)
-    if (!node || node.type === 'start') return { kind: 'end', status: 'failed', transitions }
-    if (node.type === 'end') return { kind: 'end', status: node.status, transitions }
-    if (node.type === 'loop') {
-      const count = (loops.get(node.id) ?? 0) + 1
-      loops.set(node.id, count)
-      cur = node.id
-      curPort = count <= node.max ? 'repeat' : 'exhausted'
-      continue
-    }
-    return { kind: 'node', node: node.id, transitions }
-  }
-  return { kind: 'end', status: 'failed', transitions }
-}
-
-/** Simulate a fork as a whole: out through every branch agent, then on from its join by
- *  `outcome` (`done` / `failed`) — the branches run at once, so one choice covers them. */
-export function advanceFork(graph: WorkflowGraph, forkId: string, outcome: string, loops: Map<string, number>): SimResult {
-  const fork = graph.nodes.find((n) => n.id === forkId)
-  const { agents, join } = forkParts(graph, forkId)
-  const out: SimTransition[] = agents.flatMap((a, i) => [
-    { from: forkId, port: fork?.type === 'fork' ? portsOf(fork)[i]! : String(i + 1), to: a },
-    { from: a, port: 'done', to: join ?? null },
-  ])
-  if (!join) return { kind: 'end', status: 'failed', transitions: out }
-  const r = advance(graph, join, outcome, loops)
-  return { ...r, transitions: [...out, ...r.transitions] }
-}
-
-/** Unwired output ports, as `node.port` — shown on the canvas, never blocking a save. */
-export function unwiredPorts(graph: WorkflowGraph): string[] {
-  return graph.nodes.flatMap((n) => portsOf(n).filter((p) => !targetOf(graph, n.id, p)).map((p) => `${n.id}.${p}`))
-}
-
 function yamlScalar(v: unknown): string {
   if (typeof v === 'number' || typeof v === 'boolean') return String(v)
   const s = String(v)
@@ -769,25 +521,6 @@ export function runOverlay(
     }
   }
   return { nodes, edges }
-}
-
-/**
- * The nearest free spot at or below `at`: steps down one row until no laid-out node sits within
- * a node's footprint of it. Used when the editor places a node for you (a port's `+`).
- */
-export function freeSpot(
-  layout: WorkflowGraph['layout'],
-  at: { x: number; y: number },
-  footprint = { w: 240, h: 110 },
-): { x: number; y: number } {
-  const taken = Object.values(layout ?? {})
-  const spot = { ...at }
-  for (let guard = 0; guard < 200; guard++) {
-    const clash = taken.some((p) => Math.abs(p.x - spot.x) < footprint.w && Math.abs(p.y - spot.y) < footprint.h)
-    if (!clash) return spot
-    spot.y += footprint.h
-  }
-  return spot
 }
 
 export interface LaneRequest {

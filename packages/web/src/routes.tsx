@@ -73,10 +73,10 @@ const TrackerRoute = lazyRoute(() =>
 )
 
 
-/** The workflow node editor (spec 2026-09-30-workflow-node-editor) — the Workflows surface. Lazy
- *  so React Flow stays out of the main bundle. */
-const WorkflowGraphRoute = lazyRoute(() =>
-  import('./routes/workflow-graph/workflow-graph').then((m) => ({ default: m.WorkflowGraphRoute })),
+/** The workflow YAML editor — the Workflows surface. Lazy so React Flow stays out of the main
+ *  bundle. */
+const WorkflowEditorRoute = lazyRoute(() =>
+  import('./routes/workflows/workflow-editor').then((m) => ({ default: m.WorkflowEditorRoute })),
 )
 
 /** Lazy because the skill detail renders the skill body through the same markdown stack the
@@ -623,12 +623,12 @@ export const AppRoutes = memo(function AppRoutes() {
         />
 
         {/* The workflow node editor (spec 2026-09-30-workflow-node-editor): /workflows opens a new
-            canvas, /workflows/:name deep-links a saved workflow (v1 files open as graphs). */}
+            new file, /workflows/:name deep-links a saved workflow (v1 files open as graphs). */}
         <Route
           path="workflows"
           element={
             <Suspense fallback={<WorkflowsLoading />}>
-              <WorkflowGraphRoute />
+              <WorkflowEditorRoute />
             </Suspense>
           }
         />
@@ -636,7 +636,7 @@ export const AppRoutes = memo(function AppRoutes() {
           path="workflows/:name"
           element={
             <Suspense fallback={<WorkflowsLoading />}>
-              <WorkflowGraphRoute />
+              <WorkflowEditorRoute />
             </Suspense>
           }
         />

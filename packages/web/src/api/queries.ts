@@ -64,7 +64,6 @@ import {
   getUiState,
   getManagerMemory,
   getWorkflows,
-  getWorkflowNodes,
   getWorkspaceConfig,
   getWorkspaceUiState,
   getWorktrees,
@@ -192,9 +191,6 @@ export const queryKeys = {
   },
   get workflows() {
     return [queryScope(), 'workflows'] as const
-  },
-  get workflowNodes() {
-    return [queryScope(), 'workflow-nodes'] as const
   },
   get skills() {
     return [queryScope(), 'skills'] as const
@@ -1324,15 +1320,6 @@ export function useRunDrafts(id: string | undefined) {
     // A draft is a convenience, not the page: a task whose drafts cannot be read still opens,
     // with an empty composer, exactly as it did before this feature existed.
     retry: false,
-  })
-}
-
-/** The graph editor's node catalog — static per server build, so it never refetches. */
-export function useWorkflowNodes() {
-  return useQuery({
-    queryKey: queryKeys.workflowNodes,
-    queryFn: ({ signal }) => getWorkflowNodes({ signal }),
-    staleTime: Infinity,
   })
 }
 

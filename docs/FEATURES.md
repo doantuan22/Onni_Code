@@ -82,7 +82,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | `quick-task` builtin | 1 step agent, default của `onni run` | `packages/work/src/workflows/types.ts:242` | UI/CLI | ĐÃ XÁC MINH | dry-run |
 | 4 workflow dựng sẵn dạng graph | implement-and-verify / implement-review-pr / review-council / fix-ci | `packages/work/src/workflows/templates.ts:203` | UI `/workflows/new` | CÓ TRONG CODE | `templates.ts:203` |
 | `version: 2` → graph path | v2 biên dịch thẳng ra graph, v1 compile sang graph | `load.ts:53,69` · `graph.ts:527` `compileV1` | YAML | CÓ TRONG CODE | `workflows/graph.test.ts` pass |
-| 21 loại node graph | loop, agent, check, gate.human, ask-user, dispatch, git.*, github.*, fork, join, workflow, if, notify.webhook | `packages/work/src/workflows/graph.ts:50,169,175,212` | YAML · UI graph editor | ĐÃ XÁC MINH | `workflow-graph-sim.test.ts`, `workflows/graph.test.ts` pass |
+| 21 loại node graph | loop, agent, check, gate.human, ask-user, dispatch, git.*, github.*, fork, join, workflow, if, notify.webhook | `packages/work/src/workflows/graph.ts:50,169,175,212` | YAML · UI trình sửa YAML | ĐÃ XÁC MINH | `workflows/graph.test.ts` pass |
 | `graphToSteps` | fallback sinh steps từ graph | `graph.ts:410` | tự động | CÓ TRONG CODE | `graph.ts:410` |
 | Editor workflow trên UI | trang `/workflows/new`, `/workflows/:name` | `packages/web/src/routes/workflows*.tsx` | UI | CÓ TRONG CODE | `routes.tsx` |
 | Skill discovery | 7 thư mục repo + 2 global + team + builtin, sâu 4 | `packages/work/src/skills.ts:50,64,91,170` | UI `/skills` | ĐÃ XÁC MINH | `skills.test.ts` pass |
@@ -176,7 +176,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | `/new` | form tạo task: prompt + cột phải **Task settings** (preset, agent, nơi chạy, autonomy/limits, skill, advanced), summary line chỉ đọc, attachments, dispatch | `packages/web/src/routes/new-task.tsx` · `components/task-settings-panel.tsx` · `lib/new-task-presets.ts` | UI `/new` | ĐÃ XÁC MINH | `new-task.test.tsx` (144), `task-settings-panel.test.tsx`, `new-task-presets.test.ts` pass |
 | `/git*` | branches/commits/files | `packages/web/src/routes/repo-git/*` | UI | ĐÃ XÁC MINH | `repo-git/match-paths.test.ts` pass |
 | `/github*` | PR list, diff, issues, hand-to-agent | `packages/web/src/routes/github/*` | UI | ĐÃ XÁC MINH | `github/github-filter.test.ts`, `github/hand-to-agent-draft.test.ts` pass |
-| `/skills`, `/workflows*` | catalog + editor + graph | `packages/web/src/routes/skills.tsx` · `routes/workflows/*` · `routes/workflow-graph/*` | UI | ĐÃ XÁC MINH | `routes/skills.test.tsx`, `workflow-graph/workflow-graph-sim.test.ts` pass |
+| `/skills`, `/workflows*` | catalog + trình sửa YAML + hình vẽ graph | `packages/web/src/routes/skills.tsx` · `routes/workflows/*` · `routes/workflow-graph/*` | UI | ĐÃ XÁC MINH | `routes/skills.test.tsx`, `routes/workflows/workflow-editor.test.tsx` |
 | `/settings*` | agents, prompt-templates, skills, `/settings/global` | `packages/web/src/routes/settings/*` | UI | ĐÃ XÁC MINH | `settings/agent-descriptors.test.ts` pass |
 | `/tracker*`, `/automations*` | assoc + editor + log | `packages/web/src/routes/tracker/*` · `routes/automations/*` | UI | ĐÃ XÁC MINH | `routes/automations/editor-draft.test.ts`, `dashboard/automations-data.test.ts` pass |
 | `/p/:projectId` | scope đa dự án; mở task của project khác không cần reload | `packages/api-client/src/utils/project-scope.ts` · `packages/web/src/routes.tsx` | UI | ĐÃ XÁC MINH | `project-scope.test.ts`, `routes/cross-project-task-navigation.test.tsx` pass |

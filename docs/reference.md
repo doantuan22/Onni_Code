@@ -66,8 +66,8 @@ Three words, no jargon — **task**, **skill**, **chain**:
   skips the team-load wait. Skill writes notify other open cockpits; live slash
   messages refresh discovery and finish provisioning before reaching the agent.
 - 🔗 **Chains (workflows)** stitch steps into a pipeline: agent steps plus shell
-  checks, with bounded `onFail` retry loops. Write the YAML yourself, build one by
-  drag-ordering skills in the **Workflows** tab, or press **Plan first** and let the
+  checks, with bounded `onFail` retry loops. Write the YAML yourself — in an editor or
+  in the **Workflows** tab — or press **Plan first** and let the
   AI draft a chain for your task that you review, trim and start. The built-in
   `quick-task` (one agent step) works with zero setup.
 
@@ -119,7 +119,7 @@ the WebSocket bus:
 | **Git** | Branch, working-tree status, diff vs HEAD, recent commits (click one for its inline patch + GitHub link), and the configurable base branch that worktrees fork from and PRs target. **Files** browses the whole repository — the tree on the left, the file on the right (syntax-highlighted, images inline, Markdown rendered with a toggle to the source), and a filter box that finds a path as you type. Every file is its own URL (`/git/files/<path>`), so a view can be refreshed or pasted to a colleague. The tree is git's own view of the repository, so `.gitignore`d build output and `node_modules` never appear — and a file git does not list cannot be opened, which is what keeps an ignored `.env` out of reach. Read-only: nothing here edits the checkout. |
 | **GitHub** | Open issues and PRs of the repo's origin, read through your logged-in `gh`. Hand an issue straight to the agent — pick a workflow and skills, one click runs it. GitHub Enterprise works the same on any domain: a remote counts as GitHub when its host is `github.com`, `*.ghe.com`, or one `gh` is signed in to (`gh auth login --hostname <host>`, or `GH_HOST`). A self-hosted server on any other domain needs that login first. github.com and Enterprise projects work side by side; OnniCode pins the right host per repo, so `GH_HOST` never has to be exported. |
 | **Skills** | Local skills plus the team skills repo, with a rendered body + prompt preview. Refresh pulls the latest from the remote. **New skill** authors a Markdown playbook into `.ai/onni/skills/` (this project) or `~/.onni/skills/` (all projects) with a live preview; skills you authored show Edit and Delete, while team, built-in and `npx skills`-installed skills are read-only. |
-| **Workflows** | Build a workflow as a node graph, or let the planner draft one from a description; save it as YAML (a plain stack of skills stays in the portable `skills:` form), import/export, or delete. Built-ins always come back. |
+| **Workflows** | Edit a workflow's YAML beside a read-only drawing of it, or let the planner draft one from a description; save, export or delete. A plain stack of skills stays in the portable `skills:` form. Built-ins always come back. |
 | **Settings** | Appearance (dark/light theme, accent, density), agent backends, notifications, and the skills catalog. |
 
 **Scheduled-start recovery:** a creation-key replay does not create another schedule, and the scheduler reconciles retained run records before retrying a partial start. This is not a global exactly-once execution guarantee: independent cockpits can recover the same queued run, and **Start missing runs** can recreate a run whose record was deleted manually or by retention. Check existing work before retrying; **Dismiss** closes an ambiguous entry without starting work.
@@ -456,10 +456,10 @@ skills: [reproduce, root-cause, implement, self-review]
 
 ### Workflow graphs (`version: 2`)
 
-The **Workflows** page is a node editor: every step is a block on a canvas, and the
-graph shows exactly how a task will run — which edge a failing check takes, where a
-loop goes back, what happens when it gives up. It saves a `version: 2` file next to
-the step-list ones (both keep loading; a step-list file opens as a graph):
+A `version: 2` file describes a graph: which edge a failing check takes, where a
+loop goes back, what happens when it gives up. The **Workflows** page edits the YAML,
+validates it on the server as you type and draws the graph beside it, read-only. Both
+forms keep loading, and a step-list file draws as a graph:
 
 ```yaml
 version: 2
@@ -542,7 +542,7 @@ whose counter never resets within a run, so every run is finite.
   slot back while it waits, and always has an exit: the answer, Cancel, Finish, its
   timeout, or a restart.
 - **`ONNI_DRY_RUN=1`** fakes the PR and reports CI green, so a graph can be walked end
-  to end offline. In the editor, **Simulate** walks it without running anything.
+  to end offline.
 - **Watching a run.** A task started from a graph workflow gets a **Graph** tab: each
   node's status, iterations and cost, loop counters, and the edges the run took.
 

@@ -427,7 +427,7 @@ describe('worker tier and kinds', () => {
       { runner: 'claude', model: 'sonnet', role: 'architecture', tier: 'heavy', kinds: ['implement', 'review'], maxConcurrent: 2 },
       { runner: 'codex', model: 'mini', role: 'mechanical renames', tier: 'light', kinds: ['test'] },
       { runner: 'opencode', kinds: ['explore'] },
-      { runner: 'opencode', tier: 'standard' },
+      { runner: 'cursor', tier: 'standard' },
     ],
   });
   const withTraits = managerPrompt(traited, budget);
@@ -436,7 +436,7 @@ describe('worker tier and kinds', () => {
     expect(withTraits).toContain('- claude (sonnet) — architecture. Tier: heavy. Suits: implement, review. Up to 2 at once.');
     expect(withTraits).toContain('- codex (mini) — mechanical renames. Tier: light. Suits: test. Up to 1 at once.');
     expect(withTraits).toContain('- opencode. Suits: explore. Up to 1 at once.');
-    expect(withTraits).toContain('- opencode. Tier: standard. Up to 1 at once.');
+    expect(withTraits).toContain('- cursor. Tier: standard. Up to 1 at once.');
   });
 
   it('teaches the manager what the tiers mean and to match the part to them', () => {

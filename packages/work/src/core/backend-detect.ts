@@ -75,8 +75,7 @@ async function probeClaude(): Promise<BackendCheck> {
     return {
       name: 'claude',
       available: false,
-      // npm, to match what onni's own installer runs (`server-install/steps.ts`, `NPM_GLOBAL`)
-      // and what the cockpit's accounts panel tells users — and because it is the one route
+      // npm, to match what the cockpit's accounts panel tells users — and because it is the one route
       // that works on every platform this runs on.
       hint: 'install Claude Code (npm i -g @anthropic-ai/claude-code) and log in',
     };

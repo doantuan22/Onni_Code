@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-import { allocateProjectSlug, listProjects } from './workspace/projects.ts';
 import { parseArgs } from 'node:util';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveBash } from './core/bash-path.ts';
 import { detectEnvironment } from './core/backend-detect.ts';
 import {
   ProviderAuthService,
@@ -68,36 +66,19 @@ Usage:
   onni tracker-connections <list|remove ID>  inspect or delete local project credentials
   onni secrets <list|set NAME|unset NAME>  this project's secrets (--workspace: the user's)
                             (set reads the value from stdin; agents never receive them)
-  onni server-install      interactive wizard to host onni on a server
-  onni server-deploy       redeploy a new version (reload the service) + verify
-  onni server-uninstall    reverse a server-install
   onni link [<dir>]        run a onni checkout/worktree (default: cwd) as a version — a
                             link, not a copy, so rebuilds are live (--use to switch to it now);
                             the desktop app runs it after a restart or from Onni ▸ Versions
   onni unlink <id|dir>     forget a linked checkout (the checkout itself is untouched)
 
 Options:
-  -p, --port <n>              cockpit port (default 4321; server-install: this
-                              instance's loopback port — auto-picked per domain)
+  -p, --port <n>              cockpit port (default 4321)
       --repo <dir>            repo to operate on (default: cwd)
       --workflow <name>       workflow for \`run\` (default: quick-task)
       --model <model>         model override for \`run\`
       --no-open               don't open the browser
-      --platform <id>         server-install target (ubuntu-vps | macosx-ngrok)
-      --domain <host>         server-install (ubuntu-vps): host a SECOND, independent
-                              cockpit for this domain (own nginx site + service + port).
-                              A new domain never resumes/clobbers the first install.
-      --external-proxy        server-install (ubuntu-vps): the box ALREADY has a
-                              reverse proxy owning :80/:443 (Dokploy/Traefik, Coolify,
-                              Caddy, your own nginx). Installs the service only — no
-                              nginx, no certbot. That proxy must provide TLS + auth.
-      --bind-host <host>      host the cockpit binds (default 127.0.0.1). Use with
-                              --external-proxy when the proxy runs in a container and
-                              cannot reach loopback (e.g. docker bridge 172.17.0.1).
-                              onni has NO built-in auth — never expose this publicly.
-      --yes                   server-install: accept safe defaults (never auto-sudo)
-      --reconfigure <ids>     server-install: force re-run of step id(s), comma-separated
-      --reinstall             server-install: force re-run of every step (full reinstall)
+      --bind-host <host>      host the cockpit binds (default 127.0.0.1). onni has NO
+                              built-in auth — never expose this publicly.
   -h, --help                  show this help
 
 Zero config: uses your logged-in \`claude\` CLI (and \`gh\` for GitHub bits).
@@ -151,26 +132,12 @@ async function main(): Promise<void> {
       workflow: { type: 'string' },
       model: { type: 'string' },
       'no-open': { type: 'boolean', default: false },
-      platform: { type: 'string' },
-      domain: { type: 'string' },
       'bind-host': { type: 'string' },
-      'external-proxy': { type: 'boolean', default: false },
-      yes: { type: 'boolean', default: false },
-      reconfigure: { type: 'string' },
-      reinstall: { type: 'boolean', default: false },
       use: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
     allowPositionals: true,
   });
-
-  // `port` carries a default, so its presence can't tell an explicit `--port`
-  // from the fallback. server-install needs that distinction (explicit port
-  // wins; otherwise a new named instance auto-picks a free one), so detect the
-  // flag straight from argv.
-  const portExplicit = process.argv
-    .slice(2)
-    .some((a) => a === '-p' || a === '--port' || a.startsWith('--port=') || a.startsWith('-p='));
 
   if (values.help) {
     console.log(HELP);
@@ -227,29 +194,6 @@ async function main(): Promise<void> {
         ? await initWorkspace(repoRoot)
         : undefined;
       process.exitCode = await runProjectsCommand(projectArgs, { defaultRoot: repoRoot, bootProjectId });
-      return;
-    case 'server-install':
-      await serverCommand('install', repoRoot, values.platform, {
-        yes: Boolean(values.yes),
-        reconfigure: values.reconfigure,
-        reinstall: Boolean(values.reinstall),
-        domain: values.domain,
-        port: portExplicit ? Number(values.port) : undefined,
-        externalProxy: Boolean(values['external-proxy']),
-        bindHost: values['bind-host'],
-      });
-      return;
-    case 'server-deploy':
-      await serverCommand('deploy', repoRoot, values.platform, {
-        yes: Boolean(values.yes),
-        domain: values.domain,
-      });
-      return;
-    case 'server-uninstall':
-      await serverCommand('uninstall', repoRoot, values.platform, {
-        yes: Boolean(values.yes),
-        domain: values.domain,
-      });
       return;
     case 'link':
     case 'unlink':
@@ -370,7 +314,7 @@ async function serveCommand(
   // SECURITY: onni executes agents. A non-loopback bind exposes that box to
   // whatever can reach the interface, and onni itself has NO auth — it is only
   // for a deliberate hosted setup where a reverse proxy in front provides TLS +
-  // auth (see `server-install --external-proxy`). Say so, loudly, every start.
+  // auth. Say so, loudly, every start.
   if (bindHost && !['127.0.0.1', 'localhost', '::1'].includes(bindHost)) {
     console.log(
       `\n  ⚠ binding ${bindHost}:${port} — onni has no built-in auth.\n` +
@@ -592,171 +536,6 @@ async function runCommand(
   process.off('SIGINT', interrupt);
   process.off('SIGTERM', terminate);
   process.exitCode = final === 'done' || final === 'review' ? 0 : 1;
-}
-
-// ---- server-install / server-uninstall --------------------------------------
-// The whole server-install module (and its @clack/prompts dependency) is loaded
-// lazily here so it never enters the `serve`/`run`/`init` import graph — the
-// runtime server stack stays tiny (AGENTS.md).
-
-/**
- * Prepend the operator's login-shell PATH to this process's PATH so tool
- * detection and installs find things in ~/.local/bin, nvm, and other
- * profile-added dirs even when the installer was launched non-interactively.
- * Best-effort: a shell that errors or hangs leaves PATH untouched.
- */
-function augmentPathFromLoginShell(): void {
-  const bash = resolveBash();
-  if (!bash) return;
-  try {
-    const out = execFileSync(bash.path, ['-lc', 'printf %s "$PATH"'], { timeout: 5000, encoding: 'utf8' });
-    const loginPath = out.split('\n').map((s) => s.trim()).filter(Boolean).pop() ?? '';
-    if (!loginPath) return;
-    const seen = new Set<string>();
-    process.env.PATH = [...loginPath.split(delimiter), ...(process.env.PATH ?? '').split(delimiter)]
-      .filter((d) => d && !seen.has(d) && seen.add(d))
-      .join(delimiter);
-  } catch {
-    // best effort — keep the existing PATH
-  }
-}
-
-async function serverCommand(
-  mode: 'install' | 'uninstall' | 'deploy',
-  repoRoot: string,
-  platform: string | undefined,
-  flags: {
-    yes: boolean;
-    reconfigure?: string;
-    reinstall?: boolean;
-    domain?: string;
-    port?: number;
-    externalProxy?: boolean;
-    bindHost?: string;
-  },
-): Promise<void> {
-  // Detection (claude/gh/codex) and tool installs resolve executables off the
-  // process PATH. When the installer is launched from a non-login shell (an
-  // `ssh host cmd`, a script, a fresh service context), ~/.local/bin and nvm's
-  // bin are absent, so tools the user actually has look "not installed". Merge
-  // the login shell's PATH first so we see exactly what the operator sees.
-  augmentPathFromLoginShell();
-
-  const { getStrategy, availablePlatformIds } = await import('./server-install/strategies.ts');
-  const { runInstall, runUninstall, runDeploy } = await import('./server-install/engine.ts');
-  const { loadServerState, listServerInstances, nextFreeInstancePort } = await import('./server-install/state.ts');
-  const { instanceSlug, DEFAULT_SERVER_INSTANCE } = await import('./paths.ts');
-
-  const ids = availablePlatformIds();
-
-  // Resolve the instance from --domain (domain-keyed multi-instance). An
-  // interactive install with an existing cockpit and no --domain also offers to
-  // stand up a second instance — the exact "it asks me to reinstall" case.
-  let domain = (flags.domain ?? '').trim() || undefined;
-  if (mode === 'install' && !domain && !flags.yes && process.stdin.isTTY && loadServerState(DEFAULT_SERVER_INSTANCE).installed) {
-    try {
-      const { createClackUi } = await import('./server-install/ui.ts');
-      const answer = await createClackUi().text({
-        message:
-          'This host already runs a onni cockpit. Enter a NEW domain to host a second, independent instance — ' +
-          'or leave blank to manage/redeploy the existing one.',
-        placeholder: 'shop.example.com',
-      });
-      if (typeof answer === 'string' && answer.trim()) domain = answer.trim();
-    } catch {
-      // any prompt failure → fall back to managing the default instance
-    }
-  }
-  const instance = domain ? instanceSlug(domain) : DEFAULT_SERVER_INSTANCE;
-
-  // Uninstall and deploy can read the platform from THIS instance's record when omitted.
-  let chosen = platform;
-  if ((mode === 'uninstall' || mode === 'deploy') && !chosen) {
-    chosen = loadServerState(instance).platform;
-  }
-  if (!chosen) {
-    console.error(`--platform is required. Valid platforms: ${ids.join(', ')}`);
-    process.exitCode = 1;
-    return;
-  }
-  const strategy = getStrategy(chosen);
-  if (!strategy) {
-    console.error(`unknown platform: ${chosen} (valid: ${ids.join(', ')})`);
-    process.exitCode = 1;
-    return;
-  }
-  // Domain-keyed multi-instance is an ubuntu-vps feature (shared nginx front).
-  if (instance !== DEFAULT_SERVER_INSTANCE && chosen !== 'ubuntu-vps') {
-    console.error(`--domain (multi-instance) is only supported on ubuntu-vps, not ${chosen}.`);
-    process.exitCode = 1;
-    return;
-  }
-
-  // Port: an explicit --port always wins; a brand-new named instance otherwise
-  // auto-picks the next free loopback port so it can't collide with the first.
-  // ALLOCATE, then announce: the number printed here is the number that reaches
-  // `state.primaryPort`, the vhost's `proxy_pass` and the unit's `--port`.
-  // Announcing a default the allocation could still invalidate is what made the
-  // wizard say "loopback port 4321" while the service ran on 4322 (#913).
-  let port = flags.port;
-  if (mode === 'install' && instance !== DEFAULT_SERVER_INSTANCE && port === undefined) {
-    const known = listServerInstances().some((i) => i.instance === instance);
-    if (!known) {
-      try {
-        port = await nextFreeInstancePort();
-      } catch (err) {
-        console.error(err instanceof Error ? err.message : String(err));
-        process.exitCode = 1;
-        return;
-      }
-      console.log(`\n  New instance "${instance}" (${domain}) → loopback port ${port} (override with --port).`);
-    }
-  }
-
-  const runOpts = {
-    dryRun: process.env.ONNI_DRY_RUN === '1',
-    assumeYes: flags.yes,
-    reconfigure: new Set((flags.reconfigure ?? '').split(',').map((s) => s.trim()).filter(Boolean)),
-    reinstall: Boolean(flags.reinstall),
-    repoRoot,
-    now: new Date().toISOString(),
-    instance,
-    domain,
-    port,
-    // Only an install decides proxy mode; deploy/uninstall read it back from
-    // the recorded state. Preserve an omitted flag as `undefined`: a flag-less
-    // resume must keep an external-proxy install external instead of flipping
-    // it back to onni-managed nginx/SSL.
-    ...(mode === 'install'
-      ? { externalProxy: flags.externalProxy || undefined, bindHost: flags.bindHost }
-      : {}),
-  };
-
-  // e.g. "ubuntu-vps" or "ubuntu-vps, shop.example.com" for a named instance.
-  const label = instance === DEFAULT_SERVER_INSTANCE ? chosen : `${chosen}, ${domain}`;
-  const domainFlag = instance === DEFAULT_SERVER_INSTANCE ? '' : ` --domain ${domain}`;
-
-  try {
-    const result =
-      mode === 'install'
-        ? await runInstall(strategy, runOpts)
-        : mode === 'deploy'
-          ? await runDeploy(strategy, runOpts)
-          : await runUninstall(strategy, runOpts);
-    if (mode === 'install' && result.status === 'complete') {
-      console.log(`\n  onni server-install (${label}) complete.`);
-      console.log(`  Redeploy a new version any time with: onni server-deploy --platform ${chosen}${domainFlag}\n`);
-    } else if (mode === 'deploy' && result.status === 'complete') {
-      console.log(`\n  onni server-deploy (${label}) complete — the service was reloaded and verified.\n`);
-    } else if (mode === 'uninstall' && result.status === 'complete') {
-      console.log(`\n  onni server-uninstall (${label}) complete — the changes it made were reversed.\n`);
-    }
-    // complete + cancelled (resumable) exit 0; failed exits 1.
-    process.exitCode = result.status === 'failed' ? 1 : 0;
-  } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exitCode = 1;
-  }
 }
 
 // ---- init --------------------------------------------------------------------

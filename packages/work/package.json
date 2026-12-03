@@ -32,9 +32,6 @@
     "clean": "node scripts/clean-dist.mjs",
     "check:pack": "node scripts/check-pack.mjs",
     "dev": "tsx src/index.ts",
-    "server-install": "tsx src/index.ts server-install",
-    "server-deploy": "tsx src/index.ts server-deploy",
-    "server-uninstall": "tsx src/index.ts server-uninstall",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "node --import tsx --test test/unit/*.test.ts",
@@ -43,29 +40,28 @@
     "postbuild": "node scripts/inline-contract.mjs && node scripts/bundle-repo-map.mjs"
   },
   "dependencies": {
-    "@clack/prompts": "^0.11.0",
     "@hono/node-server": "^1.13.0",
     "dotenv": "^16.6.1",
     "hono": "^4.6.0",
     "proper-lockfile": "4.1.2",
     "smol-toml": "^1.7.0",
     "undici": "^6.29.0",
+    "web-tree-sitter": "0.26.3",
     "ws": "^8.21.1",
     "yaml": "^2.5.0",
-    "zod": "^4.4.3",
-    "web-tree-sitter": "0.26.3"
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@onni/api-client": "^0.1.0",
     "@onni/contract": "^0.1.0",
+    "@snevins/repo-mapper": "1.5.3",
     "@types/node": "^20.14.0",
     "@types/proper-lockfile": "4.1.4",
     "@types/ws": "^8.18.1",
     "esbuild": "^0.28.1",
     "tsx": "^4.19.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10",
-    "@snevins/repo-mapper": "1.5.3"
+    "vitest": "^4.1.10"
   },
   "repository": {
     "type": "git",

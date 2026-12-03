@@ -75,7 +75,7 @@ tới cockpit. Cùng engine đó chạy được không cần desktop: `node pac
 
 | Thư mục / file | Chức năng |
 | --- | --- |
-| `index.ts` | CLI. Lệnh: `serve` (mặc định), `run`, `init`, `projects`, `task`, `automation`, `runs`, `tracker-connections`, `secrets`, `server-install`, `server-deploy`, `server-uninstall`, `link`, `unlink`. |
+| `index.ts` | CLI. Lệnh: `serve` (mặc định), `run`, `init`, `projects`, `task`, `automation`, `runs`, `tracker-connections`, `secrets`, `link`, `unlink`. |
 | `server/` | Hono app, ~40 family route, SSE, WS hub, guard origin, static UI, GitHub/PR, capabilities, validators. |
 | `runs/` | `RunStore` (index `runs.json`, một file NDJSON mỗi run, bus sự kiện in-process), retention, review gate, auto-name, layouts, drafts. |
 | `workflows/` | Load/normalize YAML, chạy step, retry, continue, recovery, dispatch, landing, graph (`version: 2`). |
@@ -87,7 +87,7 @@ tới cockpit. Cùng engine đó chạy được không cần desktop: `node pac
 | `git-worktree.ts`, `git-diff-base.ts`, `git-remotes.ts` | Worktree mỗi task, chọn base diff đúng, chọn remote push/PR. |
 | `agent-config/` | Đọc/ghi file config gốc của agent (byte-exact, chỉ local). |
 | `self-update/` | **Chỉ còn layout phiên bản local**: `onni link` / `onni unlink` ghi `~/.onni/versions`. Không registry, không npm, không server. |
-| `server-install/`, `worktree-lifecycle/` | Cài cockpit lên VPS, lịch sử chuẩn bị/dọn worktree. |
+| `worktree-lifecycle/` | Lịch sử chuẩn bị/dọn worktree. |
 | `paths.ts` | `onniHomeDir()` — mọi đường dẫn `~/.onni` đi qua đây; `ONNI_HOME` cho test/container. |
 
 ### 3.2 Backend agent
@@ -279,7 +279,7 @@ Bản `docs/project-overview.md` trước đây được viết từ một commi
 | Tài liệu cũ nói | Code thực tế |
 | --- | --- |
 | "Mọi task dừng ở `review`" | Review gate **mặc định TẮT**. Run thành công không có gate (hoặc autonomous) về thẳng `done`; diff nằm lại worktree. Chỉ khi `config.reviewGate` / `ONNI_REVIEW_GATE=1` mới park ở `review`. |
-| CLI có `install`, `update`, `versions`, `use` | Không tồn tại. CLI thật: `serve`, `run`, `init`, `projects`, `task`, `automation`, `runs`, `tracker-connections`, `secrets`, `server-install/deploy/uninstall`, `link`, `unlink`. |
+| CLI có `install`, `update`, `versions`, `use` | Không tồn tại. CLI thật: `serve`, `run`, `init`, `projects`, `task`, `automation`, `runs`, `tracker-connections`, `secrets`, `link`, `unlink`. |
 | "1 commit gốc, nhánh `dev`, `.git` ~27 MB" | Số commit, nhánh đang checkout và dung lượng Git thay đổi theo máy; đọc trực tiếp bằng Git, không xem là thuộc tính cố định của sản phẩm. |
 | `README.md` rỗng, còn `README.zh-CN.md` | README có nội dung; không còn file README tiếng Trung. |
 | Có thư mục `release/` | Không tồn tại. |

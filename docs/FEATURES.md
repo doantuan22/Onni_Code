@@ -42,7 +42,7 @@ Con số 339 **khớp chính xác** cảnh báo trong `AGENTS.md` §Windows ("~3
 Mỗi dòng **ĐÃ XÁC MINH** ở dưới hoặc là dry-run thật, hoặc là test file **xanh hoàn toàn** trên máy này; nếu file còn fail vì môi trường thì ghi rõ trong cột Căn cứ. Bốn trường hợp **không** quy được cho môi trường thì để `CÓ TRONG CODE` và ghi "cần CI": `create-project`, `project-context`, `worktree-lifecycle`, `deferred-start` (+ `checkout`, `repo-sync`, `tracker-association`, `ubuntu-vps`, `macosx-ngrok`, `server-install/state`, `workspace/secrets`, `workflows/secrets`).
 
 Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
-`npm test -- runs/store runs/retention runs/layouts runs/drafts runs/auto-name dispatch/ git-diff-base review-gate workspace/semaphore server/ws terminal/ runner-factory skills uploads.test start-app automations/ server/capabilities secrets-api server-install/ versioned-surface`
+`npm test -- runs/store runs/retention runs/layouts runs/drafts runs/auto-name dispatch/ git-diff-base review-gate workspace/semaphore server/ws terminal/ runner-factory skills uploads.test start-app automations/ server/capabilities secrets-api versioned-surface`
 
 ---
 
@@ -215,7 +215,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | `onni projects add` / `remove` | quản lý registry dự án | `workspace/projects.ts` | CLI | CÓ TRONG CODE | `projects-api.test.ts` pass (5 fail EPERM teardown); `create-project.test.ts` fail 12/12 với HTTP 500 — `gh` trên máy này chưa login → chưa kết luận được, cần CI |
 | `onni tracker-connections` | list/remove | `server/tracker/connections-cli.ts` | CLI | ĐÃ XÁC MINH | `connections-cli.test.ts` pass |
 | `onni secrets` | set/get secret | `workspace/secrets.ts` | CLI | ĐÃ XÁC MINH | `server/secrets-api.test.ts` pass; `workflows/secrets.test.ts` fail cả describe (EPERM setup) → chưa kết luận được, cần CI |
-| `onni server-install` / `deploy` / `uninstall` | cài VPS/macOS | `server-install/engine.ts` | CLI | ĐÃ XÁC MINH | `engine.test.ts`, `steps.test.ts`, `strategies.test.ts` pass |
 | `onni link` / `unlink` | version layout cho desktop | `self-update/checkouts.ts` | CLI | ĐÃ XÁC MINH | `self-update.test.ts` pass |
 | Cờ | `-p/--port --repo --workflow --model --no-open --platform --domain --external-proxy --bind-host --yes --reconfigure --reinstall -h` | `index.ts:57-74` | CLI | CÓ TRONG CODE | help block |
 
@@ -226,7 +225,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Zero-config | không file nào bắt buộc phải tạo | `.ai/onni/config.json` optional `config.ts` | — | ĐÃ XÁC MINH | `work/src/config.test.ts` pass |
 | Workspace config atomic | tmp + rename 0600, `mergeWriteWorkspaceConfig` | `workspace/config.ts:421,433,455` | Settings | CÓ TRONG CODE | chmod assertion fail trên Win |
 | `ONNI_HOME` / `ONNI_DATA_DIR` | dời state về thư mục khác | `paths.ts:84,122` | env | ĐÃ XÁC MINH | `work/src/paths.test.ts` pass phần lớn; 13 fail còn lại là so chuỗi đường dẫn POSIX (`\tmp\…` vs `/tmp/…`) |
-| State per-instance | `server-instances/<slug>.json` khi chạy nhiều instance | `paths.ts:63,84` · `index.ts:597-619` | env | CÓ TRONG CODE | `server-install/state.test.ts` 4 fail (1 chmod + 3 khoá `wx` — Windows không có ngữ nghĩa đó) → chưa kết luận được, cần CI |
 | 77 biến `ONNI_*` có tài liệu (`grep -oE 'ONNI_[A-Z0-9_]+' .env.example \| sort -u \| wc -l`; con số 62 cũ là sai) | tất cả đều comment trong `.env.example`, mặc định 0 dòng đang bật | `.env.example:1-314` | env | ĐÃ XÁC MINH | `.env.example` (0 dòng không comment) |
 | Feature off switches | `ONNI_DISPATCH=0`, `ONNI_AUTOMATIONS=0`, ~~`ONNI_SKILLS_AUTO_UPDATE=0`~~ (đã xoá, ADR 0004), `ONNI_DESIGN_MODE=0`, `ONNI_REVIEW_GATE=1` (bật mới có) | `capabilities.ts:205,244,246-248` · `review-gate.ts:16-21` | env | ĐÃ XÁC MINH | dry-run gate ON/OFF + `review-gate.test.ts` pass |
 | Tri-state `ONNI_TERMINAL` | local: ON; hosted: cần `=1` | `capabilities.ts:229-232` · `server.ts:7323` | env | ĐÃ XÁC MINH | `terminal-routes.test.ts`, `capabilities.test.ts` pass |
@@ -252,8 +250,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 
 | Chức năng | Mô tả ngắn | Nơi trong code | Cách dùng | Trạng thái | Căn cứ |
 | --- | --- | --- | --- | --- | --- |
-| Ubuntu VPS install | nginx + htpasswd + certbot + systemd che `127.0.0.1` | `server-install/platforms/ubuntu-vps.ts:22,48` · `index.ts:637` | `onni server-install --platform ubuntu-vps` | CÓ TRONG CODE | `ubuntu-vps.test.ts` 1 fail vì cần `sed -i` (không có trên Windows) → chỉ CI mới kết luận được |
-| macOS + ngrok | `ngrok --basic-auth` + launchd | `platforms/macosx-ngrok.ts:41` | CLI | CÓ TRONG CODE | `macosx-ngrok.test.ts` 1 fail `ENOENT` (thiết bị macOS) → chỉ CI mới kết luận được |
 | `ONNI_REMOTE=1` | cockpit hosted: tắt local handoff, terminal, design mode | `capabilities.ts:196,205,229` | env | ĐÃ XÁC MINH | `capabilities.test.ts` pass |
 | Host/Origin guard | allowlist `Host`, same-origin; `/health` CORS-open | `server.ts:1606,1608,1646,1839` | tự động | ĐÃ XÁC MINH | `host-guard.test.ts`, `origin-guard.test.ts` pass |
 | **Xác thực người dùng** | **không có** — "bind 127.0.0.1 + same-origin is not a perimeter" | `server.ts:1610` (comment) | — | ĐÃ VÔ HIỆU | code không có middleware auth nào |
@@ -319,7 +315,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Loại node workflow mới | `graph.ts:50` schema + `:175 NODE_PORTS` + `:212 NODE_CATALOG` + executor trong `workflows/run.ts` | `graph.ts` (đủ 4 chỗ) |
 | Loại automation mới | `automations/github-poller.ts` + `event-poll-cycle.ts:10` | `automations/types.ts:110` (kind enum) + `scheduler.ts:313` |
 | Vendor tracker mới | `server/tracker/jira.ts` + `jira-events.ts` | `contract/tracker.ts:4` (union) + `tracker-poller.ts` |
-| Platform cài server mới | `server-install/platforms/ubuntu-vps.ts:22` | `server-install/index.ts:637` |
 | Route mới | `packages/contract/src/runs.ts` (schema) + `server/validators.ts` | chain vào family ở `server.ts`; `route-parity.test.ts` + `contract-parity.runs.test.ts` (15 file `contract-parity*`) bắt đủ 2 mount point |
 | Trang cockpit mới | `packages/web/src/routes/dashboard/state.ts` | `packages/web/src/routes.tsx` |
 | Provider config file mới | `agent-config/catalog.ts:97 CONFIG_FILES` | catalog đó; model list để riêng ở `core/*-model-catalog.ts` |

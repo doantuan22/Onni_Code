@@ -43,52 +43,9 @@ export function assertOnniHomeWriteIsSandboxed(path: string, env: NodeJS.Process
   );
 }
 
-/**
- * The default server-install instance id. An install with no `--domain` (the
- * original single-cockpit-per-host flow) is this instance, and it keeps the
- * legacy `~/.onni/server.json` path so existing hosts upgrade in place.
- */
-export const DEFAULT_SERVER_INSTANCE = 'default';
-
-/**
- * Turn a public domain into a stable, filesystem- and systemd-safe instance
- * slug — the key that lets one host run several independent cockpits, each for
- * a different domain (nginx site `onni-<slug>`, unit `onni-<slug>.service`,
- * state file `server-instances/<slug>.json`). Lowercased; every run of
- * non-`[a-z0-9]` becomes a single `-`; leading/trailing `-` trimmed. A `.` in a
- * systemd unit name is a type separator, so dots collapse to `-` too. Returns
- * `default` for empty/degenerate input so a bad value can never escape the
- * instance namespace.
- */
-export function instanceSlug(domain: string | undefined | null): string {
-  const slug = String(domain ?? '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || DEFAULT_SERVER_INSTANCE;
-}
-
-/** The directory holding per-domain (named) server-install state files. */
-export function serverInstancesDir(): string {
-  return join(onniHomeDir(), 'server-instances');
-}
-
 /** Per-user Meeting Room state, isolated by ONNI_HOME. */
 export function meetingsDir(): string {
   return join(onniHomeDir(), 'meetings');
-}
-
-/**
- * Host-level record written by `server-install` (spec 2026-07-16-server-installer).
- * The `default` instance keeps the original `~/.onni/server.json`; a named
- * (domain-keyed) instance lives at `~/.onni/server-instances/<slug>.json`, so
- * a second install for a different domain never resumes or clobbers the first.
- * Distinct from the per-user project registry the multi-project workspace keeps
- * inside `~/.onni/config.json` (see `workspaceConfigPath`) — they coexist.
- */
-export function serverStatePath(instance: string = DEFAULT_SERVER_INSTANCE): string {
-  if (instance === DEFAULT_SERVER_INSTANCE) return join(onniHomeDir(), 'server.json');
-  return join(serverInstancesDir(), `${instance}.json`);
 }
 
 /**
@@ -159,17 +116,6 @@ export function expandTilde(path: string, platform: NodeJS.Platform = process.pl
  */
 export function isAbsolutePath(path: string, platform: NodeJS.Platform = process.platform): boolean {
   return (platform === 'win32' ? win32 : posix).isAbsolute(path);
-}
-
-/**
- * Single-writer lock the installer/uninstaller hold for a whole run. Per
- * instance, so installing/uninstalling one cockpit never blocks work on another
- * on the same host. The host-level installer is not concurrency-safe with
- * itself *for the same instance*.
- */
-export function serverLockPath(instance: string = DEFAULT_SERVER_INSTANCE): string {
-  if (instance === DEFAULT_SERVER_INSTANCE) return join(onniHomeDir(), 'server.install.lock');
-  return join(serverInstancesDir(), `${instance}.install.lock`);
 }
 
 /**

@@ -2,15 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import {
-  DEFAULT_SERVER_INSTANCE,
   agentHomePaths,
   onniHomeDir,
   claudeStateFilePath,
-  instanceSlug,
   isAbsolutePath,
-  serverInstancesDir,
-  serverLockPath,
-  serverStatePath,
   workspaceConfigPath,
   workspaceUiStatePath,
 } from './paths.ts';
@@ -34,14 +29,6 @@ describe('paths', () => {
   it('honors the ONNI_HOME override', () => {
     process.env.ONNI_HOME = onniOverride;
     expect(onniHomeDir()).toBe(onniOverride);
-    expect(serverStatePath()).toBe(join(onniOverride, 'server.json'));
-    expect(serverLockPath()).toBe(join(onniOverride, 'server.install.lock'));
-  });
-
-  it('the default instance keeps the legacy un-suffixed paths', () => {
-    process.env.ONNI_HOME = onniOverride;
-    expect(serverStatePath(DEFAULT_SERVER_INSTANCE)).toBe(join(onniOverride, 'server.json'));
-    expect(serverLockPath(DEFAULT_SERVER_INSTANCE)).toBe(join(onniOverride, 'server.install.lock'));
   });
 
   it('workspace config/ui-state live directly under the onni home', () => {
@@ -54,15 +41,6 @@ describe('paths', () => {
     process.env.ONNI_HOME = onniOverride;
     expect(workspaceConfigPath()).toBe(join(onniOverride, 'config.json'));
     expect(workspaceUiStatePath()).toBe(join(onniOverride, 'ui-state.json'));
-  });
-
-  it('a named instance lives under server-instances/, keyed by slug', () => {
-    process.env.ONNI_HOME = onniOverride;
-    expect(serverInstancesDir()).toBe(join(onniOverride, 'server-instances'));
-    expect(serverStatePath('shop-example-com')).toBe(join(onniOverride, 'server-instances', 'shop-example-com.json'));
-    expect(serverLockPath('shop-example-com')).toBe(
-      join(onniOverride, 'server-instances', 'shop-example-com.install.lock'),
-    );
   });
 });
 
@@ -85,20 +63,6 @@ describe('isAbsolutePath', () => {
     expect(isAbsolutePath('/Users/me/repo', 'darwin')).toBe(true);
     expect(isAbsolutePath('C:\\projects\\ProjectName', 'linux')).toBe(false);
     expect(isAbsolutePath('relative/repo', 'darwin')).toBe(false);
-  });
-});
-
-describe('instanceSlug', () => {
-  it('lowercases and turns every non-alnum run (incl. dots) into a single dash', () => {
-    expect(instanceSlug('Shop.Example.COM')).toBe('shop-example-com');
-    expect(instanceSlug('a__b--c')).toBe('a-b-c');
-    expect(instanceSlug('  lead.trail.  ')).toBe('lead-trail');
-  });
-
-  it('degenerate/empty input can never escape the instance namespace', () => {
-    expect(instanceSlug('')).toBe(DEFAULT_SERVER_INSTANCE);
-    expect(instanceSlug(undefined)).toBe(DEFAULT_SERVER_INSTANCE);
-    expect(instanceSlug('.-.-')).toBe(DEFAULT_SERVER_INSTANCE);
   });
 });
 

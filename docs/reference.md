@@ -569,7 +569,6 @@ Useful environment variables:
 | `ONNI_DRY_RUN=1` | Use the bundled mock instead of the real `claude` CLI — the entire cockpit works offline, for demos and development. |
 | `ONNI_API_PORT=<port>` | Pin the cockpit server and Vite development proxy to this port. `npm run dev` otherwise finds a free port and supplies this itself. |
 | `ONNI_REMOTE_AGENT_ACCOUNTS=1` | Allow **Settings → Agent accounts** in a remote/self-hosted cockpit. Enable this only behind an authenticated perimeter: account folders expose absolute host paths and the details view can expose account identity. Remotely added folders are confined to `ONNI_BROWSE_ROOT`, including symlink ancestry. Local desktop actions stay disabled; **Connect** returns the exact login command to run on the host. |
-| `ONNI_INSTANCE_ID` | Internal server-install identity set automatically in generated systemd/launchd services; normally leave unset. It is surfaced additively by `/api/v1/health` for install verification. |
 | `ONNI_AGENT_MODELS_LOCKED=1` | Globally lock each runner to the model configured in its native Claude/Codex/OpenCode settings while keeping runner selection available. Exact `1` also delegates authentication and provider enablement to those native agents, so OnniCode skips its credential probes and provider-disable preferences. Existing OnniCode presets are preserved but ignored, and an environment change requires a restart. The config-file equivalent is `"modelsLocked": true` in global `~/.onni/config.json` or one repository's `.ai/onni/config.json`; config-file locks do not disable provider checks. |
 | `ONNI_APPROVAL_GATE=1` | Select Claude's `acceptEdits` mode. OnniCode has no cockpit permission response channel; by default, unapproved tools are denied without interrupting the run. |
 | `ONNI_CODEX_NETWORK=0` | Run Codex in its network-blocked `workspace-write` sandbox instead of the default full tool access. |
@@ -920,46 +919,17 @@ can slot in the same way.
 ## Remote access (host OnniCode on a server)
 
 OnniCode runs on `localhost` by default. To reach the cockpit from another machine —
-a shared team box, a VPS, your phone — put an **authenticated public front** in
-front of it. The built-in installer does this interactively, per **platform
-strategy**, and never escalates silently: every privileged command is printed
-and verified, and it ends with a real authenticated end-to-end check.
+a shared team box, a VPS, your phone — put an **authenticated public front** (your own
+reverse proxy with TLS and a login, or an authenticated tunnel) in front of it. OnniCode
+has no installer and no login of its own.
 
 ```bash
-onni server-install   --platform ubuntu-vps   # stand it up
-onni server-deploy    --platform ubuntu-vps   # roll out a new version (reload the service)
-onni server-uninstall --platform ubuntu-vps   # reverse it
-
-# host a SECOND cockpit for another domain on the same box (ubuntu-vps):
-onni server-install   --platform ubuntu-vps --domain shop.example.com
+ONNI_REMOTE=1 onni serve --no-open --repo /path/to/repo
 ```
 
-From a source checkout the same commands run as `npm run server-install -- …`,
-`npm run server-deploy -- …` and `npm run server-uninstall -- …`.
-
-On `ubuntu-vps` a single host can run several independent cockpits — add
-`--domain <host>` and each gets its own port, nginx site, login and service; a
-new domain never resumes or clobbers the first install.
-
-**Already running a reverse proxy?** If Dokploy, Coolify, Caddy or your own
-nginx already owns `:80/:443`, OnniCode's would fight it for the ports. Install the
-service only and let your proxy front it:
-
-```bash
-onni server-install --platform ubuntu-vps \
-  --external-proxy --domain onni.example.com --bind-host 172.17.0.1
-```
-
-`--bind-host` is only needed when the proxy runs in a **container** (Traefik
-can't reach the host's loopback); a host-installed proxy uses the `127.0.0.1`
-default. In this mode **your proxy must enforce authentication** — OnniCode has
-none of its own.
-
-| Provider | `--platform` | Public front |
-|----------|--------------|--------------|
-| Ubuntu / Debian VPS | `ubuntu-vps` | nginx + Let's Encrypt HTTPS, htpasswd login, systemd |
-| Ubuntu + existing proxy | `ubuntu-vps --external-proxy` | your Dokploy/Traefik/Caddy front; OnniCode ships the service only |
-| macOS + ngrok | `macosx-ngrok` | ngrok tunnel + `--basic-auth`, launchd |
+`--bind-host <host>` is only needed when the proxy cannot reach loopback (a proxy in a
+container, for example). Never expose that address publicly. `ONNI_AUTH_TOKEN` adds a
+shared-secret gate behind the proxy.
 
 ---
 

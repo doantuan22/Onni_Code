@@ -31,7 +31,6 @@ interface HealthBody {
     tokenUsageMetrics: boolean;
     costMetrics: boolean;
   };
-  instanceId?: string;
 }
 
 describe('GET /api/v1/health — forge + capabilities', () => {
@@ -44,7 +43,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
   const savedHideTokenUsage = process.env.ONNI_HIDE_TOKEN_USAGE;
   const savedHideCost = process.env.ONNI_HIDE_COST;
   const savedDryRun = process.env.ONNI_DRY_RUN;
-  const savedInstanceId = process.env.ONNI_INSTANCE_ID;
 
   beforeEach(() => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-health-'));
@@ -59,7 +57,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
     // Dry-run keeps the forge probe (and the claude check) off the network,
     // so the assertions are deterministic on any machine.
     process.env.ONNI_DRY_RUN = '1';
-    delete process.env.ONNI_INSTANCE_ID;
   });
 
   afterEach(() => {
@@ -79,8 +76,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
     else process.env.ONNI_HIDE_COST = savedHideCost;
     if (savedDryRun === undefined) delete process.env.ONNI_DRY_RUN;
     else process.env.ONNI_DRY_RUN = savedDryRun;
-    if (savedInstanceId === undefined) delete process.env.ONNI_INSTANCE_ID;
-    else process.env.ONNI_INSTANCE_ID = savedInstanceId;
   });
 
   const makeApp = (over: Partial<ServerDeps> = {}) =>
@@ -113,11 +108,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       tokenUsageMetrics: true,
       costMetrics: true,
     });
-  });
-
-  it('includes the installed instance identity when the service supplies one', async () => {
-    process.env.ONNI_INSTANCE_ID = 'install-a';
-    expect((await health()).instanceId).toBe('install-a');
   });
 
   // getRepoInfo needs a resolvable HEAD — an empty commit is enough.

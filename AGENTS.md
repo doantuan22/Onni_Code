@@ -294,6 +294,9 @@ Adding one back needs an owner decision, not a PR.
 - **Parallel variants and the compare view.** `variants` on a run or automation, `/api/v1/groups/*` and
   `/compare/:groupId` are gone. Old runs keep `groupId`/`variant` and list as ordinary tasks; a stored
   preset or automation that carries `variants` still loads and starts one run.
+- **Server installer.** `onni server-install` / `server-deploy` / `server-uninstall`, the VPS and
+  ngrok platform strategies and `ONNI_INSTANCE_ID` are gone. Hosted mode (`ONNI_REMOTE`) stays; the
+  user supplies the authenticated front. Existing `~/.onni/server*.json` files are left on disk.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

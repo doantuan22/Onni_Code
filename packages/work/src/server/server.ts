@@ -1388,7 +1388,6 @@ export function createApp(deps: ServerDeps) {
       // unreadable workspace degrades to `projects: []`.
       projects: workspace.projects,
       bootProject: workspace.bootProject,
-      ...(process.env.ONNI_INSTANCE_ID ? { instanceId: process.env.ONNI_INSTANCE_ID } : {}),
       ...diskHealth(bootRoot),
     };
   };

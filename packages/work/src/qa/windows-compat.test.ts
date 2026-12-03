@@ -7,7 +7,6 @@ import {
   agentHomePaths,
   claudeStateFilePath,
   expandTilde,
-  instanceSlug,
   isAbsolutePath,
 } from '../paths.ts';
 import {
@@ -110,16 +109,6 @@ describe('allocateProjectSlug on Windows-shaped roots', () => {
   it('falls back to a stable slug for a basename no slug can represent', () => {
     expect(allocateProjectSlug(join('C:', '日本語'), [])).toBe('project');
     expect(allocateProjectSlug(join('C:', '---'), [])).toBe('project');
-  });
-});
-
-describe('instanceSlug', () => {
-  it('normalizes a domain into a filesystem- and systemd-safe key', () => {
-    expect(instanceSlug('SHOP.Example.COM')).toBe('shop-example-com');
-    expect(instanceSlug('...')).toBe('default');
-    expect(instanceSlug('')).toBe('default');
-    expect(instanceSlug(undefined)).toBe('default');
-    expect(instanceSlug('a b/c')).toBe('a-b-c');
   });
 });
 

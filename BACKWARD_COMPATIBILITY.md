@@ -40,7 +40,6 @@ keep them stable.
 | `automation <add|create|check|run|list|…>` | Manage automations on a running cockpit. |
 | `runs list` | Read a running cockpit's tasks. |
 | `tracker-connections <list|remove>` , `secrets <list|set|unset>` | Local credentials; `set` reads the value from stdin. |
-| `server-install` / `server-deploy` / `server-uninstall` | Host the cockpit on a VPS (`--platform`, `--domain`, `--external-proxy`, `--bind-host`, `--yes`). |
 | `link [dir] [--use]` / `unlink <id|dir>` | Register a built checkout under `~/.onni/versions` for the desktop shell. |
 | `--help` / `-h` | Usage. Unknown command: prints usage, exit 1. |
 
@@ -186,7 +185,7 @@ containers off a real home. Literal `~/.onni` on every platform.
 | `secrets/` | secrets store | `0700` dir, `0600` files, no symlinks. |
 | `tracker-connections/` | per-project tracker credentials | Parsed into the connection object only — never into `process.env`. |
 | `versions/` | managed engine layout (§6) | |
-| `server.json`, `server-instances/<slug>.json` | `server-install` host records | A named instance per domain never clobbers the default one. |
+| `server.json`, `server-instances/<slug>.json` | written by builds that had `server-install`; no longer read, never deleted | — |
 
 Writes go through `mergeWriteWorkspaceConfig` (read-modify-write, atomic tmp+rename, `0600`) or
 that file's equivalent. A merge-write resolves its path once and uses it for both halves — the

@@ -208,63 +208,6 @@ if (args.join(' ') === 'auth status --json') {
     });
     assert.match(projects.stdout, /fixture-repo/);
     assert.match(projects.stdout, /1 project\(s\)/);
-
-    // server-install / server-uninstall dry-run round-trip. A separate ONNI_HOME
-    // isolates ~/.onni/server.json from the project-registry fixture above;
-    // ONNI_DRY_RUN performs no real sudo.
-    assert.match(help.stdout, /onni server-install/);
-    const serverHome = join(root, 'server-home');
-    const serverEnv = { ...process.env, ONNI_DRY_RUN: '1', ONNI_HOME: serverHome };
-    const serverExec = { cwd: consumerDir, env: serverEnv, timeout: 60_000, maxBuffer: 10 * 1024 * 1024 } as const;
-
-    await execFile(
-      process.execPath,
-      [cliPath, 'server-install', '--platform', 'ubuntu-vps', '--yes', '--repo', fixtureRepo],
-      serverExec,
-    );
-    const state = JSON.parse(await readFile(join(serverHome, 'server.json'), 'utf8')) as {
-      platform: string;
-      installed: boolean;
-      steps: Record<string, unknown>;
-    };
-    assert.equal(state.platform, 'ubuntu-vps', 'server-install records the platform');
-    assert.equal(state.installed, true, 'server-install flips installed=true when all required steps are done');
-    assert.ok(state.steps['nginx-proxy'], 'server-install ran the nginx-proxy step');
-
-    await execFile(
-      process.execPath,
-      [cliPath, 'server-uninstall', '--platform', 'ubuntu-vps', '--yes'],
-      serverExec,
-    );
-    const reversed = JSON.parse(await readFile(join(serverHome, 'server.json'), 'utf8')) as {
-      installed: boolean;
-      steps: Record<string, unknown>;
-    };
-    assert.deepEqual(reversed.steps, {}, 'server-uninstall reverses every step');
-    assert.equal(reversed.installed, false, 'server-uninstall clears installed');
-
-    await execFile(
-      process.execPath,
-      [cliPath, 'server-install', '--platform', 'ubuntu-vps', '--external-proxy', '--yes', '--repo', fixtureRepo],
-      serverExec,
-    );
-    await execFile(
-      process.execPath,
-      [cliPath, 'server-install', '--platform', 'ubuntu-vps', '--yes', '--repo', fixtureRepo],
-      serverExec,
-    );
-    const resumedExternal = JSON.parse(await readFile(join(serverHome, 'server.json'), 'utf8')) as {
-      externalProxy?: boolean;
-      steps: Record<string, unknown>;
-    };
-    assert.equal(resumedExternal.externalProxy, true, 'a flag-less resume preserves external-proxy mode');
-    assert.ok(!resumedExternal.steps['nginx-proxy'], 'a flag-less resume does not add onni-managed nginx');
-
-    // Unknown platform exits non-zero.
-    await assert.rejects(
-      execFile(process.execPath, [cliPath, 'server-install', '--platform', 'nope'], serverExec),
-      'unknown platform should exit 1',
-    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

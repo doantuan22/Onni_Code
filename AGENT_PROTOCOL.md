@@ -41,8 +41,7 @@ type AgentBackend = RunnerId | 'claude-cli';                                 // 
 ```
 
 `RUNNER_IDS` is the tuple every other enumeration derives from — the zod schemas
-(config, run store, workflow steps, the API bodies), the server-install
-"at least one agent CLI" gate, and the CLI-handoff registry. Re-listing the ids
+(config, run store, workflow steps, the API bodies) and the CLI-handoff registry. Re-listing the ids
 by hand is how a runner silently goes missing from one seam (#387 review); use
 `RUNNER_IDS` / `isRunnerId()` instead.
 

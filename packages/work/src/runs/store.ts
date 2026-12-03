@@ -502,9 +502,8 @@ export const runRecordSchema = z.object({
     })
     .optional()
     .catch(undefined),
-  /** Parallel variants (spec 010): tasks sharing a groupId are one group. */
+  /** Written by builds that had parallel variants; read so their queued runs keep a worktree. */
   groupId: z.string().optional(),
-  /** Variant letter within the group — 'A' | 'B' | 'C' (kept as a string). */
   variant: z.string().optional(),
   /** Peak resident memory (bytes) / process count observed across the run's
    *  agent process trees (#348) — written when a session's telemetry ends.

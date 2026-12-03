@@ -6,7 +6,7 @@ import { dispatchIntentSchema, zonedParts } from '@onni/contract';
 import { loadWorkflows } from '../workflows/load.ts';
 import { stepsIssue, type WorkflowDef } from '../workflows/types.ts';
 import type { RunStore } from '../runs/store.ts';
-import { VARIANT_HINTS, type RunManager, type StartRunInput } from '../workflows/run.ts';
+import { type RunManager, type StartRunInput } from '../workflows/run.ts';
 import type { GithubCandidate } from './github-poller.ts';
 import type { ScheduleOccurrence } from './schedule-runner.ts';
 import type { TrackerAutomationCandidate } from './tracker-poller.ts';
@@ -250,9 +250,7 @@ async function launchRuns(
   input: StartRunInput,
 ): Promise<{ runId: string; runIds: string[] }> {
   const { definition, candidate } = options;
-  const runs = (definition.task.variants ?? 1) > 1
-    ? options.manager.startVariants(workflow, input, definition.task.variants ?? 1)
-    : [options.manager.startRun(workflow, input)];
+  const runs = [options.manager.startRun(workflow, input)];
   const provenance = {
     automationId: definition.id,
     automationRevision: definition.revision,
@@ -299,24 +297,20 @@ export async function launchScheduledRun(options: {
     trigger: occurrence.trigger,
     occurrenceAt: occurrence.at,
   };
-  // A second cockpit may have persisted a variant since this store was opened. Read
+  // A second cockpit may have persisted the run since this store was opened. Read
   // under the caller's project lease; never adopt or rewrite the foreign live record.
   const persisted = definition.deferredStart
     ? new Map(options.store.listPersistedRuns().map(run => [run.id, run]))
     : undefined;
-  const runs = definition.deferredStart
-    ? definition.deferredStart.runIds.map((id, index) => {
-        const existing = persisted?.get(id) ?? options.store.getRun(id);
-        if (existing) return existing;
-        const hint = VARIANT_HINTS[['A', 'B', 'C'][index]!];
-        return options.manager.startRun(workflow, { ...input, task: hint ? `${input.task}\n\n${hint}` : input.task,
-          scheduledLaunch: { id, provenance, binding: definition.deferredStart!.binding },
-          ...((definition.task.variants ?? 1) > 1 ? { worktree: true } : {}),
-        }, (definition.task.variants ?? 1) > 1 ? { groupId: definition.id, variant: ['A', 'B', 'C'][index]! } : undefined);
-      })
-    : (definition.task.variants ?? 1) > 1
-      ? options.manager.startVariants(workflow, input, definition.task.variants ?? 1)
-      : [options.manager.startRun(workflow, input)];
+  // An entry half-launched by a build with parallel variants holds several ids; each missing one
+  // still gets its own worktree so the runs never share the checkout.
+  const ids = definition.deferredStart?.runIds;
+  const runs = ids
+    ? ids.map((id) => persisted?.get(id) ?? options.store.getRun(id)
+      ?? options.manager.startRun(workflow, { ...input,
+        ...(ids.length > 1 ? { worktree: true } : {}),
+        scheduledLaunch: { id, provenance, binding: definition.deferredStart!.binding } }))
+    : [options.manager.startRun(workflow, input)];
   for (const run of runs) {
     if (!persisted?.has(run.id)) options.store.updateRun(run.id, { automationTrigger: provenance });
   }
@@ -341,9 +335,7 @@ export async function launchTrackerAutomationRun(options: {
   const { definition, candidate } = options;
   const workflow = await resolveWorkflow(options.root, definition);
   const input = startInput(definition, renderTrackerTask(definition, candidate), options.dispatchEnabled ?? false);
-  const runs = (definition.task.variants ?? 1) > 1
-    ? options.manager.startVariants(workflow, input, definition.task.variants ?? 1)
-    : [options.manager.startRun(workflow, input)];
+  const runs = [options.manager.startRun(workflow, input)];
   const provenance = {
     automationId: definition.id,
     automationRevision: definition.revision,

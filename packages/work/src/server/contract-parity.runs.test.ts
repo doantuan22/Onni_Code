@@ -104,14 +104,8 @@ describe('src/contract/runs.ts matches the runs routes exactly', () => {
     // pinning them here is what stops either drifting into a bespoke payload
     Assert<Exact<z.infer<typeof runRecordSchema>, RunRead200>>,
     Assert<Exact<z.infer<typeof runRecordSchema>, RunUnread200>>,
-    // POST /runs answers 201, and its ×1 branch carries no `usage`
-    Assert<
-      Exact<
-        z.infer<typeof createRunResponseSchema>,
-        | Extract<RunCreate201, { id: string }>
-        | { runs: Extract<RunCreate201, { runs: unknown }>['runs'][number][] }
-      >
-    >,
+    // POST /runs answers 201 with the stored record, which carries no `usage`
+    Assert<Exact<z.infer<typeof createRunResponseSchema>, RunCreate201>>,
     // lifecycle
     Assert<Exact<z.infer<typeof archiveFinishedResponseSchema>, ArchiveFinished200>>,
     Assert<Exact<z.infer<typeof cancelResponseSchema>, Cancel200>>,

@@ -126,12 +126,11 @@ describe('composer starts on the existing scheduler', () => {
   });
   it('an explicit start of an ambiguous launch reuses the recorded run ids instead of minting new ones', async () => {
     const { handle, store, definition, launch } = setup();
-    store.update(definition.id, definition.revision, { ...definition, task: { ...definition.task, variants: 2 } });
-    await new ScheduleRunner({ ...handle, launch: async () => { throw new Error('variant B failed'); } }).fire(store.get(definition.id) as ScheduleAutomationDefinition);
+    await new ScheduleRunner({ ...handle, launch: async () => { throw new Error('launch failed'); } }).fire(store.get(definition.id) as ScheduleAutomationDefinition);
     const failed = store.get(definition.id) as ScheduleAutomationDefinition;
     const recorded = failed.deferredStart!.runIds;
-    expect(recorded).toHaveLength(2);
-    await new ScheduleRunner({ ...handle, deferredRunIds: async () => [recorded[0]!] }).runNow(failed);
+    expect(recorded).toHaveLength(1);
+    await new ScheduleRunner({ ...handle, deferredRunIds: async () => [] }).runNow(failed);
     expect(launch).toHaveBeenCalledTimes(1);
     expect(launch.mock.calls[0]![0].deferredStart!.runIds).toEqual(recorded);
     expect(store.creation('key')).toMatchObject({ outcome: 'launched', runIds: recorded });
@@ -198,9 +197,8 @@ describe('composer starts on the existing scheduler', () => {
   });
 });
 
-it.each(['before', 'partial', 'complete'])('reconciles a real RunManager SIGKILL at the %s persistence boundary without duplicate launch', async boundary => {
+it.each(['before', 'complete'])('reconciles a real RunManager SIGKILL at the %s persistence boundary without duplicate launch', async boundary => {
   const { dir, store, definition, handle, launch } = setup();
-  store.update(definition.id, definition.revision, { ...definition, task: { ...definition.task, variants: 2 } });
   const worker = fileURLToPath(new URL('./__fixtures__/deferred-crash.mjs', import.meta.url));
   // Windows has no SIGKILL: `process.kill(pid, 'SIGKILL')` is TerminateProcess there, which libuv
   // reports as exit code 1 with no signal. Both are the same uncontinuable stop, so the hard-crash
@@ -219,7 +217,7 @@ it.each(['before', 'partial', 'complete'])('reconciles a real RunManager SIGKILL
   const { RunStore } = await import('../runs/store.ts');
   const runs = RunStore.open(dir);
   const persisted = runs.listPersistedRuns();
-  expect(persisted).toHaveLength(boundary === 'before' ? 0 : boundary === 'partial' ? 1 : 2);
+  expect(persisted).toHaveLength(boundary === 'before' ? 0 : 1);
   for (const run of persisted) {
     expect(run.automationTrigger?.automationId).toBe(definition.id);
     expect(run.deferredBinding).toEqual(saved.deferredStart!.binding);
@@ -229,7 +227,7 @@ it.each(['before', 'partial', 'complete'])('reconciles a real RunManager SIGKILL
   expect(launch).not.toHaveBeenCalled();
   if (boundary === 'complete') {
     expect(reopened.get(definition.id)).toBeUndefined();
-    expect(reopened.creation('key')?.runIds).toHaveLength(2);
+    expect(reopened.creation('key')?.runIds).toHaveLength(1);
   } else {
     const ambiguous = reopened.get(definition.id) as ScheduleAutomationDefinition;
     expect(ambiguous.deferredStart).toMatchObject({ status: 'failed', failureKind: 'ambiguous' });
@@ -241,11 +239,11 @@ it.each(['before', 'partial', 'complete'])('reconciles a real RunManager SIGKILL
   runs.flush();
 }, 20_000);
 
-it('held explicit Start missing runs resumes missing variants when hold expires', async () => {
+it('held explicit Start missing runs resumes missing runs when hold expires', async () => {
   const { dir, handle, store, definition, launch } = setup();
   const ids = ['existing-a', 'missing-b'];
   const partial = store.update(definition.id, definition.revision, { ...definition,
-    task: { ...definition.task, variants: 2 }, enabled: false,
+    enabled: false,
     deferredStart: { ...definition.deferredStart!, status: 'failed', failureKind: 'ambiguous', runIds: ids },
   }) as ScheduleAutomationDefinition;
   const held = new ScheduleRunner({ ...handle, deferredRunIds: async () => [ids[0]!], deferredHoldUntil: async () => AT + 60_000 });

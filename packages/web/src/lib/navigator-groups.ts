@@ -7,9 +7,7 @@ export type NavigatorBucket = Omit<QuickListBucket, 'label'> & { label: Navigato
 const ORDER: readonly NavigatorBucketLabel[] = ['Pinned', 'Needs you', 'Running', 'Recent', 'Archived']
 
 function needsYou(row: QuickListRow): boolean {
-  return row.kind === 'run'
-    ? isNavigatorNeedsYou(row.run)
-    : row.members.some(isNavigatorNeedsYou)
+  return isNavigatorNeedsYou(row.run)
 }
 
 /** Apply Navigator's attention groups while retaining the task list's filtering and row ordering. */
@@ -18,7 +16,7 @@ export function groupNavigatorRows(buckets: readonly QuickListBucket[]): Navigat
   const rowByRunId = new Map<string, QuickListRow>()
   for (const bucket of buckets) {
     for (const row of bucket.rows) {
-      if (row.kind === 'run') rowByRunId.set(row.run.id, row)
+      rowByRunId.set(row.run.id, row)
     }
   }
   const push = (label: NavigatorBucketLabel, row: QuickListRow) => {
@@ -43,13 +41,12 @@ export function groupNavigatorRows(buckets: readonly QuickListBucket[]): Navigat
   const needsYouRows = rows.get('Needs you') ?? []
   const promoted = new Set<string>()
   for (const row of needsYouRows) {
-    if (row.kind !== 'run') continue
     let parentId = row.run.dispatch?.parentRunId
     const seen = new Set([row.run.id])
     while (parentId && !seen.has(parentId)) {
       seen.add(parentId)
       const parent = rowByRunId.get(parentId)
-      if (parent?.kind !== 'run') break
+      if (!parent) break
       if (!promoted.has(parentId)) {
         promoted.add(parentId)
         needsYouRows.unshift(parent)
@@ -60,7 +57,7 @@ export function groupNavigatorRows(buckets: readonly QuickListBucket[]): Navigat
   if (promoted.size) {
     for (const [label, bucketRows] of rows) {
       if (label === 'Needs you') continue
-      rows.set(label, bucketRows.filter((row) => row.kind !== 'run' || !promoted.has(row.run.id)))
+      rows.set(label, bucketRows.filter((row) => !promoted.has(row.run.id)))
     }
   }
 

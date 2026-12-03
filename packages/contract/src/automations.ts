@@ -113,12 +113,9 @@ export type AutomationDispatch = z.infer<typeof automationDispatchSchema>;
  * The task a match launches: `POST /runs`' own body minus the two keys an automation owns
  * itself — `task` (the rendered prompt) and `images` — plus the prompt TEMPLATE.
  *
- * Two keys are re-spelled rather than inherited, because the automation schema really does differ
+ * One key is re-spelled rather than inherited, because the automation schema really does differ
  * from the composer's and the contract has to describe the automation route:
  *
- *  - `variants` is the literal union the server's own automation schema accepts (`1 | 2 | 3`),
- *    not the composer's `z.number().int().min(1).max(3)`. Identical values, but only the literal
- *    spelling is assignable to the route's parameter;
  *  - `systemPrompt` carries no `.transform()` here. The composer's trims-to-absent on the way in,
  *    which makes the key REQUIRED (`string | undefined`) on the output side; the automation route
  *    stores and answers it plainly, so it stays optional.
@@ -130,7 +127,6 @@ export const automationTaskSchema = createRunInputBaseSchema
      *  `{{github.labels}}` are substituted per match; GitHub content is appended as untrusted
      *  context, never interpolated into instructions. */
     prompt: z.string(),
-    variants: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     systemPrompt: z.string().optional(),
     dispatch: automationDispatchSchema.optional(),
     /** Where the launched run's worktree forks from (spec 2026-10-06-agentic-e2e-checks Phase 3):

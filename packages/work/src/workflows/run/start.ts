@@ -20,7 +20,6 @@ import { resolveLimits } from '../limits.ts';
 import { isUnattended } from '../unattended.ts';
 import { graphRailSteps } from '../graph.ts';
 import { stepKind, type WorkflowDef } from '../types.ts';
-import { VARIANT_HINTS, VARIANT_LETTERS } from './preparation.ts';
 import type { StartContext } from './internal-types.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import type { StartRunInput } from '../run.ts';
@@ -259,15 +258,14 @@ export async function agentEnvForStep(ctx: StartContext,
 export function startRun(ctx: StartContext,
   workflow: WorkflowDef,
   input: StartRunInput,
-  group?: { groupId: string; variant: string },
 ): RunRecord {
-  if (input.readOnly && !group) {
+  if (input.readOnly) {
     input = { ...input, worktree: false, newBranch: undefined, dispatchIntent: undefined, forkRef: undefined, roster: undefined };
   }
   let oneAndOne = input.roster !== undefined && isOneAndOneRoster(input.roster);
   // Fan-out managers need a branch their workers can fork. One & One deliberately shares the
   // user's checkout, so it must not inherit either the fan-out or composer dispatch override.
-  if (input.roster && (group || !ctx.dispatchEnabled())) {
+  if (input.roster && !ctx.dispatchEnabled()) {
     input = { ...input, roster: undefined };
     oneAndOne = false;
   }
@@ -282,7 +280,7 @@ export function startRun(ctx: StartContext,
       forkRef: undefined,
     };
   }
-  // Sanitize at the manager boundary so CLI runs, workflows, variants, and
+  // Sanitize at the manager boundary so CLI runs, workflows and
   // direct callers cannot bypass the HTTP policy.
   const effectiveInput = {
     ...(agentModelsLocked(ctx.repoRoot) ? { ...input, model: undefined } : input),
@@ -295,7 +293,7 @@ export function startRun(ctx: StartContext,
   };
   const run = ctx.store.createRun({
     id: input.scheduledLaunch?.id,
-    title: makeRunTitle(input.task, workflow, input.images?.length) + (group ? ` (${group.variant})` : ''),
+    title: makeRunTitle(input.task, workflow, input.images?.length),
     workflow: workflow.name,
     task: input.task,
     model: effectiveInput.model,
@@ -304,15 +302,13 @@ export function startRun(ctx: StartContext,
     // so a queued run picks it up at dequeue and every later resume reads the same answer.
     agentProfile: input.agentProfile,
     // Persist autonomy on the record (#489) so the terminal review gate
-    // (`settleSuccess`) and the group-pick winner-park can honor it — mid-run
+    // (`settleSuccess`) can honor it — mid-run
     // auto-nudge reads `input.autonomous` (`execute`), but the record is the
     // only source those after-the-fact consumers have.
     autonomous: input.autonomous === true,
     // Persist the explicit opt-out so queued-run restart recovery and the
     // session Git routes can distinguish it from a removed isolated worktree.
-    worktree: !group && (oneAndOne || (!input.dispatchIntent && !input.forkRef && input.worktree === false)) ? false : undefined,
-    groupId: group?.groupId,
-    variant: group?.variant,
+    worktree: oneAndOne || (!input.dispatchIntent && !input.forkRef && input.worktree === false) ? false : undefined,
     steps: workflow.graph
       ? graphRailSteps(workflow.graph)
       : workflow.steps.map((s) => ({ id: s.id, name: s.name ?? s.id, kind: stepKind(s) })),
@@ -404,25 +400,6 @@ export function startRun(ctx: StartContext,
   ctx.queue.push(run.id);
   void ctx.pump();
   return run;
-}
-
-/**
- * Parallel variants (spec 010): N runs of the same workflow on the same
- * task, sharing a groupId. Variant A gets the task verbatim; B and C get a
- * fixed one-line approach hint appended to the *task input* (not the step
- * template), so diversification works with any workflow. The normal queue
- * applies — with maxParallel=2 a third variant simply waits.
- */
-export function startVariants(ctx: StartContext, workflow: WorkflowDef, input: StartRunInput, count: number): RunRecord[] {
-  const groupId = randomUUID();
-  const variants = Math.min(Math.max(count, 1), VARIANT_LETTERS.length);
-  return VARIANT_LETTERS.slice(0, variants).map(
-    (variant) => {
-      const hint = VARIANT_HINTS[variant];
-      const task = hint ? `${input.task}\n\n${hint}` : input.task;
-      return startRun(ctx, workflow, { ...input, task, worktree: undefined }, { groupId, variant });
-    },
-  );
 }
 
 

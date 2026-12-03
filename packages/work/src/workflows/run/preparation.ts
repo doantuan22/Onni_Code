@@ -286,15 +286,6 @@ export function pastedAttachmentsNote(attachments: PersistedAttachment[], librar
   return { type: 'text', text: pastedAttachmentsText(attachments, libraryDir) };
 }
 
-/** Variant letters + the fixed diversification hints (spec 010). A runs the
- *  task verbatim; B/C get one constant sentence each — zero configuration. */
-export const VARIANT_LETTERS = ['A', 'B', 'C'] as const;
-export const VARIANT_HINTS: Record<string, string | undefined> = {
-  A: undefined,
-  B: 'Approach hint: prefer the minimal, surgical change.',
-  C: 'Approach hint: prefer a thorough, structural approach.',
-};
-
 export const RESTART_CONTINUATION_PROMPT =
   'The onni process restarted while you were working on this task. Read the handoff file (ONNI_HANDOFF_FILE) to recover context, then continue the task from where you left off.';
 

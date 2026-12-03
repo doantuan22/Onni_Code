@@ -16,7 +16,8 @@ export const taskPresetSettingsSchema = z.strictObject({
   runner: runnerSchema.nullable(),
   /** `null` = the configured/default model. */
   model: z.string().trim().min(1).max(200).nullable(),
-  variants: z.number().int().min(1).max(3),
+  /** Saved by builds that had parallel variants. Accepted so the preset still loads; ignored. */
+  variants: z.number().int().min(1).max(3).optional(),
   worktree: z.boolean(),
   newBranch: z.boolean(),
   autonomous: z.boolean(),

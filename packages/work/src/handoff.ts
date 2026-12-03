@@ -183,26 +183,6 @@ export function readHandoff(dataDir: string, runId: string): string {
   }
 }
 
-/**
- * First few non-empty lines under "## Progress log" (spec 010 — the variant
- * comparison columns). Stops at the next `## ` header; '' when there's no
- * Progress log section or it's empty.
- */
-export function handoffProgressExcerpt(text: string, maxLines = 3): string {
-  const marker = '## Progress log';
-  const idx = text.indexOf(marker);
-  if (idx < 0) return '';
-  const lines: string[] = [];
-  for (const line of text.slice(idx + marker.length).split('\n')) {
-    if (line.startsWith('## ')) break;
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    lines.push(trimmed);
-    if (lines.length >= maxLines) break;
-  }
-  return lines.join('\n');
-}
-
 export function deleteHandoff(dataDir: string, runId: string): void {
   try {
     rmSync(handoffPath(dataDir, runId), { force: true });

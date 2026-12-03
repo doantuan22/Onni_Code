@@ -27,8 +27,8 @@ import { optionValues, pickOption, selectValue } from '@/test-utils/app-select'
 
 /**
  * The /new screen against a mocked API: picker data flows (runner hidden on single-backend
- * hosts, model presets switching per runner, variants gated on git), the EXACT submit bodies
- * (workflow vs skill vs variants — the wire contract with POST /api/v1/runs), lastTask
+ * hosts, model presets switching per runner, worktree controls gated on git), the EXACT submit bodies
+ * (workflow vs skill — the wire contract with POST /api/v1/runs), lastTask
  * persistence, draft survival across unmounts, ?skill/?ref prefill, and the suggested chips.
  */
 
@@ -678,7 +678,7 @@ describe('picker data flows', () => {
 
   it('drops a persisted model preset that belongs to another runner', async () => {
     writeDraft({
-      text: '', source: null, runner: 'codex', agentProfile: null, model: 'claude-opus-4-8', variants: 1,
+      text: '', source: null, runner: 'codex', agentProfile: null, model: 'claude-opus-4-8',
       worktree: null, autonomous: null, dispatch: null,
     })
     serve({ health: HEALTH_MULTI, providerStatus: PROVIDERS_MULTI })
@@ -735,25 +735,20 @@ describe('picker data flows', () => {
     })
   })
 
-  it('gates variants on git: no repo → pill disabled with the honest reason, base pill gone', async () => {
+  it('gates the git controls: no repo → base pill gone', async () => {
     serve({ health: HEALTH_NO_GIT, repo: REPO_NO_GIT })
     renderNewTask()
     await pillReady()
-    const pill = document.querySelector('[data-slot="variants-pill"]') as HTMLButtonElement
-    expect(pill.disabled).toBe(true)
-    expect(pill.title).toContain('need a git repository')
     expect(document.querySelector('[data-slot="base-pill"]')).toBeNull()
   })
 
   // #791: health is bound to the boot folder, so a onni booted outside a git repo answered
   // `repo: null` for EVERY project. Reading git state from the project-scoped `/repo` instead is
   // what keeps the worktree controls alive for a git project under a non-git boot root.
-  it('gates variants on the project repo, not the boot folder: boot without git still offers worktrees', async () => {
+  it('gates the git controls on the project repo, not the boot folder: boot without git still offers worktrees', async () => {
     serve({ health: HEALTH_NO_GIT, repo: REPO })
     renderNewTask()
     await pillReady()
-    const pill = document.querySelector('[data-slot="variants-pill"]') as HTMLButtonElement
-    expect(pill.disabled).toBe(false)
     expect(document.querySelector('[data-slot="worktree-toggle"]')).not.toBeNull()
     fireEvent.change(textarea(), { target: { value: 'Fix the composer git detection' } })
     await startTask()
@@ -1191,7 +1186,7 @@ describe('submit', () => {
     // lands in its errored state immediately and the test stays deterministic.
     writeDraft({
       text: '', source: { source: 'skill', ref: 'om-fix' }, runner: null, agentProfile: null, model: null,
-      variants: 1, worktree: null, autonomous: null, dispatch: null,
+      worktree: null, autonomous: null, dispatch: null,
     })
     serve({ createRun: { id: 'run-9' }, uiStateStatus: 404 })
     renderNewTask()
@@ -1341,35 +1336,6 @@ describe('submit', () => {
     fireEvent.change(textarea(), { target: { value: 'Use the environment seed' } })
     await startTask()
     expect(postedBody()).toMatchObject({ workflow: 'quick-task', worktree: false })
-  })
-
-  it('picking a model and ×2 variants rides along; {runs} answer navigates to the FIRST variant', async () => {
-    serve({ createRun: { runs: [{ id: 'v-a' }, { id: 'v-b' }] } })
-    renderNewTask()
-    await pillReady()
-
-    fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
-    let options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((o) => o.textContent?.includes('sonnet')) as HTMLElement)
-    await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
-
-    fireEvent.pointerDown(document.querySelector('[data-slot="variants-pill"]') as HTMLElement)
-    options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((o) => o.textContent?.includes('×2')) as HTMLElement)
-    await waitFor(() =>
-      expect((document.querySelector('[data-slot="variants-pill"]') as HTMLElement).textContent).toContain('×2'),
-    )
-
-    fireEvent.change(textarea(), { target: { value: 'Race two attempts' } })
-    await startTask()
-
-    expect(postedBody()).toEqual({
-      task: 'Race two attempts',
-      workflow: 'quick-task',
-      model: 'sonnet',
-      variants: 2,
-    })
-    await waitFor(() => expect(location()).toBe('/tasks/v-a'))
   })
 
   it('shows a locked native default but omits it from the direct run request', async () => {
@@ -2662,7 +2628,7 @@ it.each([
 
 it('restores a frozen schedule from tab storage before a bookmarklet can start another task', async () => {
   const frozen = {
-    task: { task: 'Original task', workflow: 'quick-task', runner: 'claude', variants: 3 },
+    task: { task: 'Original task', workflow: 'quick-task', runner: 'claude' },
     start: { kind: 'usage-reset' },
     previewRevision: 'original-revision',
     idempotencyKey: 'b76aee2a-0067-4410-bfd1-67096e0e6a14',
@@ -2792,7 +2758,7 @@ describe('Task settings panel on /new', () => {
     expect(document.querySelector('#task-settings-advanced-body')).not.toBeNull()
   })
 
-  it('applies Quick over a hand-tuned run: one variant, isolated worktree, autonomous off, workspace limits', async () => {
+  it('applies Quick over a hand-tuned run: isolated worktree, autonomous off, workspace limits', async () => {
     await ready()
     fireEvent.click(autonomousToggle())
     await waitFor(() => expect(autonomousToggle().getAttribute('aria-checked')).toBe('true'))
@@ -2807,7 +2773,7 @@ describe('Task settings panel on /new', () => {
     expect(summary('limits')?.textContent).toBe('limits: default')
     expect(presetButton('Quick').textContent).not.toContain('(modified)')
     await waitFor(() => expect(readDraft().presetId).toBe('builtin-quick'))
-    expect(readDraft()).toMatchObject({ variants: 1, worktree: true, autonomous: false })
+    expect(readDraft()).toMatchObject({ worktree: true, autonomous: false })
     expect(readDraft().limits).toBeUndefined()
   })
 
@@ -2860,7 +2826,7 @@ describe('Task settings panel on /new', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Run as manager–worker' }))
 
     // On: the manager and worker settings are on screen — no popover to open — and the fields
-    // the server would override (agent, model, variants) are gone rather than left to mislead.
+    // the server would override (agent, model) are gone rather than left to mislead.
     await waitFor(() => expect(document.querySelector('[data-slot="roster-editor"]')).not.toBeNull())
     expect(screen.getByLabelText('Manager backend')).not.toBeNull()
     expect(screen.getByLabelText('Worker 1 backend')).not.toBeNull()
@@ -2868,7 +2834,6 @@ describe('Task settings panel on /new', () => {
     expect(slot('single-agent')?.getAttribute('data-active')).toBe('false')
     expect(slot('single-agent-replaced')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Model' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Parallel variants' })).toBeNull()
 
     // A manager's workers fork its commits, so the checkout cannot be edited directly.
     expect(directOption().disabled).toBe(true)

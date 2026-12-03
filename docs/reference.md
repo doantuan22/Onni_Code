@@ -87,9 +87,6 @@ Five moves that make the cockpit worth the browser tab:
   is *paused* — freeing its tree so the queue keeps advancing — and resumes on
   demand. Event logs are append-only NDJSON and streamed rather than re-serialized,
   and live UI deltas are coalesced so they never hit disk.
-- 🪞 **Parallel variants (×2 / ×3).** Run the same task as competing agents in
-  separate worktrees, then compare their diffs side by side and **pick** one —
-  the losers are archived and their worktrees cleaned up.
 - 🧹 **Bounded worktree disk.** Each task runs in its own full checkout, so a busy
   cockpit would otherwise grow without limit. OnniCode keeps only the last
   `worktreeRetention` **finished** worktrees on disk (default **10**; `0` =
@@ -125,7 +122,7 @@ the WebSocket bus:
 | **Workflows** | Build a workflow as a node graph, or let the planner draft one from a description; save it as YAML (a plain stack of skills stays in the portable `skills:` form), import/export, or delete. Built-ins always come back. |
 | **Settings** | Appearance (dark/light theme, accent, density), agent backends, notifications, and the skills catalog. |
 
-**Scheduled-start recovery:** a creation-key replay does not create another schedule, and the scheduler reconciles retained run records before retrying a partial start. This is not a global exactly-once execution guarantee: independent cockpits can recover the same queued run, and **Start missing runs** can recreate a variant whose record was deleted manually or by retention. Check existing work before retrying; **Dismiss** closes an ambiguous entry without starting work.
+**Scheduled-start recovery:** a creation-key replay does not create another schedule, and the scheduler reconciles retained run records before retrying a partial start. This is not a global exactly-once execution guarantee: independent cockpits can recover the same queued run, and **Start missing runs** can recreate a run whose record was deleted manually or by retention. Check existing work before retrying; **Dismiss** closes an ambiguous entry without starting work.
 
 ### Task workspace
 
@@ -156,7 +153,7 @@ editor to the complete panel; the settings button opens the complete panel direc
   own task preset, then rename or delete it; a changed preset shows `(modified)` with **Restore**.
   User presets live in `~/.onni/config.json` (`taskPresets`). Legacy Manager–Worker presets appear here
   read-only; a task preset with the same name wins.
-- **Who works** — Agent, Model, Variants, and the Manager–Worker roster.
+- **Who works** — Agent, Model, and the Manager–Worker roster.
 - **Where it runs** — a two-state choice, *Isolated worktree* or *Edit my checkout directly*, plus New
   branch and Base branch. The default is the isolated worktree; change it under Settings → Resources →
   New task defaults → *Use a worktree by default*. Autonomous runs must use an isolated worktree, so
@@ -915,9 +912,6 @@ steps:
     onFail: { retry: implement, max: 2 }
 ```
 
-Parallel variants (×2/×3) of one task share that task's backend — mixing
-happens per task and per step, not inside a variant group.
-
 The seam is deliberately small: a backend is one class implementing the
 `AgentRunner` interface (`packages/work/src/core/agent-runner.ts`) that turns a prompt into
 a stream of normalized events. Other CLIs — pi, aider, whatever ships next —
@@ -1120,7 +1114,7 @@ Saving scripts does not execute them.
 
 Setup also runs when Continue recreates a reclaimed directory. Continuing in an
 already prepared directory does not repeat setup. Cleanup covers explicit
-worktree removal, task deletion, retention/Reclaim now, discarded variants, and
+worktree removal, task deletion, retention/Reclaim now, and
 known managed orphans. Finishing or archiving a task alone runs neither list;
 non-Git and worktree-disabled tasks run neither list. Retention keeps its original
 branch-preserving scope even when cleanup is forced. A failed cleanup may leave

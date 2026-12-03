@@ -327,12 +327,7 @@ function WorkspaceHostPane({
             }}
             onStarted={(created) => {
               const runPath = startedRunPath(created)
-              const firstRun = 'runs' in created ? created.runs[0] : created
-              if (firstRun === undefined) {
-                void navigate(runPath)
-                return
-              }
-              update((current) => promoteDraft(current, pane.paneId, firstRun.id))
+              update((current) => promoteDraft(current, pane.paneId, created.id))
               clearStartedDraft(scopeProjectId, pane.draftId)
               void navigate(runPath)
             }}

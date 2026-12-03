@@ -20,7 +20,6 @@ import { lazyRoute } from './lib/lazy-route'
 import { bareRootLanding, locationToRestore, readStoredLastLocation } from './lib/last-location'
 import { Navigate as ScopedNavigate, stripProjectPrefix } from './lib/project-router'
 import { AutomationsLoading } from './routes/automations/automations-loading'
-import { CompareLoading } from './routes/compare-loading'
 import { GithubLoading } from './routes/github/github-loading'
 import { NotFoundRoute } from './routes/not-found'
 import { RepoGitLoading } from './routes/repo-git/repo-git-loading'
@@ -45,12 +44,6 @@ const GlobalTasksRoute = lazyRoute(() =>
 // Dashboard charts, drag controls and exports are paid for only on this route.
 const DashboardRoute = lazyRoute(() =>
   import('./routes/dashboard').then((m) => ({ default: m.DashboardRoute })),
-)
-
-/** Lazy for the same reason: the compare view renders Progress excerpts through Streamdown and
- *  full diffs through the Shiki singleton — thread-chunk weight the home screen must not pay. */
-const CompareVariantsRoute = lazyRoute(() =>
-  import('./routes/compare-variants').then((m) => ({ default: m.CompareVariantsRoute })),
 )
 
 const TaskCommitsRoute = lazyRoute(() =>
@@ -330,7 +323,6 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/tasks', pageLabel: 'All tasks' },
   { pattern: '/dashboard', pageLabel: 'Dashboard' },
   { pattern: '/new', pageLabel: 'New task' },
-  { pattern: '/compare/:groupId', pageLabel: 'Compare' },
   { pattern: '/git/*', pageLabel: 'Git' },
   { pattern: '/github/*', pageLabel: 'GitHub' },
   { pattern: '/tracker/*', pageLabel: 'Tracker' },
@@ -465,14 +457,6 @@ export const AppRoutes = memo(function AppRoutes() {
           element={
             <Suspense fallback={<GitTabLoading tab="changes" />}>
               <TaskCommitsRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="compare/:groupId"
-          element={
-            <Suspense fallback={<CompareLoading />}>
-              <CompareVariantsRoute />
             </Suspense>
           }
         />

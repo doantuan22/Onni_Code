@@ -7,7 +7,6 @@ import {
   capBuckets,
   groupRuns,
   compareIsoDesc,
-  groupTitle,
   lastActivityAt,
   listCounts,
   queuePositions,
@@ -43,7 +42,7 @@ function shape(buckets: QuickListBucket[]): string[] {
   return buckets.map(
     (bucket) =>
       `${bucket.label}: ${bucket.rows
-        .map((row) => (row.kind === 'group' ? `[${row.members.map((m) => m.variant).join('')}]` : row.run.id))
+        .map((row) => row.run.id)
         .join(', ')}`
   )
 }
@@ -54,13 +53,6 @@ function rowsOf(buckets: QuickListBucket[], index = 0) {
   const bucket = buckets[index]
   if (!bucket) throw new Error(`no bucket at ${index}`)
   return bucket.rows
-}
-
-/** The one group row a test expects, narrowed. */
-function groupRow(buckets: QuickListBucket[], index = 0) {
-  const row = rowsOf(buckets)[index]
-  if (!row || row.kind !== 'group') throw new Error('expected a group row')
-  return row
 }
 
 describe('bucketOf', () => {
@@ -287,20 +279,6 @@ describe('refPrefixMatches', () => {
   })
 })
 
-describe('groupTitle', () => {
-  it.each([
-    ['Add skills autocomplete (A)', 'Add skills autocomplete'],
-    ['Add skills autocomplete (C)', 'Add skills autocomplete'],
-    ['Add skills autocomplete', 'Add skills autocomplete'],
-    // Only the server's own ` (A)`…` (C)` suffix — a title that happens to end in parentheses
-    // keeps them.
-    ['Bump zod to v4 (draft)', 'Bump zod to v4 (draft)'],
-    ['Rename the (D) flag', 'Rename the (D) flag'],
-  ])('%s → %s', (title, expected) => {
-    expect(groupTitle(run({ title }))).toBe(expected)
-  })
-})
-
 describe('groupRuns', () => {
   it('emits the buckets in the mockup order, and omits empty ones', () => {
     const runs = [
@@ -343,79 +321,6 @@ describe('groupRuns', () => {
       ['q1', 1],
       ['q2', 2],
     ])
-  })
-
-  describe('variant groups (spec 010)', () => {
-    const group = (over: Partial<RunRecord>[]): RunRecord[] =>
-      over.map((o) => run({ groupId: 'g1', title: 'Add autocomplete (X)', ...o }))
-
-    it('collapses a groupId into one tile, members ordered by letter', () => {
-      const runs = group([
-        { id: 'b', variant: 'B', status: 'running', title: 'Add autocomplete (B)' },
-        { id: 'c', variant: 'C', status: 'running', title: 'Add autocomplete (C)' },
-        { id: 'a', variant: 'A', status: 'running', title: 'Add autocomplete (A)' },
-      ])
-      const buckets = groupRuns(runs, 'active')
-      expect(shape(buckets)).toEqual(['Working: [ABC]'])
-
-      const row = groupRow(buckets)
-      expect(row.groupId).toBe('g1')
-      // The shared title, without any variant's suffix.
-      expect(row.title).toBe('Add autocomplete')
-      expect(row.members).toHaveLength(3)
-    })
-
-    it('places the tile where its best-ranked member would sit — the group moves as a unit', () => {
-      const runs = [
-        ...group([
-          { id: 'a', variant: 'A', status: 'running', title: 'Add autocomplete (A)' },
-          { id: 'b', variant: 'B', status: 'waiting', title: 'Add autocomplete (B)' },
-        ]),
-        run({ id: 'other', status: 'running' }),
-      ]
-      // B is waiting, so the whole tile is under "Needs you" — it does not tear in half with A
-      // left behind under Working.
-      expect(shape(groupRuns(runs, 'active'))).toEqual(['Needs you: [AB]', 'Working: other'])
-    })
-
-    it('renders a lone survivor as a plain row, not a one-member group', () => {
-      // What the "pick a winner" flow leaves behind: the winner keeps its groupId forever.
-      const runs = group([{ id: 'winner', variant: 'A', status: 'done', title: 'Add autocomplete (A)' }])
-      expect(shape(groupRuns(runs, 'active'))).toEqual(['Recent: winner'])
-    })
-
-    it('does not pull members across the view filter', () => {
-      const runs = group([
-        { id: 'a', variant: 'A', status: 'done', title: 'Add autocomplete (A)' },
-        { id: 'b', variant: 'B', status: 'done', title: 'Add autocomplete (B)', archived: true },
-      ])
-      // One active member left → a plain row, and the archived one is not smuggled into its tile.
-      expect(shape(groupRuns(runs, 'active'))).toEqual(['Recent: a'])
-      expect(shape(groupRuns(runs, 'archived'))).toEqual(['Archived: b'])
-    })
-
-    it('emits each group once, however many members it has', () => {
-      const runs = [
-        ...group([
-          { id: 'a', variant: 'A', status: 'done', title: 'Add autocomplete (A)' },
-          { id: 'b', variant: 'B', status: 'done', title: 'Add autocomplete (B)' },
-          { id: 'c', variant: 'C', status: 'done', title: 'Add autocomplete (C)' },
-        ]),
-      ]
-      expect(rowsOf(groupRuns(runs, 'active'))).toHaveLength(1)
-    })
-
-    it('keeps separate groups separate', () => {
-      const runs = [
-        run({ id: 'a1', groupId: 'g1', variant: 'A', status: 'running', title: 'One (A)' }),
-        run({ id: 'a2', groupId: 'g1', variant: 'B', status: 'running', title: 'One (B)' }),
-        run({ id: 'b1', groupId: 'g2', variant: 'A', status: 'running', title: 'Two (A)' }),
-        run({ id: 'b2', groupId: 'g2', variant: 'B', status: 'running', title: 'Two (B)' }),
-      ]
-      const rows = rowsOf(groupRuns(runs, 'active'))
-      expect(rows).toHaveLength(2)
-      expect(rows.map((row) => (row.kind === 'group' ? row.title : row.run.id))).toEqual(['One', 'Two'])
-    })
   })
 
   it('handles an empty list', () => {
@@ -571,17 +476,6 @@ describe('pinned tasks (#935)', () => {
 
     it('omits the bucket entirely when nothing is pinned', () => {
       expect(shape(groupRuns([run({ id: 'done', status: 'done' })], 'active'))).toEqual(['Recent: done'])
-    })
-
-    it('lifts a whole variant tile when any member is pinned', () => {
-      // The existing best-ranked-member rule, applied to the new bucket: the tile moves as a
-      // unit rather than tearing in half across Pinned and Recent.
-      const runs = [
-        run({ id: 'a', groupId: 'g1', variant: 'A', status: 'done' }),
-        pinned({ id: 'b', groupId: 'g1', variant: 'B', status: 'done' }),
-        run({ id: 'other', status: 'done' }),
-      ]
-      expect(shape(groupRuns(runs, 'active'))).toEqual(['Pinned: [AB]', 'Recent: other'])
     })
   })
 

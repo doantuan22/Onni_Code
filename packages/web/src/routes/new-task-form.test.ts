@@ -319,7 +319,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
       model: '',
       runner: 'claude',
       defaultRunner: 'claude',
-      variants: 1,
       images: [],
     })
     expect(body).toEqual({
@@ -327,7 +326,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
       workflow: 'quick-task',
       model: undefined,
       runner: undefined,
-      variants: undefined,
       images: undefined,
     })
     // What actually goes over the wire: the undefineds vanish.
@@ -337,7 +335,7 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
   it('newBranch rides only an in-place single run (spec 2026-10-19-repo-git-sync)', () => {
     const base = { task: 't', source: null, model: '', runner: 'claude' as const, defaultRunner: 'claude' as const, images: [] }
     const wire = (opts: Partial<Parameters<typeof buildCreateRunBody>[0]>) =>
-      JSON.parse(JSON.stringify(buildCreateRunBody({ ...base, variants: 1, ...opts })))
+      JSON.parse(JSON.stringify(buildCreateRunBody({ ...base, ...opts })))
     expect(wire({ worktree: false, newBranch: true, branch: ' feat/x ' })).toMatchObject({
       worktree: false,
       newBranch: true,
@@ -345,7 +343,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
     })
     expect(wire({ worktree: false, newBranch: true, branch: '' })).not.toHaveProperty('branch')
     expect(wire({ worktree: true, newBranch: true, branch: 'feat/x' })).not.toHaveProperty('newBranch')
-    expect(wire({ worktree: false, newBranch: true, variants: 2 })).not.toHaveProperty('newBranch')
   })
 
   it('NO source → the built-in quick-task, because the route demands workflow XOR steps', () => {
@@ -355,7 +352,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
       model: '',
       runner: 'claude',
       defaultRunner: 'claude',
-      variants: 1,
       images: [],
     })
     // Byte-identical to picking quick-task by hand — which is why the picker stopped offering
@@ -370,7 +366,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
       model: 'sonnet',
       runner: 'claude',
       defaultRunner: 'codex',
-      variants: 1,
       images: [],
     })
     expect(JSON.parse(JSON.stringify(body))).toEqual({
@@ -392,7 +387,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
       modelsLocked: true,
       runner: 'claude' as const,
       defaultRunner: 'claude' as const,
-      variants: 1,
       images: [],
     }
     expect(buildCreateRunBody(opts).model).toBeUndefined()
@@ -402,7 +396,7 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
   it('omits runner when the chosen connected runner equals the server default', () => {
     const body = buildCreateRunBody({
       task: 't', source: { source: 'workflow', ref: 'quick-task' }, model: '',
-      runner: 'codex', defaultRunner: 'codex', variants: 1, images: [],
+      runner: 'codex', defaultRunner: 'codex', images: [],
     })
     expect(body.runner).toBeUndefined()
   })
@@ -410,7 +404,7 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
   it('keeps an explicit runner pick even when it equals the default snapshot', () => {
     const body = buildCreateRunBody({
       task: 't', source: { source: 'workflow', ref: 'quick-task' }, model: '',
-      runner: 'codex', runnerExplicit: true, defaultRunner: 'codex', variants: 1, images: [],
+      runner: 'codex', runnerExplicit: true, defaultRunner: 'codex', images: [],
     })
     expect(body.runner).toBe('codex')
   })
@@ -418,35 +412,29 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
   it('sends a connected fallback that differs from the server default, even when it is the only choice', () => {
     const body = buildCreateRunBody({
       task: 't', source: { source: 'workflow', ref: 'quick-task' }, model: '',
-      runner: 'codex', defaultRunner: 'claude', variants: 1, images: [],
+      runner: 'codex', defaultRunner: 'claude', images: [],
     })
     expect(body.runner).toBe('codex')
   })
 
-  it('worktree=false is sent only for a single run; on/variants keep it implicit', () => {
+  it('worktree=false is sent; the default keeps it implicit', () => {
     const off = buildCreateRunBody({
       task: 't', source: { source: 'skill', ref: 'om-review' }, model: '',
-      runner: 'claude', defaultRunner: 'claude', variants: 1, images: [], worktree: false,
+      runner: 'claude', defaultRunner: 'claude', images: [], worktree: false,
     })
     expect(off.worktree).toBe(false)
     // Default (on) never sends the flag.
     const on = buildCreateRunBody({
       task: 't', source: { source: 'skill', ref: 'om-review' }, model: '',
-      runner: 'claude', defaultRunner: 'claude', variants: 1, images: [], worktree: true,
+      runner: 'claude', defaultRunner: 'claude', images: [], worktree: true,
     })
     expect(on.worktree).toBeUndefined()
-    // Variants always isolate — worktree=false is ignored.
-    const variant = buildCreateRunBody({
-      task: 't', source: { source: 'skill', ref: 'om-review' }, model: '',
-      runner: 'claude', defaultRunner: 'claude', variants: 2, images: [], worktree: false,
-    })
-    expect(variant.worktree).toBeUndefined()
   })
 
   it('dispatch rides only when the toggle is on — the bare `{}` included (spec 2026-09-10-dispatch)', () => {
     const base = {
       task: 't', source: null, model: '',
-      runner: 'claude' as const, defaultRunner: 'claude' as const, variants: 1, images: [],
+      runner: 'claude' as const, defaultRunner: 'claude' as const, images: [],
     }
     // Off / never touched: no key at all — its PRESENCE is what the server keys the dispatch
     // prompt and the forced worktree off.
@@ -462,10 +450,9 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
 
   it('sanitizes One & One at the wire boundary even when stale controls contradict it', () => {
     const roster = { mode: 'one-and-one' as const, manager: { runner: 'claude' as const }, workers: [{ runner: 'codex' as const, role: '', maxConcurrent: 1 }] }
-    const body = buildCreateRunBody({ task: 'pair', source: null, model: '', runner: 'claude', variants: 3, images: [], roster, worktree: true, newBranch: true, branch: 'stale', dispatch: {}, readOnly: true, managerFullAccess: true })
+    const body = buildCreateRunBody({ task: 'pair', source: null, model: '', runner: 'claude', images: [], roster, worktree: true, newBranch: true, branch: 'stale', dispatch: {}, readOnly: true, managerFullAccess: true })
     const wire = JSON.parse(JSON.stringify(body))
     expect(wire).toMatchObject({ roster, worktree: false })
-    expect(wire).not.toHaveProperty('variants')
     expect(wire).not.toHaveProperty('newBranch')
     expect(wire).not.toHaveProperty('branch')
     expect(wire).not.toHaveProperty('dispatch')
@@ -473,26 +460,21 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
     expect(wire).not.toHaveProperty('managerFullAccess')
   })
 
-  it('variants > 1 and images ride along; ×1 and no images are omitted', () => {
+  it('images ride along', () => {
     const body = buildCreateRunBody({
       task: 't', source: { source: 'workflow', ref: 'quick-task' }, model: '',
-      runner: 'claude', defaultRunner: 'claude', variants: 3,
+      runner: 'claude', defaultRunner: 'claude',
       images: [{ mediaType: 'image/png', data: 'aGk=' }],
     })
-    expect(body.variants).toBe(3)
     expect(body.images).toEqual([{ mediaType: 'image/png', data: 'aGk=' }])
   })
 })
 
-describe('startedRunPath (legacy handleStarted: select the first run)', () => {
+describe('startedRunPath', () => {
   const record = { id: 'r1' } as never
 
-  it('×1: the created run’s thread', () => {
+  it('opens the created run’s thread', () => {
     expect(startedRunPath(record)).toBe('/tasks/r1')
-  })
-
-  it('×2/×3: the FIRST variant’s thread', () => {
-    expect(startedRunPath({ runs: [{ id: 'v-a' }, { id: 'v-b' }] as never })).toBe('/tasks/v-a')
   })
 })
 
@@ -530,14 +512,12 @@ describe('buildAutomationTask', () => {
       model: 'opus',
       runner: 'claude',
       defaultRunner: 'claude',
-      variants: 2,
       images: [{ mediaType: 'image/png', data: 'ignored' }],
       autonomous: true,
     })).toEqual({
       prompt: 'Review {{github.url}}',
       steps: [{ id: 'task', name: 'om-code-review', skill: 'om-code-review', prompt: '{{task}}' }],
       model: 'opus',
-      variants: 2,
       autonomous: true,
     })
   })
@@ -546,12 +526,11 @@ describe('buildAutomationTask', () => {
 describe('trunk-based projects (spec 2026-10-20-trunk-based-projects)', () => {
   const base = { task: 'x', source: null, model: '', runner: 'claude' as const, defaultRunner: 'claude' as const, images: [] }
   const wire = (opts: Partial<Parameters<typeof buildCreateRunBody>[0]>) =>
-    JSON.parse(JSON.stringify(buildCreateRunBody({ ...base, variants: 1, ...opts })))
+    JSON.parse(JSON.stringify(buildCreateRunBody({ ...base, ...opts })))
 
   it('sends an Ask task as readOnly, with no worktree or branch keys', () => {
     expect(wire({ readOnly: true, worktree: false, newBranch: true })).toEqual({ task: 'x', workflow: 'quick-task', readOnly: true })
-    // Variants and dispatch always isolate, so they win over Ask.
-    expect(wire({ readOnly: true, variants: 2 })).not.toHaveProperty('readOnly')
+    // Dispatch always isolates, so it wins over Ask.
     expect(wire({ readOnly: true, dispatch: {} })).not.toHaveProperty('readOnly')
   })
 

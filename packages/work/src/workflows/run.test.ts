@@ -255,32 +255,6 @@ describe('RunManager directional usage accounting', () => {
   });
 });
 
-it('parallel variants ignore a worktree opt-out and retain isolated mode', async () => {
-  const repoRoot = mkdtempSync(join(tmpdir(), 'onni-variant-isolation-'));
-  const store = RunStore.open(join(repoRoot, '.ai/onni'));
-  const manager = new RunManager(store, repoRoot, {
-    semaphore: new WorkspaceSemaphore({ initial: { maxParallel: 0 } }),
-  });
-  try {
-    const records = manager.startVariants(
-      {
-        name: 'quick-task',
-        description: 'x',
-        source: 'built-in',
-        steps: [{ id: 'work', name: 'Work', prompt: '{{task}}' }],
-      },
-      { task: 'compare approaches', worktree: false },
-      2,
-    );
-
-    expect(records.map((record) => record.worktree)).toEqual([undefined, undefined]);
-  } finally {
-    manager.dispose();
-    store.flush();
-    await removeTempDir(repoRoot);
-  }
-});
-
 /**
  * Turn-end bookkeeping (#389, task auto-naming spec) against a REAL fixture
  * repo: `recordTurnEnd` is the exact method both agent-event paths fire on

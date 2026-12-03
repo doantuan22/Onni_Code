@@ -90,7 +90,6 @@ import type {
   GithubMergeResponse,
   GithubPrMergeStateResponse,
   GithubPrChangesData,
-  GroupResponse,
   HealthResponse,
   AgentUsageResponse,
   HostUsage,
@@ -108,7 +107,6 @@ import type {
   OpenTargetsResponse,
   ParsedWorkflow,
   PatchRunInput,
-  PickVariantResponse,
   PlanResponse,
   PairAcceptInput,
   PairDecision,
@@ -1367,18 +1365,6 @@ export function runFileRawUrl(id: string, path: string, rev?: string): string {
   return apiPath(runPath(id, `/files?path=${encodeURIComponent(path)}&raw=1${at}`))
 }
 
-/** The variant-compare data (spec 010): one entry per variant of the group, with the legacy
- *  `git diff --stat` text and the handoff Progress excerpt. 404 for an unknown group. */
-export async function getGroup(groupId: string, opts?: ReadOptions): Promise<GroupResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].groups[':groupId'].$get(
-      { param: { projectId: queryScope(), groupId: encodeURIComponent(groupId) } },
-      init(opts),
-    ),
-    `/groups/${encodeURIComponent(groupId)}`,
-  )
-}
-
 // ---- workspace mutations ------------------------------------------------------------------
 
 /**
@@ -1545,7 +1531,6 @@ export async function updateProject(
 
 // ---- run mutations ------------------------------------------------------------------------
 
-/** ×1 answers the run record; ×2/×3 answers `{ runs }` — narrow on `'runs' in result`. */
 export async function createRun(input: CreateRunInput): Promise<CreateRunResponse> {
   return unwrap(
     await onni.api.v1.p[':projectId'].runs.$post({ param: { projectId: queryScope() }, json: input }),
@@ -1877,19 +1862,6 @@ export async function clearProjectData(projectId: string, confirm: string): Prom
       json: { confirm },
     }),
     '/project-data/clear',
-  )
-}
-
-/** "Pick this one" (spec 010): the winner rests at `review` for the gate; the losers are
- *  cancelled if alive, archived, and their worktrees + branches removed. 409 while the picked
- *  variant is still active — the server's words come back verbatim in the ApiError. */
-export async function pickVariant(groupId: string, runId: string): Promise<PickVariantResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].groups[':groupId'].pick.$post({
-      param: { projectId: queryScope(), groupId: encodeURIComponent(groupId) },
-      json: { runId },
-    }),
-    `/groups/${encodeURIComponent(groupId)}/pick`,
   )
 }
 

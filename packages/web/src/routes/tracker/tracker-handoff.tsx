@@ -72,8 +72,7 @@ export function TrackerHandoff({ item, workflows, skills, selection, onSelection
       { instruction, supplemental, acknowledgeLoss },
     )),
     onSuccess: (created) => {
-      const run = 'runs' in created ? created.runs[0] : created
-      setQueued(run?.id ?? null)
+      setQueued(created.id)
       void queryClient.invalidateQueries({ queryKey: queryKeys.runs.all })
       toast(t('Added {id} to the queue', { id: item.id }))
     },

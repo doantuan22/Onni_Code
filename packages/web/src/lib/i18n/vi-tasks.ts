@@ -68,7 +68,6 @@ export const viTasks: Record<string, string> = {
     '“{label}” vẫn đang chạy. Đóng tab sẽ dừng tiến trình đó và mọi thứ nó đã khởi động.',
   "“{name}” is the task's unsaved arrangement — pick another.":
     '“{name}” là cách sắp xếp chưa lưu của nhiệm vụ — hãy chọn bố cục khác.',
-  '(no progress notes)': '(không có ghi chú tiến độ)',
   '{account} (removed)': '{account} (đã xoá)',
   '{action} {column} column': 'cột {action} {column}',
   '{column} · {action} column': '{column} · cột {action}',
@@ -100,9 +99,6 @@ export const viTasks: Record<string, string> = {
   '{count} tool calls': '{count} lệnh gọi công cụ',
   '{count} tools': '{count} công cụ',
   '{count} updates — Show': '{count} cập nhật — Hiện',
-  '{count} variants finished': '{count} biến thể đã xong',
-  '{count} variants of the same task, each in its own worktree — pick the diff you want to keep. The others are cancelled and archived, their worktrees and branches removed.':
-    '{count} biến thể của cùng một nhiệm vụ, mỗi biến thể trong worktree riêng — hãy chọn diff bạn muốn giữ. Các biến thể còn lại sẽ bị huỷ và lưu trữ, worktree và branch của chúng sẽ bị xoá.',
   '{day}, {date}': '{day}, {date}',
   '{hint} (served as {identity})': '{hint} (chạy dưới danh tính {identity})',
   '{kind} · step {position} of {total}': '{kind} · bước {position} trên {total}',
@@ -195,8 +191,6 @@ export const viTasks: Record<string, string> = {
   'Comment on {path} {where}': 'Bình luận trên {path} {where}',
   Commits: 'Commit',
   Compare: 'So sánh',
-  'Compare the variants': 'So sánh các biến thể',
-  'Compare the variants of {title}': 'So sánh các biến thể của {title}',
   Completed: 'Đã hoàn thành',
   'Connect an agent provider to continue.': 'Kết nối nhà cung cấp agent để tiếp tục.',
   'Continue — add a prompt, or send to just reopen the session…':
@@ -210,7 +204,6 @@ export const viTasks: Record<string, string> = {
   Cost: 'Chi phí',
   'Could not check current state': 'Không kiểm tra được trạng thái hiện tại',
   'Could not check current task state.': 'Không kiểm tra được trạng thái nhiệm vụ hiện tại.',
-  'Could not load the variants': 'Không tải được các biến thể',
   'Could not load this task': 'Không tải được nhiệm vụ này',
   'Could not open the print dialog. Please try again.': 'Không mở được hộp thoại in. Vui lòng thử lại.',
   'Could not prepare the export. Please try again.': 'Không chuẩn bị được bản xuất. Vui lòng thử lại.',
@@ -251,7 +244,6 @@ export const viTasks: Record<string, string> = {
   'Finish One & One': 'Hoàn thành One & One',
   'Close the One & One pair — both agent sessions end and the accepted work stays on the branch':
     'Đóng cặp One & One — cả hai phiên agent kết thúc và phần việc đã chấp nhận được giữ trên nhánh',
-  'Every variant must finish before you can pick': 'Mọi biến thể phải xong trước khi bạn chọn',
   'Exit full view': 'Thoát chế độ xem đầy đủ',
   'Exit full view (Esc)': 'Thoát chế độ xem đầy đủ (Esc)',
   Expand: 'Mở rộng',
@@ -260,15 +252,12 @@ export const viTasks: Record<string, string> = {
   Export: 'Xuất',
   'Export current dashboard': 'Xuất bảng điều khiển hiện tại',
   Failed: 'Thất bại',
-  "Fetching every variant's status, spend and diff summary.":
-    'Đang lấy trạng thái, chi phí và tóm tắt diff của từng biến thể.',
   'Fetching the run and its session transcript.': 'Đang lấy lượt chạy và bản ghi phiên của nó.',
   Files: 'Tệp',
   'Finished tasks you archive land here, from every project.':
     'Các nhiệm vụ đã xong mà bạn lưu trữ sẽ nằm ở đây, từ mọi dự án.',
   'Finished tasks you archive land here.': 'Các nhiệm vụ đã xong mà bạn lưu trữ sẽ nằm ở đây.',
   Fold: 'Thu gọn',
-  'Full diffs': 'Diff đầy đủ',
   'Full view': 'Chế độ xem đầy đủ',
   'Full view — hide everything but this layout (F)':
     'Chế độ xem đầy đủ — ẩn mọi thứ trừ bố cục này (F)',
@@ -307,9 +296,6 @@ export const viTasks: Record<string, string> = {
   "It leaves onni in a new tab. The words of a link in a transcript are the agent's — the address below is where it actually goes.":
     'Liên kết sẽ mở trong tab mới và rời khỏi onni. Chữ của liên kết trong bản ghi là do agent viết — địa chỉ bên dưới mới là nơi nó thực sự dẫn đến.',
   'Jump to latest': 'Đến mục mới nhất',
-  'Keep comparing': 'Tiếp tục so sánh',
-  "Keep variant {variant}'s changes and archive the others":
-    'Giữ thay đổi của biến thể {variant} và lưu trữ các biến thể khác',
   'Last 7 days': '7 ngày qua',
   Layout: 'Bố cục',
   'Layout name': 'Tên bố cục',
@@ -323,7 +309,6 @@ export const viTasks: Record<string, string> = {
   'Loading earlier session history': 'Đang tải lịch sử phiên trước đó',
   'Loading notes…': 'Đang tải ghi chú…',
   'Loading task…': 'Đang tải nhiệm vụ…',
-  'Loading variants…': 'Đang tải các biến thể…',
   "Local file: {href}. Open it from the task's Files tab.":
     'Tệp cục bộ: {href}. Mở từ tab Tệp của nhiệm vụ.',
   'Manage automations by project': 'Quản lý tự động hoá theo dự án',
@@ -380,10 +365,7 @@ export const viTasks: Record<string, string> = {
     'Không còn chỗ để mở ở đây — bố cục này đã có ba cột, hoặc Preview đã hết tab.',
   'No run has this id. It may have been deleted, or the link is from another machine.':
     'Không có lượt chạy nào mang id này. Có thể nó đã bị xoá, hoặc liên kết đến từ máy khác.',
-  'No runs share this group id. The group may have been deleted, or a winner was already picked and the others removed.':
-    'Không có lượt chạy nào cùng group id này. Nhóm có thể đã bị xoá, hoặc đã chọn xong một bản và xoá các bản còn lại.',
   'No session events yet.': 'Chưa có sự kiện phiên nào.',
-  'No such variant group': 'Không có nhóm biến thể này',
   'No task in any project matches these filters.':
     'Không có nhiệm vụ nào trong bất kỳ dự án nào khớp với bộ lọc này.',
   'No tasks have started yet.': 'Chưa có nhiệm vụ nào bắt đầu.',
@@ -429,9 +411,6 @@ export const viTasks: Record<string, string> = {
   'Pick a view to start. You can split it into more windows afterwards.':
     'Chọn một chế độ xem để bắt đầu. Sau đó bạn có thể chia thành nhiều cửa sổ hơn.',
   'pick one or more': 'chọn một hoặc nhiều',
-  'Pick this one': 'Chọn bản này',
-  'Pick variant {variant}': 'Chọn biến thể {variant}',
-  'Pick variant {variant}?': 'Chọn biến thể {variant}?',
   'Picked up {module}.': 'Đã nhấc {module}.',
   Pin: 'Ghim',
   'Pin to the top of this project’s task list': 'Ghim lên đầu danh sách nhiệm vụ của dự án này',
@@ -633,12 +612,6 @@ export const viTasks: Record<string, string> = {
     'Đang cập nhật {provider} trong terminal. Tiếp tục nhiệm vụ khi xong.',
   'Usage limit reached — this task resumes automatically at':
     'Chạm giới hạn sử dụng — nhiệm vụ này sẽ tự tiếp tục lúc',
-  'Variant {variant}': 'Biến thể {variant}',
-  'Variant {variant} — full diff': 'Biến thể {variant} — diff đầy đủ',
-  "Variant {variant}'s changes go to the review gate. The other {count} variants are cancelled if still open, archived, and their worktrees and branches removed. There is no undo.":
-    'Thay đổi của biến thể {variant} sẽ vào cổng đánh giá. {count} biến thể còn lại sẽ bị huỷ nếu còn mở, lưu trữ, và worktree cùng branch của chúng bị xoá. Không thể hoàn tác.',
-  "Variant {variant}'s changes go to the review gate. The other variant is cancelled if still open, archived, and their worktrees and branches removed. There is no undo.":
-    'Thay đổi của biến thể {variant} sẽ vào cổng đánh giá. Biến thể còn lại sẽ bị huỷ nếu còn mở, lưu trữ, và worktree cùng branch của nó bị xoá. Không thể hoàn tác.',
   'View unavailable {kind}': 'Chế độ xem không khả dụng {kind}',
   'Visible modules, current filters and loaded rows. Hidden metrics are excluded.':
     'Các mô-đun hiển thị, bộ lọc hiện tại và các dòng đã tải. Chỉ số bị ẩn sẽ không được tính.',

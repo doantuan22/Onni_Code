@@ -75,7 +75,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     // 2026-08-03-auto-resume-after-usage-limit).
     if (ctx.requeueWhileHeld(runId, workflow, input, taskBackend)) return;
     // The project's default workspace (spec 2026-10-20-trunk-based-projects), for every caller
-    // that left it open — the composer, automations, the CLI. Never for variants, dispatch or a PR head.
+    // that left it open — the composer, automations, the CLI. Never for dispatch, a PR head or a legacy variant.
     const defaultable = ctx.store.getRun(runId);
     if (
       input.worktree === undefined &&

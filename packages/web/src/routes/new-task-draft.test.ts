@@ -25,7 +25,6 @@ const EMPTY_DRAFT = {
   runner: null,
   agentProfile: null,
   model: null,
-  variants: 1,
   worktree: null,
   autonomous: null,
   dispatch: null,
@@ -42,7 +41,6 @@ const shot = (name = 'pasted image'): PendingAttachment => ({
 describe('resolveComposerRunMode', () => {
   const base = {
     hasGit: true,
-    variants: 1,
     explicitAutonomous: null,
     explicitWorktree: null,
     configuredAutonomous: 'source-dependent' as const,
@@ -74,8 +72,7 @@ describe('resolveComposerRunMode', () => {
     })).toEqual({ autonomous: true, worktree: false })
   })
 
-  it('keeps parallel and no-git constraints authoritative', () => {
-    expect(resolveComposerRunMode({ ...base, variants: 2, explicitWorktree: false }).worktree).toBe(true)
+  it('keeps the no-git constraint authoritative', () => {
     expect(resolveComposerRunMode({ ...base, hasGit: false, explicitWorktree: true }).worktree).toBe(false)
   })
 
@@ -88,7 +85,6 @@ describe('resolveComposerRunMode', () => {
 describe('resolveComposerRunMode with dispatch (spec 2026-09-10-dispatch)', () => {
   const base = {
     hasGit: true,
-    variants: 1,
     explicitAutonomous: null,
     explicitWorktree: null,
     configuredAutonomous: 'source-dependent' as const,
@@ -147,7 +143,6 @@ describe('the new-task draft store', () => {
       runner: null,
       agentProfile: null,
       model: null,
-      variants: 1,
       worktree: null,
       autonomous: null,
       dispatch: null,
@@ -161,7 +156,6 @@ describe('the new-task draft store', () => {
       runner: 'codex',
       agentProfile: null,
       model: 'gpt-5-codex',
-      variants: 2,
       worktree: false,
       autonomous: null,
       dispatch: null,
@@ -187,7 +181,6 @@ describe('the new-task draft store', () => {
       runner: null,
       agentProfile: null,
       model: 'opus',
-      variants: 3,
       worktree: null,
       autonomous: null,
       dispatch: null,
@@ -199,9 +192,8 @@ describe('the new-task draft store', () => {
       source: null,
       runner: null,
       agentProfile: null,
-      // Runner/model/variants are a way of working — they survive, as they always did.
+      // Runner/model are a way of working — they survive, as they always did.
       model: 'opus',
-      variants: 3,
       worktree: null,
       autonomous: null,
       dispatch: null,
@@ -215,7 +207,6 @@ describe('the new-task draft store', () => {
       runner: 'claude',
       agentProfile: null,
       model: 'sonnet',
-      variants: 2,
       worktree: false,
       autonomous: null,
       dispatch: null,
@@ -225,7 +216,6 @@ describe('the new-task draft store', () => {
     const raw = localStorage.getItem('onni-new-task-draft') as string
     expect(JSON.parse(raw)).toMatchObject({
       text: 'do not lose me',
-      variants: 2,
       worktree: false,
       autonomous: null,
       dispatch: null,
@@ -242,7 +232,6 @@ describe('the new-task draft store', () => {
       runner: null,
       agentProfile: null,
       model: null,
-      variants: 1,
       worktree: null,
       autonomous: null,
       dispatch: null,
@@ -256,7 +245,6 @@ describe('the new-task draft store', () => {
       runner: null,
       agentProfile: null,
       model: null,
-      variants: 1,
       worktree: null,
       autonomous: null,
       dispatch: null,

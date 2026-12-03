@@ -25,14 +25,11 @@ import type { LimitsDraft } from './run-limits'
  */
 
 export type PanelSection = 'presets' | 'who' | 'where' | 'autonomy' | 'skill' | 'advanced'
-export type VariantCount = 1 | 2 | 3
-
 export interface TaskSettingsSnapshot {
   /** `null` = the project's configured default agent, not a hard-coded claude. */
   runner: Runner | null
   /** `null` = the configured/default model. */
   model: string | null
-  variants: VariantCount
   worktree: boolean
   newBranch: boolean
   autonomous: boolean
@@ -43,7 +40,7 @@ export interface TaskSettingsSnapshot {
 /** One & One deliberately shares the checkout; stale preset state may never reintroduce isolation. */
 export function normalizeTaskSettings(settings: TaskSettingsSnapshot): TaskSettingsSnapshot {
   return settings.roster && isOneAndOneRoster(settings.roster)
-    ? { ...settings, variants: 1, worktree: false, newBranch: false }
+    ? { ...settings, worktree: false, newBranch: false }
     : settings
 }
 
@@ -69,10 +66,6 @@ export const PANEL_SECTIONS: readonly { id: PanelSection; label: string }[] = [
   { id: 'skill', label: 'Skill' },
   { id: 'advanced', label: 'Advanced' },
 ]
-
-export function clampVariants(value: number): VariantCount {
-  return value >= 3 ? 3 : value === 2 ? 2 : 1
-}
 
 /** A preset's limits can never make Overnight unlimited: uncapped workspaces get the built-in cap. */
 export function cappedLimitsFromWorkspace(workspace: RunLimits | undefined): RunLimitsRequest {
@@ -107,7 +100,6 @@ export function builtinTaskPresets(input: {
       settings: {
         runner: null,
         model: null,
-        variants: 1,
         worktree: true,
         newBranch: false,
         autonomous: false,
@@ -122,7 +114,6 @@ export function builtinTaskPresets(input: {
       settings: {
         runner: null,
         model: null,
-        variants: 1,
         worktree: true,
         newBranch: true,
         autonomous: true,
@@ -137,7 +128,6 @@ export function builtinTaskPresets(input: {
       settings: {
         runner: null,
         model: null,
-        variants: 1,
         worktree: roster ? !isOneAndOneRoster(roster) : true,
         newBranch: false,
         autonomous: false,
@@ -173,7 +163,6 @@ export function mergeManagerWorkerPresets(
       settings: {
         runner: null,
         model: null,
-        variants: 1,
         worktree: !isOneAndOneRoster(preset.roster),
         newBranch: false,
         autonomous: false,
@@ -186,11 +175,11 @@ export function mergeManagerWorkerPresets(
 
 /** Stored presets become panel presets; only user presets are ever written back. */
 export function userTaskPresets(stored: readonly StoredTaskPreset[]): TaskPreset[] {
-  return stored.map((preset) => ({
-    ...preset,
-    settings: normalizeTaskSettings({ ...preset.settings, variants: clampVariants(preset.settings.variants) }),
-    origin: 'user',
-  }))
+  return stored.map((preset) => {
+    // `variants` is what a build with parallel variants saved; the panel has no such setting.
+    const { variants: _variants, ...settings } = preset.settings
+    return { ...preset, settings: normalizeTaskSettings(settings), origin: 'user' }
+  })
 }
 
 export function storedTaskPresets(presets: readonly TaskPreset[]): StoredTaskPreset[] {

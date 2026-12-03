@@ -7,7 +7,6 @@
   privateMcpForLaunch as buildPrivateMcpForLaunch,
   recordNoteMeta as recordRunNoteMeta,
   startRun as createRun,
-  startVariants as createVariants,
 } from './run/start.ts';
 import type { AgentStepActiveRun, AgentStepContext, CheckContext, ContinuationActiveRun, ContinuationContext, DispatchContext, DispatchTurnResult, ExecuteContext, ManagerControlContext, ManagerStateContext, MonitoringActiveRun, MonitoringContext, PairWorkerTurnResult, RedirectDispatchOrigin, StartContext, VerifyContext, VerifyDependencies } from './run/internal-types.ts';
 import {
@@ -473,8 +472,6 @@ import {
   ATTACHMENT_ONLY_TASK,
   GLOBAL_INSTRUCTIONS_HEADING,
   PROJECT_INSTRUCTIONS_HEADING,
-  VARIANT_HINTS,
-  VARIANT_LETTERS,
   agentDirectories,
   attachmentLibraryDir,
   composeSystemPrompt,
@@ -521,8 +518,6 @@ export {
   ATTACHMENT_ONLY_TASK,
   GLOBAL_INSTRUCTIONS_HEADING,
   PROJECT_INSTRUCTIONS_HEADING,
-  VARIANT_HINTS,
-  VARIANT_LETTERS,
   agentDirectories,
   attachmentLibraryDir,
   composeSystemPrompt,
@@ -1118,7 +1113,7 @@ export interface StartRunInput {
   systemPrompt?: string;
   /** Composer opt-out (#worktree-toggle): `false` runs the task in the repo
    *  working tree instead of an isolated worktree. Undefined/`true` keeps the
-   *  default per-task worktree. Ignored for variants (they always isolate). */
+   *  default per-task worktree. */
   worktree?: boolean;
   /** With `worktree: false`: switch the repo checkout to a branch forked from the base first
    *  (spec 2026-10-19-repo-git-sync). `branch` names it; else the namer, else `onni/<id8>`. */
@@ -1556,16 +1551,8 @@ export class RunManager {
     return buildAgentEnvForStep(this.startContext(), runId, backend, options);
   }
 
-  startRun(
-    workflow: WorkflowDef,
-    input: StartRunInput,
-    group?: { groupId: string; variant: string },
-  ): RunRecord {
-    return createRun(this.startContext(), workflow, input, group);
-  }
-
-  startVariants(workflow: WorkflowDef, input: StartRunInput, count: number): RunRecord[] {
-    return createVariants(this.startContext(), workflow, input, count);
+  startRun(workflow: WorkflowDef, input: StartRunInput): RunRecord {
+    return createRun(this.startContext(), workflow, input);
   }
 
   /**

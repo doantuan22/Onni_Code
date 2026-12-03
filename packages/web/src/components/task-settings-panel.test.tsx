@@ -16,7 +16,6 @@ const roster: Roster = {
 const settings: TaskSettingsSnapshot = {
   runner: 'claude',
   model: 'sonnet',
-  variants: 1,
   worktree: true,
   newBranch: false,
   autonomous: false,

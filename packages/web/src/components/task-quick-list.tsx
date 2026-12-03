@@ -44,11 +44,10 @@ import { useOpenThreads } from '@/lib/use-open-threads'
 
 /**
  * The sidebar's task quick-list (spec, "App shell & navigation"): Active/Archived tabs, then the
- * runs grouped Needs you / Working / Recent, with variant groups collapsed into one tile.
+ * runs grouped Needs you / Working / Recent.
  *
- * Presentational — every decision it paints (which bucket, which order, which dot, whether a
- * group collapses) is made by `lib/task-groups.ts` and `lib/attention.ts`, which are pure and
- * table-tested. What is left here is markup, the router, and the expand/collapse toggle.
+ * Presentational — every decision it paints (which bucket, which order, which dot) is made by `lib/task-groups.ts` and `lib/attention.ts`, which are pure and
+ * table-tested. What is left here is markup, the router, and the subtask fold.
  */
 /** The repo web root of the project a list of rows belongs to — what turns a reference known only
  *  by number into a link. Provided by whichever container knows the project; absent = no link. */
@@ -229,15 +228,6 @@ export function QuickListBuckets({
   onCloseRun?: (runId: string) => void
 }) {
   const { t } = useI18n()
-  // Which variant groups are open. Local: it is view state about this list, nothing else reads it.
-  const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(() => new Set())
-  const toggleGroup = (groupId: string) =>
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (!next.delete(groupId)) next.add(groupId)
-      return next
-    })
-
   const [folds, setFolds] = React.useState<ReadonlyMap<string, boolean>>(readFolds)
   const toggleChildren = (runId: string, open: boolean) =>
     setFolds((current) => {
@@ -267,8 +257,6 @@ export function QuickListBuckets({
               scope={scope}
               showTokens={showTokens}
               showCost={showCost}
-              expanded={node.run.row.kind === 'group' && expanded.has(node.run.row.groupId)}
-              onToggle={toggleGroup}
               onTogglePin={onTogglePin}
               onToggleArchive={onToggleArchive}
               openRunIds={openRunIds}
@@ -290,9 +278,6 @@ export function QuickListBuckets({
  * asking for you in its own right, and moving it under a parent in another bucket would file it
  * where nobody is looking. `buildTaskTree`'s "parent not in this list is a root" rule is what
  * makes that fall out — the same rule that covers a search or an Active/Archived filter.
- *
- * A collapsed variant TILE is always a root: it stands for two or three runs at once, so nothing
- * can hang beneath it. Its members keep riding the tile's own expansion.
  */
 type RowInput = { id: string; dispatch?: RunRecord['dispatch']; row: QuickListRow }
 type NestedNode = TaskTreeNode<RowInput> & { childrenOpen: boolean }
@@ -324,7 +309,7 @@ function writeFolds(folds: ReadonlyMap<string, boolean>): void {
 
 /** A run that still needs eyes: running/queued/waiting, or failed. */
 function needsEyes(row: QuickListRow): boolean {
-  return row.kind === 'run' && (isRunActive(row.run.status) || row.run.status === 'failed')
+  return isRunActive(row.run.status) || row.run.status === 'failed'
 }
 
 /**
@@ -336,11 +321,7 @@ function needsEyes(row: QuickListRow): boolean {
  */
 function nestRows(rows: readonly QuickListRow[], folds: ReadonlyMap<string, boolean>, currentRunId: string | null): NestedNode[] {
   const roots = buildTaskTree<RowInput>(
-    rows.map((row) =>
-      row.kind === 'group'
-        ? { id: `group:${row.groupId}`, row }
-        : { id: row.run.id, dispatch: row.run.dispatch, row },
-    ),
+    rows.map((row) => ({ id: row.run.id, dispatch: row.run.dispatch, row })),
   )
   const open = new Map<string, boolean>()
   // Returns [subtree needs eyes, subtree contains the open task].
@@ -414,8 +395,6 @@ function Row({
   currentRunId,
   now,
   scope,
-  expanded,
-  onToggle,
   showTokens,
   showCost,
   onTogglePin,
@@ -434,8 +413,6 @@ function Row({
   currentRunId: string | null
   now: number
   scope: string | null
-  expanded: boolean
-  onToggle: (groupId: string) => void
   showTokens: boolean
   showCost: boolean
   onTogglePin?: (run: RunRecord, pinned: boolean) => void
@@ -443,9 +420,7 @@ function Row({
   openRunIds?: ReadonlySet<string>
   onCloseRun?: (runId: string) => void
 }) {
-  const { t } = useI18n()
-  if (row.kind === 'run') {
-    return (
+  return (
       <RunRow
         run={row.run}
         depth={depth}
@@ -463,65 +438,6 @@ function Row({
         openRunIds={openRunIds}
         onCloseRun={onCloseRun}
       />
-    )
-  }
-  return (
-    <>
-      {/* Like RunRow: the compare link is the toggle button's flex SIBLING, not its child —
-          a link inside a button is invalid, and both targets are real. */}
-      <div className="flex items-center rounded-sm hover:bg-muted">
-        <button
-          type="button"
-          data-slot="group-tile"
-          data-group-id={row.groupId}
-          aria-expanded={expanded}
-          onClick={() => onToggle(row.groupId)}
-          className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left"
-        >
-          <ChevronDownIcon
-            className={cn('size-3 shrink-0 text-soft-foreground transition-transform', !expanded && '-rotate-90')}
-            aria-hidden="true"
-          />
-          {/* Same width-priority rule as `RunRow`: the shared title has a floor, and the `×N`
-              badge and the compare link give way before it does. */}
-          <span className="min-w-[7rem] flex-1 truncate text-[13px] font-medium">{row.title}</span>
-          <span className="shrink-0 rounded-sm bg-muted px-1.5 py-px font-mono text-[10px] font-semibold text-muted-foreground">
-            ×{row.members.length}
-          </span>
-        </button>
-        <Link
-          to={scopeTo(scope, `/compare/${row.groupId}`)}
-          data-slot="group-compare"
-          title={t('Compare the variants')}
-          aria-label={t('Compare the variants of {title}', { title: row.title })}
-          className="mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-soft-foreground hover:bg-violet/10 hover:text-violet"
-        >
-          <ScaleIcon className="size-3.5" aria-hidden="true" />
-        </Link>
-      </div>
-      {/* No pin on the TILE (#935): a pin is per task, and the tile is a stand-in for two or
-          three of them. Expanding it pins the variant you mean, and the tile rises to `Pinned`
-          with it — the same best-ranked-member rule that already moves it between buckets. */}
-      {expanded
-        ? row.members.map((member) => (
-            <RunRow
-              key={member.id}
-              run={member}
-              queuePosition={null}
-              currentRunId={currentRunId}
-              now={now}
-              scope={scope}
-              variant
-              showTokens={showTokens}
-              showCost={showCost}
-              onTogglePin={onTogglePin}
-              onToggleArchive={onToggleArchive}
-              openRunIds={openRunIds}
-              onCloseRun={onCloseRun}
-            />
-          ))
-        : null}
-    </>
   )
 }
 
@@ -591,7 +507,6 @@ const RunRow = React.memo(function RunRow({
   currentRunId,
   now,
   scope,
-  variant = false,
   showTokens,
   showCost,
   onTogglePin,
@@ -600,8 +515,7 @@ const RunRow = React.memo(function RunRow({
   onCloseRun,
 }: {
   run: RunRecord
-  /** Nesting level under the task that dispatched this one; 0 for a top-level row. A member row
-   *  under an expanded variant tile leaves it at 0 and wears `variant` instead. */
+  /** Nesting level under the task that dispatched this one; 0 for a top-level row. */
   depth?: number
   /** How many tasks THIS one dispatched. */
   childCount?: number
@@ -612,9 +526,6 @@ const RunRow = React.memo(function RunRow({
   now: number
   /** Explicit `/p/<id>` link scope for a non-active project's row; null = the active scope. */
   scope: string | null
-  /** A member row under an expanded group tile: indented, letter-chipped, and labelled with what
-   *  actually distinguishes the variants (runner and spend) rather than the shared title. */
-  variant?: boolean
   showTokens: boolean
   showCost: boolean
   onTogglePin?: (run: RunRecord, pinned: boolean) => void
@@ -643,13 +554,7 @@ const RunRow = React.memo(function RunRow({
   // to the leading status dot, which keeps saying done/failed. (No trailing dot — see `UnreadMarker`.)
   const unread = isUnread(run, isActive)
   const readDone = isReadDoneItem(run, isActive)
-  // A variant row spends its width on what distinguishes the variants (runner and spend) rather
-  // than on an age they all share — they started together. Per the mockup.
-  const age = variant
-    ? ''
-    : queuePosition !== null
-      ? `#${queuePosition}`
-      : shortAge(lastActivityAt(run), now)
+  const age = queuePosition !== null ? `#${queuePosition}` : shortAge(lastActivityAt(run), now)
 
   const subtasks = subtaskLabel(childCount)
   const dispatchKind = dispatchKindLabel(run)
@@ -668,14 +573,7 @@ const RunRow = React.memo(function RunRow({
       // Tailwind cannot generate a class per level. 10px is the row's own `pl-2.5`, plus 14px a
       // level — the same step the Tasks table indents by, so the two lists read as one grammar.
       style={depth > 0 ? { paddingLeft: `${10 + depth * 14}px` } : undefined}
-      className={cn(
-        'group/task-row flex items-center gap-2 rounded-sm pl-2.5 hover:bg-muted',
-        isActive && 'bg-muted',
-        // The indent a member row wears under an expanded group tile. One padding declaration,
-        // not two: `cn` is tailwind-merge, so this REPLACES the `pl-2.5` above rather than losing
-        // to it — 26px = the row's own 10px plus the 16px indent.
-        variant && 'pl-[26px]'
-      )}
+      className={cn('group/task-row flex items-center gap-2 rounded-sm pl-2.5 hover:bg-muted', isActive && 'bg-muted')}
     >
       {/* Outside the Link so it can lead the reference chip. The dot is a status indicator, not a
           navigation target, and the wrapper still owns the row's hover surface. */}
@@ -712,11 +610,6 @@ const RunRow = React.memo(function RunRow({
         // the rest of the right inset. No actions, no gap: `pr-2.5`.
         className={cn('flex min-w-0 flex-1 items-center gap-2 py-[7px]', hasActions ? 'pr-0.5' : 'pr-2.5')}
       >
-        {variant ? (
-          <span className="inline-flex size-[15px] shrink-0 items-center justify-center rounded-sm bg-violet/15 font-mono text-[9.5px] font-semibold text-violet">
-            {run.variant ?? '?'}
-          </span>
-        ) : null}
         <span
           data-slot="task-row-title"
           className={cn(
@@ -727,7 +620,7 @@ const RunRow = React.memo(function RunRow({
             unread ? 'font-semibold text-foreground' : readDone ? 'font-medium text-muted-foreground' : 'font-medium'
           )}
         >
-          {variant ? variantLabel(run, showTokens, showCost) : displayTitle}
+          {displayTitle}
           {run.queueWaitReason && <span className="block truncate text-[11px] font-normal text-muted-foreground">{queueWaitLabel(run.queueWaitReason)}</span>}
         </span>
         {/* The trailing metadata, as one unit that gives its place to the row's actions whenever
@@ -844,18 +737,6 @@ const RunRow = React.memo(function RunRow({
     </div>
   )
 })
-
-/** A variant row's subtitle: what differs between A and B — the backend and what it has spent.
- *  `runner` is absent on records predating the choice; those are Claude by definition. */
-function variantLabel(run: RunRecord, showTokens: boolean, showCost: boolean): string {
-  const parts: string[] = [run.runner ?? 'claude']
-  if (showTokens && (run.inputTokens !== undefined || run.outputTokens !== undefined)) {
-    parts.push(directionalUsageText(run.inputTokens, run.outputTokens))
-  }
-  const cost = formatCost(run.costUsd)
-  if (showCost && cost) parts.push(cost)
-  return parts.join(' · ')
-}
 
 /**
  * The quick-list wired to live data: an explicit project run list (kept fresh by the global SSE

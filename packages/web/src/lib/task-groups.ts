@@ -9,8 +9,7 @@ import { isAwaitingAnswer, isNeedsYouStatus } from './attention'
  * nothing here touches React, the router or the clock. The component below it only paints.
  *
  * Behavior is ported from the legacy list (`web/app.js` → `sortedRuns` / `bucketOf` /
- * `renderRunList`), which is the parity bar for R1: same buckets, same order, same variant
- * collapsing, same queue numbers.
+ * `renderRunList`), which is the parity bar for R1: same buckets, same order, same queue numbers.
  */
 
 /** Active/Archived. One value shared by the quick-list and the table (spec, "Task list & table":
@@ -57,22 +56,13 @@ const statusWeight = (run: RunRecord): number =>
       ? STATUS_ORDER.waiting ?? 0
       : STATUS_ORDER[run.status] ?? 9
 
-/** One row of the quick-list: either a single run, or a collapsed variant group (spec 010). */
-export type QuickListRow =
-  | {
-      kind: 'run'
-      run: RunRecord
-      /** 1-based position among queued runs, `null` unless the run is queued. */
-      queuePosition: number | null
-    }
-  | {
-      kind: 'group'
-      groupId: string
-      /** The shared task title, without the per-variant suffix. */
-      title: string
-      /** Every member, ordered by variant letter (A, B, C). Always ≥ 2 — see `groupRuns`. */
-      members: RunRecord[]
-    }
+/** One row of the quick-list. */
+export type QuickListRow = {
+  kind: 'run'
+  run: RunRecord
+  /** 1-based position among queued runs, `null` unless the run is queued. */
+  queuePosition: number | null
+}
 
 export interface QuickListBucket {
   label: BucketLabel
@@ -165,16 +155,6 @@ export function splitRefPrefix(title: string): { ref: number | null; rest: strin
  */
 export function refPrefixMatches(title: string, reference: number | undefined): boolean {
   return reference !== undefined && splitRefPrefix(title).ref === reference
-}
-
-/**
- * A variant's shared title: `"Add autocomplete (A)"` → `"Add autocomplete"`.
- *
- * The suffix is the server's own convention (`startVariants` appends ` (A)`…` (C)`), so this
- * strips exactly that shape — a title that merely ends in "(D)" or "(draft)" is left alone.
- */
-export function groupTitle(run: Pick<RunRecord, 'title'>): string {
-  return run.title.replace(/ \([A-C]\)$/, '')
 }
 
 /**
@@ -298,8 +278,7 @@ export function sortRuns(runs: readonly RunRecord[], view: ListView): RunRecord[
     .sort((a, b) => {
       // Pinned first (#935), ahead of every status weight — that IS what a pin asks for, and it
       // is one rule serving three surfaces: the `Pinned` bucket's contents, the flat Tasks
-      // table (which has no buckets), and which member represents a collapsed variant tile, so
-      // a group with a pinned variant rises to `Pinned` as a unit like every other bucket move.
+      // table (which has no buckets).
       // Inside `Pinned` the ordinary rules below then apply unchanged.
       //
       // Ignored in the archived view, where `bucketOf` collapses everything into one bucket:
@@ -343,13 +322,7 @@ export function sortTableRuns(runs: readonly RunRecord[], view: ListView, sortBy
 }
 
 /**
- * The whole list, ready to render: filtered to the view, sorted, variant-collapsed and bucketed.
- *
- * Variant collapsing (spec 010): runs sharing a `groupId` render as one tile, placed where the
- * group's best-ranked member would have sat — so a group with one variant waiting on you rises to
- * "Needs you" as a unit, rather than tearing in half across two buckets. A `groupId` with only one
- * member left in view (the picked winner, or the only one not archived) is not a group at all and
- * renders as a plain row.
+ * The whole list, ready to render: filtered to the view, sorted and bucketed.
  *
  * Empty buckets are omitted rather than rendered headerless-and-empty; a fully empty result is the
  * component's cue for the empty state.
@@ -364,21 +337,7 @@ export function groupRuns(runs: readonly RunRecord[], view: ListView): QuickList
     else byBucket.set(label, [row])
   }
 
-  const seenGroups = new Set<string>()
   for (const run of sorted) {
-    if (run.groupId) {
-      if (seenGroups.has(run.groupId)) continue
-      seenGroups.add(run.groupId)
-      // From `sorted`, not from `runs`: a group's members must obey the same view filter as
-      // everything else, or an archived variant would reappear inside an active group's tile.
-      const members = sorted
-        .filter((member) => member.groupId === run.groupId)
-        .sort((a, b) => (a.variant ?? '').localeCompare(b.variant ?? ''))
-      if (members.length > 1) {
-        push(bucketOf(run, view), { kind: 'group', groupId: run.groupId, title: groupTitle(run), members })
-        continue
-      }
-    }
     push(bucketOf(run, view), { kind: 'run', run, queuePosition: positions.get(run.id) ?? null })
   }
 
@@ -391,7 +350,7 @@ export function groupRuns(runs: readonly RunRecord[], view: ListView): QuickList
 /**
  * Cap a bucketed list at `limit` rows ACROSS buckets, preserving bucket order (multi-project
  * spec, step 3.3: each sidebar project group shows its "10 most recent tasks" and a More… row).
- * A collapsed variant-group tile counts as one row — it occupies one row of sidebar. Buckets
+ * Buckets
  * emptied by the cap are dropped, like `groupRuns` drops empty ones.
  *
  * `Pinned` is EXEMPT, and spends none of the budget the other buckets share (#935). A pin is an

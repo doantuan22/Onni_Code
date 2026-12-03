@@ -126,8 +126,7 @@ export function childTaskEnvelope(
   return `${child.objective}\n\n## Task order\n${lines.join('\n')}`;
 }
 
-/** Lines of one markdown section of a handoff file, the way `handoffProgressExcerpt` reads the
- *  progress log. Used for the fallback body of a report a child never wrote itself. */
+/** First non-empty lines of one markdown section of a handoff file. Used for the fallback body of a report a child never wrote itself. */
 export function handoffSectionExcerpt(text: string, header: string, maxLines = 4): string {
   const idx = text.indexOf(header);
   if (idx < 0) return '';

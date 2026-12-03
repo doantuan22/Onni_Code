@@ -824,27 +824,6 @@ export async function worktreeDiff(
   return res.stdout;
 }
 
-/**
- * `git diff --stat` version of `worktreeDiff` (spec 010 — the variant
- * comparison columns). Same merge-base anchoring, and it stays whole-branch
- * for a reason of its own: variants are sibling onni worktrees, each on its
- * own `onni/*` branch, and the column exists to compare their *committed* work
- * against one another. Narrowing one variant to its uncommitted tree would
- * make the comparison meaningless rather than more honest. Returns '' on any
- * failure. (The task-diff rule the other surfaces follow: `git-diff-base.ts`.)
- */
-export async function worktreeDiffStat(
-  worktreePath: string,
-  baseBranch: string,
-): Promise<string> {
-  if (!isSafeGitRef(baseBranch)) return '';
-  await git(worktreePath, ['add', '-N', '.']); // intent-to-add: untracked files show up
-  const mergeBase = await git(worktreePath, ['merge-base', baseBranch, 'HEAD']);
-  const base = mergeBase.ok && mergeBase.stdout.trim() ? mergeBase.stdout.trim() : baseBranch;
-  const res = await git(worktreePath, ['diff', '--stat', base]);
-  return res.ok ? res.stdout.trim() : '';
-}
-
 /** Aggregate diff numbers (#389) — the shape stored on `RunRecord.diffStat`. */
 export interface DiffStat {
   adds: number;

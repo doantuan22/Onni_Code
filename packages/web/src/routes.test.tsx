@@ -168,7 +168,6 @@ describe('pageTitleContext', () => {
   it.each([
     ['/p/onni/', 'Tasks'],
     ['/new', 'New task'],
-    ['/p/onni/compare/group-1', 'Compare'],
     ['/p/onni/git', 'Git'],
     ['/p/onni/git/commits/abc123', 'Git'],
     ['/p/onni/github/issues/543', 'GitHub'],
@@ -206,8 +205,6 @@ const ROUTE_CASES: Array<[url: string, route: string, title: string]> = [
   // The real R5 tab routes: with fetch never answering they are honestly loading.
   ['/tasks/abc123/changes', 'task-changes', 'Loading changes…'],
   ['/tasks/abc123/files', 'task-files', 'Loading files…'],
-  // The real compare view (Step R3 2.3): with fetch never answering it is honestly loading.
-  ['/compare/grp-1', 'compare', 'Loading variants…'],
   // The real repo view (R5 Step 1.7): with fetch never answering it is honestly loading —
   // and every segment is its own URL, commit deep links included.
   ['/git', 'repo-git', 'Loading repository…'],

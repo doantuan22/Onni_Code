@@ -108,11 +108,8 @@ const startRunSchema = z
     // own selection, then the discovered default. Bounded like a profile id in the workspace
     // schema, so a value this route accepts can never be degraded away by the next load.
     agentProfile: z.string().max(64).optional(),
-    // Parallel variants (spec 010): ×2/×3 runs the task as 2–3 competing
-    // agents in separate worktrees; the user compares diffs and picks one.
-    variants: z.number().int().min(1).max(3).optional(),
     // Composer worktree opt-out (#worktree-toggle): false runs in the repo
-    // working tree. Ignored when variants > 1.
+    // working tree.
     worktree: z.boolean().optional(),
     // With worktree:false, switch the checkout to a branch forked from base first
     // (spec 2026-10-19-repo-git-sync); `branch` names it.
@@ -454,7 +451,6 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         if (!capabilities().dispatch) {
           return c.json({ error: 'manager–worker needs task dispatch, which this cockpit has turned off (ONNI_DISPATCH=0)' }, 409);
         }
-        if ((parsed.data.variants ?? 1) > 1) return c.json({ error: 'a manager–worker task cannot also run as parallel variants' }, 400);
         if (!(await getRepoInfo(repoRoot))) {
           return c.json({ error: 'manager–worker needs a git repository: every worker runs in its own worktree' }, 400);
         }
@@ -478,20 +474,6 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         const account = await resolveWorkspaceProfile(fallback, parsed.data.agentProfile);
         if ('error' in account) return c.json({ error: account.error }, 400);
       }
-      const variants = parsed.data.variants ?? 1;
-      if (variants > 1) {
-        // Variants require git worktrees to isolate their changes.
-        const repo = await getRepoInfo(repoRoot);
-        if (!repo) {
-          return c.json(
-            {
-              error:
-                'parallel variants need a git repository (each variant runs in its own worktree) — run ×1 here, or start onni inside a git repo',
-            },
-            400,
-          );
-        }
-      }
       const images = resolveAttachments(parsed.data.images);
       if (typeof images === 'string') return c.json({ error: images }, 400);
       const input = {
@@ -511,10 +493,6 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         ...(roster && parsed.data.managerFullAccess !== undefined ? { managerFullAccess: parsed.data.managerFullAccess } : {}),
         ...(parsed.data.dispatch && capabilities().dispatch ? { dispatchIntent: parsed.data.dispatch } : {}),
       };
-      if (variants > 1) {
-        const runs = manager.startVariants(workflow, input, variants);
-        return c.json({ runs }, 201);
-      }
       const run = manager.startRun(workflow, input);
       return c.json(run, 201);
     })

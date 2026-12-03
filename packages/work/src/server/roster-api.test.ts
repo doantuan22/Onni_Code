@@ -83,10 +83,9 @@ describe('POST /runs with a roster', () => {
     expect(started).toHaveLength(0);
   });
 
-  it('refuses without dispatch, with variants, outside a git repository, and on an invalid roster', async () => {
+  it('refuses without dispatch, outside a git repository, and on an invalid roster', async () => {
     gitInit();
     const app = build();
-    expect((await post(app, { roster, variants: 2 })).status).toBe(400);
     expect((await post(app, { roster: { ...roster, workers: [] } })).status).toBe(400);
     expect((await post(app, { roster: { manager: roster.manager, workers: [{ runner: 'claude', model: 'opus' }] } })).status).toBe(400);
     process.env.ONNI_DISPATCH = '0';

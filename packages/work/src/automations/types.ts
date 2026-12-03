@@ -53,7 +53,6 @@ export const automationTaskSchema = z
      *  project's selection at launch time. */
     agentProfile: z.string().trim().min(1).max(64).optional(),
     model: z.string().trim().min(1).max(200).optional(),
-    variants: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     worktree: z.boolean().optional(),
     autonomous: z.boolean().optional(),
     systemPrompt: z.string().max(100_000).optional(),

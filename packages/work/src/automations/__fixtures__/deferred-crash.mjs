@@ -12,13 +12,11 @@ const store = AutomationStore.open(dir);
 const runs = RunStore.open(dir);
 const manager = new RunManager(runs, dir);
 const flush = runs.flush.bind(runs);
-let writes = 0;
 runs.flush = options => {
   if (!options?.throwOnError) return flush(options);
   if (boundary === 'before') process.kill(process.pid, 'SIGKILL');
   flush(options);
-  writes++;
-  if (boundary === 'partial' || writes === 2) process.kill(process.pid, 'SIGKILL');
+  process.kill(process.pid, 'SIGKILL');
 };
 const definition = store.list()[0];
 const runner = new ScheduleRunner({ projectId: 'fixture', store, timeZone: 'UTC', validateDeferred: async () => {},

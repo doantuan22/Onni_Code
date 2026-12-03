@@ -41,7 +41,6 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono, type Context } from 'hono';
-import { groupsRoutes } from './routes/groups.ts';
 import { openTargetsRoutes } from './routes/open-targets.ts';
 import { worktreesRoutes } from './routes/worktrees.ts';
 import { createTerminalRouteHelpers, terminalRoutes as createTerminalRoutes } from './routes/terminal.ts';
@@ -93,9 +92,6 @@ import {
   PROMPT_TEMPLATE_TEXT_MAX,
   setWorkspaceUiStateInputSchema,
   setWorkspaceConfigInputSchema,
-  type GroupResponse,
-  type GroupVariant,
-  type PickVariantResponse,
   type WorkspaceConfigResponse,
   workspaceBrandingLogoResponseSchema,
 } from '@onni/contract';
@@ -496,12 +492,6 @@ const AUTOMATIONS_OFF = 'Automations are off — this cockpit was started with O
 const DISPATCH_OFF =
   'dispatch is disabled on this cockpit (ONNI_DISPATCH=0) — the operator turned it off. Do not substitute sub-agents or do the delegated work yourself: stop and report that dispatch is disabled.';
 
-// ---- variant-compare response shapes (spec 010) ----------------------------
-// Named and exported so `api-types.test.ts` can drift-guard the cockpit's
-// hand-mirrored copies (`web/app/src/api/types.ts`) against the real thing.
-
-/** One column of `GET /api/groups/:groupId`. NOTE: `diffStat` here is the raw
- *  `git diff --stat` text (worktreeDiffStat), NOT the numeric `RunRecord.diffStat`. */
 // ---- workspace SSE (multi-project spec, step 2.8) --------------------------
 
 /** Workspace-level event names carried ONLY on `GET /api/workspace/events`
@@ -557,10 +547,6 @@ const streamSSENoBuffer: typeof streamSSE = (c, cb, onError) => {
   res.headers.set('X-Accel-Buffering', 'no');
   return res;
 };
-
-const pickSchema = z.object({
-  runId: z.string().min(1),
-});
 
 // Small GUI preferences persisted in `.ai/onni/ui-state.json` (files, not a
 // DB): today just the last-used task source, so the form preselects what you
@@ -2198,7 +2184,6 @@ export function createApp(deps: ServerDeps) {
     .route('/', draftRoutes)
     .route('/', layoutRoutes)
     .route('/', createWorkspacePanesRoutes())
-    .route('/', groupsRoutes({ pickSchema, stopTaskProcesses, legacyWorktreeMutation }))
     .route('/', openTargetsRoutes({ capabilities, detectOpenTargets, agentCliRunner, openApp }))
     .route('/', worktreesRoutes())
     .route('/', worktreeLifecycleRoutes({ stopTaskProcesses }))

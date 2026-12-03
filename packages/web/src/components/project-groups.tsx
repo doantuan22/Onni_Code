@@ -465,9 +465,7 @@ function ProjectGroup({
   // key off the CONTENT of this list.
   const referenceRequests = buckets.flatMap((bucket) =>
     bucket.rows.flatMap((row) => {
-      // A collapsed variant group paints its FIRST member's chip, so that is the one to ask
-      // about — the others only become visible once the tile is expanded.
-      return taskReferences(row.kind === 'run' ? row.run : row.members[0]!).map((reference) => ({
+      return taskReferences(row.run).map((reference) => ({
         projectId: project.id,
         kind: reference.kind,
         number: reference.number,

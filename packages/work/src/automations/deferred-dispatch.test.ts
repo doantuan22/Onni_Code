@@ -60,7 +60,7 @@ it('a composer start keeps its read-only Ask and in-place branch choices after s
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-it('reuses a variant persisted by a different cockpit without overwriting it', async () => {
+it('reuses a run persisted by a different cockpit without overwriting it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'onni-deferred-reuse-'));
   try {
     const dir = join(root, '.ai/onni');
@@ -73,7 +73,7 @@ it('reuses a variant persisted by a different cockpit without overwriting it', a
     }));
     const definition = { id: 'later', revision: 1, name: 'Later', kind: 'schedule', enabled: true,
       createdAt: '', updatedAt: '', schedule: { type: 'once', date: '2099-01-01', hour: 9, minute: 0 },
-      task: { prompt: 'test', workflow: 'quick-task', variants: 2 },
+      task: { prompt: 'test', workflow: 'quick-task' },
       deferredStart: { origin: 'composer', reason: 'at', notBefore: '2099-01-01T09:00:00.000Z',
         timeZone: 'UTC', creationKey: 'k', requestDigest: 'd', status: 'launching', runIds: ['run-a', 'run-b'],
         binding: { revision: 'r', runner: 'claude', accounts: [] } },

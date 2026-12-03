@@ -73,7 +73,7 @@ export async function fireDeferred(handle: ScheduleRunnerHandle, requested: Sche
     }
     const reserved = receipt ?? store.reserveReceipt({ automationId: definition.id, revision: definition.revision, eventId: `deferred:${definition.id}`, occurrenceAt });
     if (!reserved) return { result: 'duplicate', occurrenceAt };
-    const runIds = reuseIds ?? Array.from({ length: definition.task.variants ?? 1 }, () => randomUUID());
+    const runIds = reuseIds ?? [randomUUID()];
     // Persist intent before handing control to the launcher. A crash in this gap is deliberately
     // ambiguous: it must never silently retry, spend tokens or report successful cancellation.
     set({ status: 'launching', manualRequested: false, failureKind: undefined, error: undefined, runIds }, true);

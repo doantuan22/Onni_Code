@@ -21,18 +21,16 @@ describe('groupNavigatorRows', () => {
       bucket('Needs you', run('ask', 'waiting')),
     ])
     expect(groups.map(({ label }) => label)).toEqual(['Needs you', 'Running', 'Recent'])
-    expect(groups[0]!.rows.map((row) => row.kind === 'run' && row.run.id)).toEqual(['failed', 'ask'])
+    expect(groups[0]!.rows.map((row) => row.run.id)).toEqual(['failed', 'ask'])
   })
 
-  it('keeps pinned and archived placement and promotes a variant tile as a unit', () => {
-    const members = [run('a', 'failed'), run('b', 'done')]
+  it('keeps pinned and archived placement', () => {
     const groups = groupNavigatorRows([
       bucket('Pinned', run('pin', 'failed', { pinned: true })),
-      { label: 'Recent', rows: [{ kind: 'group', groupId: 'g', title: 'variants', members }] },
+      bucket('Recent', run('a', 'failed')),
       bucket('Archived', run('old', 'failed', { archived: true })),
     ])
     expect(groups.map(({ label }) => label)).toEqual(['Pinned', 'Needs you', 'Archived'])
-    expect(groups[1]!.rows[0]).toMatchObject({ kind: 'group', groupId: 'g' })
   })
 
   it('keeps a failed worker grouped under its running manager in Needs you', () => {
@@ -43,10 +41,8 @@ describe('groupNavigatorRows', () => {
     const groups = groupNavigatorRows([bucket('Working', manager), bucket('Recent', worker)])
 
     expect(groups.map(({ label }) => label)).toEqual(['Needs you'])
-    expect(groups[0]!.rows.map((row) => row.kind === 'run' && row.run.id)).toEqual(['manager', 'worker'])
-    const tree = buildTaskTree(groups[0]!.rows.map((row) => row.kind === 'run'
-      ? { id: row.run.id, dispatch: row.run.dispatch }
-      : { id: `group:${row.groupId}` }))
+    expect(groups[0]!.rows.map((row) => row.run.id)).toEqual(['manager', 'worker'])
+    const tree = buildTaskTree(groups[0]!.rows.map((row) => ({ id: row.run.id, dispatch: row.run.dispatch })))
     expect(tree).toHaveLength(1)
     expect(tree[0]!.run.id).toBe('manager')
     expect(tree[0]!.children.map((child) => child.run.id)).toEqual(['worker'])

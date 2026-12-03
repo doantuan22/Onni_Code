@@ -85,7 +85,6 @@ import { useI18n } from '@/lib/i18n'
 import {
   AUTONOMY_NEEDS_WORKTREE,
   builtinTaskPresets,
-  clampVariants,
   configuredWorktreeDefault,
   deleteTaskPreset,
   describeRunLimits,
@@ -252,12 +251,11 @@ export function NewTaskSurface({
     // Presets, restored drafts and inline roster edits all enter through this surface. Keep the
     // visible draft honest even before the final serializer gets a chance to sanitize the wire body.
     setDraft((current) => {
-      if (current.variants === 1 && current.worktree === false && current.newBranch !== true &&
+      if (current.worktree === false && current.newBranch !== true &&
         !current.branchName && current.dispatch === null && current.readOnly === false &&
         current.managerFullAccess === false) return current
       return {
         ...current,
-        variants: 1,
         worktree: false,
         newBranch: false,
         branchName: undefined,
@@ -319,7 +317,6 @@ export function NewTaskSurface({
   const askWanted =
     !oneAndOne &&
     askOffered &&
-    draft.variants <= 1 &&
     draft.dispatch === null &&
     (draft.readOnly ?? (config.data?.profile === 'trunk' && looksLikeQuestion(draft.text)))
   // Without a catalog the draft's pick cannot be checked here — send it and let the server judge,
@@ -403,21 +400,18 @@ export function NewTaskSurface({
     }
   }, [providersReady])
 
-  // Parallel variants need a worktree per variant, hence git (the server 409s without it).
+  // Whether there is a git repository to make worktrees in.
   // Read it from the PROJECT-scoped `/repo` above, never from `/api/health.repo`: health is bound
   // to the boot folder, so booting outside a git repo hid the worktree controls for every
   // registered project (#791) — the same per-project sweep as #700 (forge) and #699 (runner
   // defaults). Loading still assumes git so the controls do not flicker.
   const hasGit = repo.data === undefined || repo.data.info !== null
   // The manager–worker switch as the user sees it. A switched-on draft can be incomplete (no
-  // roster yet), so this is not just `draft.roster !== null`. A roster tree is one run with
-  // children: the server drops the roster for parallel variants and forces its worktree.
+  // roster yet), so this is not just `draft.roster !== null`.
   const [rosterMode, setRosterMode] = useState(() => (draft.roster ?? null) !== null)
-  const variants = hasGit && !rosterMode ? draft.variants : 1
 
   // Worktree opt-out (#worktree-toggle): any ordinary run in a git repo may use the current
-  // checkout. Parallel variants are the one hard constraint because each competing run needs
-  // its own tree; a non-git repo already runs in place.
+  // checkout; a non-git repo already runs in place.
   const worktreeToggleShown = hasGit
 
   // Dispatch (spec 2026-09-10-dispatch): this task may fan work out to subtasks. Offered only
@@ -449,7 +443,6 @@ export function NewTaskSurface({
       ...current,
       roster: next ?? undefined,
       ...(pair ? {
-        variants: 1,
         worktree: false,
         newBranch: false,
         branchName: undefined,
@@ -482,9 +475,9 @@ export function NewTaskSurface({
     [],
   )
 
-  // Worktree is forced by parallel variants (one tree per competing run) and by dispatch (the
+  // Worktree is forced by dispatch (the
   // server forces it too: subtasks fork off this task's commits).
-  const worktreeForced = variants > 1 || dispatchOn || (rosterMode && !oneAndOne)
+  const worktreeForced = dispatchOn || (rosterMode && !oneAndOne)
 
   // ---- Task settings panel (ADR 0008) -------------------------------------------------------
   // One wide panel under the composer. It starts folded and is never remembered: the summary
@@ -537,7 +530,6 @@ export function NewTaskSurface({
   // workspace default applies ('source-dependent' → skills default ON, everything else OFF).
   const runMode = resolveComposerRunMode({
     hasGit,
-    variants,
     explicitAutonomous: draft.autonomous,
     explicitWorktree: explicitWorktreeFor(draft, config.data?.taskWorkspace),
     interactive: selectedSkill?.interactive,
@@ -558,7 +550,7 @@ export function NewTaskSurface({
     source: source?.source ?? 'workflow',
     dispatch: dispatchOn,
   })
-  const askOn = askWanted && !dispatchOn && !rosterMode && variants <= 1
+  const askOn = askWanted && !dispatchOn && !rosterMode
   // Autonomous without git cannot get the isolated worktree the panel requires, so it is not
   // offered there either — the run would edit a checkout while promising no pauses (ADR 0008).
   const autonomousOn = runMode.autonomous && hasGit
@@ -574,7 +566,6 @@ export function NewTaskSurface({
   const currentSettings: TaskSettingsSnapshot = normalizeTaskSettings({
     runner: draft.runner,
     model: draft.model,
-    variants: clampVariants(variants),
     worktree: worktreeOn,
     newBranch: draft.newBranch === true,
     autonomous: autonomousOn,
@@ -599,7 +590,6 @@ export function NewTaskSurface({
     update({
       runner: next.runner,
       model: next.model,
-      variants: next.variants,
       worktree: hasGit && next.worktree,
       worktreeBasis: config.data?.taskWorkspace ?? 'default',
       newBranch: next.newBranch,
@@ -831,7 +821,6 @@ export function NewTaskSurface({
         runnerExplicit: draft.runner !== null,
         agentProfile,
         defaultRunner,
-        variants,
         images: submitted,
         worktree: worktreeOn,
         newBranch: draft.newBranch,
@@ -1151,7 +1140,7 @@ export function NewTaskSurface({
                     {t('Replaced by the manager: it runs this task with the backend and model you pick on the right.')}
                   </p>
                 ) : (
-                  <div className="grid gap-3 @xl:grid-cols-3">
+                  <div className="grid gap-3 @xl:grid-cols-2">
                     <Field label={t('Agent')}>
                       {agentChoice ? (
                         <RunnerPill
@@ -1194,23 +1183,6 @@ export function NewTaskSurface({
                         onPick={(next) => update({ model: next })}
                         options={models.map((m) => ({ value: m.id, label: m.label, desc: m.desc }))}
                         status={modelCatalogStatus(displayRunner, catalog.data, catalog.isError)}
-                      />
-                    </Field>
-                    <Field label={t('Variants')} hint={t('How many times to run this task in parallel — each variant gets its own worktree, and you pick the diff you keep. ×1 runs it once.')}>
-                      <PickerPill
-                        slot="variants-pill"
-                        ariaLabel={t('Parallel variants')}
-                        label={variants > 1 ? t('×{count} variants', { count: variants }) : '×1'}
-                        value={String(variants)}
-                        onPick={(next) => update({ variants: Number(next) })}
-                        disabled={!hasGit}
-                        hint={t('How many times to run this task in parallel — each variant gets its own worktree, and you pick the diff you keep. ×1 runs it once.')}
-                        disabledHint={t('Parallel variants need a git repository — each variant runs in its own worktree.')}
-                        options={[
-                          { value: '1', label: '×1', desc: t('One run') },
-                          { value: '2', label: t('×2 variants'), desc: t('Two competing runs — pick the diff you keep') },
-                          { value: '3', label: t('×3 variants'), desc: t('Three competing runs — pick the diff you keep') },
-                        ]}
                       />
                     </Field>
                   </div>
@@ -1271,9 +1243,7 @@ export function NewTaskSurface({
                       worktreeForced
                         ? dispatchOn
                           ? t("Dispatch forks this task's commits — subtasks need a worktree")
-                          : rosterMode
-                            ? t("The manager's workers fork its commits — a manager–worker task needs a worktree")
-                            : t('Parallel variants always use isolated worktrees')
+                          : t("The manager's workers fork its commits — a manager–worker task needs a worktree")
                         : t(AUTONOMY_NEEDS_WORKTREE)
                     }
                     title={t('Edit my checkout directly')}

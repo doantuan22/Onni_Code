@@ -96,7 +96,6 @@ export const viNewTask: Record<string, string> = {
   'Plan-first runs are interactive — autonomous is unavailable': 'Lượt chạy lập kế hoạch trước là tương tác — không dùng được chế độ tự chủ',
   'Follow-ups': 'Việc tiếp nối',
   "Dispatch forks this task's commits — subtasks need a worktree": 'Giao việc rẽ nhánh từ các commit của nhiệm vụ — nhiệm vụ con cần worktree',
-  'Parallel variants always use isolated worktrees': 'Biến thể song song luôn dùng worktree riêng',
 
   // ---- project + base branch --------------------------------------------------------------
   'Project': 'Dự án',
@@ -119,15 +118,7 @@ export const viNewTask: Record<string, string> = {
   'auto': 'tự động',
   'Model selection is locked to native coding-agent settings.': 'Chọn model bị khoá theo cài đặt gốc của agent lập trình.',
   'Runner': 'Runner',
-  'Parallel variants': 'Biến thể song song',
-  '×{count} variants': '×{count} biến thể',
-  '×2 variants': '×2 biến thể',
-  '×3 variants': '×3 biến thể',
   'One run': 'Một lượt chạy',
-  'Two competing runs — pick the diff you keep': 'Hai lượt chạy cạnh tranh — chọn diff bạn giữ',
-  'Three competing runs — pick the diff you keep': 'Ba lượt chạy cạnh tranh — chọn diff bạn giữ',
-  'How many times to run this task in parallel — each variant gets its own worktree, and you pick the diff you keep. ×1 runs it once.': 'Số lần chạy song song nhiệm vụ này — mỗi biến thể có worktree riêng và bạn chọn diff muốn giữ. ×1 chỉ chạy một lần.',
-  'Parallel variants need a git repository — each variant runs in its own worktree.': 'Biến thể song song cần kho git — mỗi biến thể chạy trong worktree riêng.',
 
   // ---- suggested chips --------------------------------------------------------------------
   'Fix a failing or flaky test': 'Sửa một test lỗi hoặc chập chờn',

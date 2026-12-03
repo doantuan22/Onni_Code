@@ -12,9 +12,7 @@ import type {
 } from '@onni/contract';
 import type {
   deleteWorkflowResponseSchema,
-  groupResponseSchema,
   parsedWorkflowSchema,
-  pickVariantResponseSchema,
   planResponseSchema,
   saveWorkflowResponseSchema,
   validateWorkflowGraphResponseSchema,
@@ -24,7 +22,7 @@ import type {
 import type { AppType } from './app-type.ts';
 
 /**
- * Same guard as `contract-parity.test.ts`, for the workflows / groups / skills /
+ * Same guard as `contract-parity.test.ts`, for the workflows / skills /
  * agent-config families. See that file for why every assertion is MUTUAL: one-way
  * assignability passes on genuine drift, in both directions, and did so historically.
  *
@@ -48,10 +46,6 @@ describe('src/contract workflows/skills/agent-config schemas match the routes ex
   type Validate200 = InferResponseType<typeof client.api.v1.workflows.validate.$post, 200>;
   type SaveGraph201 = InferResponseType<typeof client.api.v1.workflows.graph.$post, 201>;
 
-  // ---- parallel variants -----------------------------------------------------------------
-  type Group200 = InferResponseType<(typeof client.api.v1.groups)[':groupId']['$get'], 200>;
-  type Pick200 = InferResponseType<(typeof client.api.v1.groups)[':groupId']['pick']['$post'], 200>;
-
   // ---- skills --------------------------------------------------------------------
   type Skills200 = InferResponseType<typeof client.api.v1.skills.$get, 200>;
   type SkillsRefresh200 = InferResponseType<typeof client.api.v1.skills.refresh.$post, 200>;
@@ -71,8 +65,6 @@ describe('src/contract workflows/skills/agent-config schemas match the routes ex
     Assert<Exact<z.infer<typeof workflowNodeCatalogResponseSchema>, Nodes200>>,
     Assert<Exact<z.infer<typeof validateWorkflowGraphResponseSchema>, Validate200>>,
     Assert<Exact<z.infer<typeof saveWorkflowResponseSchema>, SaveGraph201>>,
-    Assert<Exact<z.infer<typeof groupResponseSchema>, Group200>>,
-    Assert<Exact<z.infer<typeof pickVariantResponseSchema>, Pick200>>,
     Assert<Exact<z.infer<typeof skillSchema>[], Skills200>>,
     Assert<Exact<z.infer<typeof skillSchema>[], SkillsRefresh200>>,
     Assert<Exact<z.infer<typeof importableSkillSchema>[], Importable200>>,

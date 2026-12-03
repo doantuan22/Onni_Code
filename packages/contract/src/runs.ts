@@ -395,9 +395,8 @@ export const runRecordSchema = z.object({
       reason: z.string().optional(),
     })
     .optional(),
-  /** Parallel variants (spec 010): runs sharing a groupId are one group. */
+  /** Written by builds that had parallel variants; read so their queued runs keep a worktree. */
   groupId: z.string().optional(),
-  /** Variant letter within the group — 'A' | 'B' | 'C'. */
   variant: z.string().optional(),
   peakRssBytes: z.number().optional(),
   peakProcCount: z.number().optional(),
@@ -656,15 +655,10 @@ export type RunsIndexResponse = z.infer<typeof runsIndexResponseSchema>;
 // ---- mutation responses ------------------------------------------------------------------
 
 /**
- * `POST /runs` (201) — one record for ×1, a group for ×2/×3.
- *
- * The ×1 branch is the STORED record, not `ApiRun`: `startRun` answers before any `ps` sample
+ * `POST /runs` (201). The STORED record, not `ApiRun`: `startRun` answers before any `ps` sample
  * exists, so the create route never runs a record through `withUsage`.
  */
-export const createRunResponseSchema = z.union([
-  runRecordSchema,
-  z.object({ runs: z.array(runRecordSchema) }),
-]);
+export const createRunResponseSchema = runRecordSchema;
 export type CreateRunResponse = z.infer<typeof createRunResponseSchema>;
 
 /** `POST /runs/:id/cancel` — genuinely a boolean: an already-settled run answers 200 + `false`. */
@@ -840,57 +834,6 @@ export type RunCommit = z.infer<typeof runCommitSchema>;
 /** `GET /runs/:id/commits` — `<base>..HEAD` on the worktree branch, newest first. */
 export const runCommitsResponseSchema = z.object({ commits: z.array(runCommitSchema) });
 export type RunCommitsResponse = z.infer<typeof runCommitsResponseSchema>;
-
-// ---- parallel variants (spec 010) ----------------------------------------------------------
-//
-// `/groups/:groupId/*` is the RUN family seen sideways: a group is the runs sharing a `groupId`,
-// and the pick answers a whole run record. So these live here rather than with the workflows,
-// which keeps `./workflows.ts` free of any edge back into this file (see its header).
-
-/**
- * One variant column of the compare view.
- *
- * CAREFUL: `diffStat` here is the raw `git diff --stat` TEXT the server runs in the variant's
- * worktree — a different thing from the numeric `RunRecord.diffStat`. `''` when the worktree
- * is gone.
- */
-export const groupVariantSchema = z.object({
-  id: z.string(),
-  /** 'A' | 'B' | 'C' in practice; `'?'` for a record that lost its letter. */
-  variant: z.string(),
-  title: z.string(),
-  status: runStatusSchema,
-  archived: z.boolean(),
-  tokensUsed: z.number(),
-  inputTokens: usageCounterSchema.optional(),
-  outputTokens: usageCounterSchema.optional(),
-  costUsd: z.number().optional(),
-  diffStat: z.string(),
-  /** First lines of the handoff journal's "## Progress log" section, as markdown. */
-  handoffExcerpt: z.string(),
-});
-export type GroupVariant = z.infer<typeof groupVariantSchema>;
-
-/** `GET /groups/:groupId` — every run sharing a groupId, side by side. */
-export const groupResponseSchema = z.object({
-  groupId: z.string(),
-  runs: z.array(groupVariantSchema),
-});
-export type GroupResponse = z.infer<typeof groupResponseSchema>;
-
-/**
- * `POST /groups/:groupId/pick` — the winner (parked at `review` when it has a diff); the losers
- * were cancelled if alive, archived, and their worktrees + branches removed.
- *
- * `winner` is OPTIONAL because that is what the wire says: `store.getRun(id)` can miss, and
- * `JSON.stringify` drops a key whose value is `undefined`. The handler spreads the key in
- * conditionally (`server.ts`, the `/groups/:groupId/pick` route) so its own type says the same
- * thing — the two-way check in `contract-parity.workflows.test.ts` is what pins that.
- */
-export const pickVariantResponseSchema = z.object({
-  winner: runRecordSchema.optional(),
-});
-export type PickVariantResponse = z.infer<typeof pickVariantResponseSchema>;
 
 // ---- request bodies ----------------------------------------------------------------------
 //
@@ -1234,10 +1177,8 @@ export const createRunInputBaseSchema = z
     /** Agent account for this task (spec 2026-07-29-agent-profiles). Omit to follow the
      *  project's own selection; an id that no longer exists is a 400, not a silent default. */
     agentProfile: z.string().max(64).optional(),
-    /** 1–3. Above 1 the response is `{ runs }` rather than a single record. */
-    variants: z.number().int().min(1).max(3).optional(),
     /** false → run in the repo working tree instead of an isolated worktree (read-only skills).
-     *  Omit for the default. Ignored server-side when variants > 1. */
+     *  Omit for the default. */
     worktree: z.boolean().optional(),
     /** With `worktree: false`: switch the repo checkout to a branch before the agent starts — a
      *  new one forked from the configured base, or `branch` when it already exists. */

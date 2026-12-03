@@ -12,7 +12,6 @@ describe('activeNavPath', () => {
     ['/tasks/abc123', '/'],
     ['/tasks/abc123/changes', '/'],
     ['/tasks/abc123/files', '/'],
-    ['/compare/grp-1', '/'],
 
     ['/git', '/git'],
     ['/github', '/github'],

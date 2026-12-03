@@ -33,7 +33,6 @@ export interface NewTaskDraft {
    *  other pickers — which login a repo's work runs under is a way of working, not a whim. */
   agentProfile: string | null
   model: string | null
-  variants: number
   /** Worktree opt-out (#worktree-toggle): false runs in the repo working tree. null → the
    *  remembered `lastWorktree` / default (isolated worktree). */
   worktree: boolean | null
@@ -69,7 +68,6 @@ export interface NewTaskDraft {
 
 export interface ComposerRunModeInput {
   hasGit: boolean
-  variants: number
   explicitAutonomous: boolean | null
   explicitWorktree: boolean | null
   interactive?: boolean
@@ -84,7 +82,7 @@ export interface ComposerRunModeInput {
 
 /** Resolve run-mode values once, in precedence order: hard constraints, explicit draft
  * choices, an interactive-skill recommendation, then the configured (or source-dependent)
- * default. Parallel variants are the only hard Worktree constraint; ordinary workflows can
+ * default. Ordinary workflows can
  * run in place when the user or workspace policy opts out. `configuredAutonomous`/
  * `configuredWorktree` carry the workspace run defaults; `'source-dependent'` autonomy means
  * skills default on and everything else off. */
@@ -131,7 +129,7 @@ export function resolveComposerRunMode(input: ComposerRunModeInput): {
     ?? autonomousFallback
   const worktree = !input.hasGit
     ? false
-    : input.variants > 1 || dispatch
+    : dispatch
       ? true
       : (input.explicitWorktree ?? recommended ?? input.configuredWorktree)
   return { autonomous, worktree }
@@ -147,7 +145,7 @@ export function resolveComposerRunMode(input: ComposerRunModeInput): {
  * to find their changes.
  *
  * Takes the resolved `worktree` rather than the draft so it cannot disagree with the chip:
- * `resolveComposerRunMode` already folds in the variants constraint, the explicit opt-out, the
+ * `resolveComposerRunMode` already folds in the explicit opt-out, the
  * interactive-skill recommendation and the workspace default. `hasGit` only distinguishes
  * "opted out" from "there is no repository here", which is the difference between a warning
  * and an explanation.
@@ -198,7 +196,6 @@ const EMPTY: NewTaskDraft = {
   runner: null,
   agentProfile: null,
   model: null,
-  variants: 1,
   worktree: null,
   autonomous: null,
   dispatch: null,
@@ -236,7 +233,6 @@ function normalize(raw: unknown): NewTaskDraft {
     runner: typeof obj.runner === 'string' ? (obj.runner as Runner) : null,
     agentProfile: typeof obj.agentProfile === 'string' ? obj.agentProfile : null,
     model: typeof obj.model === 'string' ? obj.model : null,
-    variants: !oneAndOne && (obj.variants === 2 || obj.variants === 3) ? obj.variants : 1,
     worktree: oneAndOne ? false : typeof obj.worktree === 'boolean' ? obj.worktree : null,
     ...(typeof obj.worktreeBasis === 'string' ? { worktreeBasis: obj.worktreeBasis } : {}),
     ...(!oneAndOne && obj.newBranch === true ? { newBranch: true } : {}),
@@ -347,7 +343,7 @@ export function writeDraft(
 
 /** After a successful submit: the text is spent AND the source resets to nothing.
  *
- *  The runner/model/variants/plan-first pills stay — those are a way of working, and the next
+ *  The runner/model/plan-first pills stay — those are a way of working, and the next
  *  task usually runs the same way (legacy keeps its pills too). A SKILL is not: it is a
  *  decision about the task that just started, and carrying it into the next one is how a skill
  *  picked once ended up silently running every task after it. A fresh `/new` starts with no

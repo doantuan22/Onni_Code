@@ -11,7 +11,6 @@ import {
   AUTONOMY_NEEDS_WORKTREE,
   builtinTaskPresets,
   cappedLimitsFromWorkspace,
-  clampVariants,
   configuredWorktreeDefault,
   deleteTaskPreset,
   describeRunLimits,
@@ -45,7 +44,6 @@ const pairRoster: Roster = { ...roster, mode: 'one-and-one' }
 const snapshot: TaskSettingsSnapshot = {
   runner: 'claude',
   model: 'sonnet',
-  variants: 1,
   worktree: true,
   newBranch: false,
   autonomous: false,
@@ -381,9 +379,11 @@ describe('task-preset CRUD', () => {
   })
 
   it('normalizes a restored One & One preset instead of trusting stale isolation state', () => {
-    const stale = { ...snapshot, roster: pairRoster, variants: 3 as const, worktree: true, newBranch: true }
-    expect(userTaskPresets([{ id: 'old', name: 'Old pair', settings: stale }])[0]?.settings)
-      .toMatchObject({ variants: 1, worktree: false, newBranch: false })
+    const stale = { ...snapshot, roster: pairRoster, variants: 3, worktree: true, newBranch: true }
+    const settings = userTaskPresets([{ id: 'old', name: 'Old pair', settings: stale }])[0]?.settings
+    expect(settings).toMatchObject({ worktree: false, newBranch: false })
+    // `variants` came from a build with parallel variants.
+    expect(settings).not.toHaveProperty('variants')
   })
 
   it('updates only a user preset, keeping its id and name', () => {
@@ -404,11 +404,5 @@ describe('task-preset CRUD', () => {
     expect(renameTaskPreset(presets, 'builtin-quick', 'Nope')[0]?.name).toBe('Quick')
     expect(deleteTaskPreset(presets, 'builtin-quick')).toHaveLength(2)
     expect(deleteTaskPreset(presets, 'task-preset-2').map((preset) => preset.name)).toEqual(['Quick'])
-  })
-})
-
-describe('clampVariants', () => {
-  it('keeps the variant count in the supported range', () => {
-    expect([-1, 1, 2, 3, 9].map(clampVariants)).toEqual([1, 1, 2, 3, 3])
   })
 })

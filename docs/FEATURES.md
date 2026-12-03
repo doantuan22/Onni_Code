@@ -128,7 +128,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Autosave commit | WIP commit khi agent dừng giữa turn | `git-worktree.ts:447-457,504` · gate `run.ts:474` | `ONNI_AUTOSAVE=1` | CÓ TRONG CODE | `autosave-conflict-guard.test.ts` pass |
 | Commit / push từ cockpit | tạo commit rồi push nhánh của run | `server.ts:5426` `git/commit` · `:5440` `git/push` | UI review surface | ĐÃ XÁC MINH | `server/git.test.ts` pass |
 | Worktree lifecycle | reclaim/prune/retention 10 mặc định | `server/worktree-lifecycle.ts` (16 route) · `config.ts:27` | UI `/git` · API | CÓ TRONG CODE | `git-worktree-disk.test.ts` pass; `server/worktree-lifecycle.test.ts` có 1 fail thật trên máy này (`'running'` ≠ `'needs_attention'`) + 1 EPERM — chưa kết luận được, cần CI |
-| Repo groups / compare | nhóm repo, so sánh `refs/onni/pr/<n>` | `server/git/groups` · `automations/pr-head.ts:12` | UI `/compare/:groupId` | ĐÃ XÁC MINH | `server/group-pick.test.ts` pass |
 | Sync base / checkout | `git.sync-base` node, checkout route | `graph.ts:50` · `server/checkout.ts` | workflow · API | CÓ TRONG CODE | `server/checkout.test.ts` 1 fail (credential helper Windows), `repo-sync.test.ts` 1 timeout — chưa kết luận được, cần CI |
 | Remotes | đọc remote, suy fork parent bằng `gh` | `git-remotes.ts` | tự động | ĐÃ XÁC MINH | `git-remotes.test.ts` pass |
 
@@ -183,7 +182,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | `/dashboard` | feed live, cost, automation snapshot | `packages/web/src/routes/dashboard/*` | UI | ĐÃ XÁC MINH | `routes/dashboard/state.test.ts`, `api/dashboard-live.test.ts` pass |
 | `/tasks` + `/tasks/:id/*` | 10 sub-route: changes, chat, commits, `/commits/:sha`, files, graph, notes, preview, terminal | `packages/web/src/routes.tsx` · `routes/tasks-overview.tsx` · `routes/task-thread/*` | UI | ĐÃ XÁC MINH | `routes/task-thread/thread-state.test.ts`, `routes/task-git/file-tree.test.ts` pass |
 | `/new` | form tạo task: prompt + cột phải **Task settings** (preset, agent, nơi chạy, autonomy/limits, skill, advanced), summary line chỉ đọc, attachments, dispatch | `packages/web/src/routes/new-task.tsx` · `components/task-settings-panel.tsx` · `lib/new-task-presets.ts` | UI `/new` | ĐÃ XÁC MINH | `new-task.test.tsx` (144), `task-settings-panel.test.tsx`, `new-task-presets.test.ts` pass |
-| `/git*` | branches/commits/files + `/compare/:groupId` | `packages/web/src/routes/repo-git/*` · `compare-variants.tsx` | UI | ĐÃ XÁC MINH | `repo-git/match-paths.test.ts`, `compare-variants.test.tsx` pass |
+| `/git*` | branches/commits/files | `packages/web/src/routes/repo-git/*` | UI | ĐÃ XÁC MINH | `repo-git/match-paths.test.ts` pass |
 | `/github*` | PR list, diff, issues, hand-to-agent | `packages/web/src/routes/github/*` | UI | ĐÃ XÁC MINH | `github/github-filter.test.ts`, `github/hand-to-agent-draft.test.ts` pass |
 | `/skills`, `/workflows*` | catalog + editor + graph | `packages/web/src/routes/skills.tsx` · `routes/workflows/*` · `routes/workflow-graph/*` | UI | ĐÃ XÁC MINH | `routes/skills.test.tsx`, `workflow-graph/workflow-graph-sim.test.ts` pass |
 | `/settings*` | agents, prompt-templates, skills, `/settings/global` | `packages/web/src/routes/settings/*` | UI | ĐÃ XÁC MINH | `settings/agent-descriptors.test.ts` pass |

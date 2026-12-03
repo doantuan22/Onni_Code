@@ -58,40 +58,6 @@ const FIXTURE = [
     steps: [],
   },
   {
-    id: 'fix-var-a',
-    title: 'Add skills autocomplete to composer (A)',
-    workflow: 'default',
-    task: 'add skills autocomplete',
-    status: 'review',
-    createdAt: ago(30 * 60_000),
-    finishedAt: ago(12 * 60_000),
-    tokensUsed: 96_249,
-    inputTokens: 80_000,
-    outputTokens: 16_249,
-    runner: 'claude',
-    groupId: 'fix-group-1',
-    variant: 'A',
-    archived: false,
-    steps: [],
-  },
-  {
-    id: 'fix-var-b',
-    title: 'Add skills autocomplete to composer (B)',
-    workflow: 'default',
-    task: 'add skills autocomplete',
-    status: 'review',
-    createdAt: ago(30 * 60_000),
-    finishedAt: ago(11 * 60_000),
-    tokensUsed: 41_800,
-    inputTokens: 30_000,
-    outputTokens: 11_800,
-    runner: 'codex',
-    groupId: 'fix-group-1',
-    variant: 'B',
-    archived: false,
-    steps: [],
-  },
-  {
     id: 'fix-done',
     title: 'README parallel-agents tagline',
     workflow: 'default',
@@ -164,7 +130,6 @@ let baseUrl: string
 let bootProject: string
 
 const ROW = '[data-slot="task-row"]'
-const TILE = '[data-slot="group-tile"]'
 
 /** A flat route target under this server's own project prefix (multi-project spec, step 3.2).
  *  Every in-app link the cockpit renders is scoped, so every href assertion below is too. */
@@ -175,12 +140,12 @@ const scoped = (path: string) => `/p/${bootProject}${path}`
 const textOf = (selector: string) =>
   browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`) as string
 
-/** The rendered rows/tiles under one bucket header, in DOM order. */
+/** The rendered rows under one bucket header, in DOM order. */
 const rowsIn = (label: string) =>
   browser.evaluate(`(() => {
     const bucket = document.querySelector('[data-bucket=${JSON.stringify(label)}]')
     if (!bucket) return null
-    return [...bucket.querySelectorAll('${ROW}, ${TILE}')].map((el) => el.textContent.trim())
+    return [...bucket.querySelectorAll('${ROW}')].map((el) => el.textContent.trim())
   })()`) as string[] | null
 
 beforeAll(async () => {
@@ -220,7 +185,7 @@ describe('task quick-list', () => {
     // index and the sidebar below would be asserting against an empty list that "passes" nothing.
     const runs = (await fetch(`${baseUrl}/api/v1/runs`).then((r) => r.json())) as Array<{ id: string }>
     expect(runs.map((r) => r.id).sort()).toEqual(
-      ['fix-archived', 'fix-done', 'fix-failed', 'fix-review-pr', 'fix-var-a', 'fix-var-b'].sort()
+      ['fix-archived', 'fix-done', 'fix-failed', 'fix-review-pr'].sort()
     )
   })
 
@@ -229,13 +194,9 @@ describe('task quick-list', () => {
       browser.evaluate(`[...document.querySelectorAll('[data-slot="quick-list-bucket"] h2')].map((h) => h.textContent)`)
     ).toEqual(['Needs you', 'Recent'])
 
-    // The review runs are what wants you; the terminal ones are history. The variant pair is one
-    // tile, not two rows — so "Needs you" holds two things, not three.
-    // Both are `review`, so the tie breaks on recency: the variant group started 30 minutes ago,
-    // the PR review 40 — newest first. The PR row reads title (the auto-SUMMARY, not the raw
+    // The review run is what wants you; the terminal ones are history. The PR row reads title (the auto-SUMMARY, not the raw
     // fixture title), then its `+128 −14` diff pair; the PR chip (`#396`) leads the row.
     expect(rowsIn('Needs you')).toEqual([
-      'Add skills autocomplete to composer×2',
       '#396Structured changes endpoint for the git view+128 −14',
     ])
     // fix-done recorded a diff on its last turn; fix-failed predates diffStat and shows none.
@@ -297,27 +258,6 @@ describe('task quick-list', () => {
     expect(browser.count('[data-run-id="fix-done"] [data-slot="pr-chip"]')).toBe(0)
   })
 
-  it('expands the variant group into per-variant rows, and collapses it again', () => {
-    // Scoped to the quick-list's rows: the Tasks table (Step 3.4) legitimately lists each
-    // variant as its own row, so a bare data-run-id would match the table too.
-    expect(browser.count(`${ROW}[data-run-id="fix-var-a"]`)).toBe(0)
-
-    browser.click(TILE)
-    browser.waitForFunction(`document.querySelector('${ROW}[data-run-id="fix-var-a"]') !== null`)
-    // What actually differs between A and B — the backend and the spend.
-    expect(textOf(`${ROW}[data-run-id="fix-var-a"]`)).toBe('Aclaude · IN 80.0k · OUT 16.2k')
-    expect(textOf(`${ROW}[data-run-id="fix-var-b"]`)).toBe('Bcodex · IN 30.0k · OUT 11.8k')
-    // Each variant is still its own deep link.
-    expect(
-      browser.evaluate(`document.querySelector('${ROW}[data-run-id="fix-var-b"] a').getAttribute('href')`)
-    ).toBe(scoped('/tasks/fix-var-b'))
-
-    browser.screenshot(`${artifactsDir}/quick-list-expanded.png`)
-
-    browser.click(TILE)
-    browser.waitForFunction(`document.querySelector('${ROW}[data-run-id="fix-var-a"]') === null`)
-  })
-
   it('lights the row for the task the route has open', () => {
     // A LEGACY flat deep link, on purpose: pre-multi-project bookmarks must still land, and the
     // cockpit rewrites them onto the boot project's scoped twin (BACKWARD_COMPATIBILITY.md).
@@ -375,14 +315,12 @@ describe('tasks table overview', () => {
 
     expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({
       'fix-review-pr': 'needs review',
-      'fix-var-a': 'needs review',
-      'fix-var-b': 'needs review',
       'fix-done': 'done',
       'fix-failed': 'failed',
     })
     // Needs-you first, history after — the sidebar's order, because it is the sidebar's sort.
-    expect(rows.slice(0, 3).map((r) => r.id).sort()).toEqual(['fix-review-pr', 'fix-var-a', 'fix-var-b'])
-    expect(rows.slice(3).map((r) => r.id)).toEqual(['fix-done', 'fix-failed'])
+    expect(rows.slice(0, 1).map((r) => r.id)).toEqual(['fix-review-pr'])
+    expect(rows.slice(1).map((r) => r.id)).toEqual(['fix-done', 'fix-failed'])
 
     // A spot check across the columns: tokens formatted, the PR chip numbered and pointed out —
     // and the Task cell shows the auto-summary, never the raw fixture title behind it.
@@ -411,20 +349,9 @@ describe('tasks table overview', () => {
 
     expect(diffs).toEqual({
       'fix-review-pr': '+128 −14',
-      'fix-var-a': '—', // no diffStat on these fixture records — nothing is fabricated
-      'fix-var-b': '—',
       'fix-done': '+9 −2',
       'fix-failed': '—',
     })
-  })
-
-  it('offers the compare strip for the finished variant group', () => {
-    expect(browser.text('[data-slot="compare-strip"]')).toContain('Add skills autocomplete to composer')
-    expect(
-      browser.evaluate(
-        `document.querySelector('[data-slot="compare-strip"] a[href$="/compare/fix-group-1"]').getAttribute('href')`
-      )
-    ).toBe(scoped('/compare/fix-group-1'))
   })
 
   it('flips both the table and the sidebar from the header tabs — one shared state', () => {
@@ -495,7 +422,7 @@ describe('tasks table overview', () => {
     browser.goto(`${baseUrl}${scoped('/')}`)
     browser.waitForFunction(`document.querySelectorAll('[data-slot="task-card"]').length > 0`)
 
-    expect(browser.count('[data-slot="task-card"]')).toBe(5)
+    expect(browser.count('[data-slot="task-card"]')).toBe(3)
     expect(browser.isVisible('[data-slot="new-task-fab"]')).toBe(true)
     expect(
       browser.evaluate(`document.querySelector('[data-slot="new-task-fab"]').getAttribute('href')`)

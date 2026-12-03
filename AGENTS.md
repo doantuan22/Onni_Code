@@ -290,6 +290,9 @@ Adding one back needs an owner decision, not a PR.
   that carry its fields still load. The per-task handoff journal ("Notes") stays.
 - **`manager-eval` scorer.** The hand-run script that scored saved dispatch trees, its fixtures and
   its doc are gone; the engine never imported it.
+- **Parallel variants and the compare view.** `variants` on a run or automation, `/api/v1/groups/*` and
+  `/compare/:groupId` are gone. Old runs keep `groupId`/`variant` and list as ordinary tasks; a stored
+  preset or automation that carries `variants` still loads and starts one run.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

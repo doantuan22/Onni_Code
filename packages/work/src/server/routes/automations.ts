@@ -137,12 +137,11 @@ export function createAutomationsRoutes<
         const resolved = await previewDeferredStart(project.root, input, capabilities().automations, resolveDeferredReset);
         if (!resolved.preview.available) return c.json({ error: resolved.preview.message }, 400);
         if (resolved.preview.previewRevision !== input.previewRevision || !lease.isValid()) return c.json({ error: 'Settings or reset time changed. Check the preview again.' }, 409);
-        if ((input.task.variants ?? 1) > 1 && !await getRepoInfo(project.root)) return c.json({ error: 'Parallel variants need a git repository.' }, 400);
-        const { task, images: _images, variants, ...fields } = input.task;
+        const { task, images: _images, ...fields } = input.task;
         const automation = store.create({
           name: task.trim().replace(/\s+/g, ' ').slice(0, 100), kind: 'schedule', enabled: true,
           schedule: resolved.schedule!,
-          task: { ...fields, prompt: task, variants: (variants ?? 1) as 1 | 2 | 3 },
+          task: { ...fields, prompt: task },
           deferredStart: { origin: 'composer', reason: input.start.kind, notBefore: resolved.preview.notBefore,
             timeZone: resolved.preview.timeZone, binding: resolved.binding!, creationKey: input.idempotencyKey,
             requestDigest, status: 'pending', runIds: [] },

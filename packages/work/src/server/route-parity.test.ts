@@ -285,7 +285,6 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
     await expectParity('/workflows/no-such-workflow', () => ({
       method: 'DELETE',
     }));
-    await expectParity('/groups/no-such-group/pick', json('POST', { runId: 'x' }));
     // 200 non-GET without observable side effects (no worktrees exist).
     await expectParity('/worktrees/reclaim', json('POST', {}));
   });

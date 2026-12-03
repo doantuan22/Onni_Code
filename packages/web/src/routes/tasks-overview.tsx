@@ -17,7 +17,6 @@ import {
   MemoryStickIcon,
   PencilIcon,
   PlusIcon,
-  ScaleIcon,
   SearchIcon,
   SearchXIcon,
   WorkflowIcon,
@@ -91,7 +90,6 @@ import {
 import { TASK_ORIGIN_OPTIONS, useTaskOrigin, type TaskOrigin } from '@/lib/task-origin'
 import { dispatchKindLabel, taskTreeRows } from '@/lib/task-tree'
 import {
-  compareGroups,
   filterRuns,
   finishedRunCount,
   formatCost,
@@ -220,8 +218,8 @@ export function TasksOverview({
   const [sortBy, setSortBy] = React.useState<SortBy>('recent')
   const all = runs ?? NO_RUNS
   const automations = React.useMemo(() => automationIndex(all), [all])
-  // Origin and facets narrow BEFORE everything else, so the tab counts, the queue-free rows and
-  // the compare strips all describe the same list the table shows.
+  // Origin and facets narrow BEFORE everything else, so the tab counts and the queue-free rows
+  // describe the same list the table shows.
   const narrowed = React.useMemo(
     () => filterTaskTable(all, origin, filters, automations),
     [all, origin, filters, automations],
@@ -267,7 +265,6 @@ export function TasksOverview({
   // Positions come from the full list, never the filtered one: a search must not renumber the
   // queue the engine is actually going to drain.
   const positions = React.useMemo(() => queuePositions(all), [all])
-  const strips = React.useMemo(() => compareGroups(matching, view), [matching, view])
   const finished = React.useMemo(() => finishedRunCount(all), [all])
   // The time column is headed for what it prints, which follows the sort.
   const columns = React.useMemo(
@@ -539,23 +536,6 @@ export function TasksOverview({
             />
           </>
         )}
-
-        {strips.map((group) => (
-          <div
-            key={group.groupId}
-            data-slot="compare-strip"
-            data-group-id={group.groupId}
-            className="mt-3 flex flex-wrap items-center gap-2.5 rounded-md border border-border bg-card px-3 py-2 text-[12px] text-muted-foreground"
-          >
-            <ScaleIcon className="size-[15px] shrink-0 text-soft-foreground" aria-hidden="true" />
-            <span>
-              <strong className="font-semibold text-foreground">{group.title}</strong> — {t('{count} variants finished', { count: group.count })}
-            </span>
-            <Button asChild variant="outline" size="sm" className="md:ml-auto">
-              <Link to={`/compare/${group.groupId}`}>{t('Compare')}</Link>
-            </Button>
-          </div>
-        ))}
       </div>
 
       {/* The mobile New-task FAB. The desktop CTA lives in the sidebar. A router Link since

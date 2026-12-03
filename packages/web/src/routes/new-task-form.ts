@@ -335,7 +335,7 @@ export function resolveSource(
  *  - an explicit/sticky `runner` always rides the request; an untouched runner is omitted only
  *    when it equals the active project's known default (unknown defaults and connected fallbacks
  *    stay explicit);
- *  - `model`/`variants`/`images` only when they say something (`''`/1/empty mean "default").
+ *  - `model`/`images` only when they say something (`''`/empty mean "default").
  */
 export function buildCreateRunBody(opts: {
   task: string
@@ -351,13 +351,12 @@ export function buildCreateRunBody(opts: {
   /** Per-task agent account (spec 2026-07-29-agent-profiles) — the composer's override of the
    *  project's own selection, applying to `runner`. Absent/empty follows the project. */
   agentProfile?: string | null
-  variants: number
   images: readonly AttachmentEntry[]
-  /** false → run in the repo working tree, no worktree (single runs only). Sent only when
+  /** false → run in the repo working tree, no worktree. Sent only when
    *  explicitly off; the default (isolated worktree) stays implicit. */
   worktree?: boolean
   /** With the worktree off: fork the checkout onto a new branch first, named `branch` when
-   *  given (spec 2026-10-19-repo-git-sync). Ignored with the worktree on or for variants. */
+   *  given (spec 2026-10-19-repo-git-sync). Ignored with the worktree on. */
   newBranch?: boolean
   branch?: string
   /** true → autonomous run (never pauses for the user). Sent only when on. */
@@ -367,7 +366,7 @@ export function buildCreateRunBody(opts: {
    *  stays off the wire: its PRESENCE is what makes the server compose the dispatch-mode prompt
    *  and force the worktree. */
   dispatch?: DispatchIntent | null
-  /** A read-only Ask task (spec 2026-10-20-trunk-based-projects) — single runs only. */
+  /** A read-only Ask task (spec 2026-10-20-trunk-based-projects). */
   readOnly?: boolean
   /** Manager–worker (docs/design/manager-worker.md): the roster this task manages. */
   roster?: Roster | null
@@ -387,7 +386,6 @@ export function buildCreateRunBody(opts: {
     runnerExplicit,
     defaultRunner,
     agentProfile,
-    variants,
     images,
     worktree,
     newBranch,
@@ -401,9 +399,8 @@ export function buildCreateRunBody(opts: {
     inPlaceByDefault,
   } = opts
   const oneAndOne = Boolean(roster && isOneAndOneRoster(roster))
-  const runVariants = oneAndOne ? 1 : variants
-  const asking = !oneAndOne && readOnly === true && runVariants <= 1 && !dispatch
-  const inPlace = oneAndOne || (worktree === false && runVariants <= 1 && !dispatch && !asking)
+  const asking = !oneAndOne && readOnly === true && !dispatch
+  const inPlace = oneAndOne || (worktree === false && !dispatch && !asking)
   return {
     task,
     ...(source?.source === 'skill'
@@ -414,17 +411,15 @@ export function buildCreateRunBody(opts: {
     // Sent only when the user picked one — an absent key is "follow the project", which is what
     // every launch that never touched the control means.
     agentProfile: agentProfile || undefined,
-    variants: runVariants > 1 ? runVariants : undefined,
     images: images.length > 0 ? [...images] : undefined,
-    // Off only matters for a single run — variants always isolate. On is sent only against an
-    // in-place project default, which would otherwise win.
+    // On is sent only against an in-place project default, which would otherwise win.
     worktree: oneAndOne
       ? false
       : asking
         ? undefined
-        : worktree === false && runVariants <= 1
+        : worktree === false
           ? false
-          : inPlaceByDefault && worktree !== false && runVariants <= 1
+          : inPlaceByDefault
             ? true
             : undefined,
     ...(asking ? { readOnly: true } : {}),
@@ -467,9 +462,7 @@ export function buildAutomationTask(
   return { prompt: task, ...body }
 }
 
-/** Where a successful POST navigates: the run's thread — for ×2/×3 the FIRST variant's thread,
- *  exactly what legacy `handleStarted` selects. */
+/** Where a successful POST navigates: the run's thread. */
 export function startedRunPath(response: CreateRunResponse): string {
-  const first = 'runs' in response ? response.runs[0] : response
-  return first ? `/tasks/${first.id}` : '/'
+  return `/tasks/${response.id}`
 }

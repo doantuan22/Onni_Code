@@ -38,11 +38,10 @@ export type NavItem = {
 /** The sidebar nav from the spec's "App shell & navigation" section, in mockup order.
  *
  *  `match` exists because a nav item is active for a whole *area*, not just its own URL:
- *  the spec requires Tasks to stay active while a task thread (`/tasks/:id`) or a variant
- *  compare (`/compare/:groupId`) is open.
+ *  the spec requires Tasks to stay active while a task thread (`/tasks/:id`) is open.
  */
 export const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Tasks', icon: ListChecksIcon, match: ['/', '/tasks', '/compare'], badge: 'tasks-unread' },
+  { to: '/', label: 'Tasks', icon: ListChecksIcon, match: ['/', '/tasks'], badge: 'tasks-unread' },
   { to: '/git', label: 'Git', icon: GitBranchIcon, match: ['/git'] },
   { to: '/github', label: 'GitHub', icon: GithubIcon, match: ['/github'], forge: true },
   { to: '/tracker', label: 'Tracker', icon: TicketIcon, match: ['/tracker'], tracker: true },

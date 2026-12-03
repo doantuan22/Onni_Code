@@ -432,17 +432,6 @@ describe('TaskQuickList', () => {
       // reference took that slot. Unread is the title's weight, so it paints no text either.
       expect(rowsIn('Recent')).toEqual(['#775implementing comment threads across the whole thread view+59514 −12160'])
     })
-
-    it('gives the collapsed variant tile the same floor', () => {
-      renderList({
-        runs: [
-          run({ id: 'ga', title: 'Add skills autocomplete (A)', groupId: 'g', variant: 'A' }),
-          run({ id: 'gb', title: 'Add skills autocomplete (B)', groupId: 'g', variant: 'B' }),
-        ],
-      })
-      const tileTitle = document.querySelector('[data-slot="group-tile"] span') as HTMLElement
-      expect(tileTitle.className).toContain('min-w-[7rem]')
-    })
   })
 
   describe('ages and queue positions', () => {
@@ -505,88 +494,6 @@ describe('TaskQuickList', () => {
         ],
       })
       expect(paintedText(row('aged'))).toBe('#9Finished with a PR')
-    })
-  })
-
-  describe('variant groups', () => {
-    const variants = () => [
-      run({
-        id: 'va',
-        groupId: 'g1',
-        variant: 'A',
-        title: 'Add skills autocomplete (A)',
-        status: 'running',
-        runner: 'claude',
-        tokensUsed: 96_249,
-        inputTokens: 92_000,
-        outputTokens: 4_249,
-        costUsd: 0.31,
-      }),
-      run({
-        id: 'vb',
-        groupId: 'g1',
-        variant: 'B',
-        title: 'Add skills autocomplete (B)',
-        status: 'running',
-        runner: 'codex',
-        tokensUsed: 41_800,
-        inputTokens: 40_000,
-        outputTokens: 1_800,
-        costUsd: 0.12,
-      }),
-    ]
-
-    it('collapses into one tile with the shared title and an ×N count', () => {
-      renderList({ runs: variants() })
-
-      const tile = screen.getByRole('button', { expanded: false })
-      expect(tile.textContent).toBe('Add skills autocomplete×2')
-      // Collapsed: the members are not rows of their own.
-      expect(row('va')).toBeNull()
-      expect(row('vb')).toBeNull()
-    })
-
-    it('expands and collapses on click, showing a lettered row per variant', () => {
-      renderList({ runs: variants() })
-
-      fireEvent.click(screen.getByRole('button', { expanded: false }))
-      expect(screen.getByRole('button', { expanded: true })).not.toBeNull()
-
-      // The letter chip, its own dot, and what actually differs between the variants.
-      expect(row('va')?.textContent).toBe('Aclaude · IN 92.0k · OUT 4.2k · $0.31')
-      expect(row('vb')?.textContent).toBe('Bcodex · IN 40.0k · OUT 1.8k · $0.12')
-      expect(dotOf('va')?.getAttribute('data-tone')).toBe('violet')
-      // Each variant is still its own deep link.
-      expect(row('vb')?.querySelector('a')?.getAttribute('href')).toBe('/tasks/vb')
-
-      fireEvent.click(screen.getByRole('button', { expanded: true }))
-      expect(row('va')).toBeNull()
-    })
-
-    it('offers a ⚖ compare link beside the tile, pointing at /compare/:groupId', () => {
-      renderList({ runs: variants() })
-
-      // A sibling of the toggle button, never its child — a link inside a button is invalid.
-      const link = screen.getByRole('link', { name: 'Compare the variants of Add skills autocomplete' })
-      expect(link.getAttribute('href')).toBe('/compare/g1')
-      expect(link.closest('button')).toBeNull()
-    })
-
-    it('omits unknown token directions while preserving independently visible cost', () => {
-      renderList({
-        runs: variants().map((v, i) =>
-          i === 0 ? { ...v, inputTokens: undefined, outputTokens: undefined } : v,
-        ),
-      })
-      fireEvent.click(screen.getByRole('button', { expanded: false }))
-      expect(row('va')?.textContent).toBe('Aclaude · $0.31')
-    })
-
-    it('gates variant token directions and cost independently', () => {
-      renderList({ runs: variants(), showTokens: false, showCost: true })
-      fireEvent.click(screen.getByRole('button', { expanded: false }))
-      expect(row('va')?.textContent).toBe('Aclaude · $0.31')
-      expect(row('vb')?.textContent).toBe('Bcodex · $0.12')
     })
   })
 

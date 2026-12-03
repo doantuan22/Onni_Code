@@ -148,8 +148,7 @@ export function SwipeLaunchSheet({
       return { pick, created: await createRun(body) }
     },
     onSuccess: ({ pick, created }) => {
-      const run = 'runs' in created ? created.runs[0] : created
-      if (run) onQueued(pick.target.url, run.id)
+      onQueued(pick.target.url, created.id)
       toast(
         t('Added to the queue — {kind} #{number}', {
           kind: pick.target.kind === 'pr' ? 'PR' : 'issue',

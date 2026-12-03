@@ -362,13 +362,6 @@ export function buildCreateRunBody(opts: {
   branch?: string
   /** true → autonomous run (never pauses for the user). Sent only when on. */
   autonomous?: boolean
-  /** false → do not ask the agent for follow-up todos. Sent only when off. */
-  generateFollowups?: boolean
-  /** The inbox entry this composer was prefilled from (`/new?…&todo=`, #374) — sent back so
-   *  the server records the started run on it. Empty/absent for every other launch.
-   *  Independent of `generateFollowups`: starting a task FROM a follow-up still marks that
-   *  entry started, even when the new task itself won't generate follow-ups of its own. */
-  todoId?: string
   /** The Dispatch toggle (spec 2026-09-10-dispatch): `{}` is the bare toggle — split it, engine
    *  defaults — and the keys are the limits from its settings. `null`/absent = off, and the key
    *  stays off the wire: its PRESENCE is what makes the server compose the dispatch-mode prompt
@@ -400,8 +393,6 @@ export function buildCreateRunBody(opts: {
     newBranch,
     branch,
     autonomous,
-    generateFollowups,
-    todoId,
     dispatch,
     limits,
     roster,
@@ -439,8 +430,6 @@ export function buildCreateRunBody(opts: {
     ...(asking ? { readOnly: true } : {}),
     ...(!oneAndOne && inPlace && newBranch ? { newBranch: true, ...(branch?.trim() ? { branch: branch.trim() } : {}) } : {}),
     autonomous: autonomous === true ? true : undefined,
-    generateFollowups: generateFollowups === false ? false : undefined,
-    todoId: todoId || undefined,
     dispatch: oneAndOne ? undefined : dispatch ?? undefined,
     ...(limits && limits.mode !== 'default' ? { limits } : {}),
     ...(roster ? { roster } : {}),
@@ -468,13 +457,13 @@ export function looksLikeQuestion(text: string): boolean {
 }
 
 /** The automation editor persists the exact New task serialization, with only the transport-
- * specific `task` key renamed to `prompt`. Images and inbox provenance are deliberately absent:
+ * specific `task` key renamed to `prompt`. Images are deliberately absent:
  * an automation is a reusable template, not one browser submission. */
 export function buildAutomationTask(
   opts: Parameters<typeof buildCreateRunBody>[0],
-): Omit<CreateRunInput, 'task' | 'images' | 'todoId'> & { prompt: string } {
+): Omit<CreateRunInput, 'task' | 'images'> & { prompt: string } {
   // A reusable template has no per-launch branch: an automation always runs with its own policy.
-  const { task, images: _images, todoId: _todoId, newBranch: _nb, branch: _b, ...body } = buildCreateRunBody(opts)
+  const { task, images: _images, newBranch: _nb, branch: _b, ...body } = buildCreateRunBody(opts)
   return { prompt: task, ...body }
 }
 

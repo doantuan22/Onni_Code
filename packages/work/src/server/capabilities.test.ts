@@ -211,46 +211,6 @@ describe('resolveCapabilities — designMode (spec 2026-10-09-design-mode)', () 
   });
 });
 
-describe('resolveCapabilities — followups (#471)', () => {
-  it('is OFF by default — the global inbox is opt-in', () => {
-    expect(resolveCapabilities({}, undefined).followups).toBe(false);
-  });
-
-  it('is on with ONNI_FOLLOWUPS=1', () => {
-    expect(resolveCapabilities({ ONNI_FOLLOWUPS: '1' }, undefined).followups).toBe(true);
-  });
-
-  it.each(['0', 'true', 'yes', '', 'on'])(
-    'stays off for ONNI_FOLLOWUPS=%j — only an exact "1" opts in',
-    (value) => {
-      expect(resolveCapabilities({ ONNI_FOLLOWUPS: value }, undefined).followups).toBe(false);
-    },
-  );
-
-  it('is independent of the deployment mode', () => {
-    expect(resolveCapabilities({ ONNI_FOLLOWUPS: '1', ONNI_REMOTE: '1' }, '0.0.0.0')).toEqual({
-      localHandoff: false,
-      terminal: false,
-      designMode: false,
-      followups: true,
-      singleProject: false,
-      automations: true,
-      webhooks: false,
-      dispatch: true,
-      tokenMetrics: true,
-      tokenUsageMetrics: true,
-      costMetrics: true,
-    });
-  });
-});
-
-it('keeps tracker readiness out of global health even with environment credentials or demo mode', () => {
-  for (const env of [{ LINEAR_API_KEY: 'dummy' }, { ONNI_DRY_RUN: '1' }]) {
-    expect(resolveCapabilities(env)).not.toHaveProperty('trackerJira');
-    expect(resolveCapabilities(env)).not.toHaveProperty('trackerLinear');
-  }
-});
-
 describe('resolveCapabilities — singleProject', () => {
   it('is off by default', () => {
     expect(resolveCapabilities({}).singleProject).toBe(false);
@@ -289,7 +249,6 @@ describe('resolveCapabilities — automations (spec 2026-09-14, default-on)', ()
   it('does not turn on any other opt-in capability', () => {
     expect(resolveCapabilities({})).toMatchObject({
       automations: true,
-      followups: false,
       singleProject: false,
       dispatch: true,
     });
@@ -320,7 +279,6 @@ describe('resolveCapabilities — dispatch (spec 2026-09-10-dispatch)', () => {
     expect(resolveCapabilities({})).toMatchObject({
       dispatch: true,
       automations: true,
-      followups: false,
       singleProject: false,
     });
   });
@@ -360,7 +318,7 @@ describe('resolveCapabilities — usage presentation', () => {
   );
 
   it('does not change telemetry visibility when another deployment capability is enabled', () => {
-    expect(resolveCapabilities({ ONNI_REMOTE: '1', ONNI_FOLLOWUPS: '1' })).toMatchObject({
+    expect(resolveCapabilities({ ONNI_REMOTE: '1' })).toMatchObject({
       tokenMetrics: true,
       tokenUsageMetrics: true,
       costMetrics: true,
@@ -388,7 +346,7 @@ describe('webhook platform availability', () => {
         expect(capabilitiesSchema.strict().parse(capabilities)).toEqual(capabilities);
         expect(capabilities.webhooks).toBe(supported && flag === '1');
         expect(capabilities).toEqual({
-          localHandoff: true, terminal: true, designMode: true, followups: false, singleProject: false, automations: true,
+          localHandoff: true, terminal: true, designMode: true, singleProject: false, automations: true,
           dispatch: true, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true,
           webhooks: supported && flag === '1',
           ...(supported ? {} : { webhooksUnavailableReason: 'unsupported_platform' }),

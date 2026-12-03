@@ -1,6 +1,5 @@
 import {
   GitBranchIcon,
-  InboxIcon,
   ListChecksIcon,
   SettingsIcon,
   SparklesIcon,
@@ -23,14 +22,10 @@ export type NavItem = {
   /** Path prefixes that light this item up. See `activeNavPath` for the longest-prefix rule. */
   match: string[]
   /** Optional trailing status affordance. Rendering/data stay with the shell. */
-  badge?: 'inbox-count' | 'tasks-unread'
+  badge?: 'tasks-unread'
   /** Forge-gated (R6 Step 1.1): the item exists only while `/api/health` reports a recognized
    *  forge remote (`forge` non-null, #1412) — see `visibleNavItems`. */
   forge?: boolean
-  /** Inbox-gated (#471): the item exists only while `/api/health` reports
-   *  `capabilities.followups` — the global inbox is opt-in via `ONNI_FOLLOWUPS=1`.
-   *  See `visibleNavItems`. */
-  inbox?: boolean
   /** Automations-gated: the item exists only while `/api/health` reports
    *  `capabilities.automations` — on by default since spec 2026-09-14-automations-redesign,
    *  off for `ONNI_AUTOMATIONS=0`. It no longer carries the forge gate: a scheduled automation
@@ -48,7 +43,6 @@ export type NavItem = {
  */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Tasks', icon: ListChecksIcon, match: ['/', '/tasks', '/compare'], badge: 'tasks-unread' },
-  { to: '/inbox', label: 'Inbox', icon: InboxIcon, match: ['/inbox'], badge: 'inbox-count', inbox: true },
   { to: '/git', label: 'Git', icon: GitBranchIcon, match: ['/git'] },
   { to: '/github', label: 'GitHub', icon: GithubIcon, match: ['/github'], forge: true },
   { to: '/tracker', label: 'Tracker', icon: TicketIcon, match: ['/tracker'], tracker: true },
@@ -63,8 +57,6 @@ export const NAV_ITEMS: NavItem[] = [
 export type NavAvailability = {
   /** `forge` non-null — a recognized remote (spec §"GitHub tab (forge tab)", #1412). */
   forge?: boolean
-  /** `capabilities.followups` — the opt-in global inbox (#471). */
-  inbox?: boolean
   /** `capabilities.automations` — automations, default-on (spec 2026-09-14), `ONNI_AUTOMATIONS=0` off. */
   automations?: boolean
   /** Saved local association; its kind supplies the provider label. */
@@ -74,8 +66,7 @@ export type NavAvailability = {
 /**
  * The nav items a surface should actually render: a gated item drops out — nav item AND tab —
  * unless the health payload says its feature is there. The forge-gated GitHub item needs the
- * forge driver (spec §"GitHub tab (forge tab)"); the Inbox item needs `capabilities.followups`,
- * which is off unless `ONNI_FOLLOWUPS=1` (#471); the Automations item needs
+ * forge driver (spec §"GitHub tab (forge tab)"); the Automations item needs
  * `capabilities.automations` alone (spec 2026-09-14: on by default, and a schedule needs no
  * forge — the page itself disables the poll kind when there is no GitHub remote).
  *
@@ -88,13 +79,11 @@ export type NavAvailability = {
  */
 export function visibleNavItems({
   forge = false,
-  inbox = false,
   automations = false,
   tracker,
 }: NavAvailability = {}): NavItem[] {
   return NAV_ITEMS.filter((item) =>
     (item.forge ? forge : true)
-    && (item.inbox ? inbox : true)
     && (item.automations ? automations : true)
     && (item.tracker ? tracker !== undefined : true))
     .map((item) => item.tracker ? { ...item, label: tracker ? TRACKER_PROVIDERS[tracker].label : item.label } : item)

@@ -128,7 +128,6 @@ import type {
   RemoveProjectResponse,
   UpdateProjectInput,
   UpdateProjectResponse,
-  RemoveTodoResponse,
   RepoBranchResponse,
   RepoSync,
   RepoSyncActionResponse,
@@ -164,8 +163,6 @@ import type {
   UpdateSkillInput,
   SkillSavedResponse,
   DeleteSkillResponse,
-  StartTodoResponse,
-  TodoItem,
   UiState,
   WorkflowsResponse,
   WorkspaceConfigResponse,
@@ -180,7 +177,6 @@ import type {
   TrackerItemsResponse,
   TrackerKind, TrackerCredentials, TrackerConnectionResponse,
   SecretsList, SecretValueInput,
-  E2eStatus, E2eSetupInput, E2eSetupResponse,
 } from '@onni/api-client'
 import { parseProviderStatusResponse } from '@/lib/provider-status'
 import {
@@ -858,13 +854,6 @@ export async function getImportableSkillsWhenReady(opts?: ReadOptions): Promise<
   )
 }
 
-export async function getTodos(opts?: ReadOptions): Promise<TodoItem[]> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].todos.$get({ param: { projectId: queryScope() } }, init(opts)),
-    '/todos',
-  )
-}
-
 export async function getRepo(opts?: ReadOptions): Promise<RepoResponse> {
   return unwrap(
     await onni.api.v1.p[':projectId'].repo.$get({ param: { projectId: queryScope() } }, init(opts)),
@@ -1088,17 +1077,6 @@ export async function saveWorkspaceSecret(name: string, input: SecretValueInput)
 }
 export async function removeWorkspaceSecret(name: string): Promise<void> {
   await expectNoContent(await onni.api.v1.workspace.secrets[':name'].$delete({ param: { name } }))
-}
-
-// ---- one-click e2e setup (spec 2026-10-10-e2e-one-click-setup) ----
-
-export async function getE2eStatus(opts?: ReadOptions): Promise<E2eStatus> {
-  return unwrap(await onni.api.v1.p[':projectId'].e2e.$get(
-    { param: { projectId: queryScope() } }, init(opts)), '/e2e')
-}
-export async function startE2eSetup(input: E2eSetupInput): Promise<E2eSetupResponse> {
-  return unwrap(await onni.api.v1.p[':projectId'].e2e.setup.$post(
-    { param: { projectId: queryScope() }, json: input }), '/e2e/setup')
 }
 
 export async function getTrackerAssociation(opts?: ReadOptions): Promise<TrackerAssociationResponse> {
@@ -1899,53 +1877,6 @@ export async function clearProjectData(projectId: string, confirm: string): Prom
       json: { confirm },
     }),
     '/project-data/clear',
-  )
-}
-
-/** Inbox "Dismiss" (spec 007): check the follow-up off — the server deletes the entry. */
-export async function removeTodo(id: string): Promise<RemoveTodoResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].todos[':id'].$delete({
-      param: { projectId: queryScope(), id: encodeURIComponent(id) },
-    }),
-    `/todos/${encodeURIComponent(id)}`,
-  )
-}
-
-/** The Inbox card's optional backend choice + extra instructions for a Run. Unlike
- *  `ContinueOptions` these start a NEW run, so an omitted `runner`/`model` means the host's
- *  `defaultRunner`, not "keep the run's". `prompt` (#413) is extra instructions appended to the
- *  suggested/summary task text — e.g. a template inserted in the Inbox composer. */
-export interface StartTodoOptions {
-  runner?: Runner
-  model?: string
-  prompt?: string
-}
-
-/** Inbox "Run" (spec 007): the server turns the entry into a task — a one-off single-step
- *  workflow around the suggested skill when it exists, plain quick-task otherwise — and
- *  answers 201 with the new run. 409 when the entry was already started. An optional
- *  runner/model (#401) picks the engine and an optional `prompt` (#413) appends instructions;
- *  with neither, sends no body at all — the pre-#401/#413 bodyless POST, kept for compat. */
-export async function startTodo(
-  id: string,
-  opts: StartTodoOptions = {},
-): Promise<StartTodoResponse> {
-  const body = {
-    ...(opts.runner !== undefined ? { runner: opts.runner } : {}),
-    ...(opts.model !== undefined ? { model: opts.model } : {}),
-    ...(opts.prompt !== undefined ? { prompt: opts.prompt } : {}),
-  }
-  // No override → no body at all, exactly the bodyless POST this endpoint has always sent
-  // (`continueRun` posts `{}` because it always carried one). The server tolerates either, and
-  // `hc` sends nothing for an `undefined` json — no body AND no content-type, which is the same
-  // request `mutate(…, undefined)` used to build.
-  return unwrap(
-    await onni.api.v1.p[':projectId'].todos[':id'].start.$post({
-      param: { projectId: queryScope(), id: encodeURIComponent(id) },
-      json: Object.keys(body).length > 0 ? body : undefined,
-    }),
-    `/todos/${encodeURIComponent(id)}/start`,
   )
 }
 

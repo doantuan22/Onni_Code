@@ -13,9 +13,8 @@ import { AgentBrowser, bootProjectId, onniCli, fixtureServeEnv, stopFixtureServe
  *
  * Why this spec boots its own server instead of using the shared test env: the run store reads
  * `.ai/onni/runs.json` **once, at startup** (`RunStore.open`) and is in-memory from then on, so
- * writing that file under the already-running instance would change nothing — the way the inbox
- * spec can, because todos are file-watched and re-broadcast. The list would just render the empty
- * state. And "whatever runs happen to be in the dev checkout" is not a fixture: it is whatever the
+ * writing that file under the already-running instance would change nothing. The list would just
+ * render the empty state. And "whatever runs happen to be in the dev checkout" is not a fixture: it is whatever the
  * last person did.
  *
  * So: a throwaway data dir, a fixture `runs.json`, one `node dist/index.js serve --repo <tmp>`.

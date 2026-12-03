@@ -16,7 +16,6 @@ import {
   MessageSquareTextIcon,
   PaletteIcon,
   KeyRoundIcon,
-  BlocksIcon,
   TicketIcon,
   ShieldIcon,
 } from 'lucide-react'
@@ -25,7 +24,7 @@ import type { ComponentType, SVGProps } from 'react'
 import type { Capabilities } from '@onni/api-client'
 import { lazyRoute } from '@/lib/lazy-route'
 
-// Lazy-load every settings section so the main entry bundle never pays for all 22 forms on boot.
+// Lazy-load every settings section so the main entry bundle never pays for all 21 forms on boot.
 const AccountsSection = lazyRoute(() => import('./accounts-section').then((m) => ({ default: m.AccountsSection })))
 const AgentConfigSection = lazyRoute(() => import('./agent-config-section').then((m) => ({ default: m.AgentConfigSection })))
 const AgentsSection = lazyRoute(() => import('./agents-section').then((m) => ({ default: m.AgentsSection })))
@@ -47,7 +46,6 @@ const TrackerSection = lazyRoute(() => import('./tracker-section').then((m) => (
 const ProjectSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.ProjectSecretsSection })))
 const WorkspaceSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.WorkspaceSecretsSection })))
 const WebhooksSection = lazyRoute(() => import('./webhooks-section').then((m) => ({ default: m.WebhooksSection })))
-const IntegrationsSection = lazyRoute(() => import('./integrations-section').then((m) => ({ default: m.IntegrationsSection })))
 
 /**
  * The Settings section registry (R6 Step 1.3, spec §"Settings"): the ONE place a section is
@@ -85,7 +83,6 @@ export type SettingsSectionId =
   | 'skills'
   | 'tracker'
   | 'secrets'
-  | 'integrations'
   | 'webhooks'
   | 'workspace-secrets'
 
@@ -180,14 +177,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'Send task updates to your own endpoint.',
     icon: WebhookIcon,
     component: WebhooksSection,
-    scope: 'project',
-  },
-  {
-    id: 'integrations',
-    title: 'External integrations',
-    description: 'Third-party tools onni installs and wires into this project — test frameworks first.',
-    icon: BlocksIcon,
-    component: IntegrationsSection,
     scope: 'project',
   },
   {

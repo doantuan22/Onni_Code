@@ -173,7 +173,6 @@ export const viPolish: Record<string, string> = {
   Limits: 'Giới hạn',
   'This run: {limits}': 'Lượt chạy này: {limits}',
   'Read-only question': 'Câu hỏi chỉ đọc',
-  'Follow-up generation': 'Tạo gợi ý tiếp theo',
   'Dispatch (subtasks)': 'Giao việc (nhiệm vụ con)',
   'Tap to turn it on; its own limits open from the arrow beside it.':
     'Chạm để bật; giới hạn riêng của nó mở từ mũi tên bên cạnh.',

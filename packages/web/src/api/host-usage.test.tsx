@@ -35,7 +35,7 @@ const HEALTH_REMOTE = {
   repo: { root: '/srv/onni', branch: 'main' },
   checks: [],
   defaultRunner: 'claude',
-  capabilities: { localHandoff: false, followups: false, singleProject: false, automations: false },
+  capabilities: { localHandoff: false, singleProject: false, automations: false },
 }
 
 const HEALTH_LOCAL = {

@@ -22,7 +22,7 @@ const HEALTH_LOCAL = {
   repo: { root: '/srv/onni', branch: 'main' },
   checks: [],
   defaultRunner: 'claude',
-  capabilities: { localHandoff: true, terminal: false, followups: false, singleProject: false, automations: false },
+  capabilities: { localHandoff: true, terminal: false, singleProject: false, automations: false },
 }
 
 function sample(over: Partial<HostUsage> = {}): HostUsage {

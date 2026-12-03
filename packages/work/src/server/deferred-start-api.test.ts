@@ -113,11 +113,9 @@ describe('deferred start API', () => {
       await vi.waitFor(() => expect(manager.isActive(store.listRuns()[0]!.id)).toBe(false), { timeout: 10_000 });
     } finally { manager.dispose(); }
   }, 20_000);
-  it('rejects stale previews, direct attachment/todo scheduling and malformed bodies', async () => {
+  it('rejects stale previews, direct attachment scheduling and malformed bodies', async () => {
     const response = await apiRequest(app(), '/api/v1/deferred-start', json({ ...body, previewRevision: 'stale', idempotencyKey: randomUUID() }));
     expect(response.status).toBe(409);
-    const todo = await apiRequest(app(), '/api/v1/deferred-start/preview', json({ ...body, task: { ...body.task, todoId: 'todo' } }));
-    expect(await todo.json()).toMatchObject({ available: false, reason: 'linked-todo' });
     const attachments = await apiRequest(app(), '/api/v1/deferred-start/preview', json({ ...body, task: { ...body.task, images: [{ mediaType: 'image/png', data: 'AA==' }] } }));
     expect(await attachments.json()).toMatchObject({ available: false, reason: 'attachments' });
     expect((await apiRequest(app(), '/api/v1/deferred-start', json({ arbitrary: true }))).status).toBe(400);

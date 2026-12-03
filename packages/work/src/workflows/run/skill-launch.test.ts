@@ -25,7 +25,7 @@ describe('skill payload at the runner boundary', () => {
         privateMcpForLaunch: vi.fn(), beginUsageInvocation: vi.fn(), agentPermissionSpec: vi.fn(),
       } as unknown as AgentStepContext;
       const error = await runAgentStep(context, 'run', state,
-        { id: 'task', skill: 'step-skill' }, { task: `/${slash} fix this race`, generateFollowups: false },
+        { id: 'task', skill: 'step-skill' }, { task: `/${slash} fix this race` },
         skills, null, false, vi.fn(), undefined, 'codex', undefined, undefined);
       expect(error).toBe('captured payload');
       expect(startSession).toHaveBeenCalledOnce();

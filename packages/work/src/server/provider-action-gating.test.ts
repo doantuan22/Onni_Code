@@ -66,7 +66,6 @@ describe('provider action gating', () => {
   let continueRun: ReturnType<typeof vi.fn>;
   const savedModelsLocked = process.env.ONNI_AGENT_MODELS_LOCKED;
   const savedDryRun = process.env.ONNI_DRY_RUN;
-  const savedFollowups = process.env.ONNI_FOLLOWUPS;
 
   const makeRun = (input: StartRunInput): RunRecord => store.createRun({
     title: 'Task',
@@ -97,7 +96,6 @@ describe('provider action gating', () => {
   beforeEach(() => {
     delete process.env.ONNI_AGENT_MODELS_LOCKED;
     process.env.ONNI_DRY_RUN = '1';
-    process.env.ONNI_FOLLOWUPS = '1';
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-provider-action-gating-'));
     dataDir = join(repoRoot, '.ai/onni');
     store = RunStore.open(dataDir);
@@ -122,8 +120,6 @@ describe('provider action gating', () => {
     else process.env.ONNI_AGENT_MODELS_LOCKED = savedModelsLocked;
     if (savedDryRun === undefined) delete process.env.ONNI_DRY_RUN;
     else process.env.ONNI_DRY_RUN = savedDryRun;
-    if (savedFollowups === undefined) delete process.env.ONNI_FOLLOWUPS;
-    else process.env.ONNI_FOLLOWUPS = savedFollowups;
   });
 
   const expectDisabled = async (response: Response) => {
@@ -256,19 +252,6 @@ describe('provider action gating', () => {
 
     expect(response.status).toBe(200);
     expect(sendMessage).toHaveBeenCalledOnce();
-  });
-
-  it('blocks starting an inbox todo with a disabled provider', async () => {
-    mkdirSync(dataDir, { recursive: true });
-    writeFileSync(join(dataDir, 'todos.json'), JSON.stringify([{ id: 'todo-1', summary: 'Follow up' }]), 'utf8');
-    const response = await apiRequest(app, '/api/v1/todos/todo-1/start', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ runner: 'codex' }),
-    });
-
-    await expectDisabled(response);
-    expect(startRun).not.toHaveBeenCalled();
   });
 });
 

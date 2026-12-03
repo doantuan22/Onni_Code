@@ -43,7 +43,6 @@ import { fileURLToPath } from 'node:url';
 import { Hono, type Context } from 'hono';
 import { groupsRoutes } from './routes/groups.ts';
 import { openTargetsRoutes } from './routes/open-targets.ts';
-import { todosRoutes } from './routes/todos.ts';
 import { worktreesRoutes } from './routes/worktrees.ts';
 import { createTerminalRouteHelpers, terminalRoutes as createTerminalRoutes } from './routes/terminal.ts';
 import { projectTerminalRoutes as createProjectTerminalRoutes } from './routes/project-terminal.ts';
@@ -73,7 +72,6 @@ import { createHealthRoutes } from './routes/health.ts';
 import { createDraftsRoutes } from './routes/drafts.ts';
 import { createLayoutsRoutes } from './routes/layouts.ts';
 import { createWorkspacePanesRoutes } from './routes/workspace-panes.ts';
-import { createE2eRoutes } from './routes/e2e.ts';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { createWorkflowsRoutes } from './routes/workflows.ts';
 import { createPlanRoutes } from './routes/plan.ts';
@@ -148,7 +146,6 @@ import { createOwnedSkill, deleteOwnedSkill, updateOwnedSkill } from '../skills-
 import { DesignProxies } from './preview/design-proxy.ts';
 import { getTeamSkillsCached, isSafeRef, refreshTeamSkills, safeRemoteFor, waitForTeamSkills } from '../skills-remote.ts';
 
-import { markStarted } from '../todos.ts';
 import type { RunEvent, RunRecord, RunStatus, RunStore } from '../runs/store.ts';
 
 
@@ -625,7 +622,6 @@ const uiStateSchema = z
       .optional(),
     lastWorktree: z.boolean().optional(),
     lastAutonomous: z.boolean().optional(),
-    lastGenerateFollowups: z.boolean().optional(),
     // Default team-skill curation belongs to this repo's ui-state, never the workspace state.
     importedSkills: z.array(z.string().min(1).max(200)).max(UI_STATE_MAX_KEYS).optional(),
     // Skill selection frequency (#408): name → times chosen, incremented on a successful run
@@ -1937,26 +1933,6 @@ export function createApp(deps: ServerDeps) {
     return usage ? { ...run, usage } : run;
   };
 
-  // The inbox half of a composer launch (#374). Since the cockpit's "▶ Run"
-  // prefills `/new` instead of calling POST /api/todos/:id/start (never launch
-  // blind — #355), the todo id rides along on the composer's POST /api/runs and
-  // lands here: `markStarted` writes `startedTaskId`, so the entry leaves the
-  // inbox (`visibleTodos()`) and stays in todos.json as the audit trail, and a
-  // second launch of the same entry no longer double-starts it.
-  //
-  // Deliberately best-effort: bookkeeping must never cost the user their task,
-  // so an unknown, stale or already-started id (markStarted → false) and any I/O
-  // failure only log. The run has already been created by the time we get here.
-  const noteTodoStarted = async (dataDir: string, todoId: string, taskId: string): Promise<void> => {
-    try {
-      if (!(await markStarted(dataDir, todoId, taskId))) {
-        console.warn(`[onni] inbox entry ${todoId} not marked started (unknown or already started)`);
-      }
-    } catch (err) {
-      console.warn(`[onni] could not mark inbox entry ${todoId} started: ${String(err)}`);
-    }
-  };
-
   // ---- chained family: runs lifecycle + artifacts (project-scoped) ----
   /**
    * One task, gone with everything that belongs to it: worktree + branch (spec 006), terminals,
@@ -2067,10 +2043,9 @@ export function createApp(deps: ServerDeps) {
   };
 
   // ---- chained family: SSE streams (project-scoped) ----
-  const sseRoutes = createSseRoutes({ capabilities, streamSSENoBuffer });
+  const sseRoutes = createSseRoutes({ streamSSENoBuffer });
   const workspaceEventsRoutes = createWorkspaceEventsRoutes({
     bootContext,
-    capabilities,
     contexts,
     resolveBootProject,
     streamSSENoBuffer,
@@ -2129,26 +2104,6 @@ export function createApp(deps: ServerDeps) {
     }
     return removed ? null : { status: 404 as const, error: 'no secret with that name' };
   };
-  // ---- chained family: one-click e2e setup ----------------------------------
-  // Spec 2026-10-10-e2e-one-click-setup. `GET /e2e` says what the project has; `POST /e2e/setup`
-  // stores the model key (when given) as a `checks` secret and starts the setup as an ordinary
-  // task — an ad-hoc workflow, never a catalog entry — whose branch the user merges.
-  const checkSecretNames = async (project: ProjectContext): Promise<string[]> => {
-    const scope = project.id === 'default' ? undefined : { projectId: project.id, root: project.root };
-    try {
-      return Object.keys((await secretStore.resolve(scope, 'checks')).values);
-    } catch {
-      return [];
-    }
-  };
-  const e2eRoutes = createE2eRoutes({
-    checkSecretNames,
-    putSecret,
-    unregisteredSecrets,
-    hasGitRepo: async (repoRoot) => Boolean(await getRepoInfo(repoRoot)),
-    providerActionErrorForWorkflow: async (workflow, repoRoot) =>
-      providerActionError(providersRequiredByWorkflow(workflow, (await loadConfig(repoRoot)).defaultRunner), { repoRoot }),
-  });
   const workspaceSecretsRoutes = createWorkspaceSecretsRoutes({ secretsList, putSecret, deleteSecret });
 
 
@@ -2199,7 +2154,6 @@ export function createApp(deps: ServerDeps) {
     handoffFallbackCommand,
     legacyWorktreeMutation,
     negotiate,
-    noteTodoStarted,
     openApp,
     openFile,
     openTerminal,
@@ -2248,12 +2202,10 @@ export function createApp(deps: ServerDeps) {
     .route('/', openTargetsRoutes({ capabilities, detectOpenTargets, agentCliRunner, openApp }))
     .route('/', worktreesRoutes())
     .route('/', worktreeLifecycleRoutes({ stopTaskProcesses }))
-    .route('/', todosRoutes({ capabilities, providerActionError }))
     .route('/', sseRoutes)
     .route('/', createGithubRoutes({ queryValue, refreshQuery }))
     .route('/', createTrackerRoutes({ trackers, trackerWatches, mutateTracker, trackerChanged }))
     .route('/', secretsRoutes({ secretsList, putSecret, deleteSecret, unregisteredSecrets }))
-    .route('/', e2eRoutes)
     .route('/', createRepoRoutes({ queryValue, negotiate, fileFormats: FILE_FORMATS }))
     .route('/', configRoutes)
     .route('/', agentConfigRoutes)

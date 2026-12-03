@@ -40,6 +40,7 @@ export const DATA_GITIGNORE_ENTRIES = [
   'workspace-panes.json',
   'workspace-panes.json.tmp',
   'workspace-panes.json.*.tmp',
+  // Left by the removed follow-up inbox: still ignored so an existing file is never committed.
   'todos.json',
   'todos.json.tmp',
   // Private, per-project MCP servers (spec 2026-10-07-private-project-mcp) — personal tokens.

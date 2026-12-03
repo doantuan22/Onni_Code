@@ -154,7 +154,7 @@ describe('One & One worker turn handoff', () => {
 
     const running = runAgentStep(context, 'worker', state,
       { id: 'task', name: 'Implement', prompt: '{{task}}' },
-      { task: 'Implement the order', generateFollowups: false }, [], null, true,
+      { task: 'Implement the order' }, [], null, true,
       vi.fn(), undefined, 'claude', undefined, undefined);
 
     await vi.waitFor(() => expect(handlePairWorkerTurn).toHaveBeenCalledOnce());

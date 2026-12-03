@@ -39,10 +39,8 @@ describe('model identity wiring (dry run)', () => {
     argsFile = join(repoRoot, 'mock-args.ndjson');
     savedEnv.ONNI_DRY_RUN = process.env.ONNI_DRY_RUN;
     savedEnv.ONNI_MOCK_ARGS_FILE = process.env.ONNI_MOCK_ARGS_FILE;
-    savedEnv.ONNI_FOLLOWUPS = process.env.ONNI_FOLLOWUPS;
     process.env.ONNI_DRY_RUN = '1';
     process.env.ONNI_MOCK_ARGS_FILE = argsFile;
-    delete process.env.ONNI_FOLLOWUPS;
     await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
     writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
     await run('git', ['add', '-A'], { cwd: repoRoot });

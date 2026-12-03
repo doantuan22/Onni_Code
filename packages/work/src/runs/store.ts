@@ -267,9 +267,6 @@ export const runRecordSchema = z.object({
    *  contract are derivable from the persisted workflow and would bloat the
    *  index. Resolved at execute time (a queued run picks up config edits). */
   systemPrompt: z.string().optional(),
-  /** Per-task follow-up inbox contract (spec 007, #444). Missing on old runs
-   *  means enabled — the historical behavior. */
-  generateFollowups: z.boolean().optional(),
   /** Autonomous mode (#489): the run was started with the "autonomous" checkbox,
    *  so it never parks at `waiting` (auto-nudge) and — once persisted here —
    *  never parks at the terminal `review` gate either (`settleSuccess` + the
@@ -1438,7 +1435,6 @@ export class RunStore extends EventEmitter {
     runner?: RunnerId;
     /** Composer's per-task agent account (spec 2026-07-29-agent-profiles). */
     agentProfile?: string;
-    generateFollowups?: boolean;
     autonomous?: boolean;
     worktree?: false;
     groupId?: string;
@@ -1463,8 +1459,7 @@ export class RunStore extends EventEmitter {
       model: input.model,
       runner: input.runner,
       agentProfile: input.agentProfile,
-      generateFollowups: input.generateFollowups,
-      autonomous: input.autonomous,
+        autonomous: input.autonomous,
       worktree: input.worktree,
       groupId: input.groupId,
       variant: input.variant,

@@ -109,7 +109,7 @@ const HEALTH = {
   repo: { root: '/home/me/onni', branch: 'main' },
   checks: [],
   defaultRunner: 'claude',
-  capabilities: { localHandoff: true, terminal: false, followups: false, singleProject: false, automations: false },
+  capabilities: { localHandoff: true, terminal: false, singleProject: false, automations: false },
 }
 
 /** Just enough WebSocket for useHealth's topic subscription (api/ws.ts): records the frames the
@@ -639,7 +639,6 @@ describe('queryKeys', () => {
     try {
       expect(queryKeys.runs.list()).toEqual(['proj-a', 'runs', 'list'])
       expect(queryKeys.health).toEqual(['proj-a', 'health'])
-      expect(queryKeys.todos).toEqual(['proj-a', 'todos'])
       expect(queryKeys.skills).toEqual(['proj-a', 'skills'])
       expect(queryKeys.skillsReady).toEqual(['proj-a', 'skills', 'ready'])
       expect(queryKeys.agentConfig).toEqual(['proj-a', 'agent-config'])

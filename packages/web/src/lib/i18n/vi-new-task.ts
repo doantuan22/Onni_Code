@@ -69,7 +69,6 @@ export const viNewTask: Record<string, string> = {
   'Check the start time again after changing the task settings.': 'Hãy kiểm tra lại thời gian bắt đầu sau khi đổi cài đặt nhiệm vụ.',
   'The original schedule was already cancelled.': 'Lịch ban đầu đã bị huỷ.',
   'Remove attachments to schedule this task.': 'Xoá tệp đính kèm để lên lịch nhiệm vụ này.',
-  'Tasks linked to a todo can only start now.': 'Nhiệm vụ gắn với todo chỉ có thể bắt đầu ngay.',
   'Scheduling is disabled on this server.': 'Tính năng lên lịch bị tắt trên server này.',
   'Kept your draft in {departing}; {destination} already has an unsent draft.': 'Đã giữ bản nháp ở {departing}; {destination} đã có bản nháp chưa gửi.',
   'Configure providers': 'Cấu hình nhà cung cấp',
@@ -96,8 +95,6 @@ export const viNewTask: Record<string, string> = {
   'Runs interactively — check to let the agent finish without pausing for you': 'Chạy tương tác — chọn để agent hoàn thành mà không dừng chờ bạn',
   'Plan-first runs are interactive — autonomous is unavailable': 'Lượt chạy lập kế hoạch trước là tương tác — không dùng được chế độ tự chủ',
   'Follow-ups': 'Việc tiếp nối',
-  'Agents can add newly discovered follow-up work to the task inbox': 'Agent có thể thêm việc phát sinh vào hộp thư nhiệm vụ',
-  'Follow-up generation is off; agents still maintain the handoff journal': 'Tạo việc tiếp nối đang tắt; agent vẫn duy trì nhật ký bàn giao',
   "Dispatch forks this task's commits — subtasks need a worktree": 'Giao việc rẽ nhánh từ các commit của nhiệm vụ — nhiệm vụ con cần worktree',
   'Parallel variants always use isolated worktrees': 'Biến thể song song luôn dùng worktree riêng',
 

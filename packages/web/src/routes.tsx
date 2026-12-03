@@ -22,7 +22,6 @@ import { Navigate as ScopedNavigate, stripProjectPrefix } from './lib/project-ro
 import { AutomationsLoading } from './routes/automations/automations-loading'
 import { CompareLoading } from './routes/compare-loading'
 import { GithubLoading } from './routes/github/github-loading'
-import { InboxRoute } from './routes/inbox'
 import { NotFoundRoute } from './routes/not-found'
 import { RepoGitLoading } from './routes/repo-git/repo-git-loading'
 import { SkillsLoading } from './routes/skills-loading'
@@ -338,7 +337,6 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/automations/*', pageLabel: 'Automations' },
   { pattern: '/meetings/*', pageLabel: 'Meetings' },
   { pattern: '/skills', pageLabel: 'Skills' },
-  { pattern: '/inbox', pageLabel: 'Inbox' },
   { pattern: '/workflows/*', pageLabel: 'Workflows' },
   { pattern: '/terminal', pageLabel: 'Terminal' },
   { pattern: '/settings/*', pageLabel: 'Settings' },
@@ -641,10 +639,6 @@ export const AppRoutes = memo(function AppRoutes() {
             </Suspense>
           }
         />
-
-        {/* The follow-up inbox (R6 Step 1.2): light — no markdown stack — so it rides the main
-            bundle like the overview does. */}
-        <Route path="inbox" element={<InboxRoute />} />
 
         {/* The workflow node editor (spec 2026-09-30-workflow-node-editor): /workflows opens a new
             canvas, /workflows/:name deep-links a saved workflow (v1 files open as graphs). */}

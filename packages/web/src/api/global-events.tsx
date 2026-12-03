@@ -76,7 +76,7 @@ const REOPEN_DELAY_MS = 3_000
 
 /** Everything the stream is allowed to say. An unknown name never reaches `parseGlobalEvent`,
  *  because SSE only delivers named events to a matching listener in the first place. */
-const EVENT_NAMES = ['run', 'run-deleted', 'todos', 'usage', 'ping'] as const
+const EVENT_NAMES = ['run', 'run-deleted', 'usage', 'ping'] as const
 
 /**
  * The workspace-only names (server: `WorkspaceEventName`). Unlike the list above these are not
@@ -313,7 +313,6 @@ function historyQueryKeys(scope: string): readonly (readonly unknown[])[] {
 function eventQueryKeys(scope: string): readonly (readonly unknown[])[] {
   return [
     [scope, 'runs'],
-    [scope, 'todos'],
     [scope, 'worktrees'],
     ...historyQueryKeys(scope),
   ]
@@ -447,7 +446,6 @@ function createRunEventBatcher(
  * These are the endpoints the stream can leave stale:
  * - runs: the summaries the stream patches (`invalidate(['runs'])` covers the list and every
  *   single-run query under it — that is what the hierarchical keys in queries.ts are for);
- * - todos: the inbox the `todos` event replaces;
  * - health: the repo/branch chip. Health is not on the stream — nothing server-side watches for a
  *   branch switch — so this reconcile alone only catches a switch across a reconnect or a tab
  *   coming back; a checkout in a foreground, connected tab is covered by `useHealth`'s own poll
@@ -468,7 +466,6 @@ async function reconcile(queryClient: QueryClient): Promise<void> {
     // here covers it.
     workspaceQueryKeys.runsIndex,
     workspaceQueryKeys.dashboard,
-    queryKeys.todos,
     queryKeys.health,
     // The worktree panel's list/total (#483) — a run finishing or a reclaim changes it.
     queryKeys.worktrees,
@@ -597,11 +594,6 @@ function applyGlobalEvent(
       void queryClient.invalidateQueries({ queryKey: queryKeys.worktrees })
       return
     }
-    case 'todos':
-      // A complete array every time (the server re-reads the file), so it replaces outright and
-      // may seed a cache no one fetched yet — unlike `run`, this payload *is* the whole answer.
-      queryClient.setQueryData(queryKeys.todos, event.items)
-      return
     case 'usage':
       usage.set(event.usage)
       return
@@ -689,7 +681,6 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL, connec
     let providerStatusRefetching = false
     let providerStatusDirty = false
     let reconciliationDepth = 0
-    let pendingTodos = new Set<string>()
     let pendingProviderRows: ProviderStatusEventRow[] = []
 
     const refetchUncachedProviderStatus = (): void => {
@@ -737,7 +728,6 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL, connec
         reconciliationDepth -= 1
         if (reconciliationDepth === 0) {
           if (disposed) {
-            pendingTodos.clear()
             pendingProviderRows = []
           } else {
             flushDeferredEvents()
@@ -748,20 +738,8 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL, connec
     }
 
     const flushDeferredEvents = (): void => {
-      const todosQueued = pendingTodos
       const providerRows = pendingProviderRows
-      pendingTodos = new Set()
       pendingProviderRows = []
-      // The payload has no version. The reconnect's REST response is authoritative; refetch once
-      // more instead of allowing an older queued snapshot to overwrite it.
-      const active = activeProject(queryClient)
-      for (const project of todosQueued) {
-        if (project === active) {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.todos })
-        } else {
-          inactiveProjectRefresher.onEvent(project)
-        }
-      }
       for (const row of providerRows) applyProviderStatusEvent(row)
     }
 
@@ -835,8 +813,6 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL, connec
           }
           if (parsed.event.type === 'run' || parsed.event.type === 'run-deleted') {
             if (parsed.project !== null) runEventBatcher.onEvent(parsed.event, parsed.project)
-          } else if (parsed.event.type === 'todos' && reconciliationDepth > 0) {
-            if (parsed.project !== null) pendingTodos.add(parsed.project)
           } else {
             applyGlobalEvent(queryClient, usage, parsed.event, unknownRunFetcher)
           }
@@ -1083,7 +1059,6 @@ export function useGlobalEvents(usage: UsageStore, url: string = SSE_URL, connec
       unknownRunFetcher.cancel()
       inactiveProjectRefresher.cancel()
       runEventBatcher.cancel()
-      pendingTodos.clear()
       pendingProviderRows = []
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('pagehide', onPageHide)

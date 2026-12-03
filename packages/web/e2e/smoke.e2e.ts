@@ -1,4 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -20,14 +19,13 @@ const runId = `e2e-${process.pid}`
 
 const DESKTOP = { width: 1440, height: 900 }
 const IPHONE = { width: 390, height: 844 } // iPhone 14/15 CSS pixels
-/** The nav's count badges: inbox todos and unread finished tasks. Labels are read without them. */
+/** The nav's count badges (unread finished tasks). Labels are read without them. */
 const NAV_COUNTS = '[data-slot="nav-badge"], [data-slot="nav-unread-badge"]'
 
 let browser: AgentBrowser
 let baseUrl: string
 
 let forgeAvailable = false
-let followupsAvailable = false
 let automationsAvailable = false
 let bootProject: string
 
@@ -40,21 +38,19 @@ beforeAll(async () => {
   browser = AgentBrowser.open(runId)
   const health = (await fetch(`${baseUrl}/api/v1/health`).then((r) => r.json())) as {
     forge: { available: boolean } | null
-    capabilities: { followups: boolean; automations: boolean }
+    capabilities: { automations: boolean }
   }
   forgeAvailable = health.forge?.available === true
-  followupsAvailable = health.capabilities.followups
   automationsAvailable = health.capabilities.automations
   bootProject = await bootProjectId(baseUrl)
 })
 
-/** The nav the shell renders — GitHub, Inbox and Automations all gate on live health
+/** The nav the shell renders — GitHub and Automations gate on live health
  *  capabilities, so the expectation must too. Automations carries BOTH gates (#801): it needs a
  *  forge to poll AND the operator's opt-in to exist at all. */
 function expectedNavLabels(): string[] {
   return [
     'Tasks',
-    ...(followupsAvailable ? ['Inbox'] : []),
     'Git',
     ...(forgeAvailable ? ['GitHub'] : []),
     ...(forgeAvailable && automationsAvailable ? ['Automations'] : []),
@@ -118,8 +114,8 @@ describe('cockpit app shell', () => {
     if (forgeAvailable) {
       browser.waitForFunction(`document.querySelector('[data-slot="sidebar"] nav a[href="${scoped('/github')}"]') !== null`)
     }
-    // Read the label without its count badges — a populated shared env legitimately has todos
-    // and unread finished tasks (left by earlier specs), and no digit may leak into the label.
+    // Read the label without its count badges — a populated shared env legitimately has
+    // unread finished tasks (left by earlier specs), and no digit may leak into the label.
     const labels = browser.evaluate(
       `Array.from(document.querySelectorAll('[data-slot="sidebar"] nav a')).map(a => {
         const clone = a.cloneNode(true)
@@ -476,90 +472,19 @@ describe('mobile shell', () => {
   })
 })
 
-/**
- * The global SSE stream, end to end: a real `/api/v1/events`, a real EventSource, a real reducer.
- *
- * The interesting half is not that a socket opens — it is that a server-side change reaches the
- * rendered UI with nobody reloading anything. The inbox is the one path this suite can drive for
- * free: `.ai/onni/todos.json` is a documented external contract (agents append to it via
- * `ONNI_TODOS_FILE`), the server watches the file and re-broadcasts the whole array on `todos`, and
- * the nav badge renders whatever the todos query holds. So writing that file *is* a live event —
- * no fixture invented, nothing mocked.
- *
- * The `run` path is deliberately not asserted here: proving a live run's `run` events land would
- * need a run that actually executes, and ONNI_DRY_RUN's mock agent is not a fixture this step has.
- * The jsdom tests cover those reducers against the exact payloads the server sends.
- */
+/** The global SSE stream: a real `/api/v1/events` and a real EventSource. The reducers are covered
+ *  by the jsdom tests against the exact payloads the server sends. */
 describe('global SSE stream', () => {
-  // Where `src/index.ts` puts the data dir, for the server booted from this worktree.
-  const dataDir = resolve(import.meta.dirname, '../../../.ai/onni')
-  const todosFile = resolve(dataDir, 'todos.json')
-  const BADGE = '[data-slot="nav-badge"]'
-  let previousTodos: string | null = null
-
-  beforeAll(() => {
-    browser.setViewport(DESKTOP.width, DESKTOP.height)
-    previousTodos = existsSync(todosFile) ? readFileSync(todosFile, 'utf8') : null
-  })
-
-  afterAll(() => {
-    // Never leave a developer's inbox holding this test's entries.
-    if (previousTodos === null) rmSync(todosFile, { force: true })
-    else writeFileSync(todosFile, previousTodos, 'utf8')
-  })
-
-  function writeTodos(items: Array<Record<string, string>>): void {
-    mkdirSync(dataDir, { recursive: true })
-    writeFileSync(todosFile, JSON.stringify(items, null, 2), 'utf8')
-  }
-
   it('holds an open stream the server accepts', () => {
     browser.goto(baseUrl + scoped('/'))
 
     // A second stream, opened from the page, against the same endpoint the app uses: it proves
     // `/api/v1/events` really speaks SSE to this origin (readyState 1 = OPEN) and keeps the socket up
-    // rather than answering and closing. That the *app's* own stream is open is what the badge test
-    // below proves — an EventSource is not reachable from outside the bundle, and a test-only
-    // handle hung off `window` to reach it would be scaffolding, not evidence.
+    // rather than answering and closing.
     browser.evaluate(`window.__onniProbe = new EventSource('/api/v1/events'), true`)
     browser.waitForFunction(`window.__onniProbe.readyState === 1`)
     expect(browser.evaluate('window.__onniProbe.readyState')).toBe(1)
     browser.evaluate(`window.__onniProbe.close(), delete window.__onniProbe, true`)
-  })
-
-  it('live-updates the inbox badge from a server-side change, with no reload', ({ skip }) => {
-    skip(
-      !followupsAvailable,
-      'the shared environment has the opt-in inbox disabled; run ONNI_FOLLOWUPS=1 npm run test:e2e -- --force',
-    )
-    writeTodos([])
-    browser.goto(baseUrl + scoped('/'))
-    // The shell is up and its queries have answered — so the app's stream effect has run too.
-    browser.waitForFunction(`document.querySelector('[data-slot="repo-chip"]') !== null`)
-    expect(browser.count(BADGE)).toBe(0)
-
-    // An agent files two follow-ups while the page just sits there.
-    writeTodos([
-      { id: 'e2e-1', summary: 'Review the PR' },
-      { id: 'e2e-2', summary: 'Rerun the checks' },
-    ])
-
-    // No goto: if this ever passes, it passed because file watch → SSE → reducer → badge worked.
-    // (Debounced ~300ms server-side, so this waits rather than samples.)
-    browser.waitForFunction(`document.querySelector('${BADGE}')?.textContent === '2'`)
-    expect(browser.text(BADGE)).toBe('2')
-
-    browser.screenshot(`${artifactsDir}/inbox-badge-live.png`)
-
-    // And the reverse: the payload is the whole inbox, so emptying it empties the badge.
-    writeTodos([])
-    browser.waitForFunction(`document.querySelector('${BADGE}') === null`)
-    expect(browser.count(BADGE)).toBe(0)
-
-    // The stream outliving several seconds of this is the "stays alive" assertion: the shell is
-    // still the shell, not a blank root left by a handler that threw.
-    expect(browser.isVisible('[data-slot="sidebar"]')).toBe(true)
-    expect(browser.text('[data-slot="sidebar"] nav')).toContain('Inbox')
   })
 })
 

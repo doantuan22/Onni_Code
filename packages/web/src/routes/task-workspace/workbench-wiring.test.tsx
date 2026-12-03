@@ -59,7 +59,6 @@ const HEALTH: HealthResponse = {
     tokenMetrics: true,
     tokenUsageMetrics: true,
     costMetrics: true,
-    followups: false,
     singleProject: false,
     automations: false,
     webhooks: false,

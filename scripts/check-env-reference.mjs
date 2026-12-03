@@ -25,7 +25,6 @@ const NON_OPERATOR_ENVIRONMENT_NAMES = new Set([
   'ONNI_RUN_ID',
   'ONNI_SHARED_CACHE_DIR',
   'ONNI_STEP_ID',
-  'ONNI_TODOS_FILE',
   'ONNI_TREE_DIR',
   'ONNI_WORKTREE',
   // Test-only mock controls.

@@ -58,7 +58,6 @@ interface HealthBody {
   capabilities: {
     localHandoff: boolean;
     terminal: boolean;
-    followups: boolean;
     singleProject: boolean;
     automations: boolean;
     tokenMetrics: boolean;
@@ -71,7 +70,6 @@ interface HealthBody {
 describe('workspace projects API', () => {
   const savedHome = process.env.ONNI_HOME;
   const savedRemote = process.env.ONNI_REMOTE;
-  const savedFollowups = process.env.ONNI_FOLLOWUPS;
   const savedSingleProject = process.env.ONNI_SINGLE_PROJECT;
   const savedDryRun = process.env.ONNI_DRY_RUN;
   let home: string;
@@ -86,7 +84,6 @@ describe('workspace projects API', () => {
     process.env.ONNI_HOME = home; // paths.ts sends all workspace paths here
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     delete process.env.ONNI_REMOTE;
-    delete process.env.ONNI_FOLLOWUPS;
     delete process.env.ONNI_SINGLE_PROJECT;
     // Deterministic on any machine: no network, no real agent CLIs.
     process.env.ONNI_DRY_RUN = '1';
@@ -100,8 +97,6 @@ describe('workspace projects API', () => {
     else process.env.ONNI_HOME = savedHome;
     if (savedRemote === undefined) delete process.env.ONNI_REMOTE;
     else process.env.ONNI_REMOTE = savedRemote;
-    if (savedFollowups === undefined) delete process.env.ONNI_FOLLOWUPS;
-    else process.env.ONNI_FOLLOWUPS = savedFollowups;
     if (savedSingleProject === undefined) delete process.env.ONNI_SINGLE_PROJECT;
     else process.env.ONNI_SINGLE_PROJECT = savedSingleProject;
     if (savedDryRun === undefined) delete process.env.ONNI_DRY_RUN;
@@ -1018,7 +1013,6 @@ describe('workspace projects API', () => {
         localHandoff: true,
         terminal: true,
         designMode: true,
-        followups: false,
         singleProject: false,
         automations: true,
         dispatch: true,

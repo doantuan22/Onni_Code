@@ -43,7 +43,7 @@ const HEALTH: HealthResponse = {
   checks: [],
   defaultRunner: 'claude',
   forge: null,
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
 }
 
 /** One registered project — the degenerate workspace every existing install upgrades into. */
@@ -57,11 +57,6 @@ const PROJECT = {
   status: 'ok' as const,
   branch: 'main',
 }
-
-const TODOS = [
-  { id: 't1', summary: 'Review the PR' },
-  { id: 't2', summary: 'Rebase the branch' },
-]
 
 const PROVIDERS: ProviderStatusResponse = {
   providers: [
@@ -201,7 +196,7 @@ describe('sidebar wiring', () => {
     ['/tasks', true],
   ] as const)('keeps the boot tracker on the global Tasks page %s (singleProject=%s)', async (entry, singleProject) => {
     serve({
-      '/api/v1/health': { ...HEALTH, capabilities: { ...HEALTH.capabilities, singleProject, followups: false } },
+      '/api/v1/health': { ...HEALTH, capabilities: { ...HEALTH.capabilities, singleProject } },
       '/api/v1/projects': { projects: [{ ...PROJECT, tracker: 'linear' }], bootProject: PROJECT.id, projectsDir: '/repos' },
     })
     renderShell(entry)
@@ -217,7 +212,7 @@ describe('sidebar wiring', () => {
   })
 
   it('renders the repo and version chips from /api/v1/health', async () => {
-    serve({ '/api/v1/health': HEALTH, '/api/v1/todos': [] })
+    serve({ '/api/v1/health': HEALTH })
     renderShell()
 
     await waitFor(() => expect(repoChip()).not.toBeNull())
@@ -226,52 +221,13 @@ describe('sidebar wiring', () => {
     expect(versionChip()?.textContent).toBe('v0.1.3')
   })
 
-  it('renders the inbox badge from /api/v1/todos', async () => {
-    serve({ '/api/v1/health': HEALTH, '/api/v1/todos': TODOS })
-    renderShell()
-
-    await waitFor(() => expect(navBadge()).not.toBeNull())
-    expect(navBadge()?.textContent).toBe('2')
-    expect(screen.getByRole('link', { name: /Inbox/ })).toBeTruthy()
-  })
-
-  // #471 — the global inbox is opt-in; the shell must not offer what the server cannot fill.
-  it('drops the Inbox nav item and its badge when the server has follow-ups off', async () => {
-    serve({
-      '/api/v1/health': { ...HEALTH, capabilities: { localHandoff: true, terminal: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false } },
-      '/api/v1/todos': TODOS,
-    })
-    renderShell()
-
-    await waitFor(() => expect(versionChip()).not.toBeNull())
-    expect(screen.queryByRole('link', { name: /Inbox/ })).toBeNull()
-    expect(navBadge()).toBeNull()
-    // Every other view is untouched — the gate owns exactly one item.
-    expect(screen.getByRole('link', { name: /Tasks/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Settings/ })).toBeTruthy()
-  })
-
-  it('never asks for todos on a server with the inbox off', async () => {
-    serve({
-      '/api/v1/health': { ...HEALTH, capabilities: { localHandoff: true, terminal: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false } },
-      '/api/v1/todos': TODOS,
-    })
-    renderShell()
-
-    await waitFor(() => expect(versionChip()).not.toBeNull())
-    // The badge query is keyed on the capability, so it never runs — unlike the /inbox route,
-    // nothing here needs the list before health has spoken.
-    const asked = fetchMock.mock.calls.map((call) => String(call[0]))
-    expect(asked).not.toContain('/api/v1/todos')
-  })
-
   // #801 — the same honesty rule for the opt-in automations capability. Both cases carry a
   // reachable forge, so the ONLY thing deciding the Automations item here is the capability:
   // before the flag, every project with a GitHub remote saw that tab.
   const WITH_FORGE = { ...HEALTH, forge: { kind: 'github' as const, available: true } }
 
   it('drops the Automations nav item when the server has automations off', async () => {
-    serve({ '/api/v1/health': WITH_FORGE, '/api/v1/todos': [] })
+    serve({ '/api/v1/health': WITH_FORGE })
     renderShell()
 
     await waitFor(() => expect(versionChip()).not.toBeNull())
@@ -283,7 +239,6 @@ describe('sidebar wiring', () => {
   it('shows the Automations nav item once health reports the capability', async () => {
     serve({
       '/api/v1/health': { ...WITH_FORGE, capabilities: { ...HEALTH.capabilities, automations: true } },
-      '/api/v1/todos': [],
     })
     renderShell()
 
@@ -297,7 +252,7 @@ describe('sidebar wiring', () => {
     ['a cold probe', { kind: 'github' as const }],
     ['a failed probe', { kind: 'github' as const, available: false, reason: 'gh timed out' }],
   ])('keeps the GitHub nav item for a recognized remote with %s', async (_label, forge) => {
-    serve({ '/api/v1/health': { ...HEALTH, forge }, '/api/v1/todos': [] })
+    serve({ '/api/v1/health': { ...HEALTH, forge } })
     renderShell()
 
     await waitFor(() => expect(versionChip()).not.toBeNull())
@@ -305,21 +260,11 @@ describe('sidebar wiring', () => {
   })
 
   it('drops the GitHub nav item when no forge remote is recognized', async () => {
-    serve({ '/api/v1/health': HEALTH, '/api/v1/todos': [] })
+    serve({ '/api/v1/health': HEALTH })
     renderShell()
 
     await waitFor(() => expect(versionChip()).not.toBeNull())
     expect(screen.queryByRole('link', { name: /GitHub/ })).toBeNull()
-  })
-
-  it('renders no badge for an empty inbox', async () => {
-    serve({ '/api/v1/health': HEALTH, '/api/v1/todos': [] })
-    renderShell()
-
-    await waitFor(() => expect(versionChip()).not.toBeNull())
-    // Zero follow-ups is not "0 follow-ups" — a badge reading 0 is noise the spec's chrome
-    // rules do not want.
-    expect(navBadge()).toBeNull()
   })
 
   it('shows no chips at all while health has not answered', () => {
@@ -356,7 +301,6 @@ describe('sidebar wiring', () => {
         ...HEALTH,
         capabilities: { ...HEALTH.capabilities, singleProject: true },
       },
-      '/api/v1/todos': [],
       '/api/v1/projects': { projects: [PROJECT], bootProject: 'onni', projectsDir: '/home/me/onni/projects' },
       '/api/v1/runs': [],
     })
@@ -375,7 +319,6 @@ describe('sidebar wiring', () => {
         ...HEALTH,
         capabilities: { ...HEALTH.capabilities, singleProject: true },
       },
-      '/api/v1/todos': [],
       '/api/v1/projects': { projects: [PROJECT], bootProject: 'onni', projectsDir: '/home/me/onni/projects' },
       '/api/v1/runs': [],
     })
@@ -390,7 +333,6 @@ describe('sidebar wiring', () => {
   it('renders one collapsible group per project once the workspace has two', async () => {
     serve({
       '/api/v1/health': HEALTH,
-      '/api/v1/todos': [],
       '/api/v1/projects': {
         projects: [PROJECT, { ...PROJECT, id: 'shop', name: 'shop', lastOpenedAt: '2026-07-19T00:00:00.000Z' }],
         bootProject: 'onni',
@@ -420,7 +362,6 @@ describe('sidebar wiring', () => {
     ]
     serve({
       '/api/v1/health': { ...HEALTH, bootProject: 'onni' },
-      '/api/v1/todos': [],
       '/api/v1/projects': { projects: others, bootProject: 'onni', projectsDir: '/home/me/onni/projects' },
     })
     renderShell('/p/onni/')
@@ -437,7 +378,6 @@ describe('sidebar wiring', () => {
   it('leaves the unregistered launch folder out while another project is on screen', async () => {
     serve({
       '/api/v1/health': { ...HEALTH, bootProject: 'onni' },
-      '/api/v1/todos': [],
       '/api/v1/projects': {
         projects: [
           { ...PROJECT, id: 'shop', name: 'shop', root: '/home/me/Projects/shop' },
@@ -460,7 +400,6 @@ describe('sidebar wiring', () => {
     const shopRun = run({ id: 'shop-run', titleSummary: 'Shop task' })
     serve({
       '/api/v1/health': { ...HEALTH, bootProject: 'onni' },
-      '/api/v1/todos': [],
       '/api/v1/projects': {
         projects: [PROJECT, { ...PROJECT, id: 'shop', name: 'shop', lastOpenedAt: '2026-07-21T00:00:00.000Z' }],
         bootProject: 'onni',
@@ -481,7 +420,7 @@ describe('sidebar wiring', () => {
   })
 
   it('shows the version chip even outside a git repo', async () => {
-    serve({ '/api/v1/health': { ...HEALTH, repo: null }, '/api/v1/todos': [] })
+    serve({ '/api/v1/health': { ...HEALTH, repo: null } })
     renderShell()
 
     // Running onni outside a repo is supported: no repo chip, but the rest of the chrome is
@@ -494,7 +433,6 @@ describe('sidebar wiring', () => {
   it('wires the provider query into the AppShell banner slot', async () => {
     serve({
       '/api/v1/health': HEALTH,
-      '/api/v1/todos': [],
       '/api/v1/providers/status': {
         providers: [
           { provider: 'claude', status: 'disconnected', enabled: true },
@@ -514,7 +452,6 @@ describe('sidebar wiring', () => {
   it('shows a runtime authentication incident in the global banner slot', async () => {
     serve({
       '/api/v1/health': HEALTH,
-      '/api/v1/todos': [],
       '/api/v1/providers/status': {
         providers: [
           { provider: 'claude', status: 'disconnected', enabled: true },
@@ -536,7 +473,6 @@ describe('sidebar wiring', () => {
   it('keeps the shell and route content when provider status fails', async () => {
     serve({
       '/api/v1/health': HEALTH,
-      '/api/v1/todos': [],
       '/api/v1/providers/status': new Response(JSON.stringify({ error: 'unavailable' }), { status: 500 }),
     })
     const client = createQueryClient()
@@ -557,7 +493,6 @@ describe('sidebar wiring', () => {
     const secret = 'unexpected-provider-payload'
     serve({
       '/api/v1/health': HEALTH,
-      '/api/v1/todos': [],
       '/api/v1/providers/status': { providers: [null, { provider: 'future', status: secret }] },
     })
     const client = createQueryClient()
@@ -587,7 +522,6 @@ describe('document title wiring', () => {
   it('combines the selected project with scoped page context', async () => {
     serve({
       '/api/v1/health': HEALTH_WITH_BOOT,
-      '/api/v1/todos': [],
       '/api/v1/projects': {
         ...REGISTRY,
         projects: [{ ...PROJECT, id: 'shop', name: 'Storefront' }],
@@ -600,7 +534,7 @@ describe('document title wiring', () => {
   })
 
   it('falls back to the boot repository name when the registry is unavailable', async () => {
-    serve({ '/api/v1/health': HEALTH_WITH_BOOT, '/api/v1/todos': [], '/api/v1/runs': [] })
+    serve({ '/api/v1/health': HEALTH_WITH_BOOT, '/api/v1/runs': [] })
     renderShell('/p/onni/')
 
     await waitFor(() => expect(document.title).toBe('onni — Tasks · OnniCode'))
@@ -609,7 +543,6 @@ describe('document title wiring', () => {
   it('keeps global settings and a no-repo task route free of invented project context', async () => {
     serve({
       '/api/v1/health': { ...HEALTH_WITH_BOOT, repo: null },
-      '/api/v1/todos': [],
       '/api/v1/projects': REGISTRY,
       '/api/v1/runs': [],
     })
@@ -625,7 +558,6 @@ describe('document title wiring', () => {
   it('updates after in-app navigation without remounting the shell', async () => {
     serve({
       '/api/v1/health': HEALTH_WITH_BOOT,
-      '/api/v1/todos': [],
       '/api/v1/projects': REGISTRY,
       '/api/v1/runs': [],
     })
@@ -640,7 +572,6 @@ describe('document title wiring', () => {
     const initialRun = run()
     serve({
       '/api/v1/health': HEALTH_WITH_BOOT,
-      '/api/v1/todos': [],
       '/api/v1/projects': {
         ...REGISTRY,
         projects: [{ ...PROJECT, id: 'shop', name: 'Storefront' }],
@@ -672,7 +603,7 @@ describe('document title wiring', () => {
 
 describe('task workspace rail density', () => {
   it('keeps project context visible on a wide task route without assuming four content zones', async () => {
-    serve({ '/api/v1/health': HEALTH, '/api/v1/todos': [], '/api/v1/p/onni/runs': [] })
+    serve({ '/api/v1/health': HEALTH, '/api/v1/p/onni/runs': [] })
     renderScopedShell('/p/onni/tasks/run-1', 'onni')
 
     await waitFor(() => expect(document.querySelector('[data-slot="sidebar"]')).not.toBeNull())
@@ -680,7 +611,7 @@ describe('task workspace rail density', () => {
   })
 
   it('keeps ordinary project pages below the four-zone rail threshold', async () => {
-    serve({ '/api/v1/health': HEALTH, '/api/v1/todos': [], '/api/v1/p/onni/runs': [] })
+    serve({ '/api/v1/health': HEALTH, '/api/v1/p/onni/runs': [] })
     renderScopedShell('/p/onni/', 'onni')
 
     await waitFor(() => expect(document.querySelector('[data-slot="sidebar"]')).not.toBeNull())
@@ -706,7 +637,6 @@ describe('forge follows the active project, not the boot folder (#1410)', () => 
     serve({
       '/api/v1/health': HOME_BOOT,
       '/api/v1/projects': { projects: [{ ...PROJECT, forge: 'github' }], bootProject: 'home', projectsDir: '/repos' },
-      '/api/v1/todos': [],
     })
     renderScopedShell('/p/onni/', 'onni')
 
@@ -718,7 +648,6 @@ describe('forge follows the active project, not the boot folder (#1410)', () => 
     serve({
       '/api/v1/health': { ...HOME_BOOT, forge: { kind: 'github', available: true } },
       '/api/v1/projects': { projects: [{ ...PROJECT, id: 'plain', name: 'plain' }], bootProject: 'home', projectsDir: '/repos' },
-      '/api/v1/todos': [],
     })
     renderScopedShell('/p/plain/', 'plain')
 
@@ -732,7 +661,6 @@ describe('forge follows the active project, not the boot folder (#1410)', () => 
     serve({
       '/api/v1/health': { ...HOME_BOOT, checks: [GH_MISSING] },
       '/api/v1/projects': { projects: [{ ...PROJECT, forge: 'github' }], bootProject: 'home', projectsDir: '/repos' },
-      '/api/v1/todos': [],
     })
     renderScopedShell('/p/onni/', 'onni')
 

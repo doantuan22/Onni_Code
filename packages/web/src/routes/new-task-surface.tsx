@@ -650,18 +650,6 @@ export function NewTaskSurface({
     if (appliedPresetId === id) selectPreset(null)
   }
 
-  // Follow-up generation (#444) is offered only while the server has the global inbox on
-  // (#471, `ONNI_FOLLOWUPS=1`) — there is no inbox for the follow-ups to land in otherwise, and
-  // the server pins the flag to false regardless, so a toggle would be a lie. Hidden, the value
-  // is false, matching what the server will do. Health unknown → assume offered, the `hasGit`
-  // rule above: the composer must not flicker its controls while health is in flight.
-  const followupsToggleShown = health.data === undefined || health.data.capabilities.followups
-  // Within an enabled server it stays opt-out: a draft choice wins, then the remembered UI
-  // preference; absent state from older installs keeps the historical enabled behavior.
-  const generateFollowupsOn = followupsToggleShown
-    ? (draft.generateFollowups ?? uiState.data?.lastGenerateFollowups ?? true)
-    : false
-
   // ---- bookmarklet deep-link (spec 011 — legacy handleDeepLink, verbatim) -------------------
   // `auto=1` with a ref arms the unattended start; the composer stays hidden behind a
   // "Starting…" surface until the key check + POST settle (or fail into the prefill path).
@@ -852,19 +840,12 @@ export function NewTaskSurface({
         ...(limitsRequest.ok ? { limits: limitsRequest.request } : {}),
         roster,
         ...(draft.managerFullAccess !== undefined ? { managerFullAccess: draft.managerFullAccess } : {}),
-        generateFollowups: generateFollowupsOn,
-        // #374: when the Inbox's "Run" sent us here, hand the entry's id back so the server
-        // records this run on it and it leaves the inbox — the audit trail the old
-        // POST /api/todos/:id/start kept, minus the blind launch. Empty otherwise.
-        // Deliberately not gated on generateFollowupsOn (#444): turning off follow-up
-        // generation for THIS task must not stop the entry it came from being marked started.
-        todoId: deepLink.todo,
         dispatch,
         readOnly: askOn,
         inPlaceByDefault,
       })
   }
-  const schedulingDisabledReason = images.length ? t('Remove attachments to schedule this task.') : deepLink.todo ? t('Tasks linked to a todo can only start now.') : health.data?.capabilities?.automations !== true ? t('Scheduling is disabled on this server.') : undefined
+  const schedulingDisabledReason = images.length ? t('Remove attachments to schedule this task.') : health.data?.capabilities?.automations !== true ? t('Scheduling is disabled on this server.') : undefined
   const previewTask = taskBody(draft.text, images)
   const scheduleReady = !schedulingDisabledReason && !!startChoice?.preview && Date.parse(startChoice.preview.notBefore) > Date.now() && startChoice.settingsKey === previewSettingsKey(previewTask)
   const submit = async (text: string, submitted: AttachmentEntry[]) => {
@@ -903,7 +884,6 @@ export function NewTaskSurface({
       // Recency is a list of PICKS: a task that chose nothing did not pick quick-task, and
       // filling the list with the default would push real choices out of it.
       ...(source ? { recentSources: pushRecentSource(recentSources, source) } : {}),
-      ...(followupsToggleShown ? { lastGenerateFollowups: generateFollowupsOn } : {}),
       // Frequency sort (#408): only a SKILL pick counts — the map is keyed by skill name, and a
       // workflow choice here doesn't select one directly. Gated on the CURRENT map being known:
       // the PUT merge is shallow, so bumping off an errored ui-state query (`sourcesReady` only
@@ -1403,14 +1383,6 @@ export function NewTaskSurface({
                   )}
                 </Field>
               ) : null}
-              {followupsToggleShown ? (
-                <Field label={t('Follow-up generation')}>
-                  <GenerateFollowupsToggle
-                    on={generateFollowupsOn}
-                    onChange={(on) => update({ generateFollowups: on })}
-                  />
-                </Field>
-              ) : null}
               {templates.length > 0 ? (
                 <Field label={t('Prompt templates')}>
                   <PromptTemplateMenu
@@ -1628,31 +1600,6 @@ function AutonomousToggle({
         onCheckedChange={onChange}
       />
       <span className="text-[13px] text-muted-foreground">{t('Autonomous')}</span>
-    </label>
-  )
-}
-
-/** Follow-up toggle: checked lets agents append newly discovered work to the task inbox.
- *  Handoff journaling remains active either way. */
-function GenerateFollowupsToggle({
-  on,
-  onChange,
-}: {
-  on: boolean
-  onChange: (on: boolean) => void
-}) {
-  const { t } = useI18n()
-  return (
-    <label
-      className="flex w-fit items-center gap-3"
-      title={
-        on
-          ? t('Agents can add newly discovered follow-up work to the task inbox')
-          : t('Follow-up generation is off; agents still maintain the handoff journal')
-      }
-    >
-      <Switch data-slot="generate-followups-toggle" checked={on} onCheckedChange={onChange} />
-      <span className="text-[13px] text-muted-foreground">{t('Follow-ups')}</span>
     </label>
   )
 }

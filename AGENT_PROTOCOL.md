@@ -115,7 +115,7 @@ Notable fields (full doc-comments in the source):
 - `userPrompt` (required), `systemPrompt?`, `images?` (first-message content
   blocks — pasted screenshots), `cwd` (the run dir and the only writable root),
   `model?`, `timeoutMs?`, `env?` (merged over `process.env` — carries
-  `ONNI_HANDOFF_FILE` / `ONNI_TODOS_FILE` / `ONNI_TASK_ID`).
+  `ONNI_HANDOFF_FILE` / `ONNI_TASK_ID`).
 - `allowedTools?` / `bashAllowlist?` / `additionalDirectories?` — tool access.
   **Caveat (#430):** the zero-config default (`DEFAULT_ALLOWED_TOOLS`) includes
   unrestricted `Bash`, and Codex/OpenCode do not honor `allowedTools` at all.

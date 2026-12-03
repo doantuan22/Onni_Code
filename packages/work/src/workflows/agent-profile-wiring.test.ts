@@ -27,7 +27,7 @@ describe('RunManager agent-profile resolution', () => {
     agentEnvForStep(
       runId: string,
       backend: 'claude' | 'codex' | 'opencode',
-      options?: { generateFollowups?: boolean; recordedProfileId?: string },
+      options?: { recordedProfileId?: string },
     ): Promise<{ env: Record<string, string>; profileId: string }>;
   };
   const seam = () => manager as unknown as Seam;
@@ -142,7 +142,6 @@ describe('RunManager agent-profile resolution', () => {
     expect(Object.keys(env).sort()).toEqual([
       'ONNI_HANDOFF_FILE',
       'ONNI_TASK_ID',
-      'ONNI_TODOS_FILE',
       'TEMP',
       'TMP',
       'TMPDIR',

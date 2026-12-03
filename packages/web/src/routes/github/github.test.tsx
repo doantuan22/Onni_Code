@@ -1485,7 +1485,7 @@ async function openDetail(entry = '/github/issues/142') {
 }
 
 /** A typed health fixture — `HealthResponse`, so tsc catches the drift an `unknown` body hides
- *  (the pre-#471 shape silently rotted here until the merge fixed the inbox's copy). */
+ *  (a hand-written shape silently rotted here before). */
 const health = (backends: readonly Runner[]): HealthResponse => ({
   version: '0.0.0-test',
   projects: [],
@@ -1495,7 +1495,7 @@ const health = (backends: readonly Runner[]): HealthResponse => ({
   checks: backends.map((name) => ({ name, available: true })),
   defaultRunner: backends[0] ?? 'claude',
   forge: null,
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
 })
 
 /** More than one installed backend — the only state that shows the runner pill. */

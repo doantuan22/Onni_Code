@@ -14,7 +14,7 @@ import type { AgentEvent, ContentBlock, RunnerId } from '../../core/agent-runner
 import { modelConflictsWithRunner, modelNativeToRunner } from '../../core/model-presets.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../../core/agent-model-policy.ts';
 import { ModelIdentityError, formatModelIdentity, normalizeModelForBackend } from '../../core/model-identity.ts';
-import { appendHandoffHeartbeat, followupsEnabled, HANDOFF_INSTRUCTIONS, HANDOFF_ONLY_INSTRUCTIONS, seedHandoffFile } from '../../handoff.ts';
+import { appendHandoffHeartbeat, HANDOFF_INSTRUCTIONS, seedHandoffFile } from '../../handoff.ts';
 import { discoverSkills, type Skill } from '../../skills.ts';
 import { loadConfig } from '../../config.ts';
 import { READ_ONLY_TOOLS } from '../landing.ts';
@@ -388,9 +388,6 @@ export async function runContinuation(ctx: ContinuationContext,
     // the account switch this continuation was opened for. Runners that mint their own id still
     // overwrite it through the `session` event.
     const spawnSessionId = sessionId ?? randomUUID();
-    // The env is a live ceiling: a run created while the inbox was on must not keep writing
-    // follow-ups after it is switched off.
-    const generateFollowups = followupsEnabled() && record?.generateFollowups !== false;
     const cwd = pairRun
       ? ctx.repoRoot
       : record?.worktreePath && (existsSync(record.worktreePath) || gatedContinuation)
@@ -803,7 +800,6 @@ export async function runContinuation(ctx: ContinuationContext,
     let continueProfile: Awaited<ReturnType<ContinuationContext['agentEnvForStep']>>;
     try {
       continueProfile = await ctx.agentEnvForStep(runId, continueBackend, {
-        generateFollowups,
         recordedProfileId: resumedProfileId,
       });
     } catch (err) {
@@ -850,7 +846,7 @@ export async function runContinuation(ctx: ContinuationContext,
             dispatchPromptPart(state.dispatchPrompt, record?.systemPrompt),
             state.automationsPrompt,
             record?.systemPrompt,
-            generateFollowups ? HANDOFF_INSTRUCTIONS : HANDOFF_ONLY_INSTRUCTIONS,
+            HANDOFF_INSTRUCTIONS,
           ),
           userPrompt: opened.attachments.length
             ? `${contextualOpeningPrompt}\n\n${pastedAttachmentsText(opened.attachments, ctx.attachmentLibraryHint(opened.attachments, state.grantedAttachmentLibrary))}`

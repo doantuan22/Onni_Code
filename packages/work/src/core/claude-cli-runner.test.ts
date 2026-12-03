@@ -368,7 +368,6 @@ describe('ClaudeCliRunner token usage', () => {
           env: {
             ONNI_HANDOFF_FILE: '',
             ONNI_MOCK_ARGS_FILE: '',
-            ONNI_TODOS_FILE: '',
           },
           sessionId: '5f701b42-382a-4a6e-b831-0ab9e56eff58',
         },
@@ -397,7 +396,7 @@ describe('ClaudeCliRunner private MCP (spec 2026-10-07-private-project-mcp)', ()
       await runner.run({
         userPrompt: 'do it',
         cwd,
-        env: { ONNI_HANDOFF_FILE: '', ONNI_MOCK_ARGS_FILE: argsFile, ONNI_TODOS_FILE: '' },
+        env: { ONNI_HANDOFF_FILE: '', ONNI_MOCK_ARGS_FILE: argsFile },
         allowedTools: ['Read'],
         mcpServers: [{ name: 'tracker', transport: 'stdio', command: 'tracker-mcp', args: [], env: { TOKEN: 's3cret' }, headers: {} }],
       });
@@ -429,7 +428,7 @@ describe('Claude same-session messages', () => {
       {
         userPrompt: 'mock:pause',
         cwd: process.cwd(),
-        env: { ONNI_HANDOFF_FILE: '', ONNI_TODOS_FILE: '', ONNI_MOCK_PACE: '0' },
+        env: { ONNI_HANDOFF_FILE: '', ONNI_MOCK_PACE: '0' },
       },
       (event) => {
         events.push(event);

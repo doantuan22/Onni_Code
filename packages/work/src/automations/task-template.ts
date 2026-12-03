@@ -178,7 +178,6 @@ function startInput(definition: AutomationDefinition, task: string, dispatchEnab
     worktree: definition.task.worktree,
     ...(definition.deferredStart ? composerRunMode(definition.task) : {}),
     autonomous: definition.task.autonomous,
-    generateFollowups: definition.task.generateFollowups,
     ...(intent ? { dispatchIntent: intent } : {}),
   };
 }

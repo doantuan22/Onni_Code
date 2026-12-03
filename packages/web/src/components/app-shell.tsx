@@ -59,8 +59,6 @@ export type AppShellProps = {
   /** Repo + branch for the brand chip. Null until Step 3.1/3.2 wires `/api/health` — the chip
    *  is simply absent rather than showing an invented repo name. */
   repo?: RepoChip | null
-  /** Inbox badge count. Null/0 renders no badge. Step 3.2 feeds it from the SSE stream. */
-  inboxCount?: number | null
   /** Unread done-items count for the Tasks badge (#unread-done-items). Null/0 renders no badge;
    *  the container derives it from the run list via `unreadDoneCount`. */
   unreadCount?: number | null
@@ -80,9 +78,6 @@ export type AppShellProps = {
    *  Defaults to shown so the presentational shell stays renderable alone; the container
    *  passes the health payload's truth. */
   forgeAvailable?: boolean
-  /** Inbox gating (#471): `false` drops the Inbox nav item and its badge — the global inbox is
-   *  opt-in via `ONNI_FOLLOWUPS=1`. Defaults to shown for the same reason as `forgeAvailable`. */
-  inboxAvailable?: boolean
   /** Automations gating (#801): `false` drops the Automations nav item — GitHub automations are
    *  opt-in via `ONNI_AUTOMATIONS=1`. Defaults to shown for the same reason as `forgeAvailable`;
    *  the container passes the health payload's truth. */
@@ -169,14 +164,12 @@ export function routeOwnsScrollArrival(pathname: string): boolean {
 export const AppShell = React.memo(function AppShell({
   children,
   repo = null,
-  inboxCount = null,
   unreadCount = null,
   version = null,
   taskQuickList,
   hostWidget,
   toolsMenu,
   forgeAvailable = true,
-  inboxAvailable = true,
   automationsAvailable = true,
   tracker,
   singleProject = false,
@@ -242,16 +235,14 @@ export const AppShell = React.memo(function AppShell({
   }, [])
 
   const items = React.useMemo(
-    () => visibleNavItems({ forge: forgeAvailable, inbox: inboxAvailable, automations: automationsAvailable, tracker }),
-    [forgeAvailable, inboxAvailable, automationsAvailable, tracker],
+    () => visibleNavItems({ forge: forgeAvailable, automations: automationsAvailable, tracker }),
+    [forgeAvailable, automationsAvailable, tracker],
   )
 
   const nav = {
     activeTo,
     items,
     repo,
-    // The badge belongs to the Inbox item — with the item gone there is nothing to badge.
-    inboxCount: inboxAvailable ? inboxCount : null,
     unreadCount,
     version,
     taskQuickList,
@@ -349,7 +340,6 @@ type NavProps = {
   activeTo: string | null
   items: NavItem[]
   repo: RepoChip | null
-  inboxCount: number | null
   unreadCount: number | null
   version: string | null
   taskQuickList?: ReactNode
@@ -413,7 +403,6 @@ function SidebarContent({
   activeTo,
   items,
   repo,
-  inboxCount,
   unreadCount,
   version,
   taskQuickList,
@@ -563,16 +552,7 @@ function SidebarContent({
                 >
                   <Icon className="size-4 shrink-0" aria-hidden="true" />
                   {t(item.label)}
-                  {item.badge === 'inbox-count' && inboxCount ? (
-                    <span
-                      data-slot="nav-badge"
-                      className="ml-auto rounded-sm bg-violet px-1.5 py-px font-mono text-[10px] font-semibold text-violet-foreground"
-                    >
-                      {inboxCount}
-                    </span>
-                  ) : null}
-                  {/* Unread done items (#unread-done-items): same violet count grammar as the
-                      Inbox badge — the two share the "needs a human" hue. */}
+                  {/* Unread done items (#unread-done-items): violet is the "needs a human" hue. */}
                   {item.badge === 'tasks-unread' && unreadCount ? (
                     <span
                       data-slot="nav-unread-badge"

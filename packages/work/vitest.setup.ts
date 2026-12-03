@@ -69,7 +69,7 @@ process.env.GIT_CEILING_DIRECTORIES = [
 // run it starts — so the env a case asserts would depend on where it ran. A case that needs one
 // sets it itself.
 for (const name of [
-  'ONNI_TASK_ID', 'ONNI_HANDOFF_FILE', 'ONNI_TODOS_FILE', 'ONNI_API_URL', 'ONNI_PROJECT_ID', 'ONNI_BIN',
+  'ONNI_TASK_ID', 'ONNI_HANDOFF_FILE', 'ONNI_API_URL', 'ONNI_PROJECT_ID', 'ONNI_BIN',
   'ONNI_TREE_DIR', 'ONNI_RUN_ID', 'ONNI_WORKTREE', 'ONNI_BRANCH', 'ONNI_BASE', 'ONNI_STEP_ID',
   'ONNI_ATTEMPT', 'ONNI_SHARED_CACHE_DIR', 'ONNI_GITHUB_REPO', 'ONNI_GITHUB_NUMBER', 'ONNI_GITHUB_EVENT',
   'ONNI_PR_HEAD_SHA', 'ONNI_PR_HEAD_REF', 'ONNI_PR_BASE_REF',

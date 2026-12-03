@@ -160,7 +160,6 @@ describe('the compare columns', () => {
           capabilities: {
             localHandoff: true,
     terminal: false,
-            followups: false,
             singleProject: false,
             tokenMetrics: false,
           },

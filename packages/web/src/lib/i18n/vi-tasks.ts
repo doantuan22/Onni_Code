@@ -68,9 +68,7 @@ export const viTasks: Record<string, string> = {
     '“{label}” vẫn đang chạy. Đóng tab sẽ dừng tiến trình đó và mọi thứ nó đã khởi động.',
   "“{name}” is the task's unsaved arrangement — pick another.":
     '“{name}” là cách sắp xếp chưa lưu của nhiệm vụ — hãy chọn bố cục khác.',
-  '“{step}” did not pass — its output is above.': '“{step}” không đạt — kết quả của nó ở phía trên.',
   '(no progress notes)': '(không có ghi chú tiến độ)',
-  '(or open a draft PR from the header). Then pick the': '(hoặc tạo draft PR từ thanh tiêu đề). Sau đó chọn',
   '{account} (removed)': '{account} (đã xoá)',
   '{action} {column} column': 'cột {action} {column}',
   '{column} · {action} column': '{column} · cột {action}',
@@ -132,26 +130,18 @@ export const viTasks: Record<string, string> = {
     '+ {count} bình luận trên diff — được gửi lại kèm các ghi chú này.',
   '+ {count} comments on the diff — sent back with these notes.':
     '+ {count} bình luận trên diff — được gửi lại kèm các ghi chú này.',
-  '+ Add instructions': '+ Thêm hướng dẫn',
   '✓ Changes accepted': '✓ Đã chấp nhận thay đổi',
   'A run ceiling ended this task.': 'Hạn mức của lượt chạy đã kết thúc nhiệm vụ này.',
   Accept: 'Chấp nhận',
   'account: {account}': 'tài khoản: {account}',
   Acknowledge: 'Ghi nhận',
-  'Acknowledge and remove this note': 'Ghi nhận và xoá ghi chú này',
   Active: 'Đang hoạt động',
-  'Add instructions for the agent… (appended to the suggestion above)':
-    'Thêm hướng dẫn cho agent… (nối vào gợi ý ở trên)',
   'Add to the prompt — sent when the run starts…': 'Thêm vào prompt — gửi khi lượt chạy bắt đầu…',
   'Agent permissions': 'Quyền của agent',
   'Agent transcript': 'Bản ghi phiên của agent',
   'Agent: {runner}, account {account}, model {model}': 'Agent: {runner}, tài khoản {account}, model {model}',
   'Agent: {runner}, model {model}': 'Agent: {runner}, model {model}',
   Agents: 'Agent',
-  'Agents are not asked to leave follow-ups. Set ONNI_FOLLOWUPS=1 and restart the service to turn the inbox on.':
-    'Agent không được yêu cầu để lại gợi ý tiếp theo. Đặt ONNI_FOLLOWUPS=1 và khởi động lại dịch vụ để bật hộp thư.',
-  'Agents drop follow-up suggestions here when they finish a task.':
-    'Agent để lại gợi ý tiếp theo ở đây khi hoàn thành nhiệm vụ.',
   All: 'Tất cả',
   'All caught up — no tasks need your input': 'Đã xử lý hết — không có nhiệm vụ nào cần bạn',
   'answer each question': 'trả lời từng câu hỏi',
@@ -181,7 +171,6 @@ export const viTasks: Record<string, string> = {
   'by the agent’s permission level': 'bởi mức quyền của agent',
   'Change anyway': 'Vẫn thay đổi',
   'Change view': 'Đổi chế độ xem',
-  'Check off (remove)': 'Đánh dấu xong (xoá)',
   'Checking current state…': 'Đang kiểm tra trạng thái hiện tại…',
   'Checking the agent provider…': 'Đang kiểm tra nhà cung cấp agent…',
   'Checks for matching events; a task may not be started.':
@@ -210,10 +199,8 @@ export const viTasks: Record<string, string> = {
   'Compare the variants of {title}': 'So sánh các biến thể của {title}',
   Completed: 'Đã hoàn thành',
   'Connect an agent provider to continue.': 'Kết nối nhà cung cấp agent để tiếp tục.',
-  'Connect an agent provider to run this follow-up.': 'Kết nối nhà cung cấp agent để chạy phần tiếp theo này.',
   'Continue — add a prompt, or send to just reopen the session…':
     'Tiếp tục — thêm prompt, hoặc gửi để chỉ mở lại phiên…',
-  'Continue this task to fix it, or set it up again from': 'Tiếp tục nhiệm vụ này để sửa, hoặc thiết lập lại từ',
   Copied: 'Đã sao chép',
   'Copy branch name': 'Sao chép tên branch',
   'Copy branch name {branch}': 'Sao chép tên branch {branch}',
@@ -223,7 +210,6 @@ export const viTasks: Record<string, string> = {
   Cost: 'Chi phí',
   'Could not check current state': 'Không kiểm tra được trạng thái hiện tại',
   'Could not check current task state.': 'Không kiểm tra được trạng thái nhiệm vụ hiện tại.',
-  'Could not load the inbox': 'Không tải được hộp thư',
   'Could not load the variants': 'Không tải được các biến thể',
   'Could not load this task': 'Không tải được nhiệm vụ này',
   'Could not open the print dialog. Please try again.': 'Không mở được hộp thoại in. Vui lòng thử lại.',
@@ -247,8 +233,6 @@ export const viTasks: Record<string, string> = {
   'Detected addresses': 'Địa chỉ phát hiện được',
   'Diff comments kept — /{command} is a command, so they go with your next message.':
     'Đã giữ bình luận diff — /{command} là lệnh, nên chúng sẽ đi kèm tin nhắn tiếp theo của bạn.',
-  'Disabled for this server; per-task Notes still run.':
-    'Đã tắt cho server này; phần Ghi chú theo từng nhiệm vụ vẫn chạy.',
   'Dispatched by': 'Giao việc bởi',
   'Don’t resume': 'Không tiếp tục',
   'Download CSV': 'Tải CSV',
@@ -260,10 +244,6 @@ export const viTasks: Record<string, string> = {
   'Drop to close this column': 'Thả để đóng cột này',
   'Due — awaiting scheduler': 'Đã đến hạn — chờ bộ lập lịch',
   'e.g. Fleet review for leadership': 'ví dụ: Đánh giá tổng quan cho ban lãnh đạo',
-  'e2e is not set up — the setup was cancelled': 'e2e chưa được thiết lập — phần thiết lập đã bị huỷ',
-  'e2e is not working yet': 'e2e chưa hoạt động',
-  'e2e works': 'e2e hoạt động',
-  'Edit instructions (added)': 'Sửa hướng dẫn (đã thêm)',
   'Edit the message': 'Sửa tin nhắn',
   'End session': 'Kết thúc phiên',
   'Loading One & One…': 'Đang tải One & One…',
@@ -279,7 +259,6 @@ export const viTasks: Record<string, string> = {
   'Explored {parts}': 'Đã khám phá {parts}',
   Export: 'Xuất',
   'Export current dashboard': 'Xuất bảng điều khiển hiện tại',
-  'Extra instructions for this follow-up': 'Hướng dẫn thêm cho phần tiếp theo này',
   Failed: 'Thất bại',
   "Fetching every variant's status, spend and diff summary.":
     'Đang lấy trạng thái, chi phí và tóm tắt diff của từng biến thể.',
@@ -289,8 +268,6 @@ export const viTasks: Record<string, string> = {
     'Các nhiệm vụ đã xong mà bạn lưu trữ sẽ nằm ở đây, từ mọi dự án.',
   'Finished tasks you archive land here.': 'Các nhiệm vụ đã xong mà bạn lưu trữ sẽ nằm ở đây.',
   Fold: 'Thu gọn',
-  'Follow-ups agents suggested when they finished a task.':
-    'Gợi ý tiếp theo do agent đề xuất khi hoàn thành nhiệm vụ.',
   'Full diffs': 'Diff đầy đủ',
   'Full view': 'Chế độ xem đầy đủ',
   'Full view — hide everything but this layout (F)':
@@ -325,10 +302,8 @@ export const viTasks: Record<string, string> = {
   'identity: {identity}': 'danh tính: {identity}',
   'image from the agent session': 'ảnh từ phiên agent',
   'in progress': 'đang thực hiện',
-  'Inbox empty': 'Hộp thư trống',
   'Interrupt the command (Ctrl-C)': 'Ngắt lệnh (Ctrl-C)',
   'Issue ↗': 'Issue ↗',
-  'It is live in this project: pick the': 'Nó đã hoạt động trong dự án này: chọn',
   "It leaves onni in a new tab. The words of a link in a transcript are the agent's — the address below is where it actually goes.":
     'Liên kết sẽ mở trong tab mới và rời khỏi onni. Chữ của liên kết trong bản ghi là do agent viết — địa chỉ bên dưới mới là nơi nó thực sự dẫn đến.',
   'Jump to latest': 'Đến mục mới nhất',
@@ -430,8 +405,6 @@ export const viTasks: Record<string, string> = {
     'Có một bình luận về các thay đổi chưa được gửi đi.',
   'One project has incomplete coverage.': 'Một dự án chưa có đủ dữ liệu.',
   'One project is unavailable.': 'Một dự án không khả dụng.',
-  'One step left: merge branch': 'Còn một bước: merge branch',
-  'One step left: merge the': 'Còn một bước: merge',
   'Only tasks started by automations are shown.': 'Chỉ hiển thị các nhiệm vụ do tự động hoá khởi chạy.',
   'Open {path} on the Changes tab': 'Mở {path} trong tab Thay đổi',
   'Open {url} in Browser': 'Mở {url} trong Browser',
@@ -532,7 +505,6 @@ export const viTasks: Record<string, string> = {
   'Session failed — {error}': 'Phiên thất bại — {error}',
   'sets what it may do; a widened level applies to the next run, not this one.':
     'quy định những gì agent được làm; mức nới rộng chỉ áp dụng cho lượt chạy sau, không phải lượt này.',
-  'Settings → External integrations': 'Cài đặt → Tích hợp bên ngoài',
   'Settings → Projects': 'Cài đặt → Dự án',
   'Show {count} more {group}': 'Hiện thêm {count} {group}',
   'Show all {count} enabled': 'Hiện tất cả {count} mục đang bật',
@@ -551,15 +523,11 @@ export const viTasks: Record<string, string> = {
   'Something is running in this tab': 'Có thứ gì đó đang chạy trong tab này',
   'Sort by': 'Sắp xếp theo',
   'Sort tasks by': 'Sắp xếp nhiệm vụ theo',
-  'source task': 'nhiệm vụ gốc',
-  'source task deleted': 'nhiệm vụ gốc đã bị xoá',
   'Spent {spent} of {ceiling}': 'Đã chi {spent} trên {ceiling}',
   'Split view': 'Chia chế độ xem',
   'Split view (\\)': 'Chia chế độ xem (\\)',
-  'Start a task from this follow-up': 'Bắt đầu nhiệm vụ từ phần tiếp theo này',
   'Start a task in any project and it shows up here.':
     'Bắt đầu nhiệm vụ ở bất kỳ dự án nào và nó sẽ hiện ở đây.',
-  'Start it again from': 'Khởi chạy lại từ',
   'Start now': 'Bắt đầu ngay',
   'Start of session': 'Đầu phiên',
   'Start this task now, over the parallel-task limit':
@@ -603,9 +571,6 @@ export const viTasks: Record<string, string> = {
   'The agent is paused, waiting for your reply': 'Agent đang tạm dừng, chờ bạn trả lời',
   'The agent is stopped and the run completes as cancelled. The worktree stays.':
     'Agent sẽ bị dừng và lượt chạy kết thúc ở trạng thái đã huỷ. Worktree vẫn được giữ lại.',
-  'The config loads and the smoke test passed in a real browser.':
-    'Cấu hình tải được và bài kiểm tra nhanh đã đạt trên trình duyệt thật.',
-  'The follow-up inbox is off': 'Hộp thư gợi ý tiếp theo đang tắt',
   'The manager is asking': 'Quản lý đang hỏi',
   'The PR for this task is already open': 'PR cho nhiệm vụ này đã được mở',
   'the session has ended — sending reopens it': 'phiên đã kết thúc — gửi sẽ mở lại phiên',
@@ -613,8 +578,6 @@ export const viTasks: Record<string, string> = {
     'Phiên đã kết thúc — câu trả lời của bạn sẽ mở lại phiên và được gửi đến agent.',
   'The session’s engine — pick another when you continue it':
     'Engine của phiên — chọn engine khác khi bạn tiếp tục phiên',
-  'The setup stopped before it could prove e2e works — the reason is above.':
-    'Quá trình thiết lập đã dừng trước khi chứng minh được e2e hoạt động — lý do ở phía trên.',
   'The task leaves the queue before it starts and completes as cancelled.':
     'Nhiệm vụ rời hàng đợi trước khi bắt đầu và kết thúc ở trạng thái đã huỷ.',
   'The terminal is not available in this cockpit.': 'Terminal không khả dụng trong cockpit này.',
@@ -632,7 +595,6 @@ export const viTasks: Record<string, string> = {
   'The terminal is off on this cockpit — it is off in hosted mode unless ONNI_TERMINAL=1.':
     'Terminal đang tắt trên cockpit này — nó bị tắt ở chế độ hosted trừ khi ONNI_TERMINAL=1.',
   'The workflow is asking': 'Quy trình đang hỏi',
-  'Then pick the': 'Sau đó chọn',
   'Thinking —': 'Đang suy nghĩ —',
   'This host cannot tell whether something is still running in this shell. Closing the tab stops the shell and everything it started.':
     'Máy này không xác định được còn gì đang chạy trong shell hay không. Đóng tab sẽ dừng shell và mọi thứ nó đã khởi động.',
@@ -686,7 +648,6 @@ export const viTasks: Record<string, string> = {
   'What should this window show?': 'Cửa sổ này nên hiển thị gì?',
   'Windows of this layout': 'Các cửa sổ của bố cục này',
   Workflow: 'Quy trình',
-  'workflow for your next task.': 'quy trình cho nhiệm vụ tiếp theo của bạn.',
   'Workflow: {step}, step {position} of {total}': 'Quy trình: {step}, bước {position} trên {total}',
   Working: 'Đang xử lý',
   'Worktree path copied': 'Đã sao chép đường dẫn worktree',

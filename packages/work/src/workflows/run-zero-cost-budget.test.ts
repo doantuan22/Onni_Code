@@ -13,7 +13,6 @@ import { removeTempDir } from '../test-fixtures/remove-temp-dir.testkit.ts';
 it('retains the child reservation after preliminary zero and failure before final cost', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'onni-zero-incomplete-'));
   vi.stubEnv('ONNI_HOME', join(dir, 'home'));
-  vi.stubEnv('ONNI_FOLLOWUPS', '0');
   const store = RunStore.open(join(dir, '.ai/onni'));
   // The HTTP/SSE runner was retired; exercise the engine's stable runner seam
   // with incomplete cost evidence, without starting a legacy localhost server.

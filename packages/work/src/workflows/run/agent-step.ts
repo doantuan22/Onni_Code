@@ -16,7 +16,7 @@ import { loadConfig } from '../../config.ts';
 import { isUnattended } from '../unattended.ts';
 import { generateRunName, autoNamingActive } from '../../runs/auto-name.ts';
 import { uniqueBranchName } from '../../git-worktree.ts';
-import { HANDOFF_INSTRUCTIONS, HANDOFF_ONLY_INSTRUCTIONS, appendHandoffHeartbeat, followupsEnabled } from '../../handoff.ts';
+import { HANDOFF_INSTRUCTIONS, appendHandoffHeartbeat } from '../../handoff.ts';
 import { TrackerAgentBindingError } from '../../server/tracker/agent-credentials.ts';
 import { withWorkerRtkPath } from '../../dispatch/worker-context.ts';
 import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
@@ -462,7 +462,6 @@ export async function runAgentStep(
   let stepProfile: Awaited<ReturnType<AgentStepContext['agentEnvForStep']>>;
   try {
     stepProfile = await ctx.agentEnvForStep(runId, stepBackend, {
-      generateFollowups: followupsEnabled() && input.generateFollowups !== false,
       ...(resumeStep ? { recordedProfileId: resumeStep.profileId ?? DEFAULT_AGENT_ACCOUNT_ID } : {}),
     });
   } catch (err) {
@@ -486,15 +485,13 @@ export async function runAgentStep(
         // reports and asks), then the automations prompt (spec 2026-09-13-automations-from-prompt
         // — how a task creates a GitHub automation), then the run's extra
         // prompt (POST override or config default, which may amend any of them), then the
-        // handoff/todos contract — every agent step.
+        // handoff contract — every agent step.
         systemPrompt: composeSystemPrompt(
           systemPrompt,
           dispatchPromptPart(state.dispatchPrompt, extraSystemPrompt),
           state.automationsPrompt,
           extraSystemPrompt,
-          followupsEnabled() && input.generateFollowups !== false
-            ? HANDOFF_INSTRUCTIONS
-            : HANDOFF_ONLY_INSTRUCTIONS,
+          HANDOFF_INSTRUCTIONS,
         ),
         userPrompt: resume ? prompt : withWorkerRepoMap(prompt, state.workerRepoMap),
         images,

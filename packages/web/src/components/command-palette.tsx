@@ -888,7 +888,6 @@ function PaletteContent({ close }: { close: () => void }) {
           ) : null}
           {visibleNavItems({
             forge: activeForge != null,
-            inbox: health.data?.capabilities.followups === true,
             automations: health.data?.capabilities.automations === true,
             tracker: registry?.projects.find((project) => project.id === (activeProjectId ?? registry.bootProject))?.tracker,
           }).map((item) => {

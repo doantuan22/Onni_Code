@@ -48,7 +48,6 @@ export const capabilitiesSchema = z.object({
    * injected, so it exists only on a LOCAL cockpit, and `ONNI_DESIGN_MODE=0` turns it off there too.
    */
   designMode: z.boolean(),
-  followups: z.boolean(),
   singleProject: z.boolean(),
   /**
    * `true` means GitHub automations are on — the default; `ONNI_AUTOMATIONS=0` turns them off

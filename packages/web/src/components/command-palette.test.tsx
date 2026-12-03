@@ -128,7 +128,7 @@ function health(forgeAvailable: boolean | 'cold', automations = false): HealthRe
     checks: [],
     defaultRunner: 'claude',
     forge: forgeAvailable === 'cold' ? { kind: 'github' } : forgeAvailable ? { kind: 'github', available: true } : null,
-    capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations, webhooks: false, dispatch: false },
+    capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, singleProject: false, automations, webhooks: false, dispatch: false },
   }
 }
 
@@ -283,12 +283,12 @@ describe('Views group', () => {
 
     // The GitHub row waits on the health answer (forge gate) — settle before asserting.
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(11),
+      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(10),
     )
     const views = [...document.querySelectorAll('[data-slot="palette-view"]')]
     // New task FIRST — an empty query pre-selects it, so ⌘K then Enter starts a task.
     expect(views.map((view) => view.getAttribute('data-nav-to'))).toEqual([
-      '/new', '/', '/inbox', '/git', '/github', '/automations', '/terminal', '/skills', '/workflows', '/settings',
+      '/new', '/', '/git', '/github', '/automations', '/terminal', '/skills', '/workflows', '/settings',
       '/settings/global',
     ])
     expect(views[0]?.textContent).toContain('New task')
@@ -304,11 +304,11 @@ describe('Views group', () => {
     await screen.findByRole('dialog')
 
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(10),
+      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(9),
     )
     const views = [...document.querySelectorAll('[data-slot="palette-view"]')]
     expect(views.map((view) => view.getAttribute('data-nav-to'))).toEqual([
-      '/new', '/', '/inbox', '/git', '/github', '/terminal', '/skills', '/workflows', '/settings', '/settings/global',
+      '/new', '/', '/git', '/github', '/terminal', '/skills', '/workflows', '/settings', '/settings/global',
     ])
   })
 
@@ -317,7 +317,7 @@ describe('Views group', () => {
     openWith({ metaKey: true })
     await screen.findByRole('dialog')
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(11),
+      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(10),
     )
 
     const newTaskRows = [...document.querySelectorAll('[data-nav-to="/new"]')]

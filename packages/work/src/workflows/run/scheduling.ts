@@ -8,7 +8,6 @@ import { reclaimWorktrees } from '../../runs/retention.ts';
 import { cleanupWorkerBranches as sweepWorkerBranches } from '../../runs/worker-branch-cleanup.ts';
 import type { RunRecord, StepState } from '../../runs/store.ts';
 import { parseUsageLimit } from '../../core/usage-limit.ts';
-import { followupsEnabled } from '../../handoff.ts';
 import { chooseFallbackTarget, fallbacksEnabled } from './fallback.ts';
 import { compactionEnabled } from '../continuation-context.ts';
 import { describeHit, evaluateLimits, indexLimitTree, type LimitTree, raiseLimits, subtreeOf, subtreeOfIndexed } from '../limits.ts';
@@ -23,7 +22,7 @@ export function scheduleAutoResumeIfLimited(context: SchedulingContext, runId: s
   const run = context.store.getRun(runId);
   if (!run || run.status !== 'failed') return;
   const failure = classifyAgentFailure(run.error);
-  // The cause, on the record, so the cockpit (the morning digest) can say "needs a sign-in" without re-reading prose.
+  // The cause, on the record, so the cockpit can say "needs a sign-in" without re-reading prose.
   if (failure !== 'other' && run.failureClass !== failure) context.store.updateRun(runId, { failureClass: failure });
   if (failure === 'transient') {
     scheduleTransientRetry(context, run);
@@ -223,7 +222,6 @@ export function workflowInput(context: SchedulingContext, run: RunRecord): Start
     agentProfile: run.agentProfile,
     // No `systemPrompt`: the record keeps only the COMPOSED prompt, never the bare override, so
     // feeding it back would re-compose it; a usage-limit resume reuses it verbatim in `execute`.
-    generateFollowups: followupsEnabled() ? run.generateFollowups : false,
     // Both lifecycle entry points must restore autonomy, dispatch, isolation and read-only
     // (#489, spec 2026-09-10-dispatch A11, #1597), as well as the task's account.
     autonomous: run.autonomous,

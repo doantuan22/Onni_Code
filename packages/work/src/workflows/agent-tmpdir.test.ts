@@ -30,7 +30,7 @@ describe('RunManager — task-scoped agent TMPDIR (#785)', () => {
     agentEnvForStep(
       runId: string,
       backend: 'claude' | 'codex' | 'opencode',
-      options?: { generateFollowups?: boolean; recordedProfileId?: string },
+      options?: { recordedProfileId?: string },
     ): Promise<{ env: Record<string, string>; profileId: string }>;
     dropActive(runId: string): void;
   };

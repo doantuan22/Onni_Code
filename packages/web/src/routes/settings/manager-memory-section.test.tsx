@@ -67,7 +67,7 @@ function renderSection() {
     bootProject: 'boot',
     repoRoot: '/Users/me/code/demo',
     repo: { root: '/Users/me/code/demo', branch: 'main' },
-    capabilities: { localHandoff: true, terminal: false, followups: true, singleProject: false },
+    capabilities: { localHandoff: true, terminal: false, singleProject: false },
   })
   client.setQueryData(workspaceQueryKeys.projects, { projects: [PROJECT], bootProject: 'demo', projectsDir: '~/onni/projects' })
   render(

@@ -48,8 +48,6 @@ export interface NewTaskDraft {
   /** Autonomous (#autonomous): true never pauses for the user. null → remembered
    *  `lastAutonomous` / default (off). */
   autonomous: boolean | null
-  /** Follow-up generation is default-on. null → remembered value / on. */
-  generateFollowups: boolean | null
   /** The Dispatch toggle (spec 2026-09-10-dispatch): this task fans work out to subtasks.
    *  `null` = off; `{}` = on with the engine's defaults; the keys are the limits the settings
    *  surface (long-press) set. Sticky like the other pills — it is a way of working. */
@@ -203,7 +201,6 @@ const EMPTY: NewTaskDraft = {
   variants: 1,
   worktree: null,
   autonomous: null,
-  generateFollowups: null,
   dispatch: null,
 }
 
@@ -245,8 +242,6 @@ function normalize(raw: unknown): NewTaskDraft {
     ...(!oneAndOne && obj.newBranch === true ? { newBranch: true } : {}),
     ...(!oneAndOne && typeof obj.branchName === 'string' && obj.branchName ? { branchName: obj.branchName } : {}),
     autonomous: typeof obj.autonomous === 'boolean' ? obj.autonomous : null,
-    generateFollowups:
-      typeof obj.generateFollowups === 'boolean' ? obj.generateFollowups : null,
     dispatch: oneAndOne ? null : normalizeDispatchIntent(obj.dispatch),
     ...(typeof obj.readOnly === 'boolean' ? { readOnly: oneAndOne ? false : obj.readOnly } : {}),
     ...(limits ? { limits } : {}),

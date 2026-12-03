@@ -35,7 +35,6 @@ describe('parseGlobalEvent', () => {
     ['ping', 'anything', { type: 'ping' }],
     ['run', JSON.stringify(run('r1')), { type: 'run', run: run('r1') }],
     ['run-deleted', '{"id":"r1"}', { type: 'run-deleted', id: 'r1' }],
-    ['todos', '[]', { type: 'todos', items: [] }],
     ['usage', JSON.stringify({ r1: SAMPLE }), { type: 'usage', usage: { r1: SAMPLE } }],
     ['usage', '{}', { type: 'usage', usage: {} }],
     // Garbage costs one frame, never the stream.
@@ -44,7 +43,6 @@ describe('parseGlobalEvent', () => {
     ['run', 'null', null],
     ['run-deleted', '{}', null],
     ['run-deleted', '{"id":""}', null],
-    ['todos', '{"not":"an array"}', null],
     ['usage', '[]', null],
     ['usage', 'null', null],
     // A name this client does not know (the server may grow events first).
@@ -66,7 +64,6 @@ describe('parseWorkspaceEvent', () => {
     ['run', JSON.stringify({ ...run('r1'), project: 'a' }), { project: 'a', event: { type: 'run', run: run('r1') } }],
     ['run-deleted', '{"id":"r1","project":"a"}', { project: 'a', event: { type: 'run-deleted', id: 'r1' } }],
     // Array/record payloads have nowhere to carry a stamp, so they arrive wrapped.
-    ['todos', '{"project":"a","items":[]}', { project: 'a', event: { type: 'todos', items: [] } }],
     [
       'usage',
       JSON.stringify({ project: 'a', usage: { r1: SAMPLE } }),
@@ -76,13 +73,11 @@ describe('parseWorkspaceEvent', () => {
     ['run', JSON.stringify(run('r1')), null],
     ['run', JSON.stringify({ ...run('r1'), project: '' }), null],
     ['run-deleted', '{"id":"r1"}', null],
-    ['todos', '{"items":[]}', null],
     ['usage', JSON.stringify({ r1: SAMPLE }), null],
     // And the same garbage tolerance as the legacy parser: one bad frame costs one frame.
     ['run', 'not json', null],
     ['run', '{"project":"a"}', null],
     ['run-deleted', '{"project":"a","id":""}', null],
-    ['todos', '{"project":"a","items":{"not":"an array"}}', null],
     ['usage', '{"project":"a","usage":[]}', null],
     ['project-added', '{"project":"a"}', null],
   ]

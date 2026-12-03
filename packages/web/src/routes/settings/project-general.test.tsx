@@ -86,7 +86,7 @@ function seededClient({
     bootProject: 'boot',
     repoRoot: BOOT_ROOT,
     repo: { root: BOOT_ROOT, branch: 'main' },
-    capabilities: { localHandoff: true, terminal: false, followups: true, singleProject },
+    capabilities: { localHandoff: true, terminal: false, singleProject },
   })
   client.setQueryData(workspaceQueryKeys.projects, {
     projects: registry ?? [project('boot'), project('demo')],

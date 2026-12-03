@@ -58,8 +58,7 @@ import {
   getImportableSkillsWhenReady,
   getSkills,
   getSkillsWhenReady,
-  getTodos,
-  getTrackerAssociation, getTrackerConnection, getProjectSecrets, getWorkspaceSecrets, getE2eStatus,
+  getTrackerAssociation, getTrackerConnection, getProjectSecrets, getWorkspaceSecrets,
   getTrackerCandidates,
   getTrackerItem,
   getTrackerItems,
@@ -150,10 +149,6 @@ export const queryKeys = {
     allFor: (projectId: string) => ['secrets', projectId] as const,
     list: () => ['secrets', queryScope()] as const,
   },
-  e2e: {
-    allFor: (projectId: string) => ['e2e', projectId] as const,
-    status: () => ['e2e', queryScope()] as const,
-  },
   managerMemory: () => ['manager-memory', queryScope()] as const,
   tracker: {
     allFor: (projectId: string) => ['tracker', projectId] as const,
@@ -198,9 +193,6 @@ export const queryKeys = {
   },
   groups: {
     detail: (groupId: string) => [queryScope(), 'groups', groupId] as const,
-  },
-  get todos() {
-    return [queryScope(), 'todos'] as const
   },
   get workflows() {
     return [queryScope(), 'workflows'] as const
@@ -296,12 +288,6 @@ export function useProjectSecrets() {
 /** The user's own secrets (spec 2026-10-10-project-secrets-vault-options). Not scope-led: one machine, one set. */
 export function useWorkspaceSecrets() {
   return useQuery({ queryKey: workspaceQueryKeys.secrets, queryFn: ({ signal }) => getWorkspaceSecrets({ signal }) })
-}
-
-/** `GET /e2e` (spec 2026-10-10-e2e-one-click-setup). The setup run's live status comes from
- *  `useRun`, which the global event stream keeps current — no poll here. */
-export function useE2eStatus() {
-  return useQuery({ queryKey: queryKeys.e2e.status(), queryFn: ({ signal }) => getE2eStatus({ signal }) })
 }
 
 export function useTrackerConnection() {
@@ -932,7 +918,7 @@ export function useGithubOwners() {
  * (`GlobalEventsProvider`) — never from `useHealth`.
  *
  * Health is a SESSION-GLOBAL signal: it feeds the always-present shell (the repo/branch chip,
- * the version chip, forge/inbox nav gating, the Tools menu), so its demand is the whole session,
+ * the version chip, forge nav gating, the Tools menu), so its demand is the whole session,
  * not any one view. Subscribing per `useHealth` consumer instead would tie that global signal to
  * ~15 component lifecycles — the topic would flap `subscribe`/`unsubscribe` on every mount,
  * unmount and StrictMode remount, and would drop entirely for any instant no consumer happened
@@ -1356,19 +1342,6 @@ export function useRunDrafts(id: string | undefined) {
     // A draft is a convenience, not the page: a task whose drafts cannot be read still opens,
     // with an empty composer, exactly as it did before this feature existed.
     retry: false,
-  })
-}
-
-/** The follow-up inbox. Drives the nav badge. */
-/** The follow-up inbox. `enabled: false` (the caller passing `false` while
- *  `capabilities.followups` is off, #471) parks the query instead of polling an
- *  endpoint that can only answer `[]` — `data` stays undefined, which the inbox
- *  badge already reads as "no badge". */
-export function useTodos(enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.todos,
-    queryFn: ({ signal }) => getTodos({ signal }),
-    enabled,
   })
 }
 

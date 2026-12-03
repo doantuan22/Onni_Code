@@ -156,7 +156,6 @@ export const viSettings: Record<string, string> = {
   'Agent config did not load': 'Không tải được cấu hình agent',
   'Agent permission settings did not load': 'Không tải được cài đặt quyền của agent',
   'Agent settings did not load': 'Không tải được cài đặt agent',
-  'Agentic browser end-to-end testing': 'Kiểm thử end-to-end bằng agent trình duyệt',
   'Agents are never an audience: a secret cannot be handed to a Claude Code, Codex or OpenCode session.':
     'Agent không bao giờ là đối tượng nhận: secret không thể trao cho phiên Claude Code, Codex hay OpenCode.',
   'agy cannot ask you before running a command when Onni drives it, so what it may do is decided here. It applies to every project.':
@@ -300,8 +299,6 @@ export const viSettings: Record<string, string> = {
   docs: 'docs',
   "Drag a button below to your browser's bookmarks bar. On any GitHub PR or issue, click it to open this cockpit directly. The cockpit must be running:":
     'Kéo một nút bên dưới vào thanh bookmark của trình duyệt. Trên bất kỳ PR hoặc issue GitHub nào, bấm nút để mở thẳng cockpit này. Cockpit phải đang chạy:',
-  'e2e setup started': 'Đã bắt đầu thiết lập e2e',
-  'e2e status': 'Trạng thái e2e',
   'Each receiver gets the task updates you choose while onni is running. New receivers stay Inactive until you test and activate them.':
     'Mỗi receiver nhận các cập nhật nhiệm vụ bạn chọn khi onni đang chạy. Receiver mới ở trạng thái Không hoạt động cho đến khi bạn kiểm tra và kích hoạt.',
   'Earlier webhook action failed: {message}': 'Hành động webhook trước đó thất bại: {message}',
@@ -399,8 +396,6 @@ export const viSettings: Record<string, string> = {
     'được giữ nguyên khi ghi và mở rộng khi agent chạy.',
   'Isolated worktree per task': 'Worktree riêng cho mỗi nhiệm vụ',
   'Issue tracker': 'Issue tracker',
-  'its draft PR is ready — merge it to finish.':
-    'PR nháp của nó đã sẵn sàng — merge để hoàn tất.',
   'Its settings and signing keys are removed; delivery history stays for up to 30 days.':
     'Cài đặt và khoá ký của nó bị xoá; lịch sử gửi được giữ tối đa 30 ngày.',
   'Jira site URL': 'URL trang Jira',
@@ -477,7 +472,6 @@ export const viSettings: Record<string, string> = {
   Memory: 'Bộ nhớ',
   'Memory limit cleared': 'Đã xoá giới hạn bộ nhớ',
   'Memory limit set to {size} MiB': 'Đã đặt giới hạn bộ nhớ {size} MiB',
-  'merge {target} to finish.': 'merge {target} để hoàn tất.',
   'Message content': 'Nội dung thông điệp',
   Minimal: 'Tối thiểu',
   'Minimal — IDs, status and your own title': 'Tối thiểu — ID, trạng thái và tiêu đề của bạn',
@@ -486,8 +480,6 @@ export const viSettings: Record<string, string> = {
     'Số phút một nhiệm vụ tự động hoặc được giao việc có thể chờ phản hồi trước khi kết thúc với trạng thái thất bại (worktree và phiên được giữ; Continue sẽ trả lời). Không thể tắt.',
   'Minutes; 0 keeps plain waiting sessions alive. Monitoring sessions are already exempt.':
     'Số phút; 0 giữ cho phiên chờ thường vẫn sống. Phiên theo dõi vốn đã được miễn.',
-  'Model key:': 'Khoá model:',
-  'Model provider': 'Nhà cung cấp model',
   'Models are locked to the defaults configured in the native coding-agent settings.':
     'Model bị khoá theo mặc định đã cấu hình trong cài đặt gốc của agent lập trình.',
   'Monitoring wake-up': 'Đánh thức khi theo dõi',
@@ -519,8 +511,6 @@ export const viSettings: Record<string, string> = {
     'Không có lệnh. Giai đoạn này hoàn tất mà không chạy script.',
   'No deleted receivers are kept.': 'Không giữ receiver đã xoá nào.',
   'No deliveries match.': 'Không có lượt gửi nào khớp.',
-  'No model key — smoke tests run without one; agent steps need one':
-    'Không có khoá model — smoke test chạy không cần; các bước agent thì cần',
   'No payload was created for this delivery.': 'Không có payload nào được tạo cho lượt gửi này.',
   'No presets yet.': 'Chưa có preset nào.',
   'No projects or teams match.': 'Không có dự án hay nhóm nào khớp.',
@@ -542,13 +532,10 @@ export const viSettings: Record<string, string> = {
   None: 'Không dùng',
   'Not a git repository — tasks run in place, no branching.':
     'Không phải repository git — nhiệm vụ chạy tại chỗ, không tách nhánh.',
-  'not added yet': 'chưa được thêm',
   'Not allowed': 'Không được phép',
   'Not available on this server’s platform.': 'Không có trên nền tảng của server này.',
-  'Not configured in this checkout': 'Chưa cấu hình trong checkout này',
   'Not connected: {backends}': 'Chưa kết nối: {backends}',
   'not installed': 'chưa cài đặt',
-  'Not set up': 'Chưa thiết lập',
   'Nothing is queued, so nothing will be retried until the next event.':
     'Không có gì trong hàng đợi, nên sẽ không thử lại cho đến sự kiện tiếp theo.',
   'nothing on disk is deleted': 'không có gì trên đĩa bị xoá',
@@ -568,13 +555,9 @@ export const viSettings: Record<string, string> = {
   'Only events from now on are sent — nothing from before {action}.':
     'Chỉ những sự kiện từ giờ trở đi được gửi — không có gì từ trước {action}.',
   'onni ({project}): this PR/issue': 'onni ({project}): PR/issue này',
-  'onni installs it for this project, points it at your dev server, writes a smoke test and an':
-    'onni cài nó cho dự án này, trỏ vào dev server của bạn, viết một smoke test và một',
   'onni is serving this folder because you started it here — starting onni somewhere new never adds it to your project list for you. Adding it keeps it in the sidebar between runs and gives it a registry entry to hold settings like the task cap. Nothing on disk changes either way.':
     'onni đang phục vụ thư mục này vì bạn khởi động nó ở đây — khởi động onni ở nơi khác sẽ không tự thêm vào danh sách dự án. Thêm vào giúp nó luôn có trên thanh bên giữa các lần chạy và có mục trong sổ đăng ký để lưu cài đặt như giới hạn nhiệm vụ. Không có gì trên đĩa thay đổi dù chọn cách nào.',
   'onni: this PR/issue': 'onni: PR/issue này',
-  'Open the draft PR': 'Mở PR nháp',
-  'Open the setup task': 'Mở nhiệm vụ thiết lập',
   'Open webhook settings': 'Mở cài đặt webhook',
   'Open with': 'Mở bằng',
   'opened locally': 'được mở cục bộ',
@@ -644,7 +627,6 @@ export const viSettings: Record<string, string> = {
     'Được mọi bước agent của mọi nhiệm vụ mới đọc, trong mọi dự án. System prompt riêng của dự án được thêm sau và có hiệu lực cao hơn khi xung đột.',
   'Read-only: agent config is edited from the machine that owns the checkout (this cockpit runs in hosted mode). You can still see every file and which one wins.':
     'Chỉ đọc: cấu hình agent được sửa từ máy sở hữu checkout (cockpit này chạy ở chế độ hosted). Bạn vẫn xem được mọi tệp và tệp nào đang thắng.',
-  'Ready for review — {next}': 'Sẵn sàng đánh giá — {next}',
   Reason: 'Lý do',
   Receiver: 'Receiver',
   'Receiver history': 'Lịch sử receiver',
@@ -744,17 +726,9 @@ export const viSettings: Record<string, string> = {
   'Set a shortcut for {command}': 'Đặt phím tắt cho {command}',
   'Set stable composer defaults across projects. Explicit choices and run-shape constraints still win.':
     'Đặt mặc định ổn định cho khung soạn trên mọi dự án. Lựa chọn rõ ràng và ràng buộc của lượt chạy vẫn được ưu tiên.',
-  'Set up again': 'Thiết lập lại',
-  'Set up e2e': 'Thiết lập e2e',
-  'Setting up': 'Đang thiết lập',
-  'Setting up — onni is installing and configuring e2e in its own worktree.':
-    'Đang thiết lập — onni đang cài và cấu hình e2e trong worktree riêng của nó.',
   'Settings → Resources → Run limits': 'Cài đặt → Tài nguyên → Giới hạn lượt chạy',
   'Settings closed; saving cancelled.': 'Đã đóng cài đặt; huỷ lưu.',
   'Settings could not be loaded': 'Không tải được cài đặt',
-  'Setup finished — {next}': 'Thiết lập xong — {next}',
-  'Setup finished.': 'Thiết lập xong.',
-  'Setup in progress…': 'Đang thiết lập…',
   'Shell commands, one per line, run in the checkout before every auto-land (e.g. npm test). A failure goes back to the agent with its output.':
     'Các lệnh shell, mỗi dòng một lệnh, chạy trong checkout trước mỗi lần tự động merge (ví dụ npm test). Nếu thất bại, kết quả được gửi lại agent.',
   'Show deleted receivers ({count})': 'Hiện receiver đã xoá ({count})',
@@ -779,9 +753,6 @@ export const viSettings: Record<string, string> = {
   'Status unavailable — open Webhooks for details.':
     'Không có trạng thái — mở Webhooks để xem chi tiết.',
   stored: 'đã lưu',
-  'stored — leave empty to keep it': 'đã lưu — để trống để giữ nguyên',
-  'Stored encrypted as a project secret for check steps only — never handed to an agent session.':
-    'Được lưu mã hoá như secret của dự án, chỉ cho các bước kiểm tra — không bao giờ trao cho phiên agent.',
   'Stored project secrets': 'Secret của dự án đã lưu',
   'Stored workspace secrets': 'Secret của workspace đã lưu',
   'Parallel runs': 'Chạy song song',
@@ -884,7 +855,6 @@ export const viSettings: Record<string, string> = {
   'Test after repair': 'Kiểm tra sau khi sửa',
   'Test and recover': 'Kiểm tra và khôi phục',
   'Test and recover?': 'Kiểm tra và khôi phục?',
-  'Test frameworks': 'Framework kiểm thử',
   'Tests will contact this private address. Hosted onni sends to public HTTPS receivers only.':
     'Bài kiểm tra sẽ gọi địa chỉ riêng này. onni hosted chỉ gửi đến receiver HTTPS công khai.',
   'The config folder this account uses. It does not have to exist yet — Connect signs in and the CLI creates it.':
@@ -893,9 +863,6 @@ export const viSettings: Record<string, string> = {
     'Mặc định cho lượt chạy mới. Có giới hạn chỉ áp dụng các con số bạn nhập (trống = không giới hạn ở trục đó); Không giới hạn thì không áp dụng gì. Mỗi lượt chạy giữ giá trị lúc bắt đầu, và cây nhiệm vụ dùng chung mức trần của gốc.',
   'The file changed on disk since you opened it.':
     'Tệp đã thay đổi trên đĩa kể từ khi bạn mở.',
-  'The last setup failed — open the task to see why, then try again.':
-    'Lần thiết lập trước thất bại — mở nhiệm vụ để xem lý do, rồi thử lại.',
-  'The last setup was cancelled.': 'Lần thiết lập trước đã bị huỷ.',
   'The last test failed with a temporary error, so delivery may still fail.':
     'Lần kiểm tra trước thất bại do lỗi tạm thời, nên việc gửi có thể vẫn thất bại.',
   'The model preselected in the composer for each runner. Auto lets the runner decide per task.':
@@ -910,7 +877,6 @@ export const viSettings: Record<string, string> = {
   'The repo checkout, one write task at a time': 'Checkout của repo, mỗi lần một nhiệm vụ ghi',
   "The server refused this origin's host topic, so live values are polled from the authenticated route instead.":
     'Server từ chối host topic của origin này, nên giá trị trực tiếp được lấy định kỳ từ route đã xác thực.',
-  'the setup task’s branch': 'nhánh của nhiệm vụ thiết lập',
   'The worker list steers orchestration: the server refuses a dispatch to any agent outside it. It is not a security boundary — an agent can still run a CLI or call the HTTP API directly, and a top-level task started that way is not bound to a roster.':
     'Danh sách worker định hướng việc điều phối: server từ chối giao việc cho bất kỳ agent nào ngoài danh sách. Đây không phải ranh giới bảo mật — agent vẫn có thể chạy CLI hoặc gọi thẳng HTTP API, và nhiệm vụ cấp cao nhất khởi động theo cách đó không bị ràng buộc bởi roster.',
   'These stay on whichever mode you choose: they stop a night-long task from hanging or fanning out.':
@@ -939,8 +905,6 @@ export const viSettings: Record<string, string> = {
   'Timeout in seconds (1–86,400; blank uses 1,800)':
     'Thời gian chờ tính bằng giây (1–86.400; trống thì dùng 1.800)',
   'Times in {zone}.': 'Thời gian theo {zone}.',
-  'Tools onni can set up in this project for you — each one as a task you review and merge.':
-    'Các công cụ onni có thể thiết lập trong dự án này cho bạn — mỗi công cụ là một nhiệm vụ để bạn đánh giá và merge.',
   'Tracker disconnected': 'Đã ngắt kết nối tracker',
   'Trunk-based — work in the checkout, land checked changes on the base branch':
     'Trunk-based — làm việc trong checkout, merge các thay đổi đã kiểm tra vào nhánh nền',
@@ -991,8 +955,6 @@ export const viSettings: Record<string, string> = {
     'Vị trí dự án này trên đĩa. Mọi worktree nhiệm vụ, lệnh git và lượt chạy agent đều dựa vào đó.',
   'Who may read it': 'Ai được đọc',
   Work: 'Công việc',
-  'workflow, proves it all passes in a real browser and opens a draft PR for you to merge.':
-    'workflow, chứng minh mọi thứ đều đạt trong trình duyệt thật và mở PR nháp để bạn merge.',
   'Working directory: {path}': 'Thư mục làm việc: {path}',
   'Working…': 'Đang xử lý…',
   'Workspace parallelism is currently': 'Mức song song của workspace hiện là',
@@ -1203,7 +1165,6 @@ export const viSettings: Record<string, string> = {
   // Settings section registry — titles
   'Project secrets': 'Secrets dự án',
   'Workspace secrets': 'Secrets dùng chung',
-  'External integrations': 'Tích hợp bên ngoài',
   'Agents': 'Agent',
   'Project instructions': 'Hướng dẫn dự án',
   'Global instructions': 'Hướng dẫn chung',
@@ -1225,8 +1186,6 @@ export const viSettings: Record<string, string> = {
   'Encrypted values for this project’s check steps and onni — never for agents.':
     'Giá trị mã hoá cho các bước kiểm tra của dự án này và onni — không bao giờ cho agent.',
   'Send task updates to your own endpoint.': 'Gửi cập nhật nhiệm vụ tới endpoint của riêng bạn.',
-  'Third-party tools onni installs and wires into this project — test frameworks first.':
-    'Các công cụ bên thứ ba mà onni cài và nối vào dự án này — ưu tiên framework kiểm thử.',
   'Providers, default runner and models.': 'Nhà cung cấp, runner mặc định và model.',
   'What you write for the models: system prompt, branch naming, prompt templates.':
     'Những gì bạn viết cho model: system prompt, cách đặt tên branch, template prompt.',

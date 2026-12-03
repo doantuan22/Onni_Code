@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AUTOMATIONS_POINTER } from '../automations/prompts.ts';
 import { composeDispatchPrompt, DISPATCH_POINTER } from '../dispatch/prompts.ts';
-import { HANDOFF_INSTRUCTIONS, HANDOFF_ONLY_INSTRUCTIONS } from '../handoff.ts';
+import { HANDOFF_INSTRUCTIONS } from '../handoff.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { CLAUDE_HEADLESS_GUIDANCE } from '../core/claude-cli-runner.ts';
@@ -84,11 +84,9 @@ describe('composeSystemPrompt', () => {
 
 describe('handoff contract markers', () => {
   it('teaches the ONNI:ASK structured-question marker with its schema (#473)', () => {
-    expect(HANDOFF_ONLY_INSTRUCTIONS).toContain('ONNI:ASK');
-    expect(HANDOFF_ONLY_INSTRUCTIONS).toContain('"questions"');
-    expect(HANDOFF_ONLY_INSTRUCTIONS).toContain('"multiSelect"');
-    // It rides in the combined contract every agent step receives.
     expect(HANDOFF_INSTRUCTIONS).toContain('ONNI:ASK');
+    expect(HANDOFF_INSTRUCTIONS).toContain('"questions"');
+    expect(HANDOFF_INSTRUCTIONS).toContain('"multiSelect"');
   });
 });
 
@@ -143,7 +141,6 @@ describe('systemPrompt end-to-end (dry run)', () => {
   const SKILL_BODY = 'Inspect the selected pull request and review its diff.';
   let repoRoot: string;
   let argsFile: string;
-  let inheritedTodos: string;
   let store: RunStore;
   let manager: RunManager;
   const savedEnv: Record<string, string | undefined> = {};
@@ -151,11 +148,8 @@ describe('systemPrompt end-to-end (dry run)', () => {
   beforeAll(async () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-sysprompt-'));
     argsFile = join(repoRoot, 'mock-args.ndjson');
-    inheritedTodos = join(repoRoot, 'inherited-todos.json');
     savedEnv.ONNI_DRY_RUN = process.env.ONNI_DRY_RUN;
     savedEnv.ONNI_MOCK_ARGS_FILE = process.env.ONNI_MOCK_ARGS_FILE;
-    savedEnv.ONNI_TODOS_FILE = process.env.ONNI_TODOS_FILE;
-    savedEnv.ONNI_FOLLOWUPS = process.env.ONNI_FOLLOWUPS;
     savedEnv.ONNI_AUTONAME = process.env.ONNI_AUTONAME;
     savedEnv.ONNI_DISPATCH = process.env.ONNI_DISPATCH;
     savedEnv.ONNI_AUTOMATIONS = process.env.ONNI_AUTOMATIONS;
@@ -170,20 +164,10 @@ describe('systemPrompt end-to-end (dry run)', () => {
     // reachable (spec 2026-09-13-automations-from-prompt); the goldens run without it and the
     // part is pinned by its own tests below.
     delete process.env.ONNI_AUTOMATIONS;
-    // The global inbox is opt-in (#471). These assertions are about prompt composition and the
-    // per-run opt-out, so they run on an inbox-enabled server; the gate itself is covered by
-    // the suite below.
-    process.env.ONNI_FOLLOWUPS = '1';
     // Dry-run skips naming by default (canned titles would clobber honest
     // heuristics in demos/e2e); '1' forces the mock path for these tests.
     process.env.ONNI_AUTONAME = '1';
     process.env.ONNI_MOCK_ARGS_FILE = argsFile;
-    // Simulate a nested onni (an agent running `onni serve` / the test suite):
-    // the parent process already carries ONNI_TODOS_FILE. Runners spawn with
-    // `{ ...process.env, ...spec.env }`, so `agentEnv` must *shadow* this for
-    // every run — never merely omit the key — or an opted-out agent writes
-    // follow-ups into the parent's inbox. Asserted per test below.
-    process.env.ONNI_TODOS_FILE = inheritedTodos;
     await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
     writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
     await run('git', ['add', '-A'], { cwd: repoRoot });
@@ -239,7 +223,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
   };
 
   async function runToEnd(
-    input: { task: string; systemPrompt?: string; generateFollowups?: boolean },
+    input: { task: string; systemPrompt?: string },
     selectedWorkflow: WorkflowDef = workflow,
   ): Promise<string> {
     writeFileSync(argsFile, '', 'utf8'); // fresh capture per run
@@ -521,171 +505,10 @@ describe('systemPrompt end-to-end (dry run)', () => {
     expect(readFileSync(join(worktreePath, 'notes.md'), 'utf8')).toContain(': 432\n');
   }, 60_000);
 
-  // The positive control for the opt-out test below: without this, mistyping the `!== false`
-  // guard would stop every run from producing inbox entries with the whole suite still green.
-  // This suite explicitly enables the global inbox in beforeAll (#471).
-  it('on an inbox-enabled server the agent gets the run own inbox, never an inherited one', async () => {
-    const todosFile = join(repoRoot, '.ai/onni/todos.json');
-    rmSync(todosFile, { force: true });
-    rmSync(inheritedTodos, { force: true });
-    await runToEnd({ task: 'do the thing with follow-ups' });
-    expect(capturedSystemPrompt()).toContain('ONNI_TODOS_FILE');
-    expect(existsSync(todosFile)).toBe(true);
-    expect(existsSync(inheritedTodos)).toBe(false);
-  }, 60_000);
-
-  it('explicit opt-out keeps handoff behavior but removes inbox prompt and environment', async () => {
-    const todosFile = join(repoRoot, '.ai/onni/todos.json');
-    rmSync(todosFile, { force: true });
-    rmSync(inheritedTodos, { force: true });
-    const id = await runToEnd({ task: 'do the thing quietly', generateFollowups: false });
-    const record = store.getRun(id);
-    expect(record?.generateFollowups).toBe(false);
-    expect(capturedSystemPrompt()).toBe(composeSystemPrompt(CONFIG_PROMPT, HANDOFF_ONLY_INSTRUCTIONS));
-    expect(capturedSystemPrompt()).not.toContain('ONNI_TODOS_FILE');
-    expect(existsSync(todosFile)).toBe(false);
-    // The opt-out must survive an inherited ONNI_TODOS_FILE (nested onni):
-    // omitting the key instead of shadowing it leaks into the parent's inbox.
-    expect(existsSync(inheritedTodos)).toBe(false);
-    expect(readFileSync(join(repoRoot, '.ai/onni/runs', `${id}.handoff.md`), 'utf8')).toContain(
-      'mock: implemented the change',
-    );
-
-    expect(manager.continueRun(id, { text: 'continue without generating follow-ups' })).toEqual({
-      ok: true,
-    });
-    const deadline = Date.now() + 50_000; // a loaded CI box needs far more than an idle one
-    while (readFileSync(argsFile, 'utf8').trim().split('\n').length < 2) {
-      if (Date.now() > deadline) throw new Error('continuation did not start in time');
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    expect(capturedSystemPrompt(1)).toBe(
-      composeSystemPrompt(CONFIG_PROMPT, HANDOFF_ONLY_INSTRUCTIONS),
-    );
-    expect(capturedSystemPrompt(1)).not.toContain('ONNI_TODOS_FILE');
-    expect(existsSync(todosFile)).toBe(false);
-    expect(existsSync(inheritedTodos)).toBe(false);
-  }, 60_000);
-});
-
-/**
- * The global inbox gate, end-to-end through the real engine (#471).
- *
- * This drives `RunManager` directly — the same door `onni run` and the inbox's own "▶ Run" use,
- * and the reason the ceiling lives in the manager rather than in the HTTP route. A route-level
- * gate would leave every one of those callers writing todos.json on a server that has the inbox
- * off.
- */
-describe('the global follow-up gate (dry run)', () => {
-  const CONFIG_PROMPT = 'CONFIG-DEFAULT: always write tests first.';
-  let repoRoot: string;
-  let argsFile: string;
-  let inheritedTodos: string;
-  let store: RunStore;
-  let manager: RunManager;
-  const savedEnv: Record<string, string | undefined> = {};
-
-  beforeAll(async () => {
-    repoRoot = mkdtempSync(join(tmpdir(), 'onni-followup-gate-'));
-    argsFile = join(repoRoot, 'mock-args.ndjson');
-    inheritedTodos = join(repoRoot, 'inherited-todos.json');
-    savedEnv.ONNI_DRY_RUN = process.env.ONNI_DRY_RUN;
-    savedEnv.ONNI_MOCK_ARGS_FILE = process.env.ONNI_MOCK_ARGS_FILE;
-    savedEnv.ONNI_TODOS_FILE = process.env.ONNI_TODOS_FILE;
-    savedEnv.ONNI_FOLLOWUPS = process.env.ONNI_FOLLOWUPS;
-    savedEnv.ONNI_DISPATCH = process.env.ONNI_DISPATCH;
-    process.env.ONNI_DRY_RUN = '1';
-    process.env.ONNI_DISPATCH = '0'; // base composition only — see the first suite
-    process.env.ONNI_MOCK_ARGS_FILE = argsFile;
-    // A parent onni's inbox, as in the suite above: the gate must not leak into it either.
-    process.env.ONNI_TODOS_FILE = inheritedTodos;
-    delete process.env.ONNI_FOLLOWUPS;
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
-    writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
-    await run('git', ['add', '-A'], { cwd: repoRoot });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'base'], { cwd: repoRoot });
-    mkdirSync(join(repoRoot, '.ai/onni'), { recursive: true });
-    writeFileSync(
-      join(repoRoot, '.ai/onni', 'config.json'),
-      JSON.stringify({ systemPrompt: CONFIG_PROMPT }),
-      'utf8',
-    );
-    store = RunStore.open(join(repoRoot, '.ai/onni'));
-    // Cap 1 (workspace-level since step 2.5) serializes the suite's runs.
-    manager = new RunManager(store, repoRoot, {
-      semaphore: new WorkspaceSemaphore({ initial: { maxParallel: 1 } }),
-    });
-  });
-
-  afterAll(async () => {
-    for (const [key, value] of Object.entries(savedEnv)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    await stopRuns(manager, store);
-    store.flush();
-    await removeTempDir(repoRoot);
-  }, 60_000);
-
-  const workflow: WorkflowDef = {
-    name: 'gate-probe',
-    description: 'one step, no skill',
-    source: 'built-in',
-    steps: [{ id: 'work', name: 'Work', prompt: '{{task}}' }],
-  };
-
-  async function runToEnd(input: { task: string; generateFollowups?: boolean }): Promise<string> {
-    writeFileSync(argsFile, '', 'utf8');
-    const record = manager.startRun(workflow, input);
-    const terminal = new Set(['done', 'review', 'failed', 'cancelled']);
-    const deadline = Date.now() + 50_000; // a loaded CI box needs far more than an idle one
-    while (!terminal.has(store.getRun(record.id)?.status ?? '')) {
-      if (Date.now() > deadline) throw new Error('run did not finish in time');
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return record.id;
-  }
-
-  const capturedSystemPrompt = (index = 0): string => {
-    const lines = readFileSync(argsFile, 'utf8').trim().split('\n');
-    const argv = JSON.parse(lines[index] as string) as string[];
-    const prompt = argv[argv.indexOf('--append-system-prompt') + 1] as string;
-    const suffix = `\n\n---\n\n${CLAUDE_HEADLESS_GUIDANCE}`;
-    return prompt.endsWith(suffix) ? prompt.slice(0, -suffix.length) : prompt;
-  };
-
-  it('without ONNI_FOLLOWUPS the agent is never told about the inbox', async () => {
-    const todosFile = join(repoRoot, '.ai/onni/todos.json');
-    rmSync(todosFile, { force: true });
-    rmSync(inheritedTodos, { force: true });
-
-    // This case asserts the follow-up gate only; keep ambient cockpit flags from
-    // adding the automation prompt when the suite runs inside onni.
-    const savedAutomations = process.env.ONNI_AUTOMATIONS;
-    const savedApiUrl = process.env.ONNI_API_URL;
-    delete process.env.ONNI_AUTOMATIONS;
-    delete process.env.ONNI_API_URL;
-    let id: string;
-    try {
-      id = await runToEnd({ task: 'do the thing mock:done' });
-    } finally {
-      if (savedAutomations === undefined) delete process.env.ONNI_AUTOMATIONS;
-      else process.env.ONNI_AUTOMATIONS = savedAutomations;
-      if (savedApiUrl === undefined) delete process.env.ONNI_API_URL;
-      else process.env.ONNI_API_URL = savedApiUrl;
-    }
-
-    expect(capturedSystemPrompt()).toBe(composeSystemPrompt(CONFIG_PROMPT, HANDOFF_ONLY_INSTRUCTIONS));
-    expect(capturedSystemPrompt()).not.toContain('ONNI_TODOS_FILE');
-    expect(existsSync(todosFile)).toBe(false);
-    // …and nothing leaked into the parent onni's inbox either.
-    expect(existsSync(inheritedTodos)).toBe(false);
-    // The record agrees, so a later continuation reads the same answer.
-    expect(store.getRun(id)?.generateFollowups).toBe(false);
-  }, 60_000);
-
-  it('keeps the per-task handoff journal — #471 turns off the inbox, not the notes', async () => {
-    const id = await runToEnd({ task: 'do the thing mock:done' });
+  it('writes the per-task handoff journal and keeps its contract across a continuation', async () => {
+    const id = await runToEnd({ task: 'do the thing' });
+    const expected = composeSystemPrompt(CONFIG_PROMPT, HANDOFF_INSTRUCTIONS);
+    expect(capturedSystemPrompt()).toBe(expected);
     expect(capturedSystemPrompt()).toContain('ONNI_HANDOFF_FILE');
     expect(capturedSystemPrompt()).toContain('ONNI:DONE');
     // The still-working marker rides in the same handoff contract (#490).
@@ -697,27 +520,13 @@ describe('the global follow-up gate (dry run)', () => {
     expect(readFileSync(join(repoRoot, '.ai/onni/runs', `${id}.handoff.md`), 'utf8')).toContain(
       'mock: implemented the change',
     );
-  }, 60_000);
 
-  it('a client asking for follow-ups cannot override the gate', async () => {
-    const todosFile = join(repoRoot, '.ai/onni/todos.json');
-    rmSync(todosFile, { force: true });
-    const id = await runToEnd({ task: 'do the thing mock:done', generateFollowups: true });
-    expect(capturedSystemPrompt()).not.toContain('ONNI_TODOS_FILE');
-    expect(existsSync(todosFile)).toBe(false);
-    expect(store.getRun(id)?.generateFollowups).toBe(false);
-  }, 60_000);
-
-  it('turning the flag on restores the inbox for a new run', async () => {
-    const todosFile = join(repoRoot, '.ai/onni/todos.json');
-    rmSync(todosFile, { force: true });
-    process.env.ONNI_FOLLOWUPS = '1';
-    try {
-      await runToEnd({ task: 'do the thing with follow-ups mock:done' });
-      expect(capturedSystemPrompt()).toContain('ONNI_TODOS_FILE');
-      expect(existsSync(todosFile)).toBe(true);
-    } finally {
-      delete process.env.ONNI_FOLLOWUPS;
+    expect(manager.continueRun(id, { text: 'continue' })).toEqual({ ok: true });
+    const deadline = Date.now() + 50_000; // a loaded CI box needs far more than an idle one
+    while (readFileSync(argsFile, 'utf8').trim().split('\n').length < 2) {
+      if (Date.now() > deadline) throw new Error('continuation did not start in time');
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
+    expect(capturedSystemPrompt(1)).toBe(expected);
   }, 60_000);
 });

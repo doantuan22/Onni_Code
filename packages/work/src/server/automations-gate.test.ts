@@ -40,7 +40,6 @@ describe('automations gate (#801, default-on since spec 2026-09-14)', () => {
   let store: RunStore;
   let automationId: string;
   const savedAutomations = process.env.ONNI_AUTOMATIONS;
-  const savedFollowups = process.env.ONNI_FOLLOWUPS;
   const savedRemote = process.env.ONNI_REMOTE;
 
   beforeEach(() => {
@@ -53,7 +52,6 @@ describe('automations gate (#801, default-on since spec 2026-09-14)', () => {
     const seed = AutomationStore.open(dataDir);
     automationId = seed.create(DEFINITION).id;
     delete process.env.ONNI_AUTOMATIONS;
-    delete process.env.ONNI_FOLLOWUPS;
     delete process.env.ONNI_REMOTE;
   });
 
@@ -62,8 +60,6 @@ describe('automations gate (#801, default-on since spec 2026-09-14)', () => {
     await removeTempDir(repoRoot);
     if (savedAutomations === undefined) delete process.env.ONNI_AUTOMATIONS;
     else process.env.ONNI_AUTOMATIONS = savedAutomations;
-    if (savedFollowups === undefined) delete process.env.ONNI_FOLLOWUPS;
-    else process.env.ONNI_FOLLOWUPS = savedFollowups;
     if (savedRemote === undefined) delete process.env.ONNI_REMOTE;
     else process.env.ONNI_REMOTE = savedRemote;
   });
@@ -114,7 +110,6 @@ describe('automations gate (#801, default-on since spec 2026-09-14)', () => {
       const built = app();
       expect((await apiRequest(built, '/api/v1/health')).status).toBe(200);
       expect((await apiRequest(built, '/api/v1/runs')).status).toBe(200);
-      expect((await apiRequest(built, '/api/v1/todos')).status).toBe(200);
       expect((await apiRequest(built, '/api/v1/workflows')).status).toBe(200);
     });
 

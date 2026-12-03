@@ -25,7 +25,6 @@ interface HealthBody {
   capabilities: {
     localHandoff: boolean;
     terminal: boolean;
-    followups: boolean;
     singleProject: boolean;
     automations: boolean;
     tokenMetrics: boolean;
@@ -40,7 +39,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
   let repoRoot: string;
   let store: RunStore;
   const savedRemote = process.env.ONNI_REMOTE;
-  const savedFollowups = process.env.ONNI_FOLLOWUPS;
   const savedSingleProject = process.env.ONNI_SINGLE_PROJECT;
   const savedAutomations = process.env.ONNI_AUTOMATIONS;
   const savedHideTokenMetrics = process.env.ONNI_HIDE_TOKEN_METRICS;
@@ -53,9 +51,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-health-'));
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     delete process.env.ONNI_REMOTE;
-    // #471: the inbox is opt-in, so an ambient ONNI_FOLLOWUPS on the dev box
-    // must not decide what these assertions see.
-    delete process.env.ONNI_FOLLOWUPS;
     delete process.env.ONNI_SINGLE_PROJECT;
     // Automations are default-on since spec 2026-09-14 (an exact `0` opts out); the same ambient-env hazard applies.
     delete process.env.ONNI_AUTOMATIONS;
@@ -73,8 +68,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
     rmSync(repoRoot, { recursive: true, force: true });
     if (savedRemote === undefined) delete process.env.ONNI_REMOTE;
     else process.env.ONNI_REMOTE = savedRemote;
-    if (savedFollowups === undefined) delete process.env.ONNI_FOLLOWUPS;
-    else process.env.ONNI_FOLLOWUPS = savedFollowups;
     if (savedSingleProject === undefined) delete process.env.ONNI_SINGLE_PROJECT;
     else process.env.ONNI_SINGLE_PROJECT = savedSingleProject;
     if (savedAutomations === undefined) delete process.env.ONNI_AUTOMATIONS;
@@ -114,7 +107,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       localHandoff: true,
       terminal: true,
       designMode: true,
-      followups: false,
       singleProject: false,
       automations: true,
       dispatch: true,
@@ -172,7 +164,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       localHandoff: false,
       terminal: false,
       designMode: false,
-      followups: false,
       singleProject: false,
       automations: true,
       dispatch: true,
@@ -204,7 +195,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       localHandoff: false,
       terminal: false,
       designMode: false,
-      followups: false,
       singleProject: false,
       automations: true,
       dispatch: true,
@@ -221,29 +211,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       localHandoff: true,
       terminal: true,
       designMode: true,
-      followups: false,
-      singleProject: false,
-      automations: true,
-      dispatch: true,
-      tokenMetrics: true,
-      webhooks: false,
-      tokenUsageMetrics: true,
-      costMetrics: true,
-    });
-  });
-
-  // #471 — the inbox capability rides the same payload the UI already reads.
-  it('reports followups:false by default — the global inbox is opt-in', async () => {
-    expect((await health()).capabilities.followups).toBe(false);
-  });
-
-  it('reports followups:true with ONNI_FOLLOWUPS=1', async () => {
-    process.env.ONNI_FOLLOWUPS = '1';
-    expect((await health()).capabilities).toEqual({
-      localHandoff: true,
-      terminal: true,
-      designMode: true,
-      followups: true,
       singleProject: false,
       automations: true,
       dispatch: true,
@@ -271,7 +238,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       localHandoff: true,
       terminal: true,
       designMode: true,
-      followups: false,
       singleProject: false,
       automations: true,
       dispatch: true,
@@ -288,7 +254,6 @@ describe('GET /api/v1/health — forge + capabilities', () => {
       localHandoff: true,
       terminal: true,
       designMode: true,
-      followups: false,
       singleProject: false,
       automations: true,
       dispatch: true,

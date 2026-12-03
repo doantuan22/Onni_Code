@@ -281,6 +281,13 @@ Adding one back needs an owner decision, not a PR.
   destinations go through your own endpoint.
 - **Background scenes.** The procedural pixel landscapes, their engine, controls and
   `appearance.scene` preference are gone; an old stored key is ignored.
+- **TesterArmy e2e setup.** Settings → External integrations, the one-click `e2e` install task, its
+  verdict card in the task thread and `/api/v1/e2e/*` are gone. The planner still recognises an
+  `e2e.config.*` file, and this repo's own browser tests are unaffected.
+- **Follow-up Inbox.** The global inbox, `/api/v1/todos`, `ONNI_FOLLOWUPS`, `ONNI_TODOS_FILE`, the
+  composer toggle and the "While you were away" digest on that page are gone. An existing
+  `todos.json` is left on disk and stays git-ignored; old run records and automation definitions
+  that carry its fields still load. The per-task handoff journal ("Notes") stays.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

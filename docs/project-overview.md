@@ -190,7 +190,7 @@ Bảng chuyển trạng thái đã kiểm trong code:
 | `.ai/onni/worktrees/<runId>` | Worktree của task; orphan được prune lúc khởi động. |
 | `.ai/onni/workflows/`, `skills/` | Workflow + skill của repo — **committable**. |
 | `.ai/onni/config.json` | Cấu hình project, optional, mọi key có default. |
-| `.ai/onni/ui-state.json`, `todos.json`, `attachments/`, `drafts/`, `layouts/`, `tmp/` | UI state, inbox, thư viện đính kèm, nháp composer, layout task, temp của agent. |
+| `.ai/onni/ui-state.json`, `attachments/`, `drafts/`, `layouts/`, `tmp/` | UI state, thư viện đính kèm, nháp composer, layout task, temp của agent. |
 | `~/.onni/config.json` (+ `.bak`) | Workspace config **và** project registry; ghi qua read-modify-write + lock, `0600`. |
 | `~/.onni/agent-accounts.json` | Account các agent (file riêng để không bị config cũ nuốt). |
 | `~/.onni/secrets/` | Secret store (`0700`/`0600`). |

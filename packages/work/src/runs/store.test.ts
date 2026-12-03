@@ -339,7 +339,6 @@ describe('RunStore — titleSummary + diffStat (#389)', () => {
     expect(run?.title).toBe('fix the login bug');
     expect(run?.titleSummary).toBeUndefined();
     expect(run?.diffStat).toBeUndefined();
-    expect(run?.generateFollowups).toBeUndefined();
     // Retention field (#483) is additive: a record without it parses and reads undefined.
     expect(run?.worktreeReclaimedAt).toBeUndefined();
   });
@@ -424,28 +423,6 @@ describe('RunStore — titleSummary + diffStat (#389)', () => {
     // the schema drops the bad record (degrade-to-fresh), so it does not load.
     const store = RunStore.open(dataDir);
     expect(store.getRun('bad-activity')?.activity).not.toBe('bogus');
-  });
-
-  it('persists an explicit follow-up opt-out while omission stays compatible', () => {
-    const store = RunStore.open(dataDir);
-    const disabled = store.createRun({
-      title: 'quiet task',
-      workflow: 'quick-task',
-      task: 'quiet task',
-      generateFollowups: false,
-      steps: [],
-    });
-    const defaulted = store.createRun({
-      title: 'default task',
-      workflow: 'quick-task',
-      task: 'default task',
-      steps: [],
-    });
-    store.flush();
-
-    const reopened = RunStore.open(dataDir);
-    expect(reopened.getRun(disabled.id)?.generateFollowups).toBe(false);
-    expect(reopened.getRun(defaulted.id)?.generateFollowups).toBeUndefined();
   });
 
   it('round-trips the autonomous flag while omission stays compatible (#489)', () => {

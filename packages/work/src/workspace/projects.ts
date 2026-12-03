@@ -113,8 +113,7 @@ function isInsideTaskWorktree(path: string): boolean {
  * `repoRoot` is:
  *
  * - inside any `…/.ai/onni/worktrees/…` path (task worktrees and nested
- *   `onni` invocations — the same nesting reality the `ONNI_TODOS_FILE=''`
- *   guard in `workflows/run.ts` acknowledges), checked on both the raw and
+ *   `onni` invocations), checked on both the raw and
  *   realpath'd spelling so neither a symlinked prefix nor a literal one
  *   slips through; or
  * - the user's home directory itself (realpath-compared, so a symlinked

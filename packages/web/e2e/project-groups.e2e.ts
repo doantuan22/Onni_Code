@@ -41,7 +41,6 @@ let seedDir: string
 let restoreHome: () => void
 let singleProject = false
 
-let followupsAvailable = false
 let automationsAvailable = false
 let projectsById = new Map<string, ProjectListEntry>()
 
@@ -52,7 +51,6 @@ function expectedNavHrefs(project: ProjectListEntry): string[] {
   const projectId = project.id
   return [
     scoped(projectId, '/'),
-    ...(followupsAvailable ? [scoped(projectId, '/inbox')] : []),
     scoped(projectId, '/git'),
     ...(project.forge === 'github' ? [scoped(projectId, '/github')] : []),
     ...(project.tracker ? [scoped(projectId, '/tracker')] : []),
@@ -90,9 +88,8 @@ beforeAll(async () => {
   baseUrl = readTestEnv().baseUrl
   bootProject = await bootProjectId(baseUrl)
   const health = (await fetch(`${baseUrl}/api/v1/health`).then((r) => r.json())) as {
-    capabilities: { followups: boolean; singleProject: boolean; automations: boolean }
+    capabilities: { singleProject: boolean; automations: boolean }
   }
-  followupsAvailable = health.capabilities.followups
   automationsAvailable = health.capabilities.automations
   singleProject = health.capabilities.singleProject
 

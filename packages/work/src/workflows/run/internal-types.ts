@@ -800,7 +800,7 @@ export interface ContinuationContext {
   agentEnvForStep(
     runId: string,
     backend: RunnerId,
-    options?: { generateFollowups?: boolean; recordedProfileId?: string },
+    options?: { recordedProfileId?: string },
   ): Promise<{ env: Record<string, string>; profileId: string; onUsageWindows?: (observation: UsageWindowsObservation) => void }>;
   agentPermissionSpec(runId: string, backend: string, onEvent: (event: AgentEvent) => void, bashAllowlist?: readonly string[]): Promise<{ permissionLevel?: AgentPermissionLevel; bashAllowlist?: string[] }>;
   armAutosave(runId: string, state: ContinuationActiveRun): void;
@@ -1098,7 +1098,7 @@ export interface AgentStepContext {
   agentEnvForStep(
     runId: string,
     backend: RunnerId,
-    options?: { generateFollowups?: boolean; recordedProfileId?: string },
+    options?: { recordedProfileId?: string },
   ): Promise<{ env: Record<string, string>; profileId: string; onUsageWindows?: (observation: UsageWindowsObservation) => void }>;
   privateMcpForLaunch(backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
   agentPermissionSpec(runId: string, backend: string, onEvent: (event: AgentEvent) => void, bashAllowlist?: readonly string[]): Promise<{ permissionLevel?: AgentPermissionLevel; bashAllowlist?: string[] }>;

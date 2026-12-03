@@ -34,7 +34,6 @@ const spellings = (bootId: string, path: string): [string, string, string] => [
 describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/p/default)', () => {
   const savedHome = process.env.ONNI_HOME;
   const savedRemote = process.env.ONNI_REMOTE;
-  const savedFollowups = process.env.ONNI_FOLLOWUPS;
   const savedSingleProject = process.env.ONNI_SINGLE_PROJECT;
   const savedAutomations = process.env.ONNI_AUTOMATIONS;
   const savedDispatch = process.env.ONNI_DISPATCH;
@@ -54,7 +53,6 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
     otherRoot = mkdtempSync(join(tmpdir(), 'onni-parity-other-'));
     process.env.ONNI_HOME = home; // paths.ts sends all workspace paths here
     delete process.env.ONNI_REMOTE;
-    delete process.env.ONNI_FOLLOWUPS;
     delete process.env.ONNI_SINGLE_PROJECT;
     // #801: automations are opt-in, and this suite compares the REAL answers of every mirrored
     // route. Left off, the whole `/automations*` family would answer an identical 409 under all
@@ -112,8 +110,6 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
     else process.env.ONNI_HOME = savedHome;
     if (savedRemote === undefined) delete process.env.ONNI_REMOTE;
     else process.env.ONNI_REMOTE = savedRemote;
-    if (savedFollowups === undefined) delete process.env.ONNI_FOLLOWUPS;
-    else process.env.ONNI_FOLLOWUPS = savedFollowups;
     if (savedSingleProject === undefined) delete process.env.ONNI_SINGLE_PROJECT;
     else process.env.ONNI_SINGLE_PROJECT = savedSingleProject;
     if (savedAutomations === undefined) delete process.env.ONNI_AUTOMATIONS;
@@ -209,7 +205,6 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
       'PUT /agent-config/:id',
       'DELETE /runs/:id',
       'PATCH /runs/:id',
-      'POST /todos/:id/start',
       'GET /repo/commit/:sha',
     ]) {
       expect(keys, expected).toContain(expected);
@@ -291,8 +286,6 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
       method: 'DELETE',
     }));
     await expectParity('/groups/no-such-group/pick', json('POST', { runId: 'x' }));
-    // 409: the follow-up inbox is off (ONNI_FOLLOWUPS unset).
-    await expectParity('/todos/t1/start', json('POST', {}));
     // 200 non-GET without observable side effects (no worktrees exist).
     await expectParity('/worktrees/reclaim', json('POST', {}));
   });

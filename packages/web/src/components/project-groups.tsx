@@ -118,19 +118,15 @@ function useSidebarCollapse(activeProjectId: string | null) {
 export function ProjectGroups({
   projects,
   bootProjectId,
-  inboxAvailable = false,
   automationsAvailable = false,
-  inboxCount = null,
 }: {
   projects: ProjectListEntry[]
   /** The project a flat, unprefixed URL resolves to — so the boot project is the one that
    *  auto-expands before the user has navigated into any `/p/<id>` scope. */
   bootProjectId: string
-  inboxAvailable?: boolean
   /** `capabilities.automations` (#801) — workspace-wide, unlike the per-project forge gate:
    *  the opt-in is one env var on the one server that serves every group. */
   automationsAvailable?: boolean
-  inboxCount?: number | null
 }) {
   const { pathname } = useLocation()
   const { t } = useI18n()
@@ -248,9 +244,7 @@ export function ProjectGroups({
       activeTo={activeTo}
       currentRunId={currentRunId}
       now={now}
-      inboxAvailable={inboxAvailable}
       automationsAvailable={automationsAvailable}
-      inboxCount={inboxCount}
       showTokens={metricVisibility.tokens}
       showCost={metricVisibility.cost}
       sortable={sortable}
@@ -354,9 +348,7 @@ function ProjectGroup({
   activeTo,
   currentRunId,
   now,
-  inboxAvailable,
   automationsAvailable,
-  inboxCount,
   showTokens,
   showCost,
   sortable,
@@ -378,9 +370,7 @@ function ProjectGroup({
   activeTo: string | null
   currentRunId: string | null
   now: number
-  inboxAvailable: boolean
   automationsAvailable: boolean
-  inboxCount: number | null
   showTokens: boolean
   showCost: boolean
   /** The registry holds more than one project AND the ui-state cache is populated, so a drag has
@@ -666,7 +656,6 @@ function ProjectGroup({
                 still surfaces inside the tab as its availability hint. */}
             {visibleNavItems({
               forge: project.forge === 'github',
-              inbox: inboxAvailable,
               automations: automationsAvailable,
               tracker: project.tracker,
             }).map((item) => {
@@ -690,17 +679,6 @@ function ProjectGroup({
                 >
                   <Icon className="size-3.5 shrink-0" aria-hidden="true" />
                   {t(item.label)}
-                  {/* `/api/todos` is fetched for the active scope only, so only the active
-                      group has a real count to show — a badge on the others would be the active
-                      project's number wearing someone else's name. */}
-                  {item.badge === 'inbox-count' && active && inboxCount ? (
-                    <span
-                      data-slot="nav-badge"
-                      className="ml-auto rounded-sm bg-violet px-1.5 py-px font-mono text-[10px] font-semibold text-violet-foreground"
-                    >
-                      {inboxCount}
-                    </span>
-                  ) : null}
                 </Link>
               )
             })}

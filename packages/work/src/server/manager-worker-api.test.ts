@@ -14,7 +14,7 @@ import { createApp } from './server.ts';
 /**
  * Manager–worker end to end THROUGH THE HTTP API, on the dry-run mock agent: start a manager with a
  * two-entry roster, let it dispatch one allowed task and one outside the roster, then read the tree,
- * the shared ceiling and the facts the morning digest is built from.
+ * the shared ceiling and the facts the record carries about it.
  */
 describe('manager–worker through the API (dry-run)', () => {
   let repoRoot: string;
@@ -119,7 +119,7 @@ describe('manager–worker through the API (dry-run)', () => {
     expect(((await (await call(`/runs/${root.id}`)).json()) as RunRecord).error).toContain('maxCostUsd');
   }, 90_000);
 
-  it('a manager that finishes without delegating is flagged on the record the morning digest reads', async () => {
+  it('a manager that finishes without delegating is flagged on the run record', async () => {
     const solo = await startManager('mock:done I will do it myself', { autonomous: true, limits: { mode: 'none' } });
     await waitFor(solo.id, (r) => r?.status === 'done' || r?.status === 'review', 40_000);
     const record = (await (await call(`/runs/${solo.id}`)).json()) as RunRecord;

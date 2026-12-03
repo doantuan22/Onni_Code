@@ -66,7 +66,7 @@ export interface AgentRunSpec {
   /** Extra directories the agent may read/write besides `cwd`. */
   additionalDirectories?: string[];
   /** Extra env vars for the agent process (merged over `process.env`) —
-   *  e.g. ONNI_HANDOFF_FILE / ONNI_TODOS_FILE / ONNI_TASK_ID (spec 007). */
+   *  e.g. ONNI_HANDOFF_FILE / ONNI_TASK_ID (spec 007). */
   env?: Record<string, string>;
   /** The project's private MCP servers (`.ai/onni/mcp.local.json`), injected at launch through
    *  each backend's own channel — never written into `cwd` (spec 2026-10-07-private-project-mcp). */
@@ -220,8 +220,7 @@ export type AgentEvent =
   | { type: 'session'; sessionId: string }
   | { type: 'turn-end'; reason?: TurnEndReason }
   /** `kind` marks a note the run manager also records on the run (antigravity, ADR 0007):
-   *  `denied-action` — a refusal of something the agent tried, listed on the run record and in the
-   *  morning digest; `agent-version` — `value` is the CLI's `--version`. Optional, so every
+   *  `denied-action` — a refusal of something the agent tried, listed on the run record; `agent-version` — `value` is the CLI's `--version`. Optional, so every
    *  producer and every old recording is unchanged. */
   | { type: 'note'; message: string; kind?: 'denied-action' | 'agent-version'; value?: string }
   | { type: 'done' }

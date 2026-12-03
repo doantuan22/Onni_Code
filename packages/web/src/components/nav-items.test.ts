@@ -14,7 +14,6 @@ describe('activeNavPath', () => {
     ['/tasks/abc123/files', '/'],
     ['/compare/grp-1', '/'],
 
-    ['/inbox', '/inbox'],
     ['/git', '/git'],
     ['/github', '/github'],
     ['/github/issues/42', '/github'],
@@ -68,7 +67,6 @@ describe('NAV_ITEMS', () => {
   it('is the nav from the spec, in mockup order', () => {
     expect(NAV_ITEMS.map((item) => item.label)).toEqual([
       'Tasks',
-      'Inbox',
       'Git',
       'GitHub',
       'Tracker',
@@ -90,8 +88,7 @@ describe('NAV_ITEMS', () => {
 })
 
 /** The gates: the GitHub item exists exactly while health reports the forge driver (R6 Step 1.1),
- *  the Inbox item exactly while it reports the opt-in `capabilities.followups` (#471), and the
- *  Automations item exactly while it reports a forge AND the opt-in `capabilities.automations`
+ *  and the Automations item exactly while it reports a forge AND the opt-in `capabilities.automations`
  *  (#801). Each gate owns ONLY its own items, and all default to absent while health is
  *  unknown. */
 describe('visibleNavItems', () => {
@@ -99,8 +96,8 @@ describe('visibleNavItems', () => {
     visibleNavItems(opts).map((item) => item.label)
 
   it('with everything available, the full nav renders', () => {
-    expect(labelsOf({ forge: true, inbox: true, automations: true, tracker: 'jira' })).toEqual([
-      'Tasks', 'Inbox', 'Git', 'GitHub', 'Jira', 'Automations', 'Terminal', 'Skills', 'Workflows', 'Settings',
+    expect(labelsOf({ forge: true, automations: true, tracker: 'jira' })).toEqual([
+      'Tasks', 'Git', 'GitHub', 'Jira', 'Automations', 'Terminal', 'Skills', 'Workflows', 'Settings',
     ])
   })
 
@@ -111,23 +108,9 @@ describe('visibleNavItems', () => {
   })
 
   it('without a forge, only the GitHub item drops out — a schedule needs no remote', () => {
-    expect(labelsOf({ forge: false, inbox: true, automations: true })).toEqual([
-      'Tasks',
-      'Inbox',
-      'Git',
-      'Automations',
-      'Terminal',
-      'Skills',
-      'Workflows',
-      'Settings',
-    ])
-  })
-
-  it('without the inbox, exactly the Inbox item drops out (#471)', () => {
-    expect(labelsOf({ forge: true, inbox: false, automations: true })).toEqual([
+    expect(labelsOf({ forge: false, automations: true })).toEqual([
       'Tasks',
       'Git',
-      'GitHub',
       'Automations',
       'Terminal',
       'Skills',
@@ -137,9 +120,8 @@ describe('visibleNavItems', () => {
   })
 
   it('opted out of automations, exactly the Automations item drops out', () => {
-    expect(labelsOf({ forge: true, inbox: true, automations: false })).toEqual([
+    expect(labelsOf({ forge: true, automations: false })).toEqual([
       'Tasks',
-      'Inbox',
       'Git',
       'GitHub',
       'Terminal',
@@ -152,11 +134,11 @@ describe('visibleNavItems', () => {
   // The two gates on that one item are ANDed: a forge alone does not resurrect it, which is the
   // whole point of #801 — every project with a GitHub remote used to see the tab.
   it('a forge alone does not bring Automations back', () => {
-    expect(labelsOf({ forge: true, inbox: false })).not.toContain('Automations')
+    expect(labelsOf({ forge: true })).not.toContain('Automations')
   })
 
-  it('drops all three when nothing is available', () => {
-    expect(labelsOf({ forge: false, inbox: false, automations: false })).toEqual([
+  it('drops every gated item when nothing is available', () => {
+    expect(labelsOf({ forge: false, automations: false })).toEqual([
       'Tasks',
       'Git',
       'Terminal',
@@ -167,16 +149,14 @@ describe('visibleNavItems', () => {
   })
 
   it('defaults to absent — the nav claims nothing before health answers', () => {
-    expect(labelsOf()).toEqual(labelsOf({ forge: false, inbox: false, automations: false }))
+    expect(labelsOf()).toEqual(labelsOf({ forge: false, automations: false }))
   })
 
   it('never invents an item — the result is always a subset of NAV_ITEMS, in order', () => {
     for (const forge of [true, false]) {
-      for (const inbox of [true, false]) {
-        for (const automations of [true, false]) {
-          const items = visibleNavItems({ forge, inbox, automations })
-          expect(NAV_ITEMS.filter((i) => items.includes(i))).toEqual(items)
-        }
+      for (const automations of [true, false]) {
+        const items = visibleNavItems({ forge, automations })
+        expect(NAV_ITEMS.filter((i) => items.includes(i))).toEqual(items)
       }
     }
   })

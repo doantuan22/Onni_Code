@@ -307,15 +307,12 @@ import {
   normalizeModelForBackend,
 } from '../core/model-identity.ts';
 import {
-  HANDOFF_ONLY_INSTRUCTIONS,
   HANDOFF_INSTRUCTIONS,
   appendHandoffHeartbeat,
-  followupsEnabled,
   handoffPath,
   readHandoff,
   seedHandoffFile,
 } from '../handoff.ts';
-import { todosPath } from '../todos.ts';
 import { continuePromptRefusal, messageText, queuedStackRefusal } from './queued-bounds.ts';
 // Contract VALUES, like `workspaceUiStateSchema` in workspace/migrations.ts: the attachment
 // vocabulary the routes validate with is the same one the engine stores and re-reads by, so the
@@ -1134,9 +1131,6 @@ export interface StartRunInput {
    *  user — turn-ends auto-continue until the agent signals done or the safety
    *  cap is hit. No "needs you" is ever raised. */
   autonomous?: boolean;
-  /** Follow-up inbox generation (spec 007, #444). Omitted means enabled for
-   *  compatibility; the handoff journal runs either way. */
-  generateFollowups?: boolean;
   /** This run's place in a dispatch tree (spec 2026-09-10-dispatch): root, parent, kind and
    *  budget. Persisted on the record at creation, because that is where every later consumer
    *  reads it — `execute()` runs from the RECORD, and so does restart recovery. */
@@ -1286,7 +1280,7 @@ export class RunManager {
    *  synchronously (`claimFreeRepoRoot`) instead of round-tripping through a promise. */
   private repoRootBusy = 0;
 
-  /** `.ai/onni` — where the per-task handoff files and todos.json live. */
+  /** `.ai/onni` — where the per-task handoff files live. */
   private readonly dataDir: string;
 
   /** Runs currently being paused by the memory guard — dedupes the ~2 s samples so one breach
@@ -1530,8 +1524,8 @@ export class RunManager {
     return enforceMemoryLimitTask(this.startContext(), snapshot);
   }
 
-  private agentEnv(runId: string, generateFollowups = true): Record<string, string> {
-    return buildAgentEnv(this.startContext(), runId, generateFollowups);
+  private agentEnv(runId: string): Record<string, string> {
+    return buildAgentEnv(this.startContext(), runId);
   }
 
   private agentPermissionSpec(
@@ -1557,7 +1551,7 @@ export class RunManager {
   private agentEnvForStep(
     runId: string,
     backend: RunnerId,
-    options: { generateFollowups?: boolean; recordedProfileId?: string } = {},
+    options: { recordedProfileId?: string } = {},
   ): Promise<{ env: Record<string, string>; profileId: string; onUsageWindows?: (observation: UsageWindowsObservation) => void }> {
     return buildAgentEnvForStep(this.startContext(), runId, backend, options);
   }

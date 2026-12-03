@@ -1601,7 +1601,7 @@ describe('TasksOverviewRoute — scheduled tasks gate', () => {
   const fetchMock = vi.fn<typeof fetch>()
   const health = {
     version: '0', repoRoot: '/r', repo: null, checks: [], defaultRunner: 'claude', forge: null,
-    capabilities: { localHandoff: true, followups: true, singleProject: false, automations: true, dispatch: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true },
+    capabilities: { localHandoff: true, singleProject: false, automations: true, dispatch: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true },
     projects: [{ id: 'boot', name: 'r' }], bootProject: 'boot',
   }
   const scheduled = {

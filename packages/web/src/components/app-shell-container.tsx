@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 
 import { useServerConnection } from '@/api/global-events'
-import { useHealth, useProjectRuns, useProjects, useRunsForProject, useTodos, useWorkspaceConfig } from '@/api/queries'
+import { useHealth, useProjectRuns, useProjects, useRunsForProject, useWorkspaceConfig } from '@/api/queries'
 import type { HealthResponse, ProjectsResponse } from '@onni/api-client'
 import { useI18n } from '@/lib/i18n'
 import { AppShell, type RepoChip } from '@/components/app-shell'
@@ -90,9 +90,8 @@ export function shellRepoChip(
 /**
  * The app shell, wired to live data.
  *
- * AppShell itself stays presentational — it takes repo/version/inboxCount and renders them, or
- * renders nothing. This is the seam where those become real: `useHealth()` for the repo and
- * version chips, `useTodos()` for the inbox badge.
+ * AppShell itself stays presentational — it takes repo/version and renders them, or renders
+ * nothing. This is the seam where those become real: `useHealth()` for the repo and version chips.
  *
  * Nothing here caches boot-time values (#369: the legacy UI read the branch once at startup and
  * then showed a stale branch forever). The chips read whatever is currently in the health query,
@@ -104,13 +103,9 @@ export const AppShellContainer = memo(function AppShellContainer({ children }: {
   const projectId = useActiveProjectId()
   const health = useHealth()
   const workspaceConfig = useWorkspaceConfig()
-  // The global inbox is opt-in (#471). With the capability off there is no Inbox nav item to
-  // badge and the endpoint can only answer [], so the query parks rather than polls.
-  const inboxAvailable = health.data?.capabilities.followups === true
-  // GitHub automations are opt-in too (#801) — same honesty rule: without the server's word for
+  // GitHub automations are capability-gated (#801): without the server's word for
   // it the nav must not offer a tab whose every request would 409.
   const automationsAvailable = health.data?.capabilities.automations === true
-  const todos = useTodos(inboxAvailable)
   const projectsData = useProjects().data
   const registry = useMemo(
     () => withServedBootProject(projectsData, projectId, health.data),
@@ -189,16 +184,12 @@ export const AppShellContainer = memo(function AppShellContainer({ children }: {
           // No forge prop: each group gates its own GitHub tab on its registry entry's
           // `forge` field (#698) — the boot folder's health-level answer says nothing about
           // the other projects in the workspace.
-          inboxAvailable={inboxAvailable}
           automationsAvailable={automationsAvailable}
-          inboxCount={todos.data?.length ?? null}
         />
       ) : undefined,
     [
       projects,
-      inboxAvailable,
       automationsAvailable,
-      todos.data?.length,
     ],
   )
   // The active project's forge, not the boot folder's (#1410) — feeds the flat nav and the note.
@@ -215,18 +206,12 @@ export const AppShellContainer = memo(function AppShellContainer({ children }: {
         brandName={workspaceConfig.data?.branding.name ?? 'onni'}
         brandLogoUrl={workspaceConfig.data?.branding.logoUrl ?? null}
         version={health.data?.version ?? null}
-        // `?? null` rather than `?? 0`: no badge while the inbox is unknown, and no badge when it
-        // is known to be empty — AppShell renders neither for a falsy count.
-        inboxCount={todos.data?.length ?? null}
-        // Same `?? null` honesty: no badge while the list is unknown; a loaded list with none
+        // `?? null` rather than `?? 0`: no badge while the list is unknown; a loaded list with none
         // unread is 0, which AppShell also renders as no badge.
         unreadCount={runs.data ?? null}
         // Shown whenever the remote is a recognized forge, like each project group's tab (#698);
         // a cold or failed probe is the GitHub page's to explain and retry (#1412).
         forgeAvailable={activeForge != null}
-        // Hidden unless health reports the opt-in inbox (#471) — same honesty rule as above:
-        // the nav must not offer an Inbox this server will never fill.
-        inboxAvailable={inboxAvailable}
         // Hidden unless health reports the opt-in automations capability (#801).
         automationsAvailable={automationsAvailable}
         tracker={tracker}

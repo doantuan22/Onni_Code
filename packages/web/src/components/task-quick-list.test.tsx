@@ -23,7 +23,6 @@ const HEALTH: HealthResponse = {
     localHandoff: true,
     terminal: false,
     designMode: false,
-    followups: true,
     singleProject: false,
     automations: false, webhooks: false,
     dispatch: false,

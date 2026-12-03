@@ -76,8 +76,8 @@ beforeAll(async () => {
   // The thread view needs a run. Prefer whatever the shared env already holds (newest live
   // record); only when the list is empty does this spec start one dry run — and then settles it
   // via /finish, so the shared env is never left holding an open session another spec would
-  // trip over. The run lands in `.ai/onni/` (gitignored runtime state), same class of shared-env
-  // write as the smoke spec's todos.json.
+  // trip over. The run lands in `.ai/onni/` (gitignored runtime state), like the other
+  // shared-env writes.
   const runs = await api<RunRecord[]>('/api/v1/runs')
   const existing = [...runs]
     .filter((r) => !r.archived)
@@ -143,10 +143,6 @@ describe('iOS sweep — every primary view at 390×844', () => {
     // Ready = the overview answered /api/v1/runs: the cards/table for a filled list, the empty
     // state otherwise — both are real content, either settles the view.
     sweep('tasks', '/', '[data-slot="tasks-table"], [data-slot="task-cards"], [data-slot="tasks-empty"]')
-  })
-
-  it('/inbox', () => {
-    sweep('inbox', '/inbox', '[data-slot="todo-card"], [data-route="inbox"] [data-slot="centered-state"]')
   })
 
   it('/git (repo changes)', () => {

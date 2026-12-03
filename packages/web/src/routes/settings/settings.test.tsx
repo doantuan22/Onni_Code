@@ -92,7 +92,7 @@ function gateSeededClient(singleProject = false, projects: ProjectListEntry[] = 
   const client = createQueryClient()
   client.setQueryData(queryKeys.health, {
     bootProject: 'boot',
-    capabilities: { localHandoff: true, terminal: false, followups: true, singleProject },
+    capabilities: { localHandoff: true, terminal: false, singleProject },
   })
   client.setQueryData(workspaceQueryKeys.projects, {
     projects,
@@ -168,7 +168,7 @@ afterEach(() => {
   document.documentElement.classList.remove('light')
 })
 
-const PROJECT_SECTIONS = ['agents', 'tasks', 'instructions', 'worktrees', 'agent-config', 'manager-memory', 'tracker', 'secrets', 'webhooks', 'integrations', 'bookmarklets']
+const PROJECT_SECTIONS = ['agents', 'tasks', 'instructions', 'worktrees', 'agent-config', 'manager-memory', 'tracker', 'secrets', 'webhooks', 'bookmarklets']
 const GLOBAL_SECTIONS = [
   'appearance',
   'notifications',
@@ -411,7 +411,7 @@ describe('the settings shell', () => {
       bootProject: 'boot',
       repoRoot: '/work/checkouts/my-repo',
       repo: { root: '/work/checkouts/my-repo', branch: 'feature/x' },
-      capabilities: { localHandoff: true, followups: true, singleProject: false },
+      capabilities: { localHandoff: true, singleProject: false },
     })
     const at = (entry: string) => {
       render(
@@ -544,7 +544,7 @@ describe('the settings shell', () => {
       bootProject: 'boot',
       repoRoot: '/work/checkouts/my-repo',
       repo: { root: '/work/checkouts/my-repo', branch: 'main' },
-      capabilities: { localHandoff: true, followups: true, singleProject: false },
+      capabilities: { localHandoff: true, singleProject: false },
     })
     render(
       <QueryClientProvider client={client}>
@@ -593,7 +593,7 @@ describe('the settings shell', () => {
     client.setQueryData(queryKeys.health, {
       bootProject: 'boot',
       version: '0.14.0',
-      capabilities: { localHandoff: true, followups: true, singleProject: false },
+      capabilities: { localHandoff: true, singleProject: false },
     })
     render(
       <QueryClientProvider client={client}>

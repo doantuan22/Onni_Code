@@ -12,7 +12,6 @@ const health = (
   capabilities: {
     localHandoff: true,
     terminal: false,
-    followups: false,
     singleProject: false,
     ...capabilities,
   },

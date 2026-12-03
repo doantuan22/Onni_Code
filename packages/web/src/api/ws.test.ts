@@ -255,13 +255,13 @@ describe('createTopicSocket', () => {
     first.open()
     first.drop()
 
-    socket.subscribe('todos', () => undefined) // user navigated — don't make them wait out backoff
+    socket.subscribe('usage', () => undefined) // user navigated — don't make them wait out backoff
     expect(FakeWebSocket.instances).toHaveLength(2)
     const second = instance(1)
     second.open()
     expect(second.frames()).toEqual([
       { type: 'subscribe', topic: 'health' },
-      { type: 'subscribe', topic: 'todos' },
+      { type: 'subscribe', topic: 'usage' },
     ])
   })
 

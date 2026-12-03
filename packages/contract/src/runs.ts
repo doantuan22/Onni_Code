@@ -194,8 +194,6 @@ export const runRecordSchema = z.object({
   agentProfile: z.string().optional(),
   /** Echo of the extra system prompt the run used (POST override or config default). */
   systemPrompt: z.string().optional(),
-  /** false when the run deliberately disabled follow-up todo generation. Absent means enabled. */
-  generateFollowups: z.boolean().optional(),
   /** Autonomous mode (#autonomous): the run never parks at `waiting` or the terminal `review`
    *  gate. Absent = falsy = not autonomous. */
   autonomous: z.boolean().optional(),
@@ -1251,9 +1249,6 @@ export const createRunInputBaseSchema = z
     readOnly: z.boolean().optional(),
     /** true → autonomous run: never parks at "waiting"; auto-continues until done. */
     autonomous: z.boolean().optional(),
-    /** false → keep the handoff journal but do not expose or request a follow-up todos file.
-     *  Omit for the default (enabled); a server with the capability off pins it to false. */
-    generateFollowups: z.boolean().optional(),
     /** Per-run system-prompt override (R2 2.3) — programmatic callers only. Wins over the
      *  config.json default; whitespace-only degrades to absent. */
     systemPrompt: z
@@ -1266,9 +1261,6 @@ export const createRunInputBaseSchema = z
      *  too; delivered with the first agent step. The key keeps its name: the wire contract widened
      *  in place rather than growing a second list. */
     images: attachmentListSchema.optional(),
-    /** The inbox entry this task came from (#374). Best-effort bookkeeping: an unknown or
-     *  already-started id never fails the run. For ×2/×3 the FIRST variant is recorded. */
-    todoId: z.string().min(1).max(200, 'must be at most 200 characters').optional(),
     /** The composer's Dispatch toggle (spec 2026-09-10-dispatch): start this task as the root of
      *  a dispatch tree, with the user's limits. Omit for an ordinary task. Ignored — the run is
      *  still created — on a server with `capabilities.dispatch` off. */

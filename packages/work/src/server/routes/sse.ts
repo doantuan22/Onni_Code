@@ -7,7 +7,6 @@ import type { RunEvent } from '../../runs/store.ts';
 import { onUsage } from '../../core/process-usage.ts';
 import { isV2WireEventType } from '../../runs/ui-event-sink.ts';
 import { decodeLiveCursor, HistoryCursorError, readEventsAfterLiveCursor, streamRunEvents, validateLiveCursor } from '../../runs/event-history.ts';
-import { onTodosChanged, readTodos, type TodoItem } from '../../todos.ts';
 import { onRunFrames } from '../run-frames.ts';
 import { onRunDeleted, onRunEvent } from '../sse-subscriptions.ts';
 import type { ProjectContext } from '../project-context.ts';
@@ -17,10 +16,9 @@ type ProjectApiEnv = { Variables: { project: ProjectContext } };
 const MAX_REPLAY_BUFFERED_EVENTS = 1_000;
 
 export function createSseRoutes(deps: {
-  capabilities: () => { followups: boolean };
   streamSSENoBuffer: typeof streamSSE;
 }) {
-  const { capabilities, streamSSENoBuffer } = deps;
+  const { streamSSENoBuffer } = deps;
   const sseRoutes = new Hono<ProjectApiEnv>()
     .get(
       '/runs/:id/events',
@@ -129,13 +127,13 @@ export function createSseRoutes(deps: {
     },
     )
 
-    // Global SSE: run-summary updates for the list view + inbox changes.
+    // Global SSE: run-summary updates for the list view.
     // Scoped `/p/:projectId/events` carries that project's stream in today's
     // shape; the legacy unprefixed alias stays bound to the boot project ONLY
     // (spec "Legacy aliases" — widening it would be a silent behavioral break;
     // the all-project stream arrives as `/api/workspace/events` in step 2.8).
     .get('/events', (c) => {
-      const { dataDir, store } = c.get('project');
+      const { store } = c.get('project');
       return streamSSENoBuffer(c, async (stream) => {
         const write = createBoundedSseWriter(stream);
         const onDeleted = (id: string) =>
@@ -143,15 +141,6 @@ export function createSseRoutes(deps: {
             event: 'run-deleted',
             data: JSON.stringify({ id }),
           });
-        const sendTodos = async () => {
-          const items: TodoItem[] = await readTodos(dataDir).catch(() => []);
-          await write({ event: 'todos', data: JSON.stringify(items) });
-        };
-        // Opt-in inbox (#471): subscribing is what creates this project's
-        // watcher (step 2.3), so with the capability off we never subscribe —
-        // no watcher, no fd. Scoped to this stream's dataDir: another
-        // project's todos.json writes never reach this connection.
-        const offTodos = capabilities().followups ? onTodosChanged(dataDir, () => void sendTodos()) : () => undefined;
         // Live resource telemetry (#348): the sampler ticks ~every 2 s only
         // while some run has a registered process; each tick is relayed as one
         // `usage` message (runId → {cpuPct, rssBytes, procCount}). Never
@@ -171,7 +160,6 @@ export function createSseRoutes(deps: {
         const detach = () => {
           offRun();
           offDeleted();
-          offTodos();
           offUsage();
         };
         stream.onAbort(detach);

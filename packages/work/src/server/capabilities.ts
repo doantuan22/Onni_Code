@@ -9,12 +9,6 @@
  * hosted mode — the UI hides every local-machine affordance and the open-in-*
  * endpoints 409.
  *
- * `followups` (spec 007, #444, #471): the global follow-up inbox is **opt-in**
- * via `ONNI_FOLLOWUPS=1` and off by default. Off, agents are never told to write
- * `todos.json` (they get `HANDOFF_ONLY_INSTRUCTIONS` and an empty
- * `ONNI_TODOS_FILE`), the Inbox nav item is gone and the inbox endpoints refuse.
- * The per-task handoff journal is independent and runs either way.
- *
  * `singleProject` (spec 2026-07-21-onni-single-project): the workspace is
  * deliberately constrained to the launch project when `ONNI_SINGLE_PROJECT=1`.
  * Like the other opt-in capabilities, activation is strict: no other spelling
@@ -53,7 +47,6 @@
  */
 
 import { webhookPlatformSupported } from '../webhooks/platform.ts';
-import { followupsEnabled } from '../handoff.ts';
 import type { Capabilities } from '@onni/contract';
 
 /** Every IPv4 address in 127.0.0.0/8, anchored. Anchoring is load-bearing: a
@@ -207,17 +200,12 @@ function designModeEnabled(env: NodeJS.ProcessEnv, bindHost?: string): boolean {
 }
 
 /** `ONNI_REMOTE=1` or a non-loopback bind host ⇒ hosted mode (no local handoff).
- *  `ONNI_FOLLOWUPS=1` ⇒ the follow-up inbox exists (#471).
  *  `ONNI_AUTOMATIONS=1` ⇒ GitHub automations exist (#801).
  *  `ONNI_DISPATCH=0` ⇒ task dispatch is OFF (spec 2026-09-10-dispatch); on otherwise.
  *
- *  Read per request — cheap, and tests/ops can flip `ONNI_REMOTE` live. `followups` is honest
- *  per request too, but flipping it ON at runtime is only half a switch: the per-dataDir
- *  todos watch (step 2.3) is created by an SSE subscription, so connections opened while the
- *  flag was off never subscribed and get no live inbox updates until they reconnect. Hence
- *  the UI's "set ONNI_FOLLOWUPS=1 and restart onni" wording — treat it as a boot-time flag.
+ *  Read per request — cheap, and tests/ops can flip `ONNI_REMOTE` live.
  *
- *  `automations` carries the same caveat and for the same reason: the workspace scheduler is
+ *  `automations` is boot-time: the workspace scheduler is
  *  started once, on the server's `listening` event, so flipping the flag on afterwards gates
  *  the routes open without ever starting the poller. Boot-time flag, same wording.
  *
@@ -240,9 +228,6 @@ export function resolveCapabilities(env: NodeJS.ProcessEnv = process.env, bindHo
     localHandoff: localHandoffEnabled(env, bindHost),
     terminal: terminalEnabled(env, bindHost),
     designMode: designModeEnabled(env, bindHost),
-    // Deliberately not re-derived here: RunManager enforces the same predicate,
-    // and two spellings of "is the inbox on" would eventually disagree.
-    followups: followupsEnabled(env),
     singleProject: env.ONNI_SINGLE_PROJECT === '1',
     automations: env.ONNI_AUTOMATIONS !== '0',
     webhooks: webhookPlatformSupported() && env.ONNI_WEBHOOKS === '1',

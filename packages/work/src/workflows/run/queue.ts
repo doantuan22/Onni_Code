@@ -1,6 +1,5 @@
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import type { AccountHolds } from '../../workspace/semaphore.ts';
-import { followupsEnabled } from '../../handoff.ts';
 import { loadConfig } from '../../config.ts';
 import { getRepoInfo } from '../../server/git.ts';
 import type { RunRecord } from '../../runs/store.ts';
@@ -205,8 +204,6 @@ export async function reviveQueuedRun<Input, Workflow extends WorkflowDef>(
     await context.reportSettledChildToParent(run.id);
     return;
   }
-  const generateFollowups = followupsEnabled() ? run.generateFollowups : false;
-  if (generateFollowups !== run.generateFollowups) context.store.updateRun(run.id, { generateFollowups });
   context.pendingJobs.set(run.id, {
     workflow,
     input: { ...context.workflowInput(run), ...(context.queuedUsageLimitResume(run) ? { usageLimitResume: true } : {}) },

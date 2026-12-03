@@ -39,7 +39,7 @@ const HEALTH = {
   checks: [],
   defaultRunner: 'claude',
   forge: null,
-  capabilities: { localHandoff: true, terminal: false, followups: true, singleProject: false, automations: false },
+  capabilities: { localHandoff: true, terminal: false, singleProject: false, automations: false },
   projects: [{ id: BOOT, name: 'onni' }],
   bootProject: BOOT,
 }
@@ -154,7 +154,6 @@ function SidebarHarness() {
       <ProjectGroups
         projects={REGISTRY.projects}
         bootProjectId={REGISTRY.bootProject}
-        inboxAvailable={false}
         automationsAvailable={false}
       />
       <AppRoutes />

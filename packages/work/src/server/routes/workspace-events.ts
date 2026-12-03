@@ -3,7 +3,6 @@ import { Hono } from 'hono';
 import type { WorktreeLifecycleInvalidation } from '@onni/contract';
 import type { RunStore } from '../../runs/store.ts';
 import { onUsage, currentTimedUsage } from '../../core/process-usage.ts';
-import { onTodosChanged, readTodos, type TodoItem } from '../../todos.ts';
 import { onRunFrames } from '../run-frames.ts';
 import { onRunDeleted } from '../sse-subscriptions.ts';
 import type { ProjectContext, ProjectContexts } from '../project-context.ts';
@@ -14,13 +13,12 @@ type ProjectApiEnv = { Variables: { project: ProjectContext } };
 
 export function createWorkspaceEventsRoutes(deps: {
   bootContext: ProjectContext;
-  capabilities: () => { followups: boolean };
   contexts: Pick<ProjectContexts, 'ids' | 'peek' | 'onContextBuilt'>;
   resolveBootProject: () => Promise<string>;
   streamSSENoBuffer: typeof streamSSE;
   workspaceEvents: { on(listener: (event: WorkspaceEventName, data: unknown) => void): () => void };
 }) {
-  const { bootContext, capabilities, contexts, resolveBootProject, streamSSENoBuffer, workspaceEvents } = deps;
+  const { bootContext, contexts, resolveBootProject, streamSSENoBuffer, workspaceEvents } = deps;
   const workspaceEventsRoutes = new Hono<ProjectApiEnv>()
     .get('/workspace/events', (c) => {
       return streamSSENoBuffer(c, async (stream) => {
@@ -28,24 +26,14 @@ export function createWorkspaceEventsRoutes(deps: {
         // One detach bundle per attached project — the id guard makes a double
         // attach (connect-time snapshot vs. the built hook) impossible.
         const attached = new Map<string, { store: RunStore; detach: () => void }>();
-        const attach = (project: string, ctx: Pick<ProjectContext, 'store' | 'dataDir' | 'manager'>): void => {
+        const attach = (project: string, ctx: Pick<ProjectContext, 'store' | 'manager'>): void => {
           if (attached.has(project)) return;
-          const { store, dataDir } = ctx;
+          const { store } = ctx;
           const onDeleted = (id: string) =>
             void write({
               event: 'run-deleted',
               data: JSON.stringify({ id, project }),
             });
-          const sendTodos = async () => {
-            const items: TodoItem[] = await readTodos(dataDir).catch(() => []);
-            await write({
-              event: 'todos',
-              data: JSON.stringify({ project, items }),
-            });
-          };
-          // Same opt-in gate as the per-project stream (#471): no capability, no
-          // watcher — and each subscription is scoped to its own dataDir (2.3).
-          const offTodos = capabilities().followups ? onTodosChanged(dataDir, () => void sendTodos()) : () => undefined;
           const offRun = onRunFrames(store, (_run, frames) =>
             void write({ event: 'run', data: frames.workspace(project) }),
           );
@@ -59,7 +47,6 @@ export function createWorkspaceEventsRoutes(deps: {
             detach: () => {
               offRun();
               offDeleted();
-              offTodos();
               offLifecycle?.();
             },
           });

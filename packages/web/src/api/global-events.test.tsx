@@ -13,7 +13,7 @@ import { GlobalEventsProvider, RECONCILE_TIMEOUT_MS, useGlobalEvents, useRunUsag
 import { setApiScope, WORKSPACE_RUN_EVENT_OMITTED_KEYS } from '@onni/api-client'
 import { createQueryClient } from './query-client'
 import { pairSnapshot } from '@/routes/task-thread/__fixtures__/pair'
-import { queryKeys, useProviderStatus, useRuns, useTodos, workspaceQueryKeys } from './queries'
+import { queryKeys, useProviderStatus, useRuns, workspaceQueryKeys } from './queries'
 import { RUN_EVENT_BATCH_MS } from './run-events'
 import type { ApiRun, ProjectListEntry, ProjectsResponse, ProviderStatusResponse, RunRecord } from '@onni/api-client'
 
@@ -248,7 +248,7 @@ describe('useGlobalEvents — liveness watchdog', () => {
     vi.useFakeTimers()
     const { source } = mount()
 
-    // Nothing is running, so no run/todos/usage frames — only the server's 15 s ping.
+    // Nothing is running, so no run/usage frames — only the server's 15 s ping.
     act(() => vi.advanceTimersByTime(30_000))
     source.emit('ping', '')
     act(() => vi.advanceTimersByTime(30_000))
@@ -864,19 +864,6 @@ describe('useGlobalEvents — run events', () => {
   })
 })
 
-describe('useGlobalEvents — todos', () => {
-  it('replaces the inbox cache, seeding it even when nothing fetched it', () => {
-    const { source } = mount()
-
-    source.emit('todos', JSON.stringify({ project: BOOT, items: [{ id: 't1', summary: 'Review the PR' }] }))
-    expect(client.getQueryData(queryKeys.todos)).toEqual([{ id: 't1', summary: 'Review the PR' }])
-
-    // The payload is the whole inbox, so an emptied inbox really empties the badge.
-    source.emit('todos', JSON.stringify({ project: BOOT, items: [] }))
-    expect(client.getQueryData(queryKeys.todos)).toEqual([])
-  })
-})
-
 describe('useGlobalEvents — usage', () => {
   it('feeds the usage store and never touches the runs cache', () => {
     const list: ApiRun[] = [runRecord('r1')]
@@ -1157,12 +1144,10 @@ describe('useGlobalEvents — project scoping (multi-project spec, step 3.1)', (
     const { source } = mount()
 
     source.emit('run', stampedRun(runRecord('theirs'), 'other-project'))
-    source.emit('todos', JSON.stringify({ project: 'other-project', items: [{ id: 't9' }] }))
     source.emit('usage', JSON.stringify({ project: 'other-project', usage: { theirs: SAMPLE } }))
 
     // The one stream carries every project; only the boot project's news may land here.
     expect(client.getQueryData<ApiRun[]>(queryKeys.runs.list())).toEqual([])
-    expect(client.getQueryData(queryKeys.todos)).toBeUndefined()
     expect(usage.get()).toEqual({})
   })
 
@@ -1252,7 +1237,6 @@ describe('useGlobalEvents — project scoping (multi-project spec, step 3.1)', (
     })
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project-a', 'runs'], refetchType: 'none' })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project-a', 'todos'], refetchType: 'none' })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project-a', 'worktrees'], refetchType: 'none' })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['run-history', 'project-a'], refetchType: 'none' })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['run-history-context', 'project-a'], refetchType: 'none' })
@@ -1310,7 +1294,6 @@ describe('useGlobalEvents — reconcile doctrine', () => {
       // The cross-project index behind the global Tasks page. Nothing else here covers it: the
       // scoped caches hold one project, and this spans the workspace.
       workspaceQueryKeys.runsIndex,
-      queryKeys.todos,
       queryKeys.health, // the repo/branch chip — health is not on the stream (#369)
       queryKeys.worktrees, // the Resources panel's list/total (#483)
       workspaceQueryKeys.providerStatus,
@@ -1374,53 +1357,6 @@ describe('useGlobalEvents — reconcile doctrine', () => {
     expect(client.getQueryData<ApiRun[]>(queryKeys.runs.list())?.[0]?.status).toBe('done')
   })
 
-  it('does not apply a queued todo snapshot over the authoritative reconcile response', async () => {
-    const initial = deferredResponse()
-    const reconciled = deferredResponse()
-    const afterEvent = deferredResponse()
-    vi.mocked(fetch)
-      .mockReturnValueOnce(initial.promise)
-      .mockReturnValueOnce(reconciled.promise)
-      .mockReturnValueOnce(afterEvent.promise)
-
-    function TodosProbe() {
-      useTodos()
-      return null
-    }
-
-    render(
-      <QueryClientProvider client={client}>
-        <GlobalEventsProvider>
-          <TodosProbe />
-        </GlobalEventsProvider>
-      </QueryClientProvider>,
-    )
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-    const source = FakeEventSource.last
-    source.open()
-    await act(async () => initial.resolve(json([{ id: 'todo-b', summary: 'authoritative' }])) )
-    await waitFor(() => expect(client.getQueryData(queryKeys.todos)).toEqual([
-      { id: 'todo-b', summary: 'authoritative' },
-    ]))
-
-    source.drop()
-    source.open()
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
-    source.emit('todos', JSON.stringify({
-      project: BOOT,
-      items: [{ id: 'todo-a', summary: 'stale stream snapshot' }],
-    }))
-    await act(async () => reconciled.resolve(json([{ id: 'todo-b', summary: 'authoritative' }])) )
-    await waitFor(() => expect(client.getQueryData(queryKeys.todos)).toEqual([
-      { id: 'todo-b', summary: 'authoritative' },
-    ]))
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
-    await act(async () => afterEvent.resolve(json([{ id: 'todo-b', summary: 'authoritative' }])) )
-    await waitFor(() => expect(client.getQueryData(queryKeys.todos)).toEqual([
-      { id: 'todo-b', summary: 'authoritative' },
-    ]))
-  })
-
   it('refetches when a hidden tab comes back', () => {
     const { source } = mount()
     source.open()
@@ -1436,7 +1372,6 @@ describe('useGlobalEvents — reconcile doctrine', () => {
       queryKeys.runs.all,
       // The cross-project index behind the global Tasks page — nothing else here covers it.
       workspaceQueryKeys.runsIndex,
-      queryKeys.todos,
       queryKeys.health,
       queryKeys.worktrees,
       workspaceQueryKeys.providerStatus,

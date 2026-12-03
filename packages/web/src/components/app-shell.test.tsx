@@ -138,7 +138,6 @@ describe('AppShell', () => {
     const links = within(nav()).getAllByRole('link')
     expect(links.map((a) => a.textContent)).toEqual([
       'Tasks',
-      'Inbox',
       'Git',
       'GitHub',
       'Automations',
@@ -150,7 +149,6 @@ describe('AppShell', () => {
     // Deep-linkable per Step 2.1: every nav row is an <a href>, not a button with an onClick.
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/',
-      '/inbox',
       '/git',
       '/github',
       '/automations',
@@ -167,7 +165,7 @@ describe('AppShell', () => {
     expect(sidebar().dataset.rail).toBe('')
     expect(sidebar().style.width).toBe('55px')
     expect(sidebar().querySelector('[data-slot="sidebar-resize-handle"]')).toBeNull()
-    for (const item of visibleNavItems({ forge: true, inbox: true, automations: true })) {
+    for (const item of visibleNavItems({ forge: true, automations: true })) {
       expect(screen.getByRole('link', { name: item.label })).toBeTruthy()
     }
     expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy()
@@ -391,16 +389,6 @@ describe('AppShell', () => {
       expect(chip.parentElement).not.toBe(lockup.parentElement)
       expect(chip.className).toContain('truncate')
       expect(chip.getAttribute('title')).toBe('Multi Agent / fix/ui-polish-review')
-    })
-
-    it('renders the Inbox badge only for a non-zero count', () => {
-      renderShell('/', { inboxCount: 2 })
-      const inbox = within(nav()).getByRole('link', { name: /Inbox/ })
-      expect(within(inbox).getByText('2')).toBeTruthy()
-
-      cleanup()
-      renderShell('/', { inboxCount: 0 })
-      expect(document.querySelector('[data-slot="nav-badge"]')).toBeNull()
     })
 
 
@@ -908,7 +896,7 @@ describe('AppShell', () => {
 
       // Asserted against NAV_ITEMS, not a copy of it: the point of this test is that the drawer
       // reuses the sidebar's content, so adding a nav item must not need a second edit here.
-      const visible = visibleNavItems({ forge: true, inbox: true, automations: true })
+      const visible = visibleNavItems({ forge: true, automations: true })
       expect(links.map((a) => a.getAttribute('href'))).toEqual(visible.map((item) => item.to))
       expect(links.map((a) => a.textContent)).toEqual(visible.map((item) => item.label))
 

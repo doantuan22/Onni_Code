@@ -130,12 +130,6 @@ const startRunSchema = z
     roster: rosterSchema.optional(),
     // "Full quyền manager": the manager may merge (needs a roster). Omitted = the workspace default (off).
     managerFullAccess: z.boolean().optional(),
-    // Generate follow-up inbox entries (spec 007, #444). Honoured only while
-    // the `followups` capability is on (#471) — off, the server pins it to
-    // false whatever the client asked for. Omitted still means "enabled" for
-    // old clients, but only within an already-enabled server. The handoff
-    // journal is unaffected either way.
-    generateFollowups: z.boolean().optional(),
     // Per-run system-prompt override (R2 2.3) — programmatic callers only
     // (bookmarklets, scripts); deliberately NOT a composer-UI control. Wins
     // over the config.json default; whitespace-only degrades to absent.
@@ -148,12 +142,6 @@ const startRunSchema = z
     // Attachments pasted into the new-task form — same shape and limits as a
     // live-session message; delivered with the first agent step's opening.
     images: attachmentListSchema.optional(),
-    // Inbox follow-up (#374): the todo the composer was prefilled from
-    // (`/new?skill=&ref=&todo=t1`). On a successful start the entry is marked
-    // started — the same bookkeeping POST /api/todos/:id/start does, so the
-    // audit trail survives the composer detour. Bounded like every other
-    // string here; a todo id is a short generated key.
-    todoId: z.string().min(1).max(200, 'must be at most 200 characters').optional(),
     // The composer's Dispatch toggle (spec 2026-09-10-dispatch): this task is the root of a
     // dispatch tree, within the user's limits. Dropped — not refused — when the capability is
     // off: the task itself is still perfectly valid as an ordinary run.
@@ -276,7 +264,6 @@ type RunsRouteDeps = {
   handoffFallbackCommand: (cwd: string, command: string, env: Record<string, string>) => string | null;
   legacyWorktreeMutation: <T>(project: ProjectContext, runId: string, mutate: () => Promise<T>) => Promise<T>;
   negotiate: <O extends string>(accept: string | undefined, offers: readonly O[]) => O | null;
-  noteTodoStarted: (dataDir: string, todoId: string, taskId: string) => Promise<void>;
   openApp: typeof import('../open-in-app.ts').openInApp;
   openFile: typeof import('../open-in-app.ts').openFileInDefaultApp;
   openTerminal: typeof import('../open-in-terminal.ts').openInTerminal;
@@ -309,7 +296,6 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
     handoffFallbackCommand,
     legacyWorktreeMutation,
     negotiate,
-    noteTodoStarted,
     openApp,
     openFile,
     openTerminal,
@@ -523,23 +509,13 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         ...(parsed.data.limits ? { limits: parsed.data.limits } : {}),
         ...(roster ? { roster } : {}),
         ...(roster && parsed.data.managerFullAccess !== undefined ? { managerFullAccess: parsed.data.managerFullAccess } : {}),
-        // Opt-in inbox (#471): the capability is the ceiling, so a client asking
-        // for follow-ups on a server that has them off gets a plain `false`
-        // rather than an error — the run is still perfectly valid without them.
-        // One decision here feeds the run record, the system prompt and
-        // ONNI_TODOS_FILE alike (RunManager.agentEnv).
-        generateFollowups: capabilities().followups ? parsed.data.generateFollowups : false,
         ...(parsed.data.dispatch && capabilities().dispatch ? { dispatchIntent: parsed.data.dispatch } : {}),
       };
       if (variants > 1) {
         const runs = manager.startVariants(workflow, input, variants);
-        // The entry points at the first variant — the thread the composer navigates to.
-        const first = runs[0];
-        if (parsed.data.todoId && first) await noteTodoStarted(dataDir, parsed.data.todoId, first.id);
         return c.json({ runs }, 201);
       }
       const run = manager.startRun(workflow, input);
-      if (parsed.data.todoId) await noteTodoStarted(dataDir, parsed.data.todoId, run.id);
       return c.json(run, 201);
     })
 

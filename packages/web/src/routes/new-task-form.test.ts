@@ -443,16 +443,6 @@ describe('buildCreateRunBody — the exact POST /api/v1/runs payloads legacy sen
     expect(variant.worktree).toBeUndefined()
   })
 
-  it('generateFollowups=false is sent only when follow-up generation is disabled', () => {
-    const base = {
-      task: 't', source: { source: 'skill' as const, ref: 'om-review' }, model: '',
-      runner: 'claude' as const, defaultRunner: 'claude' as const, variants: 1, images: [],
-    }
-    expect(buildCreateRunBody({ ...base, generateFollowups: false }).generateFollowups).toBe(false)
-    expect(buildCreateRunBody({ ...base, generateFollowups: true }).generateFollowups).toBeUndefined()
-    expect(buildCreateRunBody(base).generateFollowups).toBeUndefined()
-  })
-
   it('dispatch rides only when the toggle is on — the bare `{}` included (spec 2026-09-10-dispatch)', () => {
     const base = {
       task: 't', source: null, model: '',
@@ -543,7 +533,6 @@ describe('buildAutomationTask', () => {
       variants: 2,
       images: [{ mediaType: 'image/png', data: 'ignored' }],
       autonomous: true,
-      todoId: 'ignored',
     })).toEqual({
       prompt: 'Review {{github.url}}',
       steps: [{ id: 'task', name: 'om-code-review', skill: 'om-code-review', prompt: '{{task}}' }],

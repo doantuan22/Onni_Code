@@ -11,8 +11,7 @@ import { saveUsageWindows } from '../../workspace/usage-windows.ts';
 import { resolveProfileEnvForRoot } from '../../workspace/agent-profiles.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import { loadWorkspaceConfig } from '../../workspace/config.ts';
-import { todosPath } from '../../todos.ts';
-import { followupsEnabled, handoffPath } from '../../handoff.ts';
+import { handoffPath } from '../../handoff.ts';
 import { agentTmpEnv } from '../../runs/agent-tmpdir.ts';
 import { extractTaskRefs, refineTaskRefs, titleRefNumber } from '../../runs/task-refs.ts';
 import { pushGuardEnv } from '../push-guard.ts';
@@ -70,22 +69,14 @@ export async function enforceMemoryLimit(ctx: StartContext, snapshot: Record<str
   }
 }
 
-/** Env the spawned claude gets so the agent can find its handoff file and
- *  the global inbox (spec 007; the inbox only when the run opted in).
- *
- *  `ONNI_TODOS_FILE` is set to `''` rather than omitted when follow-ups are
- *  off: runners spawn with `{ ...process.env, ...spec.env }`, so omitting the
- *  key would let a value inherited from *this* process through — a nested
- *  onni (an agent running `onni serve`/`onni run`/the test suite) would then
- *  write follow-ups into the parent's inbox despite the opt-out. Empty is the
- *  established "absent" spelling — consumers guard with `if (todosFile)`.
+/** Env the spawned claude gets so the agent can find its handoff file (spec 007).
  *
  *  `TMPDIR`/`TEMP`/`TMP` (#785) point at this run's own scratch directory
  *  instead of the machine-wide one every agent used to share. Created and
  *  write-probed here, on the last common path before a spawn, so an unusable
  *  temp directory throws `AgentTempDirError` at the caller rather than
  *  turning into empty command output inside a running agent. */
-export function agentEnv(ctx: StartContext, runId: string, generateFollowups = true): Record<string, string> {
+export function agentEnv(ctx: StartContext, runId: string): Record<string, string> {
   const dispatch = ctx.dispatchOf(runId);
   // The same ONE gate the dispatch prompt uses, so an agent is never told about a CLI whose
   // address it was not given (and never given an address it was not told about).
@@ -93,7 +84,6 @@ export function agentEnv(ctx: StartContext, runId: string, generateFollowups = t
   return {
     ONNI_HANDOFF_FILE: handoffPath(ctx.dataDir, runId),
     ONNI_TASK_ID: runId,
-    ONNI_TODOS_FILE: generateFollowups ? todosPath(ctx.dataDir) : '',
     ...agentTmpEnv(ctx.dataDir, runId),
     // Task dispatch (spec 2026-09-10-dispatch): where the `onni task` CLI reaches this server and
     // which project the run belongs to. Absent (not empty) while the feature is off, so the env
@@ -202,7 +192,7 @@ export async function privateMcpForLaunch(ctx: StartContext,
 export async function agentEnvForStep(ctx: StartContext,
   runId: string,
   backend: RunnerId,
-  options: { generateFollowups?: boolean; recordedProfileId?: string } = {},
+  options: { recordedProfileId?: string } = {},
 ): Promise<{ env: Record<string, string>; profileId: string; onUsageWindows?: (observation: UsageWindowsObservation) => void }> {
   const run = ctx.store.getRun(runId);
   const profileId = options.recordedProfileId
@@ -260,7 +250,7 @@ export async function agentEnvForStep(ctx: StartContext,
     }
   } : undefined;
   return {
-    env: { ...agentEnv(ctx, runId, options.generateFollowups), ...trackerEnv, ...resolved.env },
+    env: { ...agentEnv(ctx, runId), ...trackerEnv, ...resolved.env },
     profileId: resolved.profile.id,
     ...(onUsageWindows ? { onUsageWindows } : {}),
   };
@@ -313,10 +303,6 @@ export function startRun(ctx: StartContext,
     // The composer's per-task account (spec 2026-07-29-agent-profiles). Persisted at creation
     // so a queued run picks it up at dequeue and every later resume reads the same answer.
     agentProfile: input.agentProfile,
-    // The global inbox is the ceiling on the per-run flag (#471). Enforced here rather than
-    // at the HTTP route because `onni run`, the inbox's own "▶ Run" and variants all reach
-    // startRun directly — a route-level gate would leave those writing todos.json.
-    generateFollowups: followupsEnabled() ? input.generateFollowups : false,
     // Persist autonomy on the record (#489) so the terminal review gate
     // (`settleSuccess`) and the group-pick winner-park can honor it — mid-run
     // auto-nudge reads `input.autonomous` (`execute`), but the record is the

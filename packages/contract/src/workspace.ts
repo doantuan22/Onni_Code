@@ -224,8 +224,6 @@ export const uiStateSchema = z.looseObject({
   lastWorktree: z.boolean().optional(),
   /** The last autonomous choice — remembered like `lastWorktree`. Absent → off. */
   lastAutonomous: z.boolean().optional(),
-  /** Whether new runs should ask agents to append follow-up work. Absent → on. */
-  lastGenerateFollowups: z.boolean().optional(),
   /** The selected default team skills for this repo. Absent means all default skills remain available. */
   importedSkills: z.array(z.string().min(1).max(200)).max(200).optional(),
   /** Skill selection frequency (#408): name → times chosen, across BOTH composers. */

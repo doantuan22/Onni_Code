@@ -218,10 +218,6 @@ export function engineBody(resolved: ResolvedEngine): Pick<CreateRunInput, 'runn
  * `engineBody` plus the per-task agent account, for the start surfaces whose endpoint actually
  * takes one (`POST /api/v1/runs`).
  *
- * A sibling rather than a widened `engineBody` on purpose: `inbox.tsx` SPREADS the result into
- * `startTodo`, and TypeScript does not excess-property-check a spread — widening the shared return
- * would compile there and ship an `agentProfile` that `POST /todos/:id/start` silently drops.
- *
  * Conditional spread, per the HTTP-API rule in AGENTS.md: `agentProfile: undefined` types the key
  * as always-present while `JSON.stringify` drops it, which the contract-parity tests flag. An
  * untouched pick must put no such key on the wire at all — that is what "follow the project's
@@ -248,9 +244,7 @@ export function EnginePills({
   /**
    * Offer the agent ACCOUNT as rows of the runner pill. Opt-in per surface, because it must only
    * be shown where the endpoint can honour it: rendering a picker whose choice the server drops on
-   * the floor is worse than not offering it. On today's surfaces that means the GitHub tab's
-   * hand-off (`POST /api/v1/runs`) but not the Inbox card (`POST /todos/:id/start`, which has no
-   * `agentProfile` field yet).
+   * the floor is worse than not offering it.
    */
   accounts?: boolean
 }) {

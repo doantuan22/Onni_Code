@@ -28,7 +28,6 @@ const EMPTY_DRAFT = {
   variants: 1,
   worktree: null,
   autonomous: null,
-  generateFollowups: null,
   dispatch: null,
 } as const
 
@@ -151,7 +150,6 @@ describe('the new-task draft store', () => {
       variants: 1,
       worktree: null,
       autonomous: null,
-      generateFollowups: null,
       dispatch: null,
     })
   })
@@ -166,13 +164,11 @@ describe('the new-task draft store', () => {
       variants: 2,
       worktree: false,
       autonomous: null,
-      generateFollowups: false,
       dispatch: null,
     })
     const first = readDraft()
     expect(first.text).toBe('fix it')
     expect(first.worktree).toBe(false)
-    expect(first.generateFollowups).toBe(false)
     first.text = 'mutated'
     expect(readDraft().text).toBe('fix it')
   })
@@ -194,7 +190,6 @@ describe('the new-task draft store', () => {
       variants: 3,
       worktree: null,
       autonomous: null,
-      generateFollowups: true,
       dispatch: null,
     })
     clearStartedDraft()
@@ -209,7 +204,6 @@ describe('the new-task draft store', () => {
       variants: 3,
       worktree: null,
       autonomous: null,
-      generateFollowups: true,
       dispatch: null,
     })
   })
@@ -224,7 +218,6 @@ describe('the new-task draft store', () => {
       variants: 2,
       worktree: false,
       autonomous: null,
-      generateFollowups: false,
       dispatch: null,
     })
     // A fresh page has no in-memory cache but keeps localStorage: resetDraft removes storage, so
@@ -235,7 +228,6 @@ describe('the new-task draft store', () => {
       variants: 2,
       worktree: false,
       autonomous: null,
-      generateFollowups: false,
       dispatch: null,
     })
   })
@@ -253,7 +245,6 @@ describe('the new-task draft store', () => {
       variants: 1,
       worktree: null,
       autonomous: null,
-      generateFollowups: null,
       dispatch: null,
     })
 
@@ -268,7 +259,6 @@ describe('the new-task draft store', () => {
       variants: 1,
       worktree: null,
       autonomous: null,
-      generateFollowups: null,
       dispatch: null,
     })
   })

@@ -105,10 +105,27 @@ healthy instance, and writes `.ai/qa/test-env.json`. Exit 0 with `TEST_E2E_STATU
 the browser provider could not be provisioned — that is **not** a pass. Stop it with
 `.ai/scripts/test-env-down.sh`.
 
-Before any commit or PR, in order: `npm run typecheck`, `npm test`, `npm run test:unit`,
-`npm run build`, `npm run test:package`. CI (`.github/workflows/ci.yml`) shards vitest 3 ways and
-runs typecheck, unit, build and package; `desktop-check.yml` runs `cargo check` and `cargo test`
-on Linux and Windows. `npm test` and `npm run test:unit` must stay server-free and browser-free.
+### What to run
+
+By default, test only what you changed: `npm run typecheck`, plus the test files that cover the
+touched code (`npm test -- <paths>`) — the tests beside it and those of its direct consumers.
+A change that touches no code (docs, comments) needs no test run.
+
+Run the full gate — `npm run typecheck`, `npm test`, `npm run test:unit`, `npm run build`,
+`npm run test:package`, in that order — only when it is needed:
+
+- the user asks for it, or you are about to open a PR (`SDLC.md`, Validation gate);
+- the change is cross-cutting: `packages/contract` or `packages/api-client` shapes, a shared
+  core mechanism (runs, queue, git worktrees, persisted formats), or a replaced working mechanism;
+- it touches the build, packaging, dependencies, or test and TypeScript configuration;
+- targeted tests fail in a way that suggests wider breakage, or you cannot tell which tests
+  cover the change.
+
+In between, run only the extra step the change calls for (`build` for bundling or static assets,
+`test:unit` for modules under `packages/work/test/unit`). Report what you ran and what you did
+not. CI (`.github/workflows/ci.yml`) shards vitest 3 ways and runs typecheck, unit, build and
+package; `desktop-check.yml` runs `cargo check` and `cargo test` on Linux and Windows.
+`npm test` and `npm run test:unit` must stay server-free and browser-free.
 
 ## Invariants
 

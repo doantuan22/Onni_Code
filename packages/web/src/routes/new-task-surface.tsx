@@ -1,4 +1,3 @@
-import { ScenePopover } from '@/components/scene-popover'
 import { ManagerWorkerPill } from '@/components/manager-worker-pill'
 import { requestFromDraft, type LimitsDraft } from '@/lib/run-limits'
 import { previewSettingsKey, StartTimePicker, type StartChoice } from '@/components/start-time-picker'
@@ -967,7 +966,6 @@ export function NewTaskSurface({
     >
       <TwinkleBackdrop />
       <GhostCodeBackdrop />
-      <ScenePopover chip />
 
       <div
         data-slot="new-task-layout"
@@ -975,7 +973,7 @@ export function NewTaskSurface({
       >
         <div
           data-slot="new-task-main"
-          className="scene-reading-panel mx-auto w-full min-w-0 max-w-[760px] rounded-2xl border border-transparent p-6 md:p-7"
+          className="mx-auto w-full min-w-0 max-w-[760px] rounded-2xl border border-transparent p-6 md:p-7"
         >
           <header className="mb-5 text-center max-md:mb-4">
             <span className="mb-2 inline-flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.14em] text-soft-foreground uppercase">

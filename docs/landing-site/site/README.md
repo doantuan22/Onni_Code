@@ -11,7 +11,7 @@ A plain static site (`docs/landing-site/site/`) implementing the **"Parallel Lig
 ## 1. How to Open or Serve
 
 ### Option A — Direct `file://`
-Open `docs/landing-site/site/index.html` directly in any modern browser. All fonts, brand marks, and pixel-art scenery use relative paths (`assets/...` and `../assets/...`).
+Open `docs/landing-site/site/index.html` directly in any modern browser. All fonts and brand marks use relative paths (`assets/...` and `../assets/...`).
 
 ### Option B — Any local static server
 ```bash
@@ -44,8 +44,7 @@ docs/landing-site/site/
 │                              # pointer tracker (--mx/--my), ResizeObserver layout cache, theme toggle
 └── assets/                    # Pre-populated (do not modify)
     ├── brand/                 # icon.svg, onni-lockup.svg, onni-mark*.svg, logo.png
-    ├── fonts/                 # chakra-petch-latin-600, inter-(latin|latin-ext|vietnamese), jetbrains-mono-latin
-    └── scenery/               # 320x180 pixel-art PNG pairs (*-dark.png / *-light.png, e.g. vn-halong-dark.png)
+    └── fonts/                 # chakra-petch-latin-600, inter-(latin|latin-ext|vietnamese), jetbrains-mono-latin
 ```
 
 ---
@@ -105,10 +104,10 @@ docs/landing-site/site/
 - `choreographer.js` tracks `pointermove` and writes `--mx` and `--my` (in `px` relative to the card's top-left corner).
 - `base.css` renders a `1px` radial violet specular border mask around `var(--mx) var(--my)` on hover/focus-within.
 
-### 4.4 Theme Toggle & Pixel Scenery (`data-theme`, `data-theme-toggle`, `img[data-scene]`)
+### 4.4 Theme Toggle & Image Variants (`data-theme`, `data-theme-toggle`, `img[data-scene]`)
 - `document.documentElement.dataset.theme` is `"dark"` (default) or `"light"`.
 - Clicking any `[data-theme-toggle]` button flips `data-theme` between `"dark"` and `"light"`, persists to `localStorage` (`onni-landing-theme`), updates `<meta name="theme-color">`, and toggles `aria-pressed`.
-- Any `<img data-scene="..." src="assets/scenery/foo-dark.png">` automatically has its `src` swapped between `-dark.png` and `-light.png` (or explicit `data-src-dark` / `data-src-light` attributes if provided).
+- Any `<img data-scene="..." src="assets/brand/foo-dark.png">` automatically has its `src` swapped between `-dark.png` and `-light.png` (or explicit `data-src-dark` / `data-src-light` attributes if provided).
 
 ### 4.5 Page-Level Scroll Variables
 - `--page-p` (`0` to `1`) is written on `document.documentElement` to drive `.site-header__progress`.

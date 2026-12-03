@@ -34,8 +34,7 @@
 #launch .launch__card-action,
 #launch .launch__terminal-box,
 #launch .launch__command-row,
-#launch .launch__boot-log,
-#launch .launch__horizon-container {
+#launch .launch__boot-log {
   min-width: 0;
 }
 
@@ -391,100 +390,6 @@
   flex-shrink: 0;
 }
 
-/* ---------- Pixel Horizon Dawn Scenery (Exactly ONE horizon image on every width, Q8) ---------- */
-
-#launch .launch__horizon-container {
-  --dawn-p: 0;
-  position: relative;
-  width: 100%;
-  max-width: 100%;
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background-color: var(--card);
-  display: block;
-}
-
-#launch .launch__horizon-frame {
-  position: relative;
-  width: 100%;
-  height: clamp(160px, 28vw, 320px);
-  overflow: hidden;
-  background-color: #0d0d12;
-}
-
-#launch .launch__horizon-img {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center bottom;
-  transform: scale(1.02);
-  display: block;
-  filter:
-    brightness(calc(0.72 + var(--dawn-p, 0) * 0.48))
-    contrast(calc(0.95 + var(--dawn-p, 0) * 0.18));
-  transition: filter var(--duration-fast) linear;
-}
-
-#launch .launch__horizon-dawn-wash {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    ellipse at 50% 100%,
-    rgba(251, 191, 36, calc(var(--dawn-p, 0) * 0.18)),
-    rgba(188, 154, 255, calc(var(--dawn-p, 0) * 0.12)),
-    transparent 72%
-  );
-  pointer-events: none;
-  mix-blend-mode: screen;
-  transition: opacity var(--duration-fast) linear;
-}
-
-#launch .launch__horizon-vignette {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    transparent 65%,
-    color-mix(in srgb, var(--card) 85%, transparent) 100%
-  );
-  pointer-events: none;
-}
-
-#launch .launch__horizon-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-5);
-  background-color: var(--card);
-  border-top: 1px solid var(--border);
-  font-size: var(--text-xs);
-  color: var(--soft-foreground);
-  min-width: 0;
-}
-
-#launch .launch__horizon-location {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-#launch .launch__horizon-coord {
-  color: var(--muted-foreground);
-}
-
-#launch .launch__horizon-status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--foreground);
-  flex-shrink: 0;
-}
-
 /* ---------- Responsive Breakpoints & Mobile Wrap Fixes (Q8) ---------- */
 
 @media (max-width: 840px) {
@@ -506,12 +411,6 @@
 
   #launch .launch__command-code {
     font-size: var(--text-sm);
-  }
-
-  #launch .launch__horizon-footer {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
   }
 }
 

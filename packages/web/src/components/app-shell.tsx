@@ -28,8 +28,6 @@ import { isSettingsPathname } from '@/lib/settings-path'
 import { BrandLockup, BrandMark } from '@/components/brand-mark'
 import { IconTooltip } from '@/components/ui/icon-tooltip'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { SceneBackdrop } from '@/components/scene-backdrop'
-import { ScenePopover } from '@/components/scene-popover'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -142,46 +140,6 @@ export function useSidebarNavigate(): (() => void) | undefined {
   return React.useContext(SidebarNavigateContext)
 }
 
-function useSceneDockHeight(columnRef: React.RefObject<HTMLElement | null>) {
-  React.useLayoutEffect(() => {
-    const column = columnRef.current
-    // The backdrop is a sibling of the column (it spans the whole shell), so the vars live on the shell.
-    const target = column?.parentElement
-    if (!column || !target) return
-    let dock: HTMLElement | null = null
-    let dockObserver: ResizeObserver | undefined
-    const update = () => {
-      const dockHeight = dock?.getBoundingClientRect().height ?? 0
-      target.style.setProperty('--scene-dock-height', `${dockHeight}px`)
-      // Horizon is 36% of the usable transcript, not 36% of the entire shell behind its dock.
-      target.style.setProperty('--scene-horizon-height', `${Math.max(0, column.clientHeight - dockHeight) * 0.36}px`)
-    }
-    const observeDock = () => {
-      const next = column.querySelector<HTMLElement>('[data-slot="thread-dock"]:not([data-floating])')
-      if (next === dock) return
-      dockObserver?.disconnect()
-      dock = next
-      if (dock && typeof ResizeObserver !== 'undefined') {
-        dockObserver = new ResizeObserver(update)
-        dockObserver.observe(dock)
-      }
-      update()
-    }
-    observeDock()
-    const columnObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
-    columnObserver?.observe(column)
-    const mutations = new MutationObserver(observeDock)
-    mutations.observe(column, { childList: true, subtree: true })
-    return () => {
-      mutations.disconnect()
-      dockObserver?.disconnect()
-      columnObserver?.disconnect()
-      target.style.removeProperty('--scene-dock-height')
-      target.style.removeProperty('--scene-horizon-height')
-    }
-  }, [columnRef])
-}
-
 /** The main transcript owns cached/tail arrival; every other routed surface uses shell-top. */
 export function routeOwnsScrollArrival(pathname: string): boolean {
   return matchPath({ path: '/tasks/:id', end: true }, stripProjectPrefix(pathname)) !== null
@@ -247,8 +205,6 @@ export const AppShell = React.memo(function AppShell({
   const [menuOpen, setMenuOpen] = React.useState(false)
   const closeMenu = React.useCallback(() => setMenuOpen(false), [])
   const mainRef = React.useRef<HTMLElement>(null)
-  const contentColumnRef = React.useRef<HTMLDivElement>(null)
-  useSceneDockHeight(contentColumnRef)
   const routeOwnsArrival = routeOwnsScrollArrival(pathname)
   // The desktop column's width (#788) — one preference shared with the settings sidebar.
   const [sidebarWidth, changeSidebarWidth] = useSidebarWidth()
@@ -318,7 +274,7 @@ export const AppShell = React.memo(function AppShell({
       data-slot="app-shell"
       data-desktop={desktop ?? undefined}
       data-chromeless={chromeless ? '' : undefined}
-      className="relative isolate flex h-dvh overflow-hidden bg-background text-foreground pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+      className="flex h-dvh overflow-hidden bg-background text-foreground pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
       <a
         href="#main-content"
@@ -340,8 +296,6 @@ export const AppShell = React.memo(function AppShell({
           className="fixed inset-x-0 top-0 z-[60] flex h-[28px] select-none items-center pl-[80px]"
         />
       ) : null}
-      {/* The scene spans the whole window (sidebar included), not just the content column. */}
-      <SceneBackdrop />
       {chromeless ? null : (
         <Sidebar
           {...nav}
@@ -353,7 +307,6 @@ export const AppShell = React.memo(function AppShell({
         />
       )}
       <div
-        ref={contentColumnRef}
         data-slot="app-content-column"
         className={cn(
           'relative isolate grid min-w-0 flex-1 grid-rows-[auto_auto_1fr_auto] overflow-hidden',
@@ -664,7 +617,6 @@ function SidebarContent({
           {version ? <VersionChip version={version} /> : null}
           <GlobalSettingsLink onNavigate={onNavigate} className="ml-auto" />
           <ThemeToggle />
-          <ScenePopover />
         </div>
       </div>
     </div>
@@ -786,7 +738,6 @@ function RailSidebarContent({
       {settings ? (
         <nav aria-label={t('Sidebar settings')} className="mt-auto flex flex-col items-center">
           {railLink(settings)}
-          <ScenePopover />
         </nav>
       ) : null}
     </div>

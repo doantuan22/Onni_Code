@@ -11,68 +11,20 @@ import {
   writeStoredAppearance,
   type Appearance,
   type Density,
-  type ScenePreferences,
   type Width,
 } from '@/lib/appearance'
-import { SceneProvider } from './scene-provider'
 
 type AppearanceContextValue = {
   density: Density
   width: Width
-  scene: ScenePreferences
   setDensity: (density: Density) => void
   setWidth: (width: Width) => void
-  setScene: (scene: ScenePreferences) => void
 }
 
-type ScenePatch = Partial<Omit<ScenePreferences, 'surfaces' | 'mode'>> & {
-  surfaces?: Partial<ScenePreferences['surfaces']>
-  mode?: Partial<ScenePreferences['mode']>
-}
-type AppearancePatch = Partial<Pick<Appearance, 'density' | 'width'>> & { scene?: ScenePatch }
-
-function sceneChanges(previous: ScenePreferences, next: ScenePreferences): ScenePatch {
-  const patch: ScenePatch = {}
-  for (const key of ['on', 'id', 'visibility', 'speed', 'time', 'timeSource', 'motion'] as const) {
-    if (previous[key] !== next[key]) Object.assign(patch, { [key]: next[key] })
-  }
-  for (const key of ['surfaces', 'mode'] as const) {
-    const changes: Record<string, unknown> = {}
-    for (const field of Object.keys(previous[key]) as Array<keyof ScenePreferences[typeof key]>) {
-      if (previous[key][field] !== next[key][field]) changes[field] = next[key][field]
-    }
-    if (Object.keys(changes).length > 0) Object.assign(patch, { [key]: changes })
-  }
-  return patch
-}
+type AppearancePatch = Partial<Pick<Appearance, 'density' | 'width'>>
 
 function applyPatch(appearance: Appearance, patch: AppearancePatch): Appearance {
-  const scene = patch.scene
-    ? {
-        ...appearance.scene,
-        ...patch.scene,
-        surfaces: { ...appearance.scene.surfaces, ...patch.scene.surfaces },
-        mode: { ...appearance.scene.mode, ...patch.scene.mode },
-      }
-    : appearance.scene
-  return normalizeAppearance({ ...appearance, ...patch, scene })
-}
-
-function mergePatches(previous: AppearancePatch, next: AppearancePatch): AppearancePatch {
-  return {
-    ...previous,
-    ...next,
-    ...(previous.scene || next.scene
-      ? {
-          scene: {
-            ...previous.scene,
-            ...next.scene,
-            surfaces: { ...previous.scene?.surfaces, ...next.scene?.surfaces },
-            mode: { ...previous.scene?.mode, ...next.scene?.mode },
-          },
-        }
-      : {}),
-  }
+  return normalizeAppearance({ ...appearance, ...patch })
 }
 
 const AppearanceContext = React.createContext<AppearanceContextValue | null>(null)
@@ -139,15 +91,12 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 
   const save = React.useCallback(
     (patch: AppearancePatch) => {
-      const effectivePatch = patch.scene
-        ? { ...patch, scene: sceneChanges(appearanceRef.current.scene, patch.scene as ScenePreferences) }
-        : patch
-      const next = applyPatch(appearanceRef.current, effectivePatch)
+      const next = applyPatch(appearanceRef.current, patch)
       appearanceRef.current = next
       setAppearanceState(next)
       writeStoredAppearance(next)
       if (hydratedRef.current) enqueueWrite(next)
-      else pendingPatchRef.current = mergePatches(pendingPatchRef.current, effectivePatch)
+      else pendingPatchRef.current = { ...pendingPatchRef.current, ...patch }
     },
     [enqueueWrite],
   )
@@ -161,28 +110,19 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     [save],
   )
 
-  const setScene = React.useCallback(
-    (scene: ScenePreferences) => save({ scene }),
-    [save],
-  )
-
   const value = React.useMemo<AppearanceContextValue>(
     () => ({
       density: appearance.density,
       width: appearance.width,
-      scene: appearance.scene,
       setDensity,
       setWidth,
-      setScene,
     }),
-    [appearance, setDensity, setWidth, setScene],
+    [appearance, setDensity, setWidth],
   )
 
   return (
     <AppearanceContext.Provider value={value}>
-      <SceneProvider scene={appearance.scene} onChange={setScene}>
-        {children}
-      </SceneProvider>
+      {children}
     </AppearanceContext.Provider>
   )
 }

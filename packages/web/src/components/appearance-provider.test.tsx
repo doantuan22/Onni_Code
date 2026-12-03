@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_SCENE_PREFERENCES, type Appearance } from '@/lib/appearance'
+import type { Appearance } from '@/lib/appearance'
 import { AppearanceProvider, useAppearance } from './appearance-provider'
 
 const { queryState, putWorkspaceUiState } = vi.hoisted(() => ({
@@ -22,15 +22,6 @@ const serverAppearance: Appearance = {
   accent: 'violet',
   density: 'ultra',
   width: 'narrow',
-  scene: {
-    ...DEFAULT_SCENE_PREFERENCES,
-    on: true,
-    id: 'vn-halong',
-    visibility: 0.4,
-    speed: 0.75,
-    timeSource: 'fixed',
-    time: 'night',
-  },
 }
 
 function Controls() {
@@ -39,10 +30,8 @@ function Controls() {
     <>
       <output data-testid={'density'}>{appearance.density}</output>
       <output data-testid={'width'}>{appearance.width}</output>
-      <output data-testid={'scene-speed'}>{appearance.scene.speed}</output>
       <button onClick={() => appearance.setDensity('compact')}>Compact density</button>
       <button onClick={() => appearance.setWidth('wide')}>Wide width</button>
-      <button onClick={() => appearance.setScene({ ...appearance.scene, speed: 1.5 })}>Faster scene</button>
     </>
   )
 }
@@ -78,7 +67,7 @@ describe('AppearanceProvider', () => {
   it('rebases edits made before the initial GET without saving mirror defaults', async () => {
     const rendered = render(app(queryClient))
     fireEvent.click(screen.getByRole('button', { name: 'Compact density' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Faster scene' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Wide width' }))
     expect(putWorkspaceUiState).not.toHaveBeenCalled()
 
     queryState.data = { appearance: serverAppearance }
@@ -86,9 +75,9 @@ describe('AppearanceProvider', () => {
 
     await waitFor(() => expect(putWorkspaceUiState).toHaveBeenCalledTimes(1))
     expect(putWorkspaceUiState.mock.calls[0]![0]).toEqual({
-      appearance: { ...serverAppearance, density: 'compact', scene: { ...serverAppearance.scene, speed: 1.5 } },
+      appearance: { ...serverAppearance, density: 'compact', width: 'wide' },
     })
-    expect(screen.getByTestId('width').textContent).toBe('narrow')
+    expect(screen.getByTestId('width').textContent).toBe('wide')
   })
 
   it('serializes writes and merges successive field edits from the latest appearance', async () => {

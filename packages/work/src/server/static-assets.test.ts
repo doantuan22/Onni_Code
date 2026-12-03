@@ -91,39 +91,3 @@ describe('wantsGzip reads Accept-Encoding', () => {
   });
 });
 
-describe('the scenery thumbnail route', () => {
-  let repoRoot: string;
-  let store: RunStore;
-  let app: Hono;
-  const thumbsDir = join(process.cwd(), 'packages/work/web/dist/scenery-thumbs');
-  const thumb = 'scenery-route-test-light.png';
-  let createdThumbsDir = false;
-
-  beforeEach(() => {
-    repoRoot = mkdtempSync(join(tmpdir(), 'onni-scenery-thumbs-'));
-    mkdirSync(join(repoRoot, '.ai/onni'), { recursive: true });
-    createdThumbsDir = !existsSync(thumbsDir);
-    mkdirSync(thumbsDir, { recursive: true });
-    writeFileSync(join(thumbsDir, thumb), 'png bytes');
-    store = RunStore.open(join(repoRoot, '.ai/onni'));
-    app = createApp({ repoRoot, store, manager: {} as RunManager, version: '0.0.0-test' });
-  });
-
-  afterEach(() => {
-    store.flush();
-    rmSync(repoRoot, { recursive: true, force: true });
-    unlinkSync(join(thumbsDir, thumb));
-    if (createdThumbsDir) rmSync(thumbsDir, { recursive: true, force: true });
-  });
-
-  it('serves known PNG thumbnails and rejects traversal, unknown, and malformed names', async () => {
-    const valid = await app.request(`/scenery-thumbs/${thumb}`);
-    expect(valid.status).toBe(200);
-    expect(valid.headers.get('content-type')).toBe('image/png');
-    expect(await valid.text()).toBe('png bytes');
-
-    for (const file of ['..%2Fscenery-route-test-light.png', 'unknown-light.png', 'vn-halong-light.jpg', 'vn_halong-light.png']) {
-      expect((await app.request(`/scenery-thumbs/${file}`)).status).toBe(404);
-    }
-  });
-});

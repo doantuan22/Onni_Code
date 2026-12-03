@@ -262,6 +262,8 @@ Adding one back needs an owner decision, not a PR.
   routes, no `ONNI_SKILLS_AUTO_UPDATE`. Skills install and update by hand.
 - **Slack and Discord webhook formats.** Only the signed `onni.json.v1` receiver exists; chat
   destinations go through your own endpoint.
+- **Background scenes.** The procedural pixel landscapes, their engine, controls and
+  `appearance.scene` preference are gone; an old stored key is ignored.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

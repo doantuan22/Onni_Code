@@ -300,24 +300,10 @@ describe('src/contract projects/workspace schemas match the routes exactly', () 
     expect(workspaceLayoutsSchema.safeParse(phaseThreeLayout).success).toBe(true);
   });
 
-  it('accepts older appearance values and the optional scene preferences', () => {
-    expect(workspaceUiStateSchema.safeParse({ appearance: { density: 'compact' } }).success).toBe(true);
-    expect(workspaceUiStateSchema.safeParse({
-      appearance: {
-        scene: {
-          on: true,
-          id: 'vn-halong',
-          visibility: 0.7,
-           speed: 1,
-           time: 'auto',
-           timeSource: 'clock',
-          motion: true,
-          surfaces: { new: true, chat: true, other: false },
-          mode: { new: 'full', chat: 'horizon' },
-        },
-      },
-    }).success).toBe(true);
-    expect(workspaceUiStateSchema.safeParse({ appearance: { scene: { visibility: 1.1 } } }).success).toBe(false);
-    expect(workspaceUiStateSchema.safeParse({ appearance: { scene: { id: 'x'.repeat(41) } } }).success).toBe(false);
+  it('accepts older appearance values, including the retired background-scene key', () => {
+    const parsed = workspaceUiStateSchema.parse({
+      appearance: { accent: 'lime', density: 'compact', scene: { on: true, id: 'vn-halong' } },
+    });
+    expect(parsed.appearance).toEqual({ accent: 'lime', density: 'compact' });
   });
 });

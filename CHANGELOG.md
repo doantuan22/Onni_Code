@@ -3,6 +3,12 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
+## 2026-12-03 — Background scenes removed
+
+- **Removed.** The pixel-art background scenes: renderer, the eight landscapes, the sidebar and
+  `/new` controls, command-palette actions, the Settings → Appearance card and the
+  `/scenery-thumbs` route. A stored `appearance.scene` key is ignored; nothing needs migrating.
+
 ## 2026-11-20 — Cockpit polish and local Windows packaging
 
 - **Workspace.** New tasks start with full-width Chat; Review stays an explicit preset and

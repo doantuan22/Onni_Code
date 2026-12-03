@@ -20,7 +20,7 @@ let isReducedMotion = reducedMotionQuery.matches;
 
 const clamp = (v, min = 0, max = 1) => (v < min ? min : v > max ? max : v);
 
-/* ---------- Theme Toggle & Scenery Variant Swapper ---------- */
+/* ---------- Theme Toggle & Image Variant Swapper ---------- */
 
 function readStoredTheme() {
   try {

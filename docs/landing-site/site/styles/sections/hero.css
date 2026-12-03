@@ -240,78 +240,12 @@ html.js-ready #hero[data-boot-state='booting'][data-boot-phase='grid'] .hero__ti
   flex-shrink: 0;
 }
 
-/* ---------- Focal Stage Deck: Framed Scenery Backdrop Window + Tilted Cockpit Twin ---------- */
+/* ---------- Focal Stage Deck: Tilted Cockpit Twin ---------- */
 
 #hero .hero__deck {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding-top: 38px;
-}
-
-/* Pixel-art Scenery Window BEHIND the Twin (offset up/right, partially covered, lower opacity) */
-#hero .hero__window {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: min(460px, 44%);
-  height: 190px;
-  border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
-  background-color: var(--sidebar);
-  overflow: hidden;
-  z-index: 1;
-  opacity: calc(0.48 - var(--flatten, 0) * 0.14);
-  pointer-events: none;
-  box-shadow: var(--shadow-sm);
-  transition:
-    opacity var(--duration-dramatic) var(--ease-out),
-    transform var(--duration-dramatic) var(--ease-out);
-}
-
-:root[data-theme='light'] #hero .hero__window {
-  opacity: calc(0.62 - var(--flatten, 0) * 0.15);
-}
-
-html.js-ready #hero[data-boot-state='booting'][data-boot-phase='mark'] .hero__window {
-  opacity: 0;
-  transform: translateY(12px);
-}
-
-#hero .hero__window-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 22px;
-  padding-inline: var(--space-3);
-  border-bottom: 1px solid var(--border);
-  background-color: var(--card);
-  font-size: 0.625rem;
-  color: var(--soft-foreground);
-}
-
-#hero .hero__window-frame {
-  position: relative;
-  height: calc(100% - 22px);
-  overflow: hidden;
-}
-
-#hero .hero__window-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 35%;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-#hero .hero__window-vignette {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg, transparent 22%, color-mix(in srgb, var(--background) 85%, transparent) 100%),
-    linear-gradient(270deg, transparent 35%, color-mix(in srgb, var(--background) 78%, transparent) 100%);
-  pointer-events: none;
 }
 
 /* ---------- Cockpit Twin 3D Tilt & Scroll Flatten ---------- */
@@ -320,7 +254,6 @@ html.js-ready #hero[data-boot-state='booting'][data-boot-phase='mark'] .hero__wi
   position: relative;
   z-index: 2;
   perspective: 1400px;
-  margin-right: 28px;
 }
 
 #hero .hero__twin {
@@ -1026,22 +959,6 @@ html.js-ready #hero[data-boot-state='booting']:not([data-boot-phase='settle']) .
 
   #hero .hero__title-line {
     white-space: normal;
-  }
-
-  #hero .hero__deck {
-    padding-top: 28px;
-  }
-
-  #hero .hero__window {
-    top: 0;
-    right: 0;
-    width: 82%;
-    height: 112px;
-    opacity: 0.42;
-  }
-
-  #hero .hero__twin-perspective {
-    margin-right: 8px;
   }
 
   #hero .hero__twin {

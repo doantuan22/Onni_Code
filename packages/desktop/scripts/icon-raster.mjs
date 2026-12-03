@@ -6,8 +6,10 @@ import { join } from 'node:path'
 
 const root = new URL('../', import.meta.url)
 const svg = readFileSync(new URL('../../web/public/icon.svg', import.meta.url), 'utf8')
+/** Corner radius of the white tile, as a share of its side; outside it is transparent. */
+const CORNER = 0.22
 const inner = svg.replace(/^.*?<svg[^>]*>/s, '').replace(/<\/svg>\s*$/, '')
-writeFileSync(new URL('../src-tauri/icons/source.svg', import.meta.url), `<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">\n<rect width="1024" height="1024" fill="#ffffff"/>\n<g transform="scale(64)">${inner}</g>\n</svg>\n`)
+writeFileSync(new URL('../src-tauri/icons/source.svg', import.meta.url), `<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">\n<rect width="1024" height="1024" rx="${1024 * CORNER}" fill="#ffffff"/>\n<g transform="scale(64)">${inner}</g>\n</svg>\n`)
 const rects = [...svg.matchAll(/<rect\s+([^>]+)>/g)].map((match) => {
   const attrs = Object.fromEntries([...match[1].matchAll(/(x|y|width|height|fill)="([^"]+)"/g)].map((m) => [m[1], m[2]]))
   return { x: Number(attrs.x), y: Number(attrs.y), w: Number(attrs.width), h: Number(attrs.height), color: attrs.fill.slice(1) }
@@ -29,6 +31,22 @@ function chunk(type, data) {
   return Buffer.concat([length, name, data, checksum])
 }
 
+/** Anti-aliased share (0..1) of pixel (x, y) that lies inside the rounded tile. */
+function coverage(x, y, size) {
+  const r = size * CORNER
+  if ((x >= r && x + 1 <= size - r) || (y >= r && y + 1 <= size - r)) return 1
+  const samples = 8
+  let inside = 0
+  for (let sy = 0; sy < samples; sy++) {
+    for (let sx = 0; sx < samples; sx++) {
+      const px = x + (sx + 0.5) / samples, py = y + (sy + 0.5) / samples
+      const dx = Math.max(r - px, px - (size - r), 0), dy = Math.max(r - py, py - (size - r), 0)
+      if (dx * dx + dy * dy <= r * r) inside++
+    }
+  }
+  return inside / (samples * samples)
+}
+
 function png(size) {
   const pixels = Buffer.alloc(size * size * 4, 255)
   for (const rect of rects) {
@@ -36,6 +54,9 @@ function png(size) {
     const x0 = Math.round(rect.x * size / 16), y0 = Math.round(rect.y * size / 16)
     const x1 = Math.round((rect.x + rect.w) * size / 16), y1 = Math.round((rect.y + rect.h) * size / 16)
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgb.copy(pixels, (y * size + x) * 4)
+  }
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) pixels[(y * size + x) * 4 + 3] = Math.round(255 * coverage(x, y, size))
   }
   const rows = Buffer.alloc((size * 4 + 1) * size)
   for (let y = 0; y < size; y++) {

@@ -1,5 +1,5 @@
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-<rect width="1024" height="1024" fill="#ffffff"/>
+<rect width="1024" height="1024" rx="225.28" fill="#ffffff"/>
 <g transform="scale(64)">
   <title>OnniCode mark</title>
   <rect x="4" y="1" width="8" height="1" fill="#0A1A2F"/>

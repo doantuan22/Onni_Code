@@ -118,6 +118,11 @@ describe('manager–worker engine (dry-run)', () => {
     return out.refused;
   };
 
+  // Take index.lock the way git does, exclusively: overwriting one a live git holds lets that git's own
+  // rename or cleanup remove "our" lock, and the process we pretend to be is gone.
+  const takeIndexLock = (lock: string) =>
+    vi.waitFor(() => writeFileSync(lock, '', { flag: 'wx' }), { timeout: 20_000, interval: 25 });
+
   it('a manager takes the roster\'s manager backend and model, gets a worktree, and is the tree root', async () => {
     const r = startManager();
     expect(r.runner).toBe('claude');
@@ -190,12 +195,13 @@ describe('manager–worker engine (dry-run)', () => {
 
   it('refuses the dispatch when another git process holds the index (index.lock), without touching the worktree or creating a child', async () => {
     const m = await parked();
+    // The parked turn's diff stat (`git add -N .`) is still using the index; let it finish.
+    await waitFor(m.id, (x) => x?.diffStat !== undefined);
     const wt = store.getRun(m.id)!.worktreePath!;
     const gitDir = (await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: wt })).stdout.trim();
     const lock = join(gitDir, 'index.lock');
-    // Lock first: the parked manager's own autosave may run at any moment, and a file written before the
-    // lock could be committed by it (leaving nothing for the dispatch to refuse on) when the machine is busy.
-    writeFileSync(lock, '');
+    // Lock first, so nothing can commit the file before the dispatch sees it.
+    await takeIndexLock(lock);
     writeFileSync(join(wt, 'half-written.txt'), 'partial conte');
     try {
       const reason = await refused(m.id, 'mock:done fork', { backend: 'pi', title: 'fork' });

@@ -167,7 +167,7 @@ export class MeetingOrchestrator {
   private kick(state: MeetingState): void {
     if (state.draining || !state.queue.length || state.meeting.status === 'paused' || state.meeting.status === 'concluded') return;
     state.draining = true;
-    state.task = this.drain(state).finally(() => {
+    state.task = this.drain(state).catch((error: unknown) => this.abandon(state, error)).finally(() => {
       state.draining = false;
       state.active = undefined;
       if (state.queue.length && state.meeting.status !== 'paused' && state.meeting.status !== 'concluded') this.kick(state);
@@ -195,6 +195,20 @@ export class MeetingOrchestrator {
       }
     }
     if (generation === state.generation && state.meeting.status === 'discussing') await this.setStatus(state, 'waiting_user');
+  }
+
+  /** Nobody awaits the drain task, so a failed read or write must end here, not as an unhandled rejection. */
+  private async abandon(state: MeetingState, error: unknown): Promise<void> {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[onni] meeting ${state.meeting.id} stopped: ${message}`);
+    // Dropping the queue keeps a persistent failure (full disk) from re-kicking forever.
+    state.queue = [];
+    if (state.activeParticipantId) this.setParticipantState(state, state.activeParticipantId, { state: 'error', error: message });
+    state.activeParticipantId = undefined;
+    state.activeAutomatic = undefined;
+    if (state.meeting.status === 'discussing') await this.setStatus(state, 'waiting_user').catch(() => undefined);
+    // Say it even when the save failed, or the cockpit keeps showing a discussion that has ended.
+    this.emit(state.meeting.id, { type: 'status_changed', status: state.meeting.status });
   }
 
   private async runTurn(state: MeetingState, participant: MeetingParticipant, generation: number, forceFresh = false): Promise<boolean> {

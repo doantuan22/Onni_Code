@@ -52,6 +52,30 @@ class FakeRunner implements AgentRunner {
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe('MeetingOrchestrator', () => {
+  it.each(['discussing', 'waiting_user'] as const)('ends the discussion, without an unhandled rejection, when saving the %s status fails', async (failing) => {
+    const store = new MeetingStore(directory());
+    const meeting = makeMeeting([participant('reviewer', 'Reviewer')]);
+    await store.createWorkspace(meeting.id);
+    await store.saveMeeting(meeting);
+    const save = store.saveMeeting.bind(store);
+    let attempts = 0;
+    store.saveMeeting = async (value) => {
+      if (value.status !== failing) return save(value);
+      attempts += 1;
+      throw new Error('EPERM: operation not permitted, rename');
+    };
+    const events: MeetingEvent[] = [];
+    const orchestrator = new MeetingOrchestrator({ store, createRunner: () => new FakeRunner(() => 'reply'), emit: (_id, event) => events.push(event) });
+    orchestrator.register(meeting);
+    const message = await store.appendMessage(meeting.id, { id: 'u1', authorType: 'user', displayName: 'User', content: 'Go', createdAt: '2026-11-27T00:00:00.000Z' });
+    await orchestrator.userMessage(meeting, message);
+    await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
+    await pause(50);
+    // One failed save ends the discussion; the queue is not retried in a loop.
+    expect(attempts).toBe(1);
+    await orchestrator.dispose();
+  });
+
   it('routes a user mention in order and resumes each participant session', async () => {
     const store = new MeetingStore(directory());
     const meeting = makeMeeting();

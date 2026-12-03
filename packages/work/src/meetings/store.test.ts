@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { promises as fs, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MeetingStore } from './store.ts';
 
 const directories: string[] = [];
@@ -57,6 +57,32 @@ describe('MeetingStore', () => {
       if (previous === undefined) delete process.env.ONNI_HOME;
       else process.env.ONNI_HOME = previous;
     }
+  });
+
+  it('replaces a file that a reader briefly holds open on Windows', async () => {
+    const root = tempDir();
+    const store = new MeetingStore(root);
+    const platform = process.platform;
+    const rename = fs.rename.bind(fs);
+    let denials = 0;
+    const spy = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+      if (String(to).endsWith('meeting.json') && denials < 2) {
+        denials += 1;
+        throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+      }
+      return rename(from, to);
+    });
+    // The retry is win32-only; pin the platform so every CI host exercises it.
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      await store.saveMeeting(meeting('held_open'));
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform });
+      spy.mockRestore();
+    }
+    expect(denials).toBe(2);
+    expect((await store.getMeeting('held_open'))?.id).toBe('held_open');
+    expect(readdirSync(join(root, 'held_open')).filter((file) => file.endsWith('.tmp'))).toEqual([]);
   });
 
   it('skips malformed NDJSON rows and preserves valid increasing messages', async () => {

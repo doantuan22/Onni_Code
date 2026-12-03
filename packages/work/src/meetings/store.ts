@@ -11,6 +11,7 @@ import {
   type MeetingSummary,
 } from '@onni/contract';
 import { z } from 'zod';
+import { readFileWithRetry, renameWithRetry } from '../fs-rename.ts';
 import { assertOnniHomeWriteIsSandboxed, meetingsDir } from '../paths.ts';
 
 const sessionsSchema = z.record(z.string(), z.object({
@@ -55,7 +56,7 @@ export class MeetingStore {
   async getMeeting(id: string): Promise<Meeting | null> {
     const file = join(this.directory(id), 'meeting.json');
     try {
-      const value: unknown = JSON.parse(await fs.readFile(file, 'utf8'));
+      const value: unknown = JSON.parse(await readFileWithRetry(file));
       const parsed = meetingSchema.safeParse(value);
       return parsed.success && parsed.data.id === id ? parsed.data : null;
     } catch {
@@ -109,7 +110,7 @@ export class MeetingStore {
   async getDecisions(id: string): Promise<MeetingDecision[]> {
     const file = join(this.directory(id), 'decisions.json');
     try {
-      const parsed = z.array(meetingDecisionSchema).safeParse(JSON.parse(await fs.readFile(file, 'utf8')));
+      const parsed = z.array(meetingDecisionSchema).safeParse(JSON.parse(await readFileWithRetry(file)));
       return parsed.success ? parsed.data : [];
     } catch {
       return [];
@@ -122,7 +123,7 @@ export class MeetingStore {
 
   async getSessions(id: string): Promise<MeetingSessions> {
     try {
-      const parsed = sessionsSchema.safeParse(JSON.parse(await fs.readFile(join(this.directory(id), 'sessions.json'), 'utf8')));
+      const parsed = sessionsSchema.safeParse(JSON.parse(await readFileWithRetry(join(this.directory(id), 'sessions.json'))));
       return parsed.success ? parsed.data : {};
     } catch {
       return {};
@@ -141,7 +142,7 @@ export class MeetingStore {
       const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
       try {
         await fs.writeFile(temporary, markdown, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-        await fs.rename(temporary, path);
+        await renameWithRetry(temporary, path);
       } finally {
         await fs.rm(temporary, { force: true }).catch(() => undefined);
       }
@@ -191,7 +192,8 @@ export class MeetingStore {
       const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
       try {
         await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-        await fs.rename(temporary, path);
+        // Windows refuses to replace a file a reader still holds open; the cockpit reads while we write.
+        await renameWithRetry(temporary, path);
       } finally {
         await fs.rm(temporary, { force: true }).catch(() => undefined);
       }

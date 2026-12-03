@@ -28,8 +28,6 @@ function fileOf(over: Partial<AgentConfigFile> & Pick<AgentConfigFile, 'id'>): A
 }
 
 describe('AGENT_DESCRIPTORS', () => {
-  // `pi` has no entry on purpose — no pi-owned config file is cataloged yet, so its pane would
-  // be three empty groups (see the descriptor table's header comment).
   it('has one entry per config-owning runner; Cursor has settings+mcp (no memory group yet)', () => {
     expect(AGENT_DESCRIPTORS.map((d) => d.id)).toEqual(['claude', 'codex', 'copilot', 'opencode', 'cursor'])
     for (const d of AGENT_DESCRIPTORS.filter((d) => d.id !== 'cursor')) {
@@ -63,6 +61,6 @@ describe('AGENT_DESCRIPTORS', () => {
   })
 
   it('descriptorFor throws on an unknown agent id', () => {
-    expect(() => descriptorFor('pi' as never)).toThrow(/no agent descriptor/)
+    expect(() => descriptorFor('nope' as never)).toThrow(/no agent descriptor/)
   })
 })

@@ -16,7 +16,6 @@ const ALL_STATUSES: ProviderStatusResponse = {
     { provider: 'codex', status: 'disconnected', enabled: true },
     { provider: 'opencode', status: 'not-installed', enabled: true },
     { provider: 'cursor', status: 'not-installed', enabled: true },
-    { provider: 'pi', status: 'not-installed', enabled: true },
   ],
 }
 
@@ -76,10 +75,10 @@ function serve({
       if (url === '/api/v1/providers/connect' && method === 'POST') {
         return json(connect, connectCode)
       }
-      if (/^\/api\/v1\/providers\/(claude|codex|opencode|cursor|pi)\/enabled$/.test(url) && method === 'PUT') {
+      if (/^\/api\/v1\/providers\/(claude|codex|opencode|cursor)\/enabled$/.test(url) && method === 'PUT') {
         return enabledResponses.shift() ?? json(status)
       }
-      if (/^\/api\/v1\/providers\/(claude|codex|opencode|cursor|pi)\/retry$/.test(url) && method === 'POST') {
+      if (/^\/api\/v1\/providers\/(claude|codex|opencode|cursor)\/retry$/.test(url) && method === 'POST') {
         return json(retry, retryCode)
       }
       return new Promise<never>(() => {})
@@ -189,7 +188,7 @@ describe('ProviderSettings', () => {
         providers: [
           { provider: 'claude', status: 'connected', enabled: true },
           { provider: 'codex', status: 'unknown', enabled: true },
-          { provider: 'junie', status: 'unknown', enabled: true, hint: 'Junie authentication check failed: invalid credentials.' },
+          { provider: 'copilot', status: 'unknown', enabled: true, hint: 'Copilot authentication check failed: invalid credentials.' },
           { provider: 'opencode', status: 'connected', enabled: true },
           { provider: 'cursor', status: 'not-installed', enabled: true },
         ],
@@ -202,7 +201,7 @@ describe('ProviderSettings', () => {
     expect(within(card('codex')).getByRole('button', { name: 'Check again' })).toBeTruthy()
     expect(within(card('codex')).queryByText('Not connected')).toBeNull()
     expect(within(card('codex')).queryByRole('button', { name: 'Connect' })).toBeNull()
-    expect(within(card('junie')).getByText('Junie authentication check failed: invalid credentials.')).toBeTruthy()
+    expect(within(card('copilot')).getByText('Copilot authentication check failed: invalid credentials.')).toBeTruthy()
   })
 
   it('connects with only the provider id, then explains the terminal flow and refreshes status', async () => {

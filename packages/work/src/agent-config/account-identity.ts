@@ -52,8 +52,6 @@ const UNREADABLE = 'Could not read this account’s details.';
 /** Unsupported providers must each explain their own limitation; a new provider must add a row. */
 const UNSUPPORTED_IDENTITY_REASON: Record<Exclude<ProviderId, 'claude' | 'codex' | 'cursor'>, string> = {
   opencode: 'OpenCode keeps its login outside its config folder, so onni cannot read it.',
-  pi: 'onni does not yet read Pi account details from its config folder.',
-  junie: 'onni does not yet read Junie account details from its config folder.',
   copilot: 'onni does not yet read Copilot account details from its config folder.',
   cline: 'onni does not yet read Cline account details from its config folder (its login lives in ~/.cline/data/settings).',
   antigravity: 'Antigravity keeps its login outside its config folder, so onni cannot read it.',

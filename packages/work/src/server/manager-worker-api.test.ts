@@ -69,7 +69,7 @@ describe('manager–worker through the API (dry-run)', () => {
     manager: { runner: 'claude', model: 'opus' },
     workers: [
       { runner: 'claude', model: 'haiku', role: 'quick edits', maxConcurrent: 2 },
-      { runner: 'pi', role: 'docs', maxConcurrent: 1 },
+      { runner: 'opencode', role: 'docs', maxConcurrent: 1 },
     ],
   };
   const startManager = async (task: string, extra: Record<string, unknown> = {}) => {
@@ -94,13 +94,13 @@ describe('manager–worker through the API (dry-run)', () => {
     const refusal = ((await bad.json()) as { error: string }).error;
     expect(refusal).toContain('cursor is not an allowed worker');
     expect(refusal).toContain('claude (haiku) — quick edits');
-    expect(refusal).toContain('pi — docs');
+    expect(refusal).toContain('opencode — docs');
 
     // The tree as the API reports it.
     const list = (await (await call('/runs')).json()) as RunRecord[];
     const rootRow = list.find((r) => r.id === root.id)!;
     const childRow = list.find((r) => r.id === child.id)!;
-    expect(rootRow.roster?.workers.map((w) => w.runner)).toEqual(['claude', 'pi']);
+    expect(rootRow.roster?.workers.map((w) => w.runner)).toEqual(['claude', 'opencode']);
     expect(rootRow.dispatch).toMatchObject({ rootRunId: root.id });
     expect(childRow).toMatchObject({ runner: 'claude', model: 'haiku', autonomous: true, dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'claude:haiku' } });
     expect(list.filter((r) => r.dispatch?.parentRunId === root.id)).toHaveLength(1); // the refused one created nothing

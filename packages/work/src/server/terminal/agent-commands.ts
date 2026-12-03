@@ -13,8 +13,6 @@ export const AGENT_COMMAND: Record<RunnerId, string> = {
   codex: 'codex',
   opencode: 'opencode',
   cursor: 'cursor-agent',
-  pi: 'pi',
-  junie: 'junie',
   copilot: 'copilot',
   cline: 'cline',
   antigravity: 'agy',

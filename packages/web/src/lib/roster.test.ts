@@ -8,7 +8,7 @@ const status = {
     { provider: 'codex', status: 'connected' },
     { provider: 'opencode', status: 'disconnected', enabled: true },
     { provider: 'cursor', status: 'connected', enabled: false },
-    { provider: 'pi', status: 'not-installed' },
+    { provider: 'copilot', status: 'not-installed' },
   ],
 } as ProviderStatusResponse
 
@@ -80,7 +80,7 @@ describe('antigravity is a worker, not a manager', () => {
     expect(rosterFromDraft({ mode: 'fanout', managerRunner: 'claude', managerModel: '', workers: [{ runner: 'antigravity', model: 'claude-sonnet-4-6', role: 'edits', kinds: [], tier: '', maxConcurrent: 2 }] })).toMatchObject({ ok: true })
   })
   it('managerCapable keeps the order and drops only what cannot manage', () => {
-    expect(managerCapable(['claude', 'antigravity', 'pi'])).toEqual(['claude', 'pi'])
+    expect(managerCapable(['claude', 'antigravity', 'codex'])).toEqual(['claude', 'codex'])
   })
 })
 

@@ -38,7 +38,7 @@ describe('agentUsageOverview', () => {
   it('marks agents without a limit source unsupported, with a reason, and never invents numbers', async () => {
     const out = await agentUsageOverview({ force: true });
     const byName = Object.fromEntries(out.agents.map((a) => [a.provider, a]));
-    for (const name of ['opencode', 'antigravity', 'cursor', 'copilot', 'cline', 'junie', 'pi']) {
+    for (const name of ['opencode', 'antigravity', 'cursor', 'copilot', 'cline']) {
       expect(byName[name]).toMatchObject({ support: 'unsupported', windows: [] });
       expect(byName[name]!.reason).toBeTruthy();
     }

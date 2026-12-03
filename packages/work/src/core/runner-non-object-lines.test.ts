@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { parseCodexLine } from './codex-app-server-runner.ts';
-import { parseJunieLine } from './junie-runner.ts';
 
 /**
  * E12 — a line that is valid JSON but not an object (`null`, `42`, `true`…) must be skipped like an
  * unparseable one: the loops that read `.method` / `.id` off it used to throw `TypeError` and end the
- * whole session. claude has a process-level test (`claude-cli-runner.test.ts`); codex and junie speak a
+ * whole session. claude has a process-level test (`claude-cli-runner.test.ts`); codex speaks a
  * handshake protocol too long to stub, so their line step is a pure function tested here.
  */
 const STRAY = ['null', '42', 'true', 'false', '"text"', '[]', '[1,2]', '0', 'not json at all', '{"unterminated":', '', '   '];
 
 describe.each([
   { name: 'codex', parse: parseCodexLine, wrap: (line: string) => line, valid: { jsonrpc: '2.0', method: 'turn/started', params: { n: 1 } }, read: (m: Record<string, unknown>) => m.method },
-  { name: 'junie', parse: parseJunieLine, wrap: (line: string) => line, valid: { jsonrpc: '2.0', id: 7, result: { ok: true } }, read: (m: Record<string, unknown>) => m.id },
 ] as const)('$name line step', ({ parse, wrap, valid, read }) => {
   it.each(STRAY)('skips %j without throwing', (line) => {
     const run = () => parse(wrap(line));

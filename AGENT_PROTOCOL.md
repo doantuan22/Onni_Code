@@ -3,7 +3,7 @@
 OnniCode runs coding-agent CLIs behind **one backend-agnostic seam** and renders
 every backend through **one normalized event vocabulary**. This document is the
 operational contract for that seam: what a runner must implement, what it must
-emit, how the emissions are tested, and what a *new* runner (e.g. `pi`, PR #387)
+emit, how the emissions are tested, and what a *new* runner
 has to satisfy to be a first-class backend rather than a second-class one.
 
 It is the concise, load-bearing contract. The deep design record lives in
@@ -35,7 +35,7 @@ id — that is the whole point of the seam.
 ### Identity
 
 ```ts
-const RUNNER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'pi', 'junie', 'copilot', 'cline', 'antigravity'] as const;  // the source of truth
+const RUNNER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'] as const;  // the source of truth
 type RunnerId     = (typeof RUNNER_IDS)[number];                             // user-selectable
 type AgentBackend = RunnerId | 'claude-cli';                                 // + legacy id, still parses
 ```
@@ -64,8 +64,7 @@ interface AgentRunner {
 - Each backend runs as a **persistent process** so multi-turn follow-ups,
   `waiting`, interrupt and resume all work: claude = stream-json over
   stdin/stdout; codex = `codex app-server` JSON-RPC 2.0 (JSONL) over
-  stdin/stdout; opencode = `opencode serve` over HTTP + SSE; pi =
-  `pi --mode rpc` over JSONL stdin/stdout.
+  stdin/stdout; opencode = `opencode serve` over HTTP + SSE.
 
 ### `AgentSession`
 
@@ -400,11 +399,8 @@ or a new fixture set forgets one — a named row fails. The matrix:
 - `turn.completed` with a `stopReason`
 - sub-agent **nesting** via `parentItemId` — only where the wire attributes work
   to its parent (claude's `parent_tool_use_id`, opencode's child-session parts
-  under a `subtask`); codex, cursor and pi have no parent attribution in their
+  under a `subtask`); codex and cursor have no parent attribution in their
   wire format, so their matrix cell is the task-kind tool items above instead.
-  junie (core ACP) has no parent attribution either, and its task-kind
-  substitute is unavailable for the same protocol reason (core ACP's
-  `tool_call.kind` has no `task` value), so that row carries a cited `except`
 
 A new backend is not "done" until it produces every row its wire format is
 capable of. **Documented exceptions are allowed** when a capability provably
@@ -455,18 +451,17 @@ these events get persisted as NDJSON), and asserts `toStrictEqual` against the
 
 ---
 
-## 9. Adding a new runner (the #387 `pi` checklist)
+## 9. Adding a new runner (checklist)
 
 A new backend is a **single class behind the seam** plus its mapper, fixtures and
 the parity row — never backend-specific types leaking past
-`packages/work/src/core/`. PR #387 added `pi` and enumerated every place the
-runner union was duplicated; that list is the concrete map, and the union now
+`packages/work/src/core/`. The list below is the concrete map; the runner union
 derives from one `RUNNER_IDS` tuple in `agent-runner.ts` so most of it is
 typecheck-enforced rather than hand-tracked.
 
 To be first-class:
 
-1. **Runner** — `packages/work/src/core/pi-runner.ts` implementing `AgentRunner` /
+1. **Runner** — `packages/work/src/core/<runner>-runner.ts` implementing `AgentRunner` /
    `AgentSession` (persistent process; `pid`; `sendMessage`/`end`/`interrupt`;
    `result`). Honor `AgentRunSpec` uniformly — use `prependSystemPrompt` if the
    backend has no native system-prompt channel.
@@ -474,22 +469,22 @@ To be first-class:
    a `case` in `createRunner` (`runner-factory.ts`). Add `UiBackend` in
    `ui-events.ts` **and its mirror** `packages/api-client/src/protocol/ui-events.ts` (the
    type-exactness test guards drift).
-3. **Detection** — a `probePi()` in `backend-detect.ts` plus the `BackendCheck`
+3. **Detection** — a `probe<Runner>()` in `backend-detect.ts` plus the `BackendCheck`
    name union; degrade gracefully when the CLI is absent (never fail boot). If it
-   needs a binary override, add `ONNI_PI_BIN` — and per AGENTS.md's zero-config
+   needs a binary override, add `ONNI_<RUNNER>_BIN` — and per AGENTS.md's zero-config
    rule, document any new `ONNI_*` var in `.env.example` in the same commit.
 4. **Mapper** — `packages/work/src/core/<runner>-ui-mapper.ts` emitting the full
    v2 `UiEvent` stream **alongside** v1. Never throw on malformed input; explicit
    immutable state.
 5. **v1 alongside v2** — wire `SessionOptions.onUiEvent`; keep the v1
    `AgentEvent` stream flowing unchanged.
-6. **Golden fixtures** — `packages/work/src/core/__fixtures__/pi/*.ndjson` + `*.expected.json`,
+6. **Golden fixtures** — `packages/work/src/core/__fixtures__/<runner>/*.ndjson` + `*.expected.json`,
    wire-faithful and citing their upstream source, covering every parity matrix
    capability the backend's wire format is able to produce (§6) — and a
-   `pi-ui-mapper.test.ts` replaying them. Where a capability genuinely cannot be
+   `<runner>-ui-mapper.test.ts` replaying them. Where a capability genuinely cannot be
    produced, cite why in the fixture/test the way cursor's `usage`/`thinking`
    exclusions do; never fabricate a frame to fill a row.
-7. **Parity** — add `pi` to `BACKENDS` in `ui-parity.test.ts`; every capability
+7. **Parity** — add the id to `BACKENDS` in `ui-parity.test.ts`; every capability
    row must pass, or be excluded via that row's `except` list with a cited
    reason (§6) — never silently skipped. (If the backend has no wire parent
    attribution, document the nesting cell's substitute the way codex's

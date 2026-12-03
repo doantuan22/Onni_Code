@@ -111,11 +111,6 @@ describe('model option resolution', () => {
     expect(modelsForRunner('codex', catalog, ['legacy-id']).at(-1)?.desc).toBe('Custom or legacy model')
   })
 
-  it('junie: auto plus host-discovered models', () => {
-    const catalog = { runner: 'junie' as const, models: [{ id: 'v1:model:junie:sonnet', label: 'Sonnet', description: 'Junie model' }], source: 'live' as const, stale: false }
-    expect(modelsForRunner('junie', catalog).map((m) => m.id)).toEqual(['', 'v1:model:junie:sonnet'])
-  })
-
   it('cursor: auto alone until the host catalog answers, plus host-discovered ids once it does', () => {
     expect(modelsForRunner('cursor').map((m) => m.id)).toEqual([''])
     expect(
@@ -141,7 +136,6 @@ describe('model option resolution', () => {
   it.each([
     ['codex', 'Codex'],
     ['claude', 'Claude'],
-    ['junie', 'Junie'],
     ['cursor', 'Cursor'],
   ] as const)('names %s in its stale/unavailable rows without exposing raw reasons', (runner, label) => {
     expect(modelCatalogStatus(runner, { runner, models: [], source: 'cache', stale: true, reason: 'raw' })).toBe(`Using cached ${label} model list`)
@@ -174,7 +168,7 @@ describe('model option resolution', () => {
     // #794 gave OpenCode a catalog, #784 gave Claude one and #807 gave Cursor one. The contract's
     // list is the single source both the route and the picker compile against — this asserts they
     // still agree on who discovers, and that a runner is never added to it by accident.
-    expect(MODEL_DISCOVERY_RUNNERS).toEqual(['claude', 'codex', 'opencode', 'cursor', 'pi', 'junie', 'antigravity', 'cline'])
+    expect(MODEL_DISCOVERY_RUNNERS).toEqual(['claude', 'codex', 'opencode', 'cursor', 'antigravity', 'cline'])
     expect(MODEL_DISCOVERY_RUNNERS.every((runner) => runnerDiscoversModels(runner))).toBe(true)
   })
 
@@ -186,8 +180,7 @@ describe('model option resolution', () => {
   it('copilot stays OUT of discovery: free text plus its own presets, and no /models request', () => {
     // Copilot's catalog is fetched from GitHub per account, so onni cannot list it truthfully and
     // `GET /models?runner=copilot` would 400. The picker therefore offers Copilot's own documented
-    // `auto` and whatever the user types (#582; spec § API Contracts). pi used to share this
-    // treatment; it now has a host catalog of its own (`pi --list-models`).
+    // `auto` and whatever the user types (#582; spec § API Contracts).
     expect(runnerDiscoversModels('copilot')).toBe(false)
     expect(MODEL_DISCOVERY_RUNNERS).not.toContain('copilot')
     expect(modelsForRunner('copilot').map((m) => m.id)).toEqual([''])
@@ -228,30 +221,15 @@ describe('model option resolution', () => {
   })
 
   it('never reads a provider-spanning runner’s model as another runner’s exclusive model', () => {
-    // pi and OpenCode both pick with `provider/model` across every provider the host has
-    // configured, so an id either one reports is never exclusive to it. Counting a shared id as
+    // OpenCode picks with `provider/model` across every provider the host has configured,
+    // so an id it reports is never exclusive to it. Counting a shared id as
     // evidence of "belongs to another runner" would silently strip it from the other's picker —
     // the #794 bug, reintroduced through the back door.
     for (const model of ['openai/gpt-5.1', 'anthropic/claude-sonnet-5']) {
       expect(modelConflictsWithRunner(model, 'opencode')).toBe(false)
-      expect(modelConflictsWithRunner(model, 'pi')).toBe(false)
     }
     // The guard it must NOT lose: a bare id that is unmistakably one single-provider runner's.
     expect(modelConflictsWithRunner('opus', 'codex')).toBe(true)
-  })
-
-  it('pi: auto alone until the host catalog answers', () => {
-    expect(modelsForRunner('pi').map((m) => m.id)).toEqual([''])
-    expect(
-      modelsForRunner('pi', {
-        runner: 'pi',
-        models: [{ id: 'anthropic/claude-sonnet-5', label: 'claude-sonnet-5', description: 'via anthropic' }],
-        source: 'live',
-        stale: false,
-      }).map((m) => m.id),
-    ).toEqual(['', 'anthropic/claude-sonnet-5'])
-    expect(modelCatalogStatus('pi', { runner: 'pi', models: [], source: 'unavailable', stale: false }))
-      .toBe('Latest pi models unavailable')
   })
 
   it('names the runner whose catalog is stale or unavailable', () => {

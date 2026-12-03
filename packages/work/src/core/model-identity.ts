@@ -12,7 +12,7 @@
  * parser/normaliser they all use — extracted from opencode's private
  * `parseModel` (#405 item 2) so no runner invents a second one.
  *
- * Extensible by design: a new backend (#387's `pi` runner) adds one entry to
+ * Extensible by design: a new backend adds one entry to
  * `BACKEND_MODEL_MAP` and, if it needs a non-default wire form, one branch in
  * `toBackendModel`. Nothing else changes.
  *
@@ -74,7 +74,7 @@ interface BackendModelMap {
 }
 
 /**
- * Per-backend mapping table — the one place #387 extends for the `pi` runner.
+ * Per-backend mapping table — the one place a new backend extends.
  * `claude-cli` is the legacy id kept so old run records normalise identically
  * to `claude`. That is now true end to end: `storedRunnerSchema`
  * (`runs/store.ts`) parses the legacy spelling out of `runs.json` and folds it
@@ -98,35 +98,19 @@ export const BACKEND_MODEL_MAP: Readonly<Record<AgentBackend, BackendModelMap>> 
   // `composer-2.5`). Discovery fills the picker; the default provider is only
   // the canonical-identity namespace (stripped again in toBackendModel).
   cursor: { defaultProvider: 'cursor' },
-  // pi selects across providers with the same `provider/model` convention as
-  // opencode (#387) — no default provider, so a bare model is rejected loudly
-  // and `toBackendModel` hands pi the full `provider/model` on its `--model`.
-  pi: {},
-  // junie's model ids are its OWN opaque catalog strings
-  // (`v1:12:jetbrains-ai:claude-sonnet-5`, `v1:6:custom:custom:qwen3-coder-local`)
-  // — already unambiguous, never provider-qualified, and never containing a
-  // `/`. `defaultProvider: 'junie'` names the backend itself rather than a real
-  // LLM vendor: it exists only to make a bare id resolve instead of being
-  // rejected as ambiguous (the opencode/pi rule, which does not apply — a
-  // junie id is not naming a provider-agnostic model), and its ONLY visible
-  // effect is `toBackendModel` returning the raw string unchanged (the
-  // `id.model` branch, since `allowExplicitProvider` is unset). An explicit
-  // `foo/bar` string is still rejected loudly, matching a real foreign
-  // provider on any other single-provider backend.
-  junie: { defaultProvider: 'junie' },
   // Copilot's `--model` takes a bare, provider-less id (`auto`, `gpt-5.4`, `claude-sonnet-4`):
   // GitHub routes it, whichever vendor ultimately answers, so GitHub is the provider that served
-  // the run (#405's invariant). Rejecting a bare id the way opencode and pi do would reject the
+  // the run (#405's invariant). Rejecting a bare id the way opencode does would reject the
   // only form Copilot accepts.
   copilot: { defaultProvider: 'github' },
   // Cline's `session/set_model` takes its catalog ids whole, and they are provider-qualified
-  // (`anthropic/claude-sonnet-5.5`, `openai/gpt-6.1-sol`). Like opencode and pi there is no default
+  // (`anthropic/claude-sonnet-5.5`, `openai/gpt-6.1-sol`). Like opencode there is no default
   // provider: a bare id would be ambiguous, so it fails loud instead of selecting something the
   // user never asked for.
   cline: {},
   // agy's `--model` takes its own bare catalog ids (`gemini-3.8-flash-high`, `claude-sonnet-4-6`,
   // `gpt-oss-120b-medium`) — other vendors' models served through Google's service. The default
-  // provider names the backend itself, like junie, so a bare id resolves instead of being rejected.
+  // provider names the backend itself, so a bare id resolves instead of being rejected.
   antigravity: { defaultProvider: 'antigravity' },
 };
 

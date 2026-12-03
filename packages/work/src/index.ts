@@ -227,7 +227,7 @@ async function serveCommand(
   // keepLive + recover() (#367): runs that were queued/running/waiting when
   // the previous process exited are re-queued or resumed instead of failed.
   const store = openStore(repoRoot, { keepLive: true });
-  const providerAuth = new ProviderAuthService({ cwd: repoRoot });
+  const providerAuth = new ProviderAuthService();
   const manager = new RunManager(store, repoRoot, {
     semaphore,
     projectId: bootProjectId,
@@ -436,7 +436,7 @@ async function runCommand(
     return;
   }
 
-  const providerAuth = new ProviderAuthService({ cwd: repoRoot });
+  const providerAuth = new ProviderAuthService();
   const requiredProviders = providersRequiredByWorkflow(
     workflow,
     (await loadConfig(repoRoot)).defaultRunner,

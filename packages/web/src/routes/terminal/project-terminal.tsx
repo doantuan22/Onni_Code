@@ -49,8 +49,6 @@ const AGENTS: readonly { id: Runner; label: string }[] = [
   { id: 'codex', label: 'Codex' },
   { id: 'opencode', label: 'OpenCode' },
   { id: 'cursor', label: 'Cursor' },
-  { id: 'pi', label: 'pi' },
-  { id: 'junie', label: 'Junie' },
   { id: 'copilot', label: 'GitHub Copilot CLI' },
   { id: 'cline', label: 'Cline CLI' },
   { id: 'antigravity', label: 'Antigravity CLI' },

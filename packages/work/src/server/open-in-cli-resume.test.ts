@@ -27,14 +27,6 @@ vi.mock('../core/claude-bin.ts', async (importOriginal) => ({
 // so this suite exercises only the command construction, never a real terminal window.
 vi.mock('./open-in-terminal.js', () => ({ openInTerminal: vi.fn(async () => true) }));
 
-// Junie has no read-only auth-status command, so `ProviderAuthService` probes it through a real
-// ACP session instead of `runCommand`. Left unmocked, every status probe in this suite spawned a
-// real `junie` process — on a machine with Junie installed and logged in, that authenticates
-// against JetBrains for real per test case (#M3 review).
-vi.mock('../core/junie-auth-probe.ts', () => ({
-  probeJunieAuthentication: vi.fn(async () => ({ connected: true })),
-}));
-
 const mockOpenInTerminal = vi.mocked(openInTerminal);
 
 const { createApp } = await import('./server.ts');
@@ -46,20 +38,11 @@ const providerAuth = (disconnected: ProviderId[] = []) => new ProviderAuthServic
       ? 'claude'
       : executable === 'codex'
         ? 'codex'
-        : executable === 'opencode'
-          ? 'opencode'
-          : 'pi';
+        : 'opencode';
     if (disconnected.includes(provider)) return { stdout: '', stderr: '', exitCode: 1 };
     if (provider === 'claude') return { stdout: '{"loggedIn":true}', stderr: '', exitCode: 0 };
     if (provider === 'codex') return { stdout: 'Logged in using ChatGPT', stderr: '', exitCode: 0 };
-    if (provider === 'opencode') {
-      return { stdout: '┌  Credentials ~/.local/share/opencode/auth.json\n└  1 credential', stderr: '', exitCode: 0 };
-    }
-    return {
-      stdout: 'provider  model  context  max-out  thinking  images\nanthropic  claude  200K  64K  yes  yes',
-      stderr: '',
-      exitCode: 0,
-    };
+    return { stdout: '┌  Credentials ~/.local/share/opencode/auth.json\n└  1 credential', stderr: '', exitCode: 0 };
   },
 });
 

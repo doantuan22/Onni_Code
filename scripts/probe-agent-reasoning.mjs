@@ -99,15 +99,6 @@ const probes = {
     const r = run('cursor-agent', ['--list-models'])
     return { models: r.ok ? lines(r.out) : null, perModelLevels: null, setFlag: null }
   },
-  async pi() {
-    const r = run('pi', ['--list-models'])
-    const help = run('pi', ['--help']).out
-    return { models: r.ok ? lines(r.out) : null, perModelLevels: null, setFlag: effortFlag(help, /--thinking[^\n]*/) }
-  },
-  async junie() {
-    const help = run('junie', ['--help']).out
-    return { models: null, perModelLevels: null, setFlag: effortFlag(help, /--(effort|reasoning|thinking)[^\n]*/) }
-  },
 }
 
 const rows = []

@@ -80,7 +80,7 @@ export function DispatchToggle({
   const subtaskRunner = intent.runner ?? parentRunner
   // The catalog belongs to the runner the SUBTASKS will use, not the parent's (#794 — the rule
   // the thread's Continue and the engine pills already follow). Without it a subtask runner that
-  // DISCOVERS its models — codex, opencode, cursor, junie — showed its static presets, which are
+  // DISCOVERS its models — codex, opencode, cursor — showed its static presets, which are
   // `auto` alone since #784/#794, and the select folds `auto` into its own "same as parent": the
   // picker collapsed to one option for exactly the runners whose models are worth picking.
   // Fetched only when that runner differs from the parent's; `parentModels` already covers the

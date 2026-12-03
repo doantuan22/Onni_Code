@@ -144,10 +144,8 @@ const AGENT_CLIS: Array<{ runner: RunnerId; label: string; icon: string; bin: st
   // must also reach the LAUNCH — see `withResolvedClaudeBin`.
   { runner: 'claude', label: 'Claude CLI', icon: 'claude', bin: 'claude', envBin: () => claudeShellCommand() ?? undefined },
   { runner: 'codex', label: 'Codex CLI', icon: 'codex', bin: 'codex', envBin: () => process.env.ONNI_CODEX_BIN },
-  { runner: 'junie', label: 'Junie CLI', icon: 'junie', bin: 'junie', envBin: () => process.env.ONNI_JUNIE_BIN },
   { runner: 'opencode', label: 'OpenCode', icon: 'opencode', bin: 'opencode', envBin: () => process.env.ONNI_OPENCODE_BIN },
   { runner: 'cursor', label: 'Cursor Agent', icon: 'cursor', bin: 'agent', envBin: () => process.env.ONNI_CURSOR_AGENT_BIN },
-  { runner: 'pi', label: 'pi CLI', icon: 'pi', bin: 'pi', envBin: () => process.env.ONNI_PI_BIN },
   { runner: 'copilot', label: 'Copilot CLI', icon: 'copilot', bin: 'copilot', envBin: () => process.env.ONNI_COPILOT_BIN },
   { runner: 'cline', label: 'Cline CLI', icon: 'cline', bin: 'cline', envBin: () => process.env.ONNI_CLINE_BIN },
   { runner: 'antigravity', label: 'Antigravity CLI', icon: 'antigravity', bin: 'agy', envBin: () => process.env.ONNI_ANTIGRAVITY_BIN },

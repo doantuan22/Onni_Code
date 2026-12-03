@@ -89,30 +89,6 @@ describe('deferred start API', () => {
     expect(AutomationStore.open(join(root, '.ai/onni')).list()).toHaveLength(1);
     expect(store.listRuns()).toHaveLength(0);
   });
-  it('schedules Pi through the API and executes its first step without a Claude profile', async () => {
-    vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'absent-claude'));
-    vi.stubEnv('ONNI_DRY_RUN', '1');
-    vi.stubEnv('ONNI_AUTONAME', '0');
-    execFileSync('git', ['init', '-q', '-b', 'main', root]);
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '--allow-empty', '-qm', 'base'], { cwd: root });
-    const manager = new RunManager(store, root);
-    try {
-      const api = createApp({ repoRoot: root, store, manager, version: 'test' });
-      const input = { ...body, task: { ...body.task, runner: 'pi', worktree: false } };
-      const preview = await (await apiRequest(api, '/api/v1/deferred-start/preview', json(input))).json() as { available: boolean; previewRevision: string };
-      expect(preview.available).toBe(true);
-      const created = await apiRequest(api, '/api/v1/deferred-start', json({ ...input, previewRevision: preview.previewRevision, idempotencyKey: randomUUID() }));
-      expect(created.status).toBe(201);
-      const { scheduled } = await created.json() as { scheduled: { id: string } };
-      expect(store.listRuns()).toHaveLength(0);
-      const started = await apiRequest(api, `/api/v1/automations/${scheduled.id}/run?expectedRevision=1`, { method: 'POST' });
-      expect(started.status).toBe(202);
-      await vi.waitFor(() => expect(store.listRuns()[0]?.steps[0]?.tokensUsed).toBeGreaterThan(0), { timeout: 10_000 });
-      expect(store.listRuns()[0]?.steps[0]?.profileId).toBe('default');
-      manager.cancel(store.listRuns()[0]!.id);
-      await vi.waitFor(() => expect(manager.isActive(store.listRuns()[0]!.id)).toBe(false), { timeout: 10_000 });
-    } finally { manager.dispose(); }
-  }, 20_000);
   it('rejects stale previews, direct attachment scheduling and malformed bodies', async () => {
     const response = await apiRequest(app(), '/api/v1/deferred-start', json({ ...body, previewRevision: 'stale', idempotencyKey: randomUUID() }));
     expect(response.status).toBe(409);

@@ -22,8 +22,6 @@ export const RUNNER_CAPABILITIES: Record<Runner, { canManage: boolean; manageRea
   codex: { canManage: true },
   opencode: { canManage: true },
   cursor: { canManage: true },
-  pi: { canManage: true },
-  junie: { canManage: true },
   copilot: { canManage: true },
   cline: {
     canManage: false,

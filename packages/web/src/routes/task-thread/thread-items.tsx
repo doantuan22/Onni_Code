@@ -379,10 +379,8 @@ export function NoteLine({ note }: { note: ThreadNote }) {
 const PROVIDER_LABEL: Record<ThreadProviderAuthRequired['provider'], string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  junie: 'Junie',
   opencode: 'OpenCode',
   cursor: 'Cursor',
-  pi: 'pi',
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',

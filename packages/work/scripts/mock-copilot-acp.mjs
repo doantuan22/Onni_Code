@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * An offline stand-in for `copilot --acp`, so `ONNI_DRY_RUN=1` never reaches GitHub — the same role
- * `mock-claude.mjs` and `mock-pi-rpc.mjs` play for their runners.
+ * `mock-claude.mjs` plays for its runner.
  *
  * It speaks the frames the real CLI speaks, taken from the same source as the golden fixtures
  * (`src/core/__fixtures__/copilot/README.md`; verification record

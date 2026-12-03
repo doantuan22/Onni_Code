@@ -159,16 +159,14 @@ describe('per-agent translation', () => {
     });
   });
 
-  it('cursor and pi have no launch-time channel', () => {
-    expect(['claude', 'claude-cli', 'codex', 'opencode', 'junie', 'copilot'].filter(supportsPrivateMcp)).toEqual([
+  it('cursor has no launch-time channel', () => {
+    expect(['claude', 'claude-cli', 'codex', 'opencode', 'copilot'].filter(supportsPrivateMcp)).toEqual([
       'claude',
       'codex',
       'opencode',
-      'junie',
       'copilot',
     ]);
     expect(supportsPrivateMcp('cursor')).toBe(false);
-    expect(supportsPrivateMcp('pi')).toBe(false);
   });
 });
 
@@ -181,7 +179,7 @@ describe('the onni.private.mcp catalog file', () => {
   afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
   it('is listed for every agent that can take it', () => {
-    expect(findConfigFile('onni.private.mcp')?.runners).toEqual(['claude', 'codex', 'opencode', 'junie', 'copilot']);
+    expect(findConfigFile('onni.private.mcp')?.runners).toEqual(['claude', 'codex', 'opencode', 'copilot']);
   });
 
   it('is written 0600 and is git-ignored even when a .mcp.json is committed', async () => {

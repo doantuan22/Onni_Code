@@ -248,7 +248,6 @@ const backendNames: Record<string, string> = {
   codex: 'Codex',
   opencode: 'OpenCode',
   cursor: 'Cursor',
-  pi: 'Pi',
   unknown: 'Unknown backend',
   mixed: 'Mixed backends',
 }

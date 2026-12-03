@@ -26,18 +26,8 @@ vi.mock('../core/claude-bin.ts', async (importOriginal) => ({
   resolveClaudeBin: () => process.env.ONNI_CLAUDE_BIN ?? 'claude',
 }));
 
-// Junie has no read-only auth-status command, so `ProviderAuthService` probes it through a real
-// ACP session instead of `runCommand`. Left unmocked, every status probe in this suite spawned a
-// real `junie` process — authenticating against JetBrains for real on a machine that has it
-// installed and logged in (#M3 review). Every test here expects junie 'connected', so a constant
-// stub matches every case.
-vi.mock('../core/junie-auth-probe.ts', () => ({
-  probeJunieAuthentication: vi.fn(async () => ({ connected: true })),
-}));
-
-/** One status command per provider — the size of a full probe round. Junie is probed through
- *  `probeJunieAuthentication` (mocked above), never `runCommand`, so it is not counted. */
-const PROBE_ROUND = PROVIDER_IDS.filter((provider) => provider !== 'junie').length;
+/** One status command per provider — the size of a full probe round. */
+const PROBE_ROUND = PROVIDER_IDS.length;
 
 const CONNECTED_OUTPUT: Record<ProviderId, string> = {
   claude: '{"loggedIn":true}',
@@ -52,11 +42,6 @@ const CONNECTED_OUTPUT: Record<ProviderId, string> = {
     isAuthenticated: true,
     userInfo: { email: 'dev@example.com' },
   }),
-  pi: 'provider  model  context  max-out  thinking  images\nanthropic  claude  200K  64K  yes  yes',
-  // junie never reaches `runCommand`/`parse` at all — `probe()` special-cases it onto
-  // `probeJunieAuthentication` (mocked above), so this value is only here to satisfy
-  // `Record<ProviderId, string>` and is never read.
-  junie: 'Junie version: 26.9.22 (3419.7)',
   // Copilot's probe drives its ACP server, so its "connected" evidence is the `session/new`
   // answer (`.ai/runs/2026-09-27-copilot-cli-runner/copilot-acp-notes.md`).
   copilot: '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"3f1b6f2e-0000-4000-8000-1f2e3d4c5b6a"}}',
@@ -76,8 +61,6 @@ const DISCONNECTED_OUTPUT: Record<ProviderId, string> = {
     status: 'unauthenticated',
     isAuthenticated: false,
   }),
-  pi: 'No models available. Use /login to authenticate.',
-  junie: 'Junie version: 26.9.22 (3419.7)',
   copilot: '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required"}}',
   cline: '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required"}}',
   // `agy models` that exits cleanly with no models: there is no usable login.
@@ -85,7 +68,7 @@ const DISCONNECTED_OUTPUT: Record<ProviderId, string> = {
 };
 
 const providerForExecutable = (executable: string): ProviderId => {
-  if (executable === 'claude' || executable === 'codex' || executable === 'opencode' || executable === 'pi' || executable === 'junie' || executable === 'copilot' || executable === 'cline') return executable;
+  if (executable === 'claude' || executable === 'codex' || executable === 'opencode' || executable === 'copilot' || executable === 'cline') return executable;
   // `resolveCursorAgentBin` prefers `cursor-agent` (on PATH or `~/.local/bin`) when the host has
   // Cursor installed (#1503), so match it too or the suite fails only on such machines.
   if (executable === 'agent' || basename(executable) === 'cursor-agent') return 'cursor';
@@ -219,8 +202,6 @@ describe('workspace provider API', () => {
           enabled: true,
         },
         { provider: 'cursor', status: 'connected', enabled: true },
-        { provider: 'pi', status: 'connected', enabled: true },
-        { provider: 'junie', status: 'connected', enabled: true },
         { provider: 'copilot', status: 'connected', enabled: true },
         { provider: 'cline', status: 'connected', enabled: true },
         { provider: 'antigravity', status: 'connected', enabled: true },
@@ -231,7 +212,7 @@ describe('workspace provider API', () => {
   it('GET /api/v1/providers/status skips probes and provider preferences under the explicit model lock', async () => {
     process.env.ONNI_AGENT_MODELS_LOCKED = '1';
     const runCommand = vi.fn<RunProviderCommand>();
-    const workspaceConfig = memoryWorkspaceConfig(['claude', 'codex', 'opencode', 'cursor', 'pi', 'copilot']);
+    const workspaceConfig = memoryWorkspaceConfig(['claude', 'codex', 'opencode', 'cursor', 'copilot']);
     const response = await apiRequest(app({
       providerAuth: service({}, runCommand),
       workspaceConfig,
@@ -244,8 +225,6 @@ describe('workspace provider API', () => {
         { provider: 'codex', status: 'connected', enabled: true },
         { provider: 'opencode', status: 'connected', enabled: true },
         { provider: 'cursor', status: 'connected', enabled: true },
-        { provider: 'pi', status: 'connected', enabled: true },
-        { provider: 'junie', status: 'connected', enabled: true },
         { provider: 'copilot', status: 'connected', enabled: true },
         { provider: 'cline', status: 'connected', enabled: true },
         { provider: 'antigravity', status: 'connected', enabled: true },
@@ -842,7 +821,7 @@ describe('workspace provider API', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'provider must be claude, codex, opencode, cursor, pi, or copilot' });
+    expect(await response.json()).toEqual({ error: 'provider must be claude, codex, opencode, cursor, or copilot' });
   });
 
   it('never places request-controlled text in the opened command', async () => {

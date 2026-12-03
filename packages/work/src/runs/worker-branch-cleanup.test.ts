@@ -17,7 +17,7 @@ const git = async (cwd: string, ...args: string[]) =>
 const ROOT = '10000000-0000-4000-8000-000000000000';
 const WORKER = '20000000-0000-4000-8000-000000000000';
 const OTHER = '30000000-0000-4000-8000-000000000000';
-const ROSTER = rosterSchema.parse({ manager: { runner: 'claude' }, workers: [{ runner: 'pi' }] });
+const ROSTER = rosterSchema.parse({ manager: { runner: 'claude' }, workers: [{ runner: 'opencode' }] });
 const ACCEPT = { decision: 'accept' as const, note: 'checked', at: 'now' };
 
 describe('cleanupWorkerBranches (real git)', () => {

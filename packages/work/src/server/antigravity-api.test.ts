@@ -79,7 +79,7 @@ describe('antigravity through the API (dry-run)', () => {
     manager: { runner: 'claude', model: 'opus' },
     workers: [
       { runner: 'antigravity', model: 'mock-fast', role: 'cheap file edits', maxConcurrent: 2 },
-      { runner: 'pi', role: 'docs' },
+      { runner: 'opencode', role: 'docs' },
     ],
   };
   const startManager = async (extra: Record<string, unknown> = {}) => {
@@ -143,12 +143,12 @@ describe('antigravity through the API (dry-run)', () => {
   }, 90_000);
 
   it('the allowlist is enforced on the server: antigravity is refused when the roster does not list it', async () => {
-    const root = await startManager({ roster: { manager: { runner: 'claude', model: 'opus' }, workers: [{ runner: 'pi', role: 'docs' }] } });
+    const root = await startManager({ roster: { manager: { runner: 'claude', model: 'opus' }, workers: [{ runner: 'opencode', role: 'docs' }] } });
     const res = await call(`/runs/${root.id}/dispatch`, { objective: 'sneak in', backend: 'antigravity', title: 'sneak' });
     expect(res.status).toBe(409);
     const refusal = ((await res.json()) as { error: string }).error;
     expect(refusal).toContain('antigravity is not an allowed worker');
-    expect(refusal).toContain('pi — docs');
+    expect(refusal).toContain('opencode — docs');
     expect(store.listRuns().filter((r) => r.dispatch?.parentRunId === root.id)).toHaveLength(0);
   }, 60_000);
 

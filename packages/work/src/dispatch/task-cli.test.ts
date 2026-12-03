@@ -177,13 +177,13 @@ describe('onni task', () => {
       { id: 'run-1', title: 'Manager', status: 'running' },
       { id: 'worker-1', title: 'API', status: 'queued', dispatch: { ...dispatch, workerKey: 'codex:standard' } },
       { id: 'worker-2', title: 'UI', status: 'failed', autoResumeAt, dispatch: { ...dispatch, workerKey: 'codex:heavy' } },
-      { id: 'worker-3', title: 'Docs', status: 'failed', autoResumeAt, autoResumeReason: 'transient', dispatch: { ...dispatch, workerKey: 'pi:' } },
+      { id: 'worker-3', title: 'Docs', status: 'failed', autoResumeAt, autoResumeReason: 'transient', dispatch: { ...dispatch, workerKey: 'opencode:' } },
     ] });
     expect(await runTaskCommand(['list'], env, h.io)).toBe(0);
     expect(h.out.slice(1)).toEqual([
       '  worker-1  queued  API  (codex:standard)',
       `  worker-2  failed (usage limit until ${autoResumeAt})  UI  (codex:heavy)`,
-      '  worker-3  failed  Docs  (pi)',
+      '  worker-3  failed  Docs  (opencode)',
     ]);
   });
 
@@ -195,12 +195,12 @@ describe('onni task', () => {
 
   it('reads and updates the live roster from the latest server state', async () => {
     const initial = { manager: { runner: 'claude' }, workers: [{ runner: 'codex', role: 'existing', maxConcurrent: 1 }] };
-    const added = { manager: initial.manager, workers: [...initial.workers, { runner: 'pi', model: 'fast', role: 'docs', tier: 'light', kinds: ['explore'], maxConcurrent: 2 }] };
+    const added = { manager: initial.manager, workers: [...initial.workers, { runner: 'opencode', model: 'fast', role: 'docs', tier: 'light', kinds: ['explore'], maxConcurrent: 2 }] };
     const h = sequence([
       { status: 200, body: { roster: initial } },
       { status: 200, body: { roster: added } },
     ]);
-    expect(await runTaskCommand(['roster', 'add', 'pi:fast', '--role', 'docs', '--tier', 'light', '--kinds', 'explore', '--concurrent', '2'], env, h.io)).toBe(0);
+    expect(await runTaskCommand(['roster', 'add', 'opencode:fast', '--role', 'docs', '--tier', 'light', '--kinds', 'explore', '--concurrent', '2'], env, h.io)).toBe(0);
     expect(h.calls.map((call) => [call.init?.method ?? 'GET', call.url])).toEqual([
       ['GET', 'http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/roster'],
       ['PATCH', 'http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/roster'],
@@ -226,7 +226,7 @@ describe('onni task', () => {
   });
 
   it('removes from the fetched roster and explains invalid or conflicting updates', async () => {
-    const roster = { manager: { runner: 'claude' }, workers: [{ runner: 'codex', maxConcurrent: 1 }, { runner: 'pi', maxConcurrent: 1 }] };
+    const roster = { manager: { runner: 'claude' }, workers: [{ runner: 'codex', maxConcurrent: 1 }, { runner: 'opencode', maxConcurrent: 1 }] };
     const h = sequence([
       { status: 200, body: { roster } },
       { status: 200, body: { roster: { ...roster, workers: [roster.workers[1]] } } },
@@ -238,13 +238,13 @@ describe('onni task', () => {
       { status: 200, body: { roster } },
       { status: 409, body: { error: 'provider unavailable' } },
     ]);
-    expect(await runTaskCommand(['roster', 'add', 'pi'], env, conflict.io)).toBe(1);
+    expect(await runTaskCommand(['roster', 'add', 'opencode'], env, conflict.io)).toBe(1);
     expect(conflict.err[0]).toContain('roster add refused (conflict) — provider unavailable');
     const invalid = sequence([
       { status: 200, body: { roster } },
       { status: 400, body: { error: 'bad worker entry' } },
     ]);
-    expect(await runTaskCommand(['roster', 'add', 'pi'], env, invalid.io)).toBe(1);
+    expect(await runTaskCommand(['roster', 'add', 'opencode'], env, invalid.io)).toBe(1);
     expect(invalid.err[0]).toContain('roster add refused (invalid roster) — bad worker entry');
 
     const single = harness({ status: 200, body: { roster: { manager: roster.manager, workers: [roster.workers[0]] } } });
@@ -465,9 +465,9 @@ describe('onni task', () => {
     expect(JSON.parse(String(h.calls[0]?.init?.body))).toEqual({ target: 'worker-1', instruction: 'Keep the parser streaming' });
     expect(h.out[0]).toContain('replacement replacement-2-full on branch onni/replacement2');
     expect(h.out[0]).toContain('repointed 3 dependents');
-    expect(await runTaskCommand(['redirect', 'worker-1', 'Finish the parser', '--backend', 'pi', '--model', 'test-model'], env, h.io)).toBe(0);
+    expect(await runTaskCommand(['redirect', 'worker-1', 'Finish the parser', '--backend', 'opencode', '--model', 'test-model'], env, h.io)).toBe(0);
     expect(JSON.parse(String(h.calls[1]?.init?.body))).toEqual({
-      target: 'worker-1', instruction: 'Finish the parser', worker: { backend: 'pi', model: 'test-model' },
+      target: 'worker-1', instruction: 'Finish the parser', worker: { backend: 'opencode', model: 'test-model' },
     });
   });
 

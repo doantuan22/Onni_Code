@@ -157,8 +157,6 @@ describe('readAccountIdentity', () => {
 
   it.each([
     ['opencode', 'OpenCode keeps its login outside its config folder, so onni cannot read it.'],
-    ['pi', 'onni does not yet read Pi account details from its config folder.'],
-    ['junie', 'onni does not yet read Junie account details from its config folder.'],
     ['copilot', 'onni does not yet read Copilot account details from its config folder.'],
   ] as const)('%s gets its own unsupported-provider reason without a CLI read', async (provider, reason) => {
     const identity = await readAccountIdentity(provider, home);

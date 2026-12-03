@@ -36,14 +36,6 @@ import type { ProviderId } from './provider-auth.ts';
  * - **cursor** → `CURSOR_CONFIG_DIR` exists and is honoured for the default profile's home
  *   (`paths.ts`), but a second-account carry through it is unverified against a real Cursor
  *   login the way Claude's was. `null` until that is confirmed rather than assumed.
- * - **pi** → nothing documented. pi ships no per-user home variable of its own, so — exactly like
- *   OpenCode — a second account cannot be carried without silently billing the wrong one. `null`
- *   until pi documents a single home variable that moves credentials as well as config.
- * - **junie** → nothing documented. Its shim's `JUNIE_DATA` relocates only the installed BINARY
- *   versions directory (`~/.local/share/junie`); the actual per-user state — `secure_credentials.json`,
- *   `config.json`, `sessions/` — lives under `~/.junie` with no override var in `junie --help`
- *   (`--config-location`/`--cache-dir` add or redirect narrower pieces, not the whole home). `null`
- *   until junie documents one, same rule as OpenCode/pi.
  * - **copilot** → `COPILOT_HOME` moves config and state, but whether it also moves the stored
  *   login has not been tested, and Copilot reads `COPILOT_GITHUB_TOKEN` / `GH_TOKEN` /
  *   `GITHUB_TOKEN` ahead of any stored credential regardless. `null` until a test proves one
@@ -55,8 +47,6 @@ export const PROFILE_ENV_VAR: Record<ProviderId, string | null> = {
   codex: 'CODEX_HOME',
   opencode: null,
   cursor: null,
-  pi: null,
-  junie: null,
   copilot: null,
   // Cline's `--config <dir>` / `--data-dir <dir>` move its state, but whether they also move the
   // stored login (`providers.json`) was not tested, so no single variable is claimed — being wrong
@@ -117,12 +107,7 @@ const PROFILE_DIR_MARKERS: Record<ProviderId, readonly string[]> = {
   codex: ['auth.json', 'config.toml'],
   opencode: [],
   cursor: ['cli-config.json'],
-  // pi cannot carry profiles (`PROFILE_ENV_VAR.pi === null`), so nothing ever probes a pi
-  // profile dir; the entry exists to keep this table exhaustive over `ProviderId`.
-  pi: [],
-  // junie cannot carry profiles either (`PROFILE_ENV_VAR.junie === null`) — same reason.
-  junie: [],
-  // Same for copilot (`PROFILE_ENV_VAR.copilot === null`).
+  // copilot cannot carry profiles (`PROFILE_ENV_VAR.copilot === null`).
   copilot: [],
   // And cline (`PROFILE_ENV_VAR.cline === null`).
   cline: [],

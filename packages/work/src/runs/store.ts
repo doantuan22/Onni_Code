@@ -23,6 +23,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { MAX_RUN_EVENT_LINE_BYTES, readBoundedNdjsonLines, truncatedRunEvent } from './ndjson.ts';
+import { retireRunnerRecord } from './retired-runners.ts';
 
 export const SAFE_RUN_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -206,7 +207,7 @@ export type RunPrRef = z.infer<typeof prRefSchema>;
 
 /** Exported for `./run-index.ts`, the read-only reader of the same file. Nothing else should
  *  parse `runs.json` — see `reconcileLoadedRun` for why a second parser is a correctness risk. */
-export const runRecordSchema = z.object({
+const storedRunSchema = z.object({
   id: safeRunIdSchema,
   /** Survey 2026-11-21 B §4: last event append was live-only; recovery cannot replay the gap. */
   historyLiveOnly: z.boolean().optional(),
@@ -568,6 +569,9 @@ export const runRecordSchema = z.object({
     .optional()
     .catch(undefined),
 });
+
+/** Records naming a removed backend are normalised first (`./retired-runners.ts`). */
+export const runRecordSchema = z.preprocess(retireRunnerRecord, storedRunSchema);
 
 export type StepState = z.infer<typeof stepStateSchema>;
 export type QueuedMessage = z.infer<typeof queuedMessageSchema>;

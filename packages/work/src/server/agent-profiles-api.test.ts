@@ -21,15 +21,6 @@ vi.mock('../core/claude-bin.ts', async (importOriginal) => ({
   resolveClaudeBin: () => process.env.ONNI_CLAUDE_BIN ?? 'claude',
 }));
 
-// Junie has no read-only auth-status command, so `ProviderAuthService` probes it through a real
-// ACP session instead of `runCommand`. Left unmocked, every status probe in this suite spawned a
-// real `junie` process — on a machine with Junie installed and logged in, that handshake is slow
-// enough to blow past `vi.waitFor`'s default timeout before the boot warm-up settles (#M3 review,
-// same bug as providers-api.test.ts / provider-auth-runtime.test.ts / provider-action-gating.test.ts).
-vi.mock('../core/junie-auth-probe.ts', () => ({
-  probeJunieAuthentication: vi.fn(async () => ({ connected: true })),
-}));
-
 /**
  * `/api/v1/workspace/agent-profiles` (spec 2026-07-29-agent-profiles): extra config dirs for a
  * second login of the same agent CLI.
@@ -131,7 +122,7 @@ describe('agent profiles API', () => {
       const body = await list();
       expect(body.editable).toBe(true);
       expect(body.profiles.every((p) => p.isDefault)).toBe(true);
-      expect(body.profiles.map((p) => p.provider)).toEqual(['claude', 'codex', 'opencode', 'cursor', 'pi', 'junie', 'copilot', 'cline', 'antigravity']);
+      expect(body.profiles.map((p) => p.provider)).toEqual(['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity']);
       expect(body.profiles.every((p) => p.id === 'default')).toBe(true);
     });
 

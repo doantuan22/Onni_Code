@@ -76,7 +76,7 @@ export interface ThreadAsk {
 export interface ThreadProviderAuthRequired {
   kind: 'provider-auth-required'
   id: string
-  provider: 'claude' | 'codex' | 'junie' | 'opencode' | 'cursor' | 'pi' | 'copilot' | 'cline' | 'antigravity'
+  provider: 'claude' | 'codex' | 'opencode' | 'cursor' | 'copilot' | 'cline' | 'antigravity'
   authFailureId: string
   /** The named agent account the rejection came from; absent for the default login. */
   profileId?: string
@@ -248,10 +248,8 @@ function providerId(value: unknown): ThreadProviderAuthRequired['provider'] | un
   return (
     value === 'claude' ||
     value === 'codex' ||
-    value === 'junie' ||
     value === 'opencode' ||
     value === 'cursor' ||
-    value === 'pi' ||
     value === 'copilot' ||
     value === 'cline' ||
     value === 'antigravity'

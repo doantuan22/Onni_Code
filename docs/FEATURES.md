@@ -96,13 +96,13 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 
 | Chức năng | Mô tả ngắn | Nơi trong code | Cách dùng | Trạng thái | Căn cứ |
 | --- | --- | --- | --- | --- | --- |
-| 9 backend | claude, codex, opencode, cursor, pi, junie, copilot, cline, antigravity | `packages/contract/src/health.ts:4` | UI chọn backend | ĐÃ XÁC MINH | `core/runner-factory.test.ts` pass |
+| 7 backend | claude, codex, opencode, cursor, copilot, cline, antigravity | `packages/contract/src/health.ts:4` | UI chọn backend | ĐÃ XÁC MINH | `core/runner-factory.test.ts` pass |
 | Seam `AgentRunner`/`AgentSession` | contract cho runner mới | `packages/work/src/core/agent-runner.ts:211,230` · `AGENT_PROTOCOL.md` | code | ĐÃ XÁC MINH | `core/ui-parity.test.ts` pass |
 | Event v1 (11 kiểu) | protocol nội bộ runner | `core/agent-runner.ts:161` | tự động | ĐÃ XÁC MINH | golden fixture `workflows/run-graph` tests pass |
 | Event v2 `UiEvent` | protocol ra cockpit | `core/ui-events.ts:392` | WS/SSE | ĐÃ XÁC MINH | `core/ui-events.test.ts` pass |
 | stdio stream-json | Claude `claude-cli-runner.ts:100`, Cursor `cursor-agent-runner.ts:147` | spawn + parse JSONL | UI/CLI | ĐÃ XÁC MINH | `claude-cli-runner.test.ts`, `cursor-agent-runner.test.ts` pass (1 fail còn lại của file = "exits 143", tín hiệu POSIX, máy này không có) |
-| JSON-RPC 2 over stdio | Codex `codex-app-server-runner.ts:70`, Pi `pi-runner.ts:39` | `codex-app-server-transport.ts:44` | UI/CLI | ĐÃ XÁC MINH | `codex-app-server-runner.test.ts`, `pi-runner.test.ts` pass (1 fail = "exits 143", POSIX signal) |
-| ACP | Junie `junie-runner.ts:74`, Copilot `copilot-acp-runner.ts:65` | `acp-client.ts:52` · `junie-acp-transport.ts:72` | UI/CLI | ĐÃ XÁC MINH | `acp-client.test.ts`, `junie-acp-transport.windows.test.ts` pass |
+| JSON-RPC 2 over stdio | Codex `codex-app-server-runner.ts:70` | `codex-app-server-transport.ts:44` | UI/CLI | ĐÃ XÁC MINH | `codex-app-server-runner.test.ts` pass (1 fail = "exits 143", POSIX signal) |
+| ACP | Copilot `copilot-acp-runner.ts:65` | `acp-client.ts:52` | UI/CLI | ĐÃ XÁC MINH | `acp-client.test.ts` pass |
 | HTTP + SSE | Opencode `opencode-server-runner.ts:96` | `opencode-http.ts:53` | UI/CLI | ĐÃ XÁC MINH | `opencode-server-runner.test.ts` pass |
 | Model catalog per-backend | `core/<backend>-model-catalog.ts`, gộp ở `runner-model-catalog.ts:42` | `agent-config/models.ts:38` | UI `/settings` · API `/models` | ĐÃ XÁC MINH | `models.test.ts`, `runner-model-catalog.test.ts`, `models-api.test.ts` pass |
 | Khoá model | `ONNI_AGENT_MODELS_LOCKED=1` hoặc `modelsLocked` → từ chối model ngoài danh sách | `core/agent-model-policy.ts:7,19,41` · `server.ts:4669,5006,6045,7101` | config | ĐÃ XÁC MINH | `core/agent-model-policy.test.ts` pass |
@@ -300,7 +300,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | 3 cột / 12 tab / 80 ký tự / 50 layout | `workspace-layouts.ts:21-24,53` | bố cục | **không** |
 | 100 000 ký tự / 16 surface | `runs/drafts.ts:18,25` | draft | **không** |
 | 200 KB / 20 000 / 8 MiB / 512 KB | `server/git-changes.ts:75,489,497,568` | patch, tree, repo scan, file | **không** |
-| 30 phút mỗi turn | `claude-cli-runner.ts:40` · `copilot-acp-runner.ts:34` · `pi-runner.ts:22` · `cursor-agent-runner.ts:81` | `DEFAULT_RUN_TIMEOUT_MS` | env per-runner |
+| 30 phút mỗi turn | `claude-cli-runner.ts:40` · `copilot-acp-runner.ts:34` · `cursor-agent-runner.ts:81` | `DEFAULT_RUN_TIMEOUT_MS` | env per-runner |
 | 30 s / 5 s / 10 phút | `opencode-server-runner.ts:45,67,75` | boot, poll, idle | **không** |
 | 4 | `core/codex-usage-probe.ts:15` | probe song song | **không** |
 | 1–5 bước, 60 s, model `sonnet` | `workflows/planner.ts:19,21,56,69` | planner | **không** |

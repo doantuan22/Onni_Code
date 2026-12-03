@@ -116,7 +116,7 @@ import { AppSelect } from '@/components/ui/app-select'
  * a node without its `measured` size is hidden until React Flow measures it again.
  */
 
-const RUNNERS = ['claude', 'codex', 'opencode', 'cursor', 'pi'] as const
+const RUNNERS = ['claude', 'codex', 'opencode', 'cursor'] as const
 const DRAG_MIME = 'application/x-onni-node'
 
 type FlowNodeData = {

@@ -56,9 +56,9 @@ describe('manager message and cancellation controls', () => {
     vi.spyOn(manager as unknown as { pump: () => Promise<void> }, 'pump').mockResolvedValue();
     const updated = manager.updateRosterFromUser(managerRunId, {
       manager: { runner: 'claude' },
-      workers: [{ runner: 'pi', role: 'new worker', maxConcurrent: 2 }],
+      workers: [{ runner: 'opencode', role: 'new worker', maxConcurrent: 2 }],
     });
-    expect(updated).toMatchObject({ roster: { manager: { runner: 'claude' }, workers: [{ runner: 'pi' }] } });
+    expect(updated).toMatchObject({ roster: { manager: { runner: 'claude' }, workers: [{ runner: 'opencode' }] } });
     expect(store.getRun(managerRunId)?.queuedMessages?.at(-1)?.text).toContain('worker roster updated by user');
     expect(store.readEvents(managerRunId).some((event) => event.type === 'roster-change')).toBe(true);
     expect(readFileSync(join(root, '.ai', 'onni', 'dispatch', managerRunId, 'ledger.jsonl'), 'utf8')).toContain('roster-change');
@@ -77,10 +77,10 @@ describe('manager message and cancellation controls', () => {
     expect(store.getRun(managerRunId)?.dispatch?.pendingAsk?.questions).toEqual(['May I proceed?']);
     manager.updateRosterFromUser(managerRunId, {
       manager: { runner: 'claude' },
-      workers: [{ runner: 'pi', role: 'new parser worker', maxConcurrent: 1 }],
+      workers: [{ runner: 'opencode', role: 'new parser worker', maxConcurrent: 1 }],
     });
     expect(sendMessage).toHaveBeenCalledWith(expect.arrayContaining([
-      expect.objectContaining({ type: 'text', text: expect.stringContaining('added pi:') }),
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('added opencode:') }),
     ]));
     expect(store.getRun(managerRunId)?.dispatch?.pendingAsk?.questions).toEqual(['May I proceed?']);
     expect(store.readEvents(managerRunId).some((event) => event.type === 'user-message')).toBe(false);
@@ -93,7 +93,7 @@ describe('manager message and cancellation controls', () => {
     const pump = vi.spyOn(seam, 'pump').mockResolvedValue();
 
     manager.updateRosterFromManager(managerRunId, {
-      workers: [{ runner: 'pi', role: 'updated', maxConcurrent: 1 }],
+      workers: [{ runner: 'opencode', role: 'updated', maxConcurrent: 1 }],
     });
 
     expect(sendMessage).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe('manager message and cancellation controls', () => {
     try {
       expect(disabled.updateRosterFromUser(managerRunId, {
         manager: { runner: 'claude' },
-        workers: [{ runner: 'pi', role: 'new worker', maxConcurrent: 1 }],
+        workers: [{ runner: 'opencode', role: 'new worker', maxConcurrent: 1 }],
       })).toMatchObject({ denied: expect.stringContaining('dispatch is disabled'), status: 409 });
       expect(store.getRun(managerRunId)?.roster?.workers[0]?.runner).toBe('codex');
     } finally {
@@ -132,9 +132,9 @@ describe('manager message and cancellation controls', () => {
   it('lets the manager change workers only and records the actor', () => {
     vi.spyOn(manager as unknown as { pump: () => Promise<void> }, 'pump').mockResolvedValue();
     const updated = manager.updateRosterFromManager(managerRunId, {
-      workers: [{ runner: 'pi', role: 'updated', maxConcurrent: 1 }],
+      workers: [{ runner: 'opencode', role: 'updated', maxConcurrent: 1 }],
     });
-    expect(updated).toMatchObject({ roster: { manager: { runner: 'claude' }, workers: [{ runner: 'pi', role: 'updated' }] } });
+    expect(updated).toMatchObject({ roster: { manager: { runner: 'claude' }, workers: [{ runner: 'opencode', role: 'updated' }] } });
     expect(store.getRun(managerRunId)?.managerFullAccess).toBeUndefined();
     expect(store.getRun(managerRunId)?.limits).toBeUndefined();
     expect(readFileSync(join(root, '.ai', 'onni', 'dispatch', managerRunId, 'ledger.jsonl'), 'utf8')).toContain('"by":"manager"');
@@ -142,7 +142,7 @@ describe('manager message and cancellation controls', () => {
 
   it('refuses a user roster update that changes the manager identity', () => {
     expect(manager.updateRosterFromUser(managerRunId, {
-      manager: { runner: 'pi' },
+      manager: { runner: 'opencode' },
       workers: [{ runner: 'codex', role: 'worker', maxConcurrent: 1 }],
     })).toMatchObject({ status: 409, denied: 'the manager backend and model cannot be changed' });
     expect(store.getRun(managerRunId)?.roster?.manager.runner).toBe('claude');
@@ -174,7 +174,7 @@ describe('manager message and cancellation controls', () => {
     expect(manager.updateRosterFromUser(managerRunId, {
       manager: { runner: 'claude' },
       mode: 'one-and-one',
-      workers: [{ runner: 'pi', role: 'replacement', maxConcurrent: 1 }],
+      workers: [{ runner: 'opencode', role: 'replacement', maxConcurrent: 1 }],
     })).toMatchObject({ status: 409, denied: expect.stringContaining('worker cannot be replaced') });
     expect(store.getRun(managerRunId)?.roster).toMatchObject({ mode: 'one-and-one', workers: [{ runner: 'codex' }] });
   });
@@ -225,8 +225,8 @@ describe('manager message and cancellation controls', () => {
   });
 
   it.each([
-    ['claude', 'steer'], ['codex', 'steer'], ['opencode', 'steer'], ['pi', 'steer'],
-    ['junie', 'ordered-queue'], ['cline', 'ordered-queue'], ['copilot', 'ordered-queue'],
+    ['claude', 'steer'], ['codex', 'steer'], ['opencode', 'steer'],
+    ['cline', 'ordered-queue'], ['copilot', 'ordered-queue'],
     ['cursor', 'unsupported'], ['antigravity', 'unsupported'],
   ] as const)('maps %s to %s capability', (backend, capability) => {
     const worker = queuedWorker(backend);
@@ -342,7 +342,7 @@ describe('manager message and cancellation controls', () => {
     const root = store.getRun(managerRunId)!;
     store.updateRun(managerRunId, { roster: { ...root.roster!, workers: [
       { runner: 'codex', role: 'parser', maxConcurrent: 1 },
-      { runner: 'pi', model: 'test-model', role: 'parser fallback', maxConcurrent: 1 },
+      { runner: 'opencode', model: 'test-model', role: 'parser fallback', maxConcurrent: 1 },
     ] } });
     const order: DispatchOrderSnapshot = {
       title: 'parser', objective: 'Implement the parser', kind: 'implement', scope: 'src/parser.ts',
@@ -360,10 +360,10 @@ describe('manager message and cancellation controls', () => {
     seam.blockOrphanedDependents();
     expect(store.getRun(dependent.id)?.status).toBe('queued');
 
-    const input = { target: source.id, instruction: 'Finish the parser', worker: { backend: 'pi', model: 'test-model' } } as const;
+    const input = { target: source.id, instruction: 'Finish the parser', worker: { backend: 'opencode', model: 'test-model' } } as const;
     const unavailable = await manager.redirectFor(managerRunId, { ...input, worker: { backend: 'codex' } });
     expect(unavailable).toMatchObject({ status: 409, denied: expect.stringContaining('different backend') });
-    const held = store.createRun({ title: 'other', task: 'other', workflow: 'quick-task', runner: 'pi', steps: [] });
+    const held = store.createRun({ title: 'other', task: 'other', workflow: 'quick-task', runner: 'opencode', steps: [] });
     store.updateRun(held.id, { status: 'failed', failureClass: 'usage_limit', autoResumeAt: reset });
     expect(await manager.redirectFor(managerRunId, input)).toMatchObject({ status: 409, denied: expect.stringContaining('also waiting') });
     store.updateRun(held.id, { autoResumeAt: undefined });
@@ -385,7 +385,7 @@ describe('manager message and cancellation controls', () => {
     expect(manager.accountHolds().deadline).toContain('codex:default');
     expect(manager.accountHolds(Date.parse(reset)).deadline).not.toContain('codex:default');
     expect(store.getRun(result.replacement.id)).toMatchObject({
-      runner: 'pi', model: 'test-model', dispatch: { order: { objective: order.objective, scope: order.scope } },
+      runner: 'opencode', model: 'test-model', dispatch: { order: { objective: order.objective, scope: order.scope } },
     });
     expect(store.getRun(result.replacement.id)?.task).toContain('onni/partial');
     expect(store.getRun(dependent.id)?.dispatch?.after).toEqual([result.replacement.id]);

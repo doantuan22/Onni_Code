@@ -65,8 +65,6 @@ const PROVIDERS = {
     { provider: 'codex', status: 'connected', enabled: true },
     { provider: 'opencode', status: 'connected', enabled: true },
     { provider: 'cursor', status: 'connected', enabled: true },
-    { provider: 'pi', status: 'connected', enabled: true },
-    { provider: 'junie', status: 'connected', enabled: true },
   ],
 }
 
@@ -257,7 +255,7 @@ describe('Agent accounts → Defaults for new projects', () => {
     // One agent list on the left, and the selected agent's own picker rows on the right.
     expect(
       [...document.querySelectorAll('[data-slot="accounts-tabs"] [role="tab"]')].map((t) => t.getAttribute('data-provider')),
-    ).toEqual(['claude', 'codex', 'junie', 'opencode', 'cursor', 'pi', 'copilot', 'cline', 'antigravity'])
+    ).toEqual(['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'])
     expect(rows().map((r) => r.getAttribute('data-value'))).toEqual(['claude', 'claude'])
     expect(rows()[1]?.textContent).toContain('~/.claude-klaudiusz')
   })

@@ -1,7 +1,7 @@
 # AGENTS.md — working in this repository
 
 OnniCode is a local cockpit for running and tracking AI coding-agent tasks in one repository.
-You type a task, pick a backend (`claude`, `codex`, `opencode`, `cursor`, `pi`, `junie`,
+You type a task, pick a backend (`claude`, `codex`, `opencode`, `cursor`,
 `copilot`, `cline`, `antigravity`) and a workflow; each task runs in its own git worktree and streams steps, tool calls,
 tokens and diffs live. A Tauri desktop shell wraps the same engine. Everything is local: no
 account, no database, no cloud. State is plain JSON, NDJSON and Markdown under `.ai/onni/` and
@@ -297,6 +297,9 @@ Adding one back needs an owner decision, not a PR.
 - **Server installer.** `onni server-install` / `server-deploy` / `server-uninstall`, the VPS and
   ngrok platform strategies and `ONNI_INSTANCE_ID` are gone. Hosted mode (`ONNI_REMOTE`) stays; the
   user supplies the authenticated front. Existing `~/.onni/server*.json` files are left on disk.
+- **`pi` and `junie` runners.** Their runners, mappers, model catalogs, `ONNI_PI_BIN` /
+  `ONNI_JUNIE_BIN` and fixtures are gone. Saved state naming them is normalised on read
+  (`runs/retired-runners.ts`): finished tasks stay, unfinished ones fail, automations are switched off.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

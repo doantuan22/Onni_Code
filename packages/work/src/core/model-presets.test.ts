@@ -66,8 +66,6 @@ describe('modelConflictsWithRunner', () => {
     // A tier alias carries no vendor shape: it is still Claude's preset, not theirs.
     expect(modelConflictsWithRunner('opus', 'copilot')).toBe(true);
     expect(modelConflictsWithRunner('fable', 'cursor')).toBe(true);
-    // Junie's catalog ids are opaque `v1:…` strings, so a bare vendor id still conflicts there.
-    expect(modelConflictsWithRunner('claude-sonnet-4', 'junie')).toBe(true);
     expect(modelConflictsWithRunner('anthropic/claude-sonnet-5', 'copilot')).toBe(true);
   });
 
@@ -112,7 +110,6 @@ describe('modelNativeToRunner', () => {
 
   it('takes any provider/model on a spanning runner, never a bare id', () => {
     expect(modelNativeToRunner('anthropic/claude-sonnet-5', 'opencode')).toBe(true);
-    expect(modelNativeToRunner('openai/gpt-5.4', 'pi')).toBe(true);
     expect(modelNativeToRunner('my-custom-alias', 'opencode')).toBe(false);
   });
 });

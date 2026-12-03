@@ -230,7 +230,8 @@ function normalize(raw: unknown): NewTaskDraft {
   return {
     text: typeof obj.text === 'string' ? obj.text : '',
     source: isSource(obj.source) ? obj.source : null,
-    runner: typeof obj.runner === 'string' ? (obj.runner as Runner) : null,
+    // A stored backend this build no longer offers reads as "never chosen".
+    runner: RUNNERS.some((known) => known.id === obj.runner) ? (obj.runner as Runner) : null,
     agentProfile: typeof obj.agentProfile === 'string' ? obj.agentProfile : null,
     model: typeof obj.model === 'string' ? obj.model : null,
     worktree: oneAndOne ? false : typeof obj.worktree === 'boolean' ? obj.worktree : null,

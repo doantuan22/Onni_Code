@@ -12,7 +12,7 @@ import { listUsageWindows } from './usage-windows.ts';
  *    every stream-json turn — onni already stores it from real runs, so this READS the store.
  *  - Codex answers `account/rateLimits/read` over its app-server, asked live (cached 30 s).
  *  - OpenCode (`opencode stats`: local token/cost totals), Antigravity (`agy models`), Cline,
- *    Copilot, Cursor, Junie and pi expose no provider limit data we may read: reported unsupported.
+ *    Copilot and Cursor expose no provider limit data we may read: reported unsupported.
  */
 const FRESH_MS = 6 * 60 * 60 * 1000;
 const CACHE_MS = 30_000;
@@ -23,8 +23,6 @@ const UNSUPPORTED: Record<string, string> = {
   cursor: 'The Cursor CLI has no usage or limit command.',
   copilot: 'The Copilot CLI has no usage or limit command.',
   cline: 'The Cline CLI has no usage or limit command.',
-  junie: 'The Junie CLI has no usage or limit command.',
-  pi: 'pi has no usage or limit command.',
 };
 
 const newest = (windows: UsageWindow[]): number | null => (windows.length ? Math.max(...windows.map((w) => w.observedAt)) : null);

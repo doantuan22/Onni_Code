@@ -35,24 +35,12 @@ export const KNOWN_PRESETS_BY_RUNNER: Record<RunnerId, readonly string[]> = {
   // Cursor models are discovered from the CLI / Settings — no hard-coded presets
   // that could conflict with another runner's ids.
   cursor: [],
-  // pi lists nothing for the same reason OpenCode does (#794), plus one of its own: it picks a
-  // model with the canonical `provider/model` convention and has no default provider, so the
-  // structural check in {@link modelConflictsWithRunner} already guards it without vendor
-  // knowledge. Listing pi's composer presets here would actively break OpenCode — the ids
-  // overlap (`anthropic/claude-sonnet-5`), and a shared id present in pi's list but absent from
-  // OpenCode's empty one would read as "another runner's preset" and be refused.
-  pi: [],
-  // junie lists nothing for the same reason OpenCode does (#794): its models come from its own
-  // live catalog (`session/new`'s configOptions, discovered per-account/per-host), so a
-  // hard-coded list would go stale the same way. `defaultProvider: 'junie'` (model-identity.ts)
-  // still gives it a structural guard via `namesAnotherKnownProvider` without any preset list.
-  junie: [],
-  // Copilot lists nothing for a third reason on top of OpenCode's and pi's: its catalog is fetched
+  // Copilot lists nothing for a third reason on top of OpenCode's: its catalog is fetched
   // from GitHub at run time, and the ids it routes are other vendors' own (`gpt-5.4`,
   // `claude-sonnet-4`). Naming them here would make this guard reject a legitimate codex or
-  // claude model as "another runner's preset" — the exact failure pi's comment warns about.
+  // claude model as "another runner's preset" — the exact failure to avoid.
   copilot: [],
-  // Cline lists nothing for the reason OpenCode and pi do: its catalog (hundreds of provider-qualified
+  // Cline lists nothing for the reason OpenCode does: its catalog (hundreds of provider-qualified
   // ids) is discovered from `session/new` at run time, and the structural `provider/model` check
   // already guards it without naming vendor releases that would go stale.
   cline: [],
@@ -75,7 +63,7 @@ const NATIVE_MODEL_ID_PREFIX: Partial<Record<RunnerId, RegExp>> = {
 
 /** Runners whose own bare catalog ids ARE other vendors' ids — Copilot routes `claude-sonnet-4`
  *  and `gpt-5.4`, Cursor `gpt-5` — so a vendor shape is no evidence of a mis-pairing there. Not
- *  junie (opaque `v1:…` ids) nor opencode/pi (`provider/model` only). */
+ *  opencode (`provider/model` only). */
 const VENDOR_ID_HOSTING_RUNNERS: readonly RunnerId[] = ['copilot', 'cursor', 'antigravity'];
 
 const hasVendorIdShape = (model: string): boolean =>
@@ -132,7 +120,7 @@ export function modelConflictsWithRunner(model: string, runner: RunnerId): boole
  * Stricter than {@link modelConflictsWithRunner} on purpose: it judges a pin INHERITED across a
  * runner switch, which nobody picked for the target — Claude's open gateway support otherwise
  * lets OpenCode's `openai/gpt-5.1` through to `claude --model` (telemetry 8e1173b1). Spanning
- * runners (OpenCode, pi) only take `provider/model`, so a bare pin is never theirs. Another
+ * runners (OpenCode) only take `provider/model`, so a bare pin is never theirs. Another
  * vendor's bare id is not provably Copilot's or Cursor's either (their spellings differ:
  * `claude-sonnet-4.5` vs `claude-sonnet-4-5`), so an inherited one is dropped there too.
  */

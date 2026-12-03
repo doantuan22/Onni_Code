@@ -17,7 +17,7 @@ beforeEach(async () => {
   store = RunStore.open(join(root, 'state')); manager = new RunManager(store, root);
 });
 afterEach(() => { manager.dispose(); store.flush(); rmSync(root, { recursive: true, force: true }); vi.unstubAllEnvs(); });
-const seam = () => manager as unknown as { agentEnvForStep(id: string, backend: 'claude' | 'codex' | 'pi', options?: { recordedProfileId?: string }): Promise<{ env: Record<string,string>; profileId: string; onUsageWindows?: (o: UsageWindowsObservation) => void }> };
+const seam = () => manager as unknown as { agentEnvForStep(id: string, backend: 'claude' | 'codex', options?: { recordedProfileId?: string }): Promise<{ env: Record<string,string>; profileId: string; onUsageWindows?: (o: UsageWindowsObservation) => void }> };
 function boundRun() {
   const run = store.createRun({ title: 't', task: 't', workflow: 'quick-task', runner: 'claude', agentProfile: 'work', steps: [{ id: 'task', name: 'task', kind: 'agent' }] });
   store.updateRun(run.id, { deferredBinding: { revision: 'r', runner: 'claude', accounts: [{ runner: 'claude', id: 'work', path: join(root, 'work') }] } });
@@ -72,16 +72,3 @@ describe('after the scheduled launch (#1340)', () => {
   });
 });
 
-it('Pi launch accepts only the native default binding, never a legacy Claude path', async () => {
-  vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'absent-claude'));
-  const run = store.createRun({ title: 'Pi', task: 'Pi', workflow: 'quick-task', runner: 'pi', steps: [{ id: 'task', name: 'Task', kind: 'agent' }] });
-  for (const account of [
-    { runner: 'pi', id: 'default', path: join(root, 'default') },
-    { runner: 'pi', id: 'work', path: '' },
-  ]) {
-    store.updateRun(run.id, { deferredBinding: { revision: 'r', runner: 'pi', accounts: [account] } });
-    await expect(seam().agentEnvForStep(run.id, 'pi')).rejects.toThrow('binding changed');
-  }
-  store.updateRun(run.id, { deferredBinding: { revision: 'r', runner: 'pi', accounts: [{ runner: 'pi', id: 'default', path: '' }] } });
-  await expect(seam().agentEnvForStep(run.id, 'pi')).resolves.toMatchObject({ profileId: 'default' });
-});

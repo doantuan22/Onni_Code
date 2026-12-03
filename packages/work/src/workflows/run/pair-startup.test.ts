@@ -255,7 +255,7 @@ describe('One & One startup', () => {
       manager: { runner: 'claude', model: 'opus' },
       workers: [
         { runner: 'codex', model: 'gpt-5', role: 'implementation', maxConcurrent: 1 },
-        { runner: 'pi', model: 'pi/default', role: 'review', maxConcurrent: 1 },
+        { runner: 'opencode', model: 'opencode/default', role: 'review', maxConcurrent: 1 },
       ],
     };
     const runId = store.createRun({

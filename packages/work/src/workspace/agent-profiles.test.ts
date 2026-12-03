@@ -60,10 +60,9 @@ describe('agent profile resolution', () => {
 
     it('never hands one provider another vendor\'s home — the ternary chain\'s failure (#582)', () => {
       // The chain this replaced defaulted every unnamed id to Claude's home, so the Settings →
-      // Agent accounts row for a newly added provider printed `~/.claude` under its name. Only
-      // `pi` keeps that fallback, and only because it has no home of its own to point at.
+      // Agent accounts row for a newly added provider printed `~/.claude` under its name. 
       for (const provider of PROVIDER_IDS) {
-        if (provider === 'claude' || provider === 'pi') continue;
+        if (provider === 'claude') continue;
         expect(defaultAgentProfile(provider, env).path).not.toBe(homePath('.claude'));
       }
     });

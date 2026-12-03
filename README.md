@@ -1,7 +1,7 @@
 # OnniCode
 
 A local, desktop-first cockpit for running and tracking AI coding-agent tasks in a repository.
-You describe a task, pick a backend (Claude Code, Codex, OpenCode, Cursor Agent, pi, Junie,
+You describe a task, pick a backend (Claude Code, Codex, OpenCode, Cursor Agent,
 GitHub Copilot, Cline or Antigravity) and a workflow; each task runs in its own git worktree, is streamed live (steps,
 tool calls, tokens, diffs), and settles with its diff left for you to review — optionally at a
 diff-first review gate — or pushed as a draft PR through `gh`. Nothing merges itself.
@@ -29,7 +29,7 @@ and `CHANGELOG.md` for this fork's history.
 
 - **Node 20+** (`engines` in `package.json`) and **git**.
 - **At least one agent CLI** installed and logged in — `claude`, `codex`, `opencode`,
-  `cursor-agent`, `pi`, `junie`, `copilot`, `cline` or `agy`. Missing backends simply are not offered.
+  `cursor-agent`, `copilot`, `cline` or `agy`. Missing backends simply are not offered.
 - `gh` is optional; GitHub views and draft PRs degrade gracefully without it.
 - `ONNI_DRY_RUN=1` replaces the real CLIs with bundled mocks, so no login is needed for a demo.
 

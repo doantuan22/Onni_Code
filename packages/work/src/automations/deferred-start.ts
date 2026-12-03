@@ -97,19 +97,10 @@ async function bindDeferredPlan(root: string, plan: Awaited<ReturnType<typeof re
   for (const step of work) {
     const backend = step.runner;
     const chosen = step.agentProfile ?? selectionFor(store, root, backend) ?? DEFAULT_AGENT_ACCOUNT_ID;
-    if (backend === 'pi' && chosen !== DEFAULT_AGENT_ACCOUNT_ID) throw new Error('Pi supports only the default account.');
     if (chosen !== DEFAULT_AGENT_ACCOUNT_ID && !store.accounts.some(a => a.id === chosen && a.provider === backend)) throw new Error('The selected account no longer exists.');
-    let account: DeferredBinding['accounts'][number];
-    if (backend === 'pi') {
-      // Pi carries no per-provider profile/env. Its discovery-only Claude fallback
-      // is not an execution dependency. An empty path binds the native default,
-      // not a filesystem account; the first-step launch guard uses the same rule.
-      account = { runner: backend, id: DEFAULT_AGENT_ACCOUNT_ID, path: '' };
-    } else {
-      const profile = selectProfile(store, { provider: backend, repoRoot: root, profileId: chosen });
-      await access(profile.path, constants.R_OK);
-      account = { runner: backend, id: profile.id, path: await realpath(profile.path) };
-    }
+    const profile = selectProfile(store, { provider: backend, repoRoot: root, profileId: chosen });
+    await access(profile.path, constants.R_OK);
+    const account: DeferredBinding['accounts'][number] = { runner: backend, id: profile.id, path: await realpath(profile.path) };
     // The runtime's first-agent guard looks up by runner, not by node or account id.
     if (accounts.some(a => a.runner === account.runner && (a.id !== account.id || a.path !== account.path))) {
       throw new DeferredResolutionError(`Workflow uses multiple accounts for ${backend}; scheduled launch cannot bind them safely. Choose one account or start now.`);
@@ -152,7 +143,7 @@ function unresolvedReason(error: unknown): string {
   if (error instanceof DeferredResolutionError) return error.message;
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   if (code === 'ENOENT' || code === 'EACCES') return "The selected account's profile directory is missing or unreadable. Sign in with this agent once, or choose another account.";
-  const known = ['Pi supports only the default account.', 'The selected account no longer exists.', 'The selected workflow is unavailable.', 'Model selection is locked for this project.'];
+  const known = ['The selected account no longer exists.', 'The selected workflow is unavailable.', 'Model selection is locked for this project.'];
   return error instanceof Error && known.includes(error.message) ? error.message : 'The workflow or account cannot be verified. Check the selected account and workflow.';
 }
 

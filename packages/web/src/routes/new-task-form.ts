@@ -53,10 +53,8 @@ export interface RunnerOption {
 export const RUNNERS: readonly RunnerOption[] = [
   { id: 'claude', label: 'claude', desc: 'Claude Code CLI' },
   { id: 'codex', label: 'codex', desc: 'OpenAI Codex (app-server)' },
-  { id: 'junie', label: 'junie', desc: 'JetBrains Junie CLI' },
   { id: 'opencode', label: 'opencode', desc: 'OpenCode (serve)' },
   { id: 'cursor', label: 'cursor', desc: 'Cursor Agent CLI' },
-  { id: 'pi', label: 'pi', desc: 'pi CLI (provider/model)' },
   { id: 'copilot', label: 'copilot', desc: 'GitHub Copilot CLI (ACP)' },
   { id: 'cline', label: 'cline', desc: 'Cline CLI (ACP, provider/model)' },
   { id: 'antigravity', label: 'antigravity', desc: 'Google Antigravity CLI (agy)' },
@@ -71,8 +69,8 @@ export interface ModelPreset {
 /**
  * Static model presets per runner. `id: ''` is always "auto" — no model flag, the runner decides.
  *
- * For a runner that discovers (`MODEL_DISCOVERY_RUNNERS` — claude, codex, opencode, cursor, pi,
- * junie, antigravity, cline) this list is only the FALLBACK, used when the host catalog has nothing to
+ * For a runner that discovers (`MODEL_DISCOVERY_RUNNERS` — claude, codex, opencode, cursor,
+ * antigravity, cline) this list is only the FALLBACK, used when the host catalog has nothing to
  * offer; a live catalog replaces it. Nothing dated may be listed for those — pinned ids
  * (`claude-opus-4-8`, `gpt-5.1-codex`) are exactly the drift discovery exists to end (#794 for
  * OpenCode, #784 for Claude). Claude therefore keeps only its tier aliases, which stay true
@@ -92,16 +90,8 @@ export const MODELS_BY_RUNNER: Record<Runner, readonly ModelPreset[]> = {
   opencode: [
     { id: '', label: 'auto', desc: 'Use your OpenCode default model' },
   ],
-  junie: [
-    { id: '', label: 'auto', desc: 'Use your Junie default model' },
-  ],
   cursor: [
     { id: '', label: 'auto', desc: 'Use your Cursor default model' },
-  ],
-  // pi selects a model with the same `provider/model` convention as opencode; the real list comes
-  // from `pi --list-models` (`pi-model-catalog.ts`), so only `auto` is listed here.
-  pi: [
-    { id: '', label: 'auto', desc: 'Use your pi default model' },
   ],
   // Copilot has no host catalog here (it stays out of `MODEL_DISCOVERY_RUNNERS`), and its own
   // catalog is fetched from GitHub per account, so nothing dated can be listed truthfully. `auto`
@@ -140,8 +130,8 @@ const NATIVE_MODEL_ID_PREFIX: Partial<Record<Runner, RegExp>> = {
 
 /** Runners that pick with the canonical `provider/model` convention and span every provider the
  *  host has configured, so an id they list is never EXCLUSIVE to them; their published lists are
- *  therefore skipped when judging another runner's id. Both now discover that list from the host
- *  (`opencode models`, `pi --list-models`), which is also why neither keeps dated presets.
+ *  therefore skipped when judging another runner's id. Both discover that list from the host
+ *  (`opencode models`), which is also why neither keeps dated presets.
  *
  *  This is the cockpit's half of the rule the server states structurally — a runner with no
  *  default provider cannot be contradicted, which is why `KNOWN_PRESETS_BY_RUNNER` leaves both
@@ -149,9 +139,9 @@ const NATIVE_MODEL_ID_PREFIX: Partial<Record<Runner, RegExp>> = {
  *
  *  It exempts a runner's PRESET LIST, never the vendor shapes above: those name a vendor's own
  *  native id space (`claude-…`, `gpt-…`), which a `provider/model` runner cannot claim either
- *  way, so a bare vendor id stays a cross-runner mismatch on pi and OpenCode as much as it is
+ *  way, so a bare vendor id stays a cross-runner mismatch on OpenCode as much as it is
  *  on the other backends. */
-const PROVIDER_SPANNING_RUNNERS: readonly Runner[] = ['opencode', 'pi', 'cline']
+const PROVIDER_SPANNING_RUNNERS: readonly Runner[] = ['opencode', 'cline']
 
 /** Runners whose own catalog ids ARE other vendors' bare ids (Copilot's `claude-sonnet-4`,
  *  Cursor's `gpt-5`) — mirrors `VENDOR_ID_HOSTING_RUNNERS` in `core/model-presets.ts`. */
@@ -217,9 +207,7 @@ const DISCOVERY_RUNNER_LABEL: Record<ModelDiscoveryRunner, string> = {
   claude: 'Claude',
   codex: 'Codex',
   opencode: 'OpenCode',
-  junie: 'Junie',
   cursor: 'Cursor',
-  pi: 'pi',
   antigravity: 'Antigravity',
   cline: 'Cline',
 }

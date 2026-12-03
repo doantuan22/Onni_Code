@@ -442,7 +442,7 @@ export const workspaceQueryKeys = {
  * the same way — nothing runner-specific lives here, `runnerDiscoversModels` already knows it.
  *
  * A runner with no host catalog never fetches and resolves no data, so its picker uses static
- * presets. Claude and pi are discovery-backed too; Copilot is the only runner without host discovery.
+ * presets. Claude is discovery-backed too; Copilot is the only runner without host discovery.
  *
  * `enabled` lets a caller that only MIGHT render the model pills (the thread's Continue — hooks
  * cannot be called conditionally) skip the fetch when it definitely won't.
@@ -480,12 +480,10 @@ export function useRunnerModelCatalogs(
   const codex = useRunnerModels('codex', enabled)
   const opencode = useRunnerModels('opencode', enabled)
   const cursor = useRunnerModels('cursor', enabled)
-  const pi = useRunnerModels('pi', enabled)
-  const junie = useRunnerModels('junie', enabled)
   const copilot = useRunnerModels('copilot', enabled)
   const cline = useRunnerModels('cline', enabled)
   const antigravity = useRunnerModels('antigravity', enabled)
-  return { claude, codex, junie, opencode, cursor, pi, copilot, cline, antigravity }
+  return { claude, codex, opencode, cursor, copilot, cline, antigravity }
 }
 
 export function useProviderStatus() {

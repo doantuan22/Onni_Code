@@ -18,8 +18,6 @@ const LABEL: Record<ProviderId, string> = {
   codex: 'Codex',
   opencode: 'OpenCode',
   cursor: 'Cursor',
-  pi: 'pi',
-  junie: 'Junie',
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',
@@ -135,9 +133,7 @@ export function unavailableProviderMessage(
     if (row?.enabled === false) {
       return `${LABEL[provider]} is disabled. Enable it in Settings → Agents → Providers.`;
     }
-    // Junie has no read-only auth-status command: its probe deliberately reports unknown.
-    // Let ACP authenticate at run startup; a real runtime rejection is still latched as disconnected.
-    if (row?.status !== 'connected' && !(provider === 'junie' && row?.status === 'unknown')) {
+    if (row?.status !== 'connected') {
       const account = row?.profileId ? response.accountLabels?.[provider] : undefined;
       if (account) return signedOutAccountMessage(provider, account);
       return `${LABEL[provider]} credentials are unavailable. Authorize it in Settings → Agents → Providers.`;

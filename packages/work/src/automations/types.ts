@@ -10,6 +10,7 @@ import {
 } from '@onni/contract';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
 import { workflowStepSchema } from '../workflows/types.ts';
+import { stripRetiredRunnerKeys } from '../runs/retired-runners.ts';
 
 export const automationEventSchema = z.enum([
   'pull_request.opened',
@@ -85,10 +86,12 @@ export const automationTaskSchema = z
  * empty filter onto every scheduled definition, and the routes then read those as a poll filter
  * on a schedule.
  */
-const fillGithubDefaults = (raw: unknown): unknown => {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  const record = raw as Record<string, unknown>;
-  if (record.kind === 'schedule') return raw;
+const fillGithubDefaults = (input: unknown): unknown => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
+  // A definition naming a removed backend is kept but switched off, so it never runs elsewhere unasked.
+  const stripped = stripRetiredRunnerKeys(input);
+  const record = { ...(stripped.value as Record<string, unknown>), ...(stripped.found ? { enabled: false } : {}) } as Record<string, unknown>;
+  if (record.kind === 'schedule') return record;
   return {
     ...record,
     intervalSeconds: record.intervalSeconds ?? (record.kind === 'tracker' ? 1800 : 300),

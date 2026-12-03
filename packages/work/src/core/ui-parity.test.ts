@@ -9,30 +9,7 @@
  * future mapper change drops a capability — or a new fixture set forgets to
  * cover one — a named row fails here.
  *
- * `BACKENDS` lists every backend that owns a wire mapper. Pi uses its documented
- * RPC protocol and therefore has its own wire-faithful fixture set. Copilot speaks ACP through
- * the shared mapper, but keeps its own fixtures and dialect for the same reason every backend
- * does — parity is asserted over what the wire really produces, per runner.
- *
- * Every row below is a hard rule for every backend — see `BACKWARD_COMPATIBILITY.md`
- * §7 and `AGENT_PROTOCOL.md` §6 ("a new backend is not 'done' until it produces
- * every row"). junie's `plan.updated`/reasoning rows are backed by
- * `__fixtures__/junie/schema-plan-reasoning.*`, a fixture derived from the public
- * ACP schema rather than a live capture (see `junie-ui-mapper.ts`'s module doc) —
- * schema-derived is enough to satisfy the row under §7's existing fixture-provenance
- * rule (cite the upstream schema/source, PR #443 precedent), since the row asserts
- * the mapper CAN produce the capability, not that it was observed live. A future
- * junie/model revision that emits either live should get a real, captured fixture
- * replacing the schema-derived one — re-check this the next time junie's ACP surface
- * or model lineup changes materially.
- *
- * "sub-agent task items" and its nesting cell cannot exist on junie's wire:
- * junie speaks unmodified core ACP, whose `tool_call.kind` enum has no `task` value
- * and which publishes no wire shape for `nativeSubagentSessions` (see
- * `junie-ui-mapper.ts`'s module doc). That is `BACKWARD_COMPATIBILITY.md` §7's
- * "provably cannot exist on that backend's own wire format", so junie takes the
- * documented path — a cited, row-scoped `except` in `CAPABILITIES` (`AGENT_PROTOCOL.md`
- * §6), the same one cursor uses.
+ * `BACKENDS` lists every backend that owns a wire mapper.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -42,7 +19,7 @@ import { describe, expect, it } from 'vitest';
 import type { UiEvent, UiItem } from './ui-events.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const BACKENDS = ['claude', 'codex', 'opencode', 'cursor', 'pi', 'junie', 'copilot', 'cline', 'antigravity'] as const;
+const BACKENDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'] as const;
 
 /** Every event across every golden fixture of one backend. */
 function fixtureEvents(backend: (typeof BACKENDS)[number]): UiEvent[] {
@@ -118,10 +95,7 @@ const CAPABILITIES: ReadonlyArray<
   [
     'sub-agent task items (Task / review-mode items / subtask parts)',
     (events) => items(events).some((item) => item.kind === 'tool' && item.toolKind === 'task'),
-    // junie's `tool_call.kind` is unmodified core ACP — read/edit/delete/move/search/execute/
-    // think/fetch/other, no `task` (agentclientprotocol.com/protocol/schema#toolkind) — and
-    // `nativeSubagentSessions` has no published wire shape, so there is nothing to map.
-    ['junie', 'cline', 'antigravity'],
+    ['cline', 'antigravity'],
   ],
   [
     'usage.updated with raw token counts',
@@ -156,13 +130,11 @@ describe('protocol v2 backend parity (all first-class mappers emit every matrix 
   // Sub-agent NESTING rides on parentItemId where the wire attributes work
   // to its parent: claude `parent_tool_use_id`, and copilot's
   // `_meta["github.com/copilot"].agentId`, which carries the delegating `task` call's own id.
-  // Codex and Cursor print-mode wire have no parent attribution, and pi's RPC protocol carries
-  // no parent-item id either — all three's matrix cell is the task-kind tool
-  // items asserted above. junie (core ACP) has no parent attribution either, and
-  // its task-kind substitute is excluded above for the same protocol reason.
+  // Codex and Cursor print-mode wire have no parent attribution — their matrix cell is the
+  // task-kind tool items asserted above.
   // OpenCode's ACP child tool calls carry `_meta["opencode/child-session"].parentID`
   // set to the ROOT session id, never the delegating `task` call's id — so it takes
-  // the codex/cursor/pi side of this rule (task-kind tool items above, no nesting).
+  // the codex/cursor side of this rule (task-kind tool items above, no nesting).
   for (const backend of ['claude', 'copilot'] as const) {
     it(`${backend} nests sub-agent work via parentItemId`, () => {
       expect(items(fixtureEvents(backend)).some((item) => item.parentItemId !== undefined)).toBe(true);

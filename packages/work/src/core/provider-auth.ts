@@ -10,10 +10,9 @@ import { isSignalTerminationExit } from './agent-runner.ts';
 import { resolveClaudeBin } from './claude-bin.ts';
 import { isForeignCursorAgent, resolveCursorAgentBin } from './cursor-bin.ts';
 import { quoteExecutable, withEnvPrefix } from './shell-env.ts';
-import { probeJunieAuthentication } from './junie-auth-probe.ts';
 import { spawnableCommand } from './windows-shim.ts';
 
-export const PROVIDER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'pi', 'junie', 'copilot', 'cline', 'antigravity'] as const;
+export const PROVIDER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 export type ProviderConnectionState =
   | 'connected'
@@ -185,9 +184,7 @@ const RUNTIME_AUTH_VERIFY_COOLDOWN_MS = 60_000;
  *  wrong answer, and it is now paid in the background; fixing it properly means per-provider
  *  timestamps and merging partial probe results. */
 function cacheTtlFor(rows: readonly ProviderStatus[]): number {
-  // Junie deliberately remains `unknown` after a successful handshake, so it must not force
-  // every other provider's cached credential result onto the short negative-answer window.
-  return rows.filter((row) => row.provider !== 'junie').every((row) => row.status === 'connected')
+  return rows.every((row) => row.status === 'connected')
     ? CONNECTED_TTL_MS
     : UNSETTLED_TTL_MS;
 }
@@ -344,21 +341,6 @@ function parseOpenCodeStatus(result: ProviderCommandResult): ProviderConnectionS
 }
 
 /**
- * Dead code, on purpose: `probe()` special-cases `descriptor.id === 'junie'` and returns before
- * `descriptor.parse` is ever reached, because a real Auth CHECK requires driving the ACP
- * handshake itself (`initialize` → `authenticate` → `session/prompt`, confirmed live to be the
- * only path that actually surfaces "no usable entitlement") — this synchronous
- * execFile-and-regex probe has no seam for that. `junie --help`'s `Authentication:` section is
- * write-only (`--auth=<token>`, `--<provider>-api-key=<key>`) so there is no `auth status`-shaped
- * subcommand to parse in the first place. Kept only because `ProviderDescriptor.parse` is
- * required on every entry — this is the junie descriptor's metadata-only placeholder, not a
- * live code path.
- */
-function parseJunieStatus(_result: ProviderCommandResult): ProviderConnectionState | null {
-  return null;
-}
-
-/**
  * Antigravity has no auth-status command and its credential is not a file Onni may read, so the
  * answer is `agy models`: it lists the account's models over the network without calling a model.
  * A list means a usable login; a clean exit with none means there is not one. A failing exit stays
@@ -370,33 +352,7 @@ function parseAntigravityStatus(result: ProviderCommandResult): ProviderConnecti
   return parseAntigravityModels(result.stdout).length > 0 ? 'connected' : 'disconnected';
 }
 
-function parsePiStatus(result: ProviderCommandResult): ProviderConnectionState | null {
-  if (result.exitCode !== 0) return null;
-  // pi ≥ 0.73 reroutes stdout to stderr whenever stdin is not a TTY (`takeOverStdout` in its
-  // main.js), so the probe's whole answer arrives on stderr (telemetry f67df9d2, after #1548).
-  const lines = normalizedLines(result.stdout, result.stderr);
-  if (lines.some((line) => /^provider\s+model\s+context\s+max-out\s+thinking\s+images$/.test(line))) {
-    return 'connected';
-  }
-  if (
-    lines.some((line) => line.includes('no models available'))
-    && lines.some((line) => line.includes('/login'))
-  ) {
-    return 'disconnected';
-  }
-  return null;
-}
 
-/**
- * Copilot CLI has **no** non-interactive auth-status command — `login` is its only auth
- * subcommand and it is interactive (verified against 1.0.88;
- * `.ai/runs/2026-09-27-copilot-cli-runner/copilot-acp-notes.md`). What it does have is an ACP
- * server that answers the question definitively and cheaply: `session/new` returns a `sessionId`
- * for an entitled credential and the JSON-RPC error `-32000 "Authentication required"` without
- * one. Nothing is prompted, so no AI credits are spent, and the server exits when stdin closes.
- * It exits on EOF without answering what is still in flight, so stdin stays open until
- * `session/new` is answered (telemetry 298c2e1f: a slow `session/new` came back unanswered).
- */
 function copilotAcpProbeStdin(): ProviderStdin {
   const initialize = {
     jsonrpc: '2.0',
@@ -500,27 +456,6 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     parse: parseCursorStatus,
     // `agent status` doesn't itself know about CURSOR_API_KEY — see the `precheck` field's doc.
     precheck: () => (process.env.CURSOR_API_KEY?.trim() ? 'connected' : undefined),
-  },
-  {
-    id: 'pi',
-    overrideEnv: 'ONNI_PI_BIN',
-    executable: () => process.env.ONNI_PI_BIN ?? 'pi',
-    statusArgs: ['--list-models'],
-    loginArgs: ['/login'],
-    installHint: 'Install pi, then run `pi /login`.',
-    parse: parsePiStatus,
-    // Real pi answers `--version` with exit 0, like detection requires; a `pi` that can't is a shim
-    // or another tool whose wording no pattern list keeps up with (telemetry f67df9d2, after #1504).
-    foreign: (_executable, version) => !process.env.ONNI_PI_BIN && version.exitCode !== 0,
-  },
-  {
-    id: 'junie',
-    overrideEnv: 'ONNI_JUNIE_BIN',
-    executable: () => process.env.ONNI_JUNIE_BIN ?? 'junie',
-    statusArgs: [],
-    loginArgs: [],
-    installHint: 'Install Junie (https://junie.jetbrains.com/cli), then run `junie` once and log in.',
-    parse: parseJunieStatus,
   },
   {
     id: 'copilot',
@@ -776,7 +711,7 @@ const SHIM_MISS_PATTERNS = [
 
 /**
  * The shim's own line when the command on PATH is a version-manager shim with nothing behind it
- * (telemetry f67df9d2: an asdf `pi` for Python 3.11.9). Nothing can run, so that is not-installed,
+ * (telemetry f67df9d2: an asdf shim for Python 3.11.9). Nothing can run, so that is not-installed,
  * not an inconclusive auth check. Only a failed exit counts: a real answer is never re-read.
  */
 export function versionManagerShimMiss(result: ProviderCommandResult): string | null {
@@ -815,7 +750,6 @@ export class ProviderAuthService {
   private readonly now: () => number;
   private readonly platform: NodeJS.Platform;
   private readonly createAuthFailureId: () => string;
-  private readonly probeJunie: () => Promise<{ connected: boolean; hint?: string; notInstalled?: boolean }>;
   /** Once per provider, reason and account kind per process: the background re-check runs every
    *  minute while a provider is logged out, and one broken install must not become a report a minute. */
   private readonly runtimeFailures = new Map<ProviderId, RuntimeAuthFailure>();
@@ -851,21 +785,11 @@ export class ProviderAuthService {
     now?: () => number;
     platform?: NodeJS.Platform;
     createAuthFailureId?: () => string;
-    /** Working directory the junie ACP probe opens its session in. Defaults to `process.cwd()`,
-     *  but the server passes the boot project root so this agrees with the model catalog's own
-     *  discovery cwd (`server.ts`'s `bootRoot`) instead of silently diverging from it. */
-    cwd?: string;
-    probeJunie?: () => Promise<{ connected: boolean; hint?: string; notInstalled?: boolean }>;
   }) {
     this.runCommand = options?.runCommand ?? defaultRunProviderCommand;
     this.now = options?.now ?? Date.now;
     this.platform = options?.platform ?? process.platform;
     this.createAuthFailureId = options?.createAuthFailureId ?? randomUUID;
-    // Bounded to the SAME budget every other provider's status probe respects (#M2 review) — the
-    // discovery module's own 15s default exists for the explicit "Check again" / model-picker
-    // path, not for a status read that runs on every poll and warm-up.
-    this.probeJunie = options?.probeJunie
-      ?? (() => probeJunieAuthentication({ cwd: options?.cwd ?? process.cwd(), timeoutMs: COMMAND_TIMEOUT_MS }));
   }
 
   /**
@@ -1258,28 +1182,6 @@ export class ProviderAuthService {
   }
 
   private async probe(descriptor: ProviderDescriptor, configDir?: string | null): Promise<ProviderStatus> {
-    // Junie exposes no read-only auth status command. Its prompt-free model probe establishes
-    // both authentication and model access; invoking `junie --version` cannot establish either.
-    if (descriptor.id === 'junie') {
-      try {
-        const result = await this.probeJunie();
-        if (result.notInstalled) return { provider: 'junie', status: 'not-installed', hint: descriptor.installHint };
-        return result.connected
-          ? { provider: 'junie', status: 'connected' }
-          : { provider: 'junie', status: 'unknown', hint: result.hint };
-      } catch (error) {
-        // Same distinction as the try path above: a missing binary is "not-installed" (so the
-        // GUI never offers a runner that cannot run), everything else stays "unknown" (#M1).
-        if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-          return { provider: 'junie', status: 'not-installed', hint: descriptor.installHint };
-        }
-        return {
-          provider: 'junie',
-          status: 'unknown',
-          hint: `Junie authentication check failed: ${error instanceof Error ? error.message : String(error)}`,
-        };
-      }
-    }
     const precheck = descriptor.precheck?.();
     if (precheck !== undefined) return { provider: descriptor.id, status: precheck };
     let result: ProviderCommandResult;

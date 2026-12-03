@@ -36,7 +36,7 @@ export interface CreateMeetingServiceOptions {
   store?: MeetingStore;
 }
 
-const promptOnlyBackends = new Set<MeetingParticipant['runner']>(['codex', 'cursor', 'pi', 'junie', 'cline', 'opencode', 'antigravity']);
+const promptOnlyBackends = new Set<MeetingParticipant['runner']>(['codex', 'cursor', 'cline', 'opencode', 'antigravity']);
 
 export function createMeetingService(options: CreateMeetingServiceOptions): MeetingService {
   const store = options.store ?? new MeetingStore();

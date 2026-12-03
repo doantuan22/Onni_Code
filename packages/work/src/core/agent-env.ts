@@ -224,19 +224,6 @@ export const BACKEND_ALLOW_PREFIXES: Record<AgentBackend, readonly string[]> = {
   codex: ['OPENAI_', 'CODEX_', 'AZURE_OPENAI_'],
   cursor: ['CURSOR_'],
   opencode: MULTI_PROVIDER_PREFIXES,
-  // pi selects models as `provider/model` (#387), so it needs both its own config and any
-  // provider a configured model id can name — the same set OpenCode gets, for the same reason.
-  // Deliberately NOT `CLAUDE_`: pi is not Claude Code and reads none of its variables, and the
-  // prefix is load-bearing below — it is what unlocks the Bedrock/Vertex cloud credentials, so
-  // granting it here handed pi the whole `AWS_*` / `GOOGLE_CLOUD_*` family on any host that had
-  // set `CLAUDE_CODE_USE_BEDROCK=1` for Claude Code, plus Claude's own config dir.
-  pi: ['PI_', ...MULTI_PROVIDER_PREFIXES],
-  // junie's default auth (JetBrains account) lives entirely under `~/.junie/`
-  // (already reachable via the base `HOME` allowlist — no env var needed). Its BYOK
-  // path is CLI flags (`--anthropic-api-key=<text>` etc, `junie --help`), which
-  // onni never passes, and nothing documents junie reading the provider env vars —
-  // so no provider prefix is granted on the strength of a flag.
-  junie: ['JUNIE_'],
   // Copilot routes every model through GitHub, so it needs only its own family. The `gh` names
   // it authenticates with (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST`) are already forwarded to every
   // backend below, and `COPILOT_GITHUB_TOKEN` is covered by this prefix — so nothing else widens.

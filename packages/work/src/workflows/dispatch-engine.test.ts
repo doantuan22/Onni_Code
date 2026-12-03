@@ -172,10 +172,10 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       store.updateRun(parent.id, { roster: initial });
       const added = manager.updateRosterFromUser(parent.id, {
         manager: { runner: 'claude' },
-        workers: [{ runner: 'codex', role: 'existing', maxConcurrent: 1 }, { runner: 'pi', role: 'added live', maxConcurrent: 1 }],
+        workers: [{ runner: 'codex', role: 'existing', maxConcurrent: 1 }, { runner: 'opencode', role: 'added live', maxConcurrent: 1 }],
       });
       expect('denied' in added).toBe(false);
-      const accepted = manager.dispatch(parent.id, order('mock:done use the added worker', { backend: 'pi' }));
+      const accepted = manager.dispatch(parent.id, order('mock:done use the added worker', { backend: 'opencode' }));
       expect('refused' in accepted).toBe(false);
       if (!('refused' in accepted)) started.push(accepted.id);
 
@@ -184,7 +184,7 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
         workers: [{ runner: 'codex', role: 'existing', maxConcurrent: 1 }],
       });
       expect('denied' in removed).toBe(false);
-      expect(refusal(parent.id, order('mock:done use removed worker', { backend: 'pi' }))).toContain('allowed workers');
+      expect(refusal(parent.id, order('mock:done use removed worker', { backend: 'opencode' }))).toContain('allowed workers');
     }, 40_000);
 
     it('creates a child forked off the parent branch, with its order, budget and tree files', async () => {

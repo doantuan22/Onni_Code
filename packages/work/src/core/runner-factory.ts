@@ -3,12 +3,10 @@ import type { AgentBackend, AgentRunner, AgentRunSpec, RunnerId } from './agent-
 import { AntigravityRunner } from './antigravity-runner.ts';
 import { ClaudeCliRunner } from './claude-cli-runner.ts';
 import { CodexAppServerRunner } from './codex-app-server-runner.ts';
-import { JunieRunner } from './junie-runner.ts';
 import { CopilotAcpRunner } from './copilot-acp-runner.ts';
 import { ClineAcpRunner } from './cline-acp-runner.ts';
 import { OpencodeAcpRunner } from './opencode-acp-runner.ts';
 import { CursorAgentRunner } from './cursor-agent-runner.ts';
-import { PiRunner } from './pi-runner.ts';
 import { diskFloorRefusal } from '../disk-space.ts';
 
 /**
@@ -29,10 +27,6 @@ function createBareRunner(backend: AgentBackend | RunnerId | undefined): AgentRu
       return new OpencodeAcpRunner();
     case 'cursor':
       return new CursorAgentRunner();
-    case 'pi':
-      return new PiRunner();
-    case 'junie':
-      return new JunieRunner();
     case 'copilot':
       return new CopilotAcpRunner();
     case 'cline':

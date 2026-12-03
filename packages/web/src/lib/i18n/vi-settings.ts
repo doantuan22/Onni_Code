@@ -625,8 +625,6 @@ export const viSettings: Record<string, string> = {
   'The Cursor CLI has no usage or limit command.': 'Cursor CLI không có lệnh xem hạn mức.',
   'The Copilot CLI has no usage or limit command.': 'Copilot CLI không có lệnh xem hạn mức.',
   'The Cline CLI has no usage or limit command.': 'Cline CLI không có lệnh xem hạn mức.',
-  'The Junie CLI has no usage or limit command.': 'Junie CLI không có lệnh xem hạn mức.',
-  'pi has no usage or limit command.': 'pi không có lệnh xem hạn mức.',
   'Drives': 'Ổ đĩa',
   'Delete project data': 'Xoá dữ liệu dự án',
   'Deletes every task of this project with its chat, notes, worktree and branch. Running tasks are kept. The project folder, its files and its git history are not touched.': 'Xoá mọi nhiệm vụ của dự án này cùng đoạn chat, ghi chú, worktree và nhánh của chúng. Nhiệm vụ đang chạy được giữ lại. Thư mục dự án, các tệp và lịch sử git không bị đụng tới.',

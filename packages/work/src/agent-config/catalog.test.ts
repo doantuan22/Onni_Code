@@ -11,7 +11,6 @@ const HOME: AgentHomePaths = {
   cursor: join(HOME_ROOT, '.cursor'),
   copilot: join(HOME_ROOT, '.copilot'),
   cline: join(HOME_ROOT, '.cline'),
-  junie: join(HOME_ROOT, '.junie'),
   antigravity: join(HOME_ROOT, '.gemini'),
 };
 

@@ -113,10 +113,7 @@ import { resolveAntigravityBin, resolveAntigravityExecutable } from '../core/ant
 import { discoverAntigravityModels } from '../core/antigravity-cli.ts';
 import { discoverCursorModels } from '../core/cursor-model-catalog.ts';
 import { discoverOpencodeModels, resolveOpencodeExecutable } from '../core/opencode-model-catalog.ts';
-import { discoverJunieModels } from '../core/junie-model-catalog.ts';
-import { resolveJunieExecutable } from '../core/junie-acp-transport.ts';
 import { discoverClineModels, resolveClineExecutable } from '../core/cline-model-catalog.ts';
-import { discoverPiModels, resolvePiExecutable } from '../core/pi-model-catalog.ts';
 import { programFingerprint } from '../core/cli-fingerprint.ts';
 import {
   PROVIDER_IDS,
@@ -858,10 +855,6 @@ export function createApp(deps: ServerDeps) {
         discover: () => discoverOpencodeModels({ cwd: bootRoot }),
         fingerprint: () => programFingerprint(resolveOpencodeExecutable(), { cwd: bootRoot }),
       },
-      junie: {
-        discover: () => discoverJunieModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolveJunieExecutable(), { cwd: bootRoot }),
-      },
       cursor: {
         discover: () => discoverCursorModels(),
         fingerprint: () => programFingerprint(resolveCursorAgentBin(), { cwd: bootRoot }),
@@ -870,10 +863,6 @@ export function createApp(deps: ServerDeps) {
         discover: () => discoverAntigravityModels(),
         fingerprint: () => programFingerprint(resolveAntigravityExecutable(), { cwd: bootRoot }),
       },
-      pi: {
-        discover: () => discoverPiModels({ cwd: bootRoot }),
-        fingerprint: () => programFingerprint(resolvePiExecutable(), { cwd: bootRoot }),
-      },
       cline: {
         discover: () => discoverClineModels({ cwd: bootRoot }),
         fingerprint: () => programFingerprint(resolveClineExecutable(), { cwd: bootRoot }),
@@ -881,7 +870,7 @@ export function createApp(deps: ServerDeps) {
     },
   });
   const providerAuth = deps.providerAuth
-    ?? new ProviderAuthService({ cwd: bootRoot });
+    ?? new ProviderAuthService();
   const workspaceConfig = deps.workspaceConfig ?? {
     load: loadWorkspaceConfig,
     mergeWrite: mergeWriteWorkspaceConfig,
@@ -2600,12 +2589,6 @@ export function quoteResumeBin(bin: string): string | null {
 export function resumeCommand(runner: string | undefined, sessionId: string): string | null {
   if (!isSafeSessionId(sessionId)) return null;
   switch (runner) {
-    case 'junie':
-      // Verified live (`junie --help`, 26.9.22): `--resume` alone reopens the LAST session;
-      // the target session is named by the separate `--session-id=<id>` flag, not a positional
-      // argument (junie's positional slot is `[<task>]`) — `junie --resume ${sessionId}` would
-      // silently resume the wrong session and read the id as a task prompt instead.
-      return `junie --resume --session-id=${sessionId}`;
     case 'codex':
       return `codex resume ${sessionId}`;
     case 'opencode':
@@ -2619,8 +2602,6 @@ export function resumeCommand(runner: string | undefined, sessionId: string): st
       const bin = quoteResumeBin(resolveAntigravityBin());
       return bin === null ? null : `${bin} --conversation ${sessionId}`;
     }
-    case 'pi':
-      return `pi --session ${sessionId}`;
     case 'copilot':
       // `--resume <id>` takes a session id, a task id or an id prefix (`copilot --help`, 1.0.88).
       return `copilot --resume ${sessionId}`;

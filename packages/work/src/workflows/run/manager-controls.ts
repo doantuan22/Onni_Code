@@ -741,7 +741,7 @@ export function messageFor(ctx: ManagerControlContext,
     const backend = target.runner ?? 'claude';
     const capability = backend === 'cursor' || backend === 'antigravity'
       ? 'unsupported'
-      : backend === 'junie' || backend === 'cline' || backend === 'copilot'
+      : backend === 'cline' || backend === 'copilot'
         ? 'ordered-queue'
         : 'steer';
     const prior = target.dispatch.managerDeliveries ?? [];

@@ -75,15 +75,15 @@ it('passes every dispatch and nested model to reset selection, including a dispa
 });
 it('uses dispatch intent then parent defaults, and project accounts rather than parent overrides', async () => {
   writeFileSync(join(root, 'home/agent-accounts.json'), JSON.stringify({ accounts: [{ id: 'work', provider: 'claude', label: 'Work', configDir: join(root, 'override') }], selections: {}, defaults: {} }));
-  graph('parent', [{ type: 'agent', prompt: 'inspect' }, { type: 'workflow', workflow: 'child' }, { type: 'dispatch', prompt: 'explicit', runner: 'pi', model: 'opus' }]);
+  graph('parent', [{ type: 'agent', prompt: 'inspect' }, { type: 'workflow', workflow: 'child' }, { type: 'dispatch', prompt: 'explicit', runner: 'opencode', model: 'opus' }]);
   graph('child', [{ type: 'agent', prompt: 'child' }, { type: 'dispatch', prompt: 'grandchild' }]);
   const result = await resolveDeferredExecution(root, { ...task, model: 'parent-model', agentProfile: 'work', dispatch: { runner: 'codex', model: 'intent-model' } });
   expect(result.models.map(({ runner, model }) => ({ runner, model }))).toEqual([
     { runner: 'claude', model: 'parent-model' }, { runner: 'codex', model: 'intent-model' },
-    { runner: 'codex', model: 'intent-model' }, { runner: 'pi', model: 'opus' },
+    { runner: 'codex', model: 'intent-model' }, { runner: 'opencode', model: 'opus' },
   ]);
   expect(result.binding.accounts.map(({ runner, id }) => ({ runner, id }))).toEqual([
-    { runner: 'claude', id: 'work' }, { runner: 'codex', id: 'default' }, { runner: 'pi', id: 'default' },
+    { runner: 'claude', id: 'work' }, { runner: 'codex', id: 'default' }, { runner: 'opencode', id: 'default' },
   ]);
   const inherited = await resolveDeferredExecution(root, { ...task, model: 'inherited' });
   expect(inherited.models.map(m => m.model)).toEqual(['inherited', 'inherited', 'inherited', 'opus']);

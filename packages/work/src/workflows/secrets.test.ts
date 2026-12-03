@@ -178,7 +178,7 @@ describe('project and workspace secrets in check steps', () => {
     // The check got both; the run passed only because `FOO` was there.
     expect(store.getRun(record.id)?.status).toBe('done');
     // The regression pin: nothing reached `process.env`, so no backend's prefix curation
-    // (claude: ANTHROPIC_*, codex: OPENAI_*, opencode/pi: the multi-provider list) can pass it on.
+    // (claude: ANTHROPIC_*, codex: OPENAI_*, opencode: the multi-provider list) can pass it on.
     expect(process.env.ANTHROPIC_API_KEY).not.toBe(key);
     expect(process.env.FOO).toBeUndefined();
     for (const backend of ['claude', 'codex', 'opencode'] as const) {

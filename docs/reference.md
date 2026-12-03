@@ -355,7 +355,7 @@ steps:
     prompt: "{{task}}"
     skill: project-conventions   # optional — from .ai/skills or .ai/onni/skills
     # model: opus                # optional per-step model override
-    # runner: codex              # optional per-step backend: claude · codex · junie · opencode · pi
+    # runner: codex              # optional per-step backend: claude · codex · opencode
     # allowedTools: [Read, Edit, Write, Grep, Glob, Bash]
   - id: verify
     name: Verify
@@ -471,7 +471,7 @@ nodes:
   - { id: retry, type: loop, max: 3 }
   - id: fix
     type: agent
-    session: { continue: implement }    # reopen implement's session (claude · codex · pi)
+    session: { continue: implement }    # reopen implement's session (claude · codex)
     prompt: "Tests failed ({{nodes.retry.iteration}}/{{nodes.retry.max}}): {{nodes.tests.output}}"
   - { id: review, type: agent, skill: code-review, verdicts: [approve, changes] }
   - { id: ok, type: end, status: success }
@@ -557,7 +557,7 @@ the task's worktree — but note the zero-config default list (`Read`, `Edit`,
 `bashAllowlist`, so treat a run as having full shell access in its worktree,
 not a sandboxed allowlist. Set `ONNI_APPROVAL_GATE=1` to select Claude's
 `acceptEdits` mode, but OnniCode has no cockpit permission response channel, so
-approval prompts are not actionable in the cockpit. Codex, Junie and OpenCode are driven through their own
+approval prompts are not actionable in the cockpit. Codex and OpenCode are driven through their own
 native protocols and don't honor `allowedTools` at all — see
 [Coding agent backends](#coding-agent-backends) for what each one actually
 locks down. Nothing runs on a server you don't own.
@@ -587,10 +587,8 @@ Useful environment variables:
 | `ONNI_AUTOSAVE=1` | Re-enable the periodic (90 s) autosave commit in task worktrees. Off by default (#471) — turn-end and pre-PR flushes always run, so branches still end complete. Every autosave names its trigger in the commit subject (`onni autosave (periodic)` vs `(turn end)` / `(run finalize)` / `(pre-PR)`), so the flushes you keep are distinguishable from the timer you disabled. |
 | `ONNI_CLAUDE_BIN=/path/to/claude` | Override which `claude` binary is used. Rarely needed: when it is unset, OnniCode takes `claude` from PATH, and failing that looks where Claude Code's own installers put it — `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin` — so an install the launching shell never added to PATH is still found. |
 | `ONNI_CODEX_BIN=/path/to/codex` | Override which `codex` binary is used. |
-| `ONNI_JUNIE_BIN=/path/to/junie` | Override which `junie` binary is used. |
 | `ONNI_OPENCODE_BIN=/path/to/opencode` | Override which `opencode` binary is used. |
 | `ONNI_CURSOR_AGENT_BIN=/path/to/cursor-agent` | Override which Cursor Agent CLI binary is used. Unset: `cursor-agent` on PATH, then `~/.local/bin/cursor-agent`, then `agent` on PATH. |
-| `ONNI_PI_BIN=/path/to/pi` | Override which `pi` binary is used. |
 | `ONNI_COPILOT_BIN=/path/to/copilot` | Override which GitHub Copilot CLI binary is used. |
 | `ONNI_CLINE_BIN=/path/to/cline` | Override which Cline CLI binary is used. |
 | `ONNI_ANTIGRAVITY_BIN=/path/to/agy` | Override which Antigravity CLI (`agy`) binary is used. Unset: `agy` on PATH, then the installer's directory (`%LOCALAPPDATA%\agy\bin` on Windows, `~/.local/bin` elsewhere). |
@@ -852,34 +850,31 @@ OnniCode is not married to one vendor. Every agent step runs through a single
 |---|---|---|---|
 | **Claude Code** (default) | [`claude`](https://github.com/anthropics/claude-code) | Headless `stream-json` mode. | Per-tool `--allowedTools` (`bashAllowlist` scopes `Bash`); `dontAsk` denies unapproved tools without prompting (`ONNI_APPROVAL_GATE=1` selects `acceptEdits`, but OnniCode cannot answer permission prompts). |
 | **Codex** | [`codex`](https://github.com/openai/codex) | `codex app-server` — JSON-RPC over stdio, the same transport the Codex IDE extensions use. | Ignores `allowedTools`; the default auto mode uses `danger-full-access` with `approvalPolicy: never` (`ONNI_CODEX_NETWORK=0` opts into the network-blocked `workspace-write` sandbox). |
-| **Junie** _(experimental)_ | [`junie`](https://junie.jetbrains.com/cli) | `junie --acp=true` — the real Agent Client Protocol over stdio, the same transport JetBrains IDEs use. | Ignores `allowedTools`; every permission is auto-approved. |
 | **OpenCode** _(experimental)_ | [`opencode`](https://opencode.ai) | `opencode serve` — a local HTTP server with an SSE event stream. | Ignores `allowedTools` entirely; every permission is auto-approved. |
 | **Cursor** | [`agent`](https://cursor.com/docs/cli/overview) (Cursor Agent CLI) | Headless print mode: `agent -p --force --trust --output-format stream-json`. Continue is fresh-session in v1 (print mode exits per turn). Its documented output carries no token/cost figures, so a Cursor run's header always reads zero tokens and no cost — that is the backend not reporting usage, not the run using nothing. | Ignores `allowedTools`; `--force` / `--trust` auto-approves tool use for unattended runs. |
-| **pi** _(experimental)_ | [`pi`](https://github.com/badlogic/pi-mono) | Persistent `--mode rpc` over JSONL; models are picked with the `provider/model` convention. | Maps `allowedTools` onto pi's `--tools` allowlist; a configured `bashAllowlist` disables Bash because pi cannot express command-prefix rules. |
 | **Antigravity** | [`agy`](https://antigravity.google) (Google Antigravity CLI) | Headless print mode: `agy -p <prompt> --output-format stream-json` over a pipe, one process per turn; Continue resumes with `--conversation <id>`. Reports tokens only — no USD. Needs `agy` signed in (checked with `agy models`, no model call). | **Fails closed.** agy cannot ask for approval headless, so by default (`Files only`) it edits files and a shell command is denied. A turn that was blocked and answered nothing **fails**, naming what was denied; one that answered anyway keeps going with a warning per denied action. See *Antigravity permissions* below. |
 | **Cline** _(worker only)_ | [`cline`](https://www.npmjs.com/package/cline) (`npm i -g cline`) | `cline --acp` — ACP over stdio, one long-lived child per task; the model is chosen with `session/set_model` (`provider/model`, e.g. `anthropic/claude-sonnet-5.5`; empty keeps Cline's own current model). Reports no tokens and no USD, so only time and step ceilings bound it. Needs a login (`cline auth`, checked with an ACP `session/new`, no model call). | Ignores `allowedTools` / `bashAllowlist`; Cline asks permission for every tool call even with its own auto-approve on, and onni answers each with `allow_once` (never `allow_always`, which would write a standing rule into the user's Cline settings). A turn that ends with no output fails instead of settling `done`. Not offered as a manager until its manager commands are verified to run unattended. |
 | **GitHub Copilot** | [`copilot`](https://github.com/github/copilot-cli) | `copilot --acp --allow-all-tools --no-auto-update` — ACP over stdio, one long-lived child per task. | Ignores `allowedTools` / `bashAllowlist`; `--allow-all-tools` is the auto permission mode, and a permission request that still arrives is auto-approved. |
 
-> ⚠️ **Junie, pi and OpenCode support are experimental.** All three runners work
-> but are less battle-tested than the Claude Code and Codex backends, and Junie,
-> OpenCode and Copilot auto-approve every permission (they ignore `allowedTools`).
-> Treat them as previews and expect rough edges.
+> ⚠️ **OpenCode support is experimental.** It works but is less battle-tested than
+> the Claude Code and Codex backends, and OpenCode and Copilot auto-approve every
+> permission (they ignore `allowedTools`). Treat it as a preview and expect rough edges.
 
 On startup OnniCode probes which CLIs are installed and the cockpit only offers
 the backends it found — install any one of the seven and you're operational.
 
 **Models come from your own machine.** The model picker does not ship a list of
-vendor releases that goes stale between OnniCode versions. For Claude, Codex, Cursor, Junie and
+vendor releases that goes stale between OnniCode versions. For Claude, Codex, Cursor and
 OpenCode OnniCode asks the CLI on your host what *it* currently offers (Claude
 Code's `list_models` control request; the Codex app-server's `model/list`;
-Junie's ACP `session/new` config options; `opencode models`) and shows exactly
+`opencode models`) and shows exactly
 that, in that order — so a model your account gained yesterday is selectable
 today with no OnniCode release, and one your provider retired stops being offered.
 Discovery is read-only, costs no tokens, and is cached briefly in memory. If the
 CLI is missing, logged out, too old or slow, the picker quietly falls back to
 that runner's built-in entries (`auto` plus Claude's tier aliases) and says so
-in a status row; `pi` and GitHub Copilot, which have no host-local catalog yet,
-always show their built-in entries. `auto` — send no model at all and let the CLI decide — is
+in a status row; GitHub Copilot, which has no host-local catalog yet,
+always shows its built-in entries. `auto` — send no model at all and let the CLI decide — is
 always available, and a model you pinned by hand stays selectable even when it
 is no longer advertised.
 
@@ -911,7 +906,7 @@ steps:
 
 The seam is deliberately small: a backend is one class implementing the
 `AgentRunner` interface (`packages/work/src/core/agent-runner.ts`) that turns a prompt into
-a stream of normalized events. Other CLIs — pi, aider, whatever ships next —
+a stream of normalized events. Other CLIs — aider, whatever ships next —
 can slot in the same way.
 
 ---
@@ -959,7 +954,7 @@ never blocks startup; configured lifecycle transitions pause on malformed config
   // `skills/` (any depth) is picked up from them: `…/skills/<name>/SKILL.md` is a directory skill
   // (its other files are its references), any other `…/skills/**/*.md` a flat one.
   "worktreeRetention": 10,   // keep the last N finished worktrees on disk; 0 = unlimited (branch always kept)
-  "defaultRunner": "claude", // agent backend: "claude" (default) · "codex" · "opencode" · "cursor" · "pi" · "junie" · "copilot" · "cline" · "antigravity"
+  "defaultRunner": "claude", // agent backend: "claude" (default) · "codex" · "opencode" · "cursor" · "copilot" · "cline" · "antigravity"
   "modelsLocked": true,      // optional: native per-runner model is fixed/read-only; runner stays selectable
   "plannerModel": "sonnet",  // model the "Plan first" button uses to draft chains
   "baseBranch": "develop",   // branch worktrees fork from + PRs target (also settable in the Git tab)

@@ -99,10 +99,8 @@ import { AppSelect } from '@/components/ui/app-select'
 const PROVIDER_LABEL: Record<ProviderId, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  junie: 'Junie',
   opencode: 'OpenCode',
   cursor: 'Cursor',
-  pi: 'pi',
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',
@@ -112,10 +110,8 @@ const PROVIDER_LABEL: Record<ProviderId, string> = {
 const PROVIDER_INSTALL: Record<ProviderId, string> = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
   codex: 'npm i -g @openai/codex',
-  junie: 'https://www.jetbrains.com/junie/',
   opencode: 'https://opencode.ai',
   cursor: 'curl https://cursor.com/install -fsS | bash',
-  pi: 'https://github.com/badlogic/pi-mono',
   copilot: 'npm i -g @github/copilot',
   cline: 'npm i -g cline',
   antigravity: 'Install the Antigravity CLI (agy), then run agy once and sign in',

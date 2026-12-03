@@ -148,7 +148,7 @@ describe('spawnableCommand (telemetry a330744e)', () => {
       .toEqual(['NODE', [script, 'app-server']]);
   });
 
-  it.each(['claude', 'codex', 'opencode', 'pi', 'junie', 'cline'])('finds %s in the per-user npm bin even with a trimmed desktop PATH', (program) => {
+  it.each(['claude', 'codex', 'opencode', 'cline'])('finds %s in the per-user npm bin even with a trimmed desktop PATH', (program) => {
     const appData = join(dir, 'AppData', 'Roaming');
     const npmBin = join(appData, 'npm');
     const script = join(npmBin, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');

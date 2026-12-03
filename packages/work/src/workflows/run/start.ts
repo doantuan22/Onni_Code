@@ -9,7 +9,6 @@ import type { ProcessUsage } from '../../core/process-usage.ts';
 import { agentModelsLocked } from '../../core/agent-model-policy.ts';
 import { saveUsageWindows } from '../../workspace/usage-windows.ts';
 import { resolveProfileEnvForRoot } from '../../workspace/agent-profiles.ts';
-import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import { loadWorkspaceConfig } from '../../workspace/config.ts';
 import { handoffPath } from '../../handoff.ts';
 import { agentTmpEnv } from '../../runs/agent-tmpdir.ts';
@@ -199,14 +198,11 @@ export async function agentEnvForStep(ctx: StartContext,
   const resolved = await resolveProfileEnvForRoot(ctx.repoRoot, backend, profileId);
   const bound = run?.deferredBinding?.accounts.find(a => a.runner === backend);
   if (run && ctx.deferredBindingActive(run, ctx.store.listRuns())) {
-    const nativePi = backend === 'pi';
     if (!bound || bound.id !== resolved.profile.id
-      || (nativePi ? bound.id !== DEFAULT_AGENT_ACCOUNT_ID || bound.path !== ''
-        : bound.path !== await realpath(resolved.profile.path))) {
+      || bound.path !== await realpath(resolved.profile.path)) {
       throw new Error('Scheduled account binding changed; refusing to use another account.');
     }
-    // Pi has no per-provider profile: its discovery-only Claude path is not a login.
-    if (!nativePi) await access(bound.path);
+    await access(bound.path);
     if (bound.identity && backend === 'codex') {
       const live = await probeCodexIdentity(resolved.profile);
       if ('unavailable' in live) throw new Error('Could not read the scheduled Codex account right now (timed out or busy). Retry the task.');

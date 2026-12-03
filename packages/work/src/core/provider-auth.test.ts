@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * Claude's executable is resolved by `resolveClaudeBin`, which probes PATH and then the
  * installers' known locations — so on a developer machine it answers with an absolute path like
  * `/Users/me/.local/bin/claude`. This suite asserts the executable LITERALLY (and `resultFor`
- * below routes anything it does not recognise to the pi fixture), so the real resolver would
+ * below routes anything it does not recognise nowhere), so the real resolver would
  * make the whole file pass or fail depending on where claude happens to be installed on the host
  * running it — failing on precisely the off-PATH installs that resolver was added to support.
  *
@@ -27,10 +27,6 @@ vi.mock('./antigravity-bin.ts', async (importOriginal) => ({
   ...await importOriginal<typeof import('./antigravity-bin.ts')>(),
   resolveAntigravityExecutable: () => process.env.ONNI_ANTIGRAVITY_BIN || 'agy',
 }));
-vi.mock('./junie-auth-probe.ts', () => ({
-  probeJunieAuthentication: vi.fn(async () => ({ connected: true })),
-}));
-
 import { PROVIDER_IDS } from './provider-auth.ts';
 import {
   ProviderAuthService,
@@ -45,7 +41,6 @@ import {
   type ProviderCommandResult,
   type RunProviderCommand,
 } from './provider-auth.ts';
-import { probeJunieAuthentication } from './junie-auth-probe.ts';
 
 const connectedResults: Record<string, ProviderCommandResult> = {
   claude: { stdout: '{"loggedIn":true}', stderr: '', exitCode: 0 },
@@ -67,11 +62,6 @@ const connectedResults: Record<string, ProviderCommandResult> = {
       isAuthenticated: true,
       userInfo: { email: 'me@example.com' },
     }),
-    stderr: '',
-    exitCode: 0,
-  },
-  pi: {
-    stdout: 'provider  model  context  max-out  thinking  images\nanthropic  claude  200K  64K  yes  yes',
     stderr: '',
     exitCode: 0,
   },
@@ -99,7 +89,6 @@ const originalEnv = {
   ONNI_CLAUDE_BIN: process.env.ONNI_CLAUDE_BIN,
   ONNI_CODEX_BIN: process.env.ONNI_CODEX_BIN,
   ONNI_OPENCODE_BIN: process.env.ONNI_OPENCODE_BIN,
-  ONNI_PI_BIN: process.env.ONNI_PI_BIN,
   CURSOR_API_KEY: process.env.CURSOR_API_KEY,
   ONNI_COPILOT_BIN: process.env.ONNI_COPILOT_BIN,
   ONNI_ANTIGRAVITY_BIN: process.env.ONNI_ANTIGRAVITY_BIN,
@@ -112,7 +101,6 @@ beforeEach(() => {
   delete process.env.ONNI_CLAUDE_BIN;
   delete process.env.ONNI_CODEX_BIN;
   delete process.env.ONNI_OPENCODE_BIN;
-  delete process.env.ONNI_PI_BIN;
   delete process.env.CURSOR_API_KEY;
   delete process.env.ONNI_COPILOT_BIN;
   delete process.env.ONNI_ANTIGRAVITY_BIN;
@@ -127,10 +115,8 @@ afterEach(() => {
 });
 
 /** One status command per provider — the size of a full probe round. Derived rather than
- *  written out so adding runner #6 does not mean editing a dozen literal counts in this file.
- *  Junie is the exception: `probe()` routes it through `probeJunieAuthentication`, never
- *  `runCommand`, so it is a status row but not a status command. */
-const PROBE_ROUND = PROVIDER_IDS.filter((provider) => provider !== 'junie').length;
+ *  written out so adding a runner does not mean editing a dozen literal counts in this file. */
+const PROBE_ROUND = PROVIDER_IDS.length;
 
 function resultFor(executable: string): ProviderCommandResult {
   if (executable === 'claude') return connectedResults.claude!;
@@ -140,7 +126,7 @@ function resultFor(executable: string): ProviderCommandResult {
   if (executable.includes('copilot')) return connectedResults.copilot!;
   if (executable.includes('cline')) return connectedResults.cline!;
   if (executable === 'agy') return connectedResults.antigravity!;
-  return connectedResults.pi!;
+  throw new Error(`unexpected executable: ${executable}`);
 }
 
 function runner(
@@ -898,83 +884,6 @@ describe('provider auth parsers', () => {
     });
   });
 
-  it('recognizes pi model availability as connected without reading credential files', async () => {
-    const service = new ProviderAuthService({
-      runCommand: runner((executable) => executable === 'pi'
-        ? connectedResults.pi!
-        : { stdout: 'unrecognized', stderr: '', exitCode: 0 }),
-    });
-
-    await expect(statuses(service)).resolves.toMatchObject({ pi: { status: 'connected' } });
-  });
-
-  it('recognizes pi explicit no-models login guidance as disconnected', async () => {
-    const service = new ProviderAuthService({
-      runCommand: runner((executable) => executable === 'pi'
-        ? {
-          stdout: 'No models available. Use /login to authenticate.',
-          stderr: '',
-          exitCode: 0,
-        }
-        : { stdout: 'unrecognized', stderr: '', exitCode: 0 }),
-    });
-
-    await expect(statuses(service)).resolves.toMatchObject({ pi: { status: 'disconnected' } });
-  });
-
-  // Telemetry f67df9d2: pi 0.73.1 with a piped stdin writes its whole answer to stderr, exit 0.
-  it.each([
-    [
-      'disconnected',
-      'No models available. Use /login to log into a provider via OAuth or API key. See:\n'
-        + '  /usr/lib/node_modules/@mariozechner/pi-coding-agent/docs/providers.md\n'
-        + '  /usr/lib/node_modules/@mariozechner/pi-coding-agent/docs/models.md\n',
-    ],
-    [
-      'connected',
-      'provider   model              context  max-out  thinking  images\n'
-        + 'anthropic  claude-sonnet-4-5  200K     64K      yes       yes\n',
-    ],
-  ] as const)('reads a pi 0.73 stderr-only answer as %s', async (expected, stderr) => {
-    const service = new ProviderAuthService({
-      runCommand: runner((executable) => executable === 'pi'
-        ? { stdout: '', stderr, exitCode: 0 }
-        : { stdout: 'unrecognized', stderr: '', exitCode: 0 }),
-    });
-
-    await expect(statuses(service)).resolves.toMatchObject({ pi: { status: expected } });
-      });
-
-  it('does not guess from unrecognized pi model output', async () => {
-    const service = new ProviderAuthService({
-      runCommand: runner((executable) => executable === 'pi'
-        ? { stdout: 'Models may be available', stderr: 'private detail', exitCode: 0 }
-        : { stdout: 'unrecognized', stderr: '', exitCode: 0 }),
-    });
-
-    await expect(statuses(service)).resolves.toMatchObject({ pi: { status: 'unknown' } });
-  });
-});
-
-describe('ProviderAuthService', () => {
-  it('always returns every provider in descriptor order', async () => {
-    const service = new ProviderAuthService({ runCommand: runner() });
-
-    await expect(service.status()).resolves.toMatchObject({
-      providers: [
-        { provider: 'claude' },
-        { provider: 'codex' },
-        { provider: 'opencode' },
-        { provider: 'cursor' },
-        { provider: 'pi' },
-        { provider: 'junie', status: 'connected' },
-        { provider: 'copilot' },
-        { provider: 'cline' },
-        { provider: 'antigravity' },
-      ],
-    });
-  });
-
   it('runs every status command concurrently with a 10 second timeout', async () => {
     const calls: Array<{ executable: string; args: readonly string[]; timeoutMs: number }> = [];
     let release!: () => void;
@@ -993,7 +902,6 @@ describe('ProviderAuthService', () => {
       { executable: 'codex', args: ['login', 'status'], timeoutMs: 10_000 },
       { executable: 'opencode', args: ['auth', 'list'], timeoutMs: 10_000 },
       { executable: 'agent', args: ['status', '--format', 'json'], timeoutMs: 10_000 },
-      { executable: 'pi', args: ['--list-models'], timeoutMs: 10_000 },
       { executable: 'copilot', args: ['--acp', '--no-auto-update'], timeoutMs: 10_000 },
       { executable: 'cline', args: ['--acp'], timeoutMs: 10_000 },
       { executable: 'agy', args: ['models'], timeoutMs: 10_000 },
@@ -1523,8 +1431,6 @@ describe('ProviderAuthService', () => {
         { provider: 'codex', status: 'connected' },
         { provider: 'opencode', status: 'connected' },
         { provider: 'cursor', status: 'connected' },
-        { provider: 'pi', status: 'connected' },
-        { provider: 'junie', status: 'connected' },
         { provider: 'copilot', status: 'connected' },
         { provider: 'cline', status: 'connected' },
         { provider: 'antigravity', status: 'connected' },
@@ -1595,17 +1501,6 @@ describe('ProviderAuthService', () => {
     expect(service.loginCommand('opencode')).toBe("'/tools/opencode custom' auth login");
   });
 
-  it('uses ONNI_PI_BIN for the model-availability probe and interactive login', async () => {
-    process.env.ONNI_PI_BIN = '/tools/pi custom';
-    const runCommand = runner((executable) =>
-      executable === '/tools/pi custom' ? connectedResults.pi! : resultFor(executable));
-    const service = new ProviderAuthService({ runCommand, platform: 'linux' });
-
-    await service.status();
-    expect(runCommand).toHaveBeenCalledWith('/tools/pi custom', ['--list-models'], 10_000);
-    expect(service.loginCommand('pi')).toBe("'/tools/pi custom' /login");
-  });
-
   it('uses the documented ONNI_CLAUDE_BIN override for both probe and login commands', async () => {
     process.env.ONNI_CLAUDE_BIN = '/tools/claude custom';
     const runCommand = runner((executable) =>
@@ -1638,8 +1533,6 @@ describe('ProviderAuthService', () => {
         { provider: 'codex', status: 'connected' },
         { provider: 'opencode', status: 'connected' },
         { provider: 'cursor', status: 'connected' },
-        { provider: 'pi', status: 'connected' },
-        { provider: 'junie', status: 'connected' },
         { provider: 'copilot', status: 'connected' },
         { provider: 'cline', status: 'connected' },
         { provider: 'antigravity', status: 'connected' },
@@ -2022,53 +1915,6 @@ describe('inconclusive probe reports', () => {
     const row = (await service.status({ refresh: true })).providers.find((p) => p.provider === 'copilot');
     expect(row).toMatchObject({ status: 'unknown', hint: expect.stringContaining('ONNI_COPILOT_BIN') });
   });
-
-  // Telemetry f67df9d2: an asdf shim named `pi`, exit 1, nothing on stdout, Python's version on stderr.
-  it('reports a version-manager shim with no version behind it as not-installed, not inconclusive', async () => {
-    const asdfMiss = 'No version is set for command pi\n'
-      + 'Consider adding one of the following versions in your config file at /work/.tool-versions\n'
-      + 'python 3.11.9\n';
-    const service = new ProviderAuthService({
-      runCommand: async (executable) => executable === 'pi'
-        ? { stdout: '', stderr: asdfMiss, exitCode: 1 }
-        : { stdout: '', stderr: '', exitCode: null, errorCode: 'ENOENT' }
-      });
-    const row = (await service.status({ refresh: true })).providers.find((p) => p.provider === 'pi');
-    expect(row).toMatchObject({
-      status: 'not-installed',
-      hint: expect.stringContaining('No version is set for command pi'),
-    });
-    expect(row?.hint).toContain('ONNI_PI_BIN');
-      });
-
-  // f67df9d2 regressed in 0.16.0: the shim's stderr matched none of #1504's patterns. Whatever its
-  // wording, a `pi` that cannot answer `--version` is not a working pi.
-  it('reports a `pi` that cannot answer --version as not-installed, whatever its stderr says', async () => {
-    const stderr = 'pi: shim has no active version (wanted python 3.11.9); try `tool install`\n';
-    const service = new ProviderAuthService({
-      runCommand: async (executable) => executable === 'pi'
-        ? { stdout: '', stderr, exitCode: 1 }
-        : resultFor(executable)
-      });
-    const row = (await service.status({ refresh: true })).providers.find((p) => p.provider === 'pi');
-    expect(row).toMatchObject({ status: 'not-installed', hint: expect.stringContaining('ONNI_PI_BIN') });
-      });
-
-  it.each([
-    ['a pi that answers --version', undefined],
-    ['an explicit ONNI_PI_BIN', 'pi'],
-  ])('keeps a failed pi status unknown and reported for %s', async (_label, override) => {
-    if (override) process.env.ONNI_PI_BIN = override;
-    const service = new ProviderAuthService({
-      runCommand: async (executable, args) => {
-        if (executable !== 'pi') return resultFor(executable);
-        if (args.includes('--version')) return override ? { stdout: '', stderr: 'boom', exitCode: 1 } : { stdout: '1.3.0\n', stderr: '', exitCode: 0 };
-        return { stdout: '', stderr: 'Error: provider config unreadable\n', exitCode: 1 };
-      }
-      });
-    const row = (await service.status({ refresh: true })).providers.find((p) => p.provider === 'pi');
-    expect(row?.status).toBe('unknown');
-      });
 
   it('recognizes the mise and pyenv shim misses, and never re-reads a successful answer', () => {
     expect(versionManagerShimMiss({ stdout: '', stderr: 'mise ERROR No version is set for shim: pi\nSet a global default version with one of the following:\nmise use -g python@3.11.9\n', exitCode: 1 }))

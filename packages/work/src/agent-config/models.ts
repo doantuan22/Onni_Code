@@ -2,12 +2,10 @@ import { RUNNER_IDS, type RunnerId } from '../core/agent-runner.ts';
 import { antigravityModelSettingsStrategy } from './model-settings/antigravity.ts';
 import { claudeModelSettingsStrategy } from './model-settings/claude.ts';
 import { codexModelSettingsStrategy } from './model-settings/codex.ts';
-import { junieModelSettingsStrategy } from './model-settings/junie.ts';
 import { clineModelSettingsStrategy } from './model-settings/cline.ts';
 import { copilotModelSettingsStrategy } from './model-settings/copilot.ts';
 import { cursorModelSettingsStrategy } from './model-settings/cursor.ts';
 import { opencodeModelSettingsStrategy } from './model-settings/opencode.ts';
-import { piModelSettingsStrategy } from './model-settings/pi.ts';
 import type { AgentModelSettings, AgentModelSettingsStrategy } from './model-settings/types.ts';
 
 /** The model defaults exposed by the coding agents' own settings files. */
@@ -23,8 +21,6 @@ const MODEL_SETTINGS_STRATEGIES: Record<RunnerId, AgentModelSettingsStrategy> = 
   codex: codexModelSettingsStrategy,
   opencode: opencodeModelSettingsStrategy,
   cursor: cursorModelSettingsStrategy,
-  pi: piModelSettingsStrategy,
-  junie: junieModelSettingsStrategy,
   copilot: copilotModelSettingsStrategy,
   cline: clineModelSettingsStrategy,
   antigravity: antigravityModelSettingsStrategy,

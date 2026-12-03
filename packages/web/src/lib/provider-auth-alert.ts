@@ -4,14 +4,12 @@ import type {
   WorkspaceUiState,
 } from '@onni/api-client'
 
-const PROVIDERS: readonly ProviderId[] = ['claude', 'codex', 'junie', 'opencode', 'cursor', 'pi', 'copilot', 'cline', 'antigravity']
+const PROVIDERS: readonly ProviderId[] = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity']
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   opencode: 'OpenCode',
   cursor: 'Cursor',
-  pi: 'pi',
-  junie: 'Junie',
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',

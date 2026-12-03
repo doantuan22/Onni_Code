@@ -21,14 +21,14 @@ const ROSTER: Roster = rosterSchema.parse({
   workers: [
     { runner: 'claude', model: 'haiku', role: 'quick edits', maxConcurrent: 1 },
     { runner: 'claude', model: 'sonnet', role: 'careful refactors', maxConcurrent: 2 },
-    { runner: 'pi', role: 'docs' },
+    { runner: 'opencode', role: 'docs' },
   ],
 });
 
 describe('resolveWorker (pure)', () => {
   it('maps an order onto exactly one entry, or says why not', () => {
-    expect(resolveWorker(ROSTER, { runner: 'pi' })).toMatchObject({ ok: true, runner: 'pi', model: undefined });
-    expect(resolveWorker(ROSTER, { runner: 'pi', model: 'any-model' })).toMatchObject({ ok: true, model: 'any-model', key: 'pi:' });
+    expect(resolveWorker(ROSTER, { runner: 'opencode' })).toMatchObject({ ok: true, runner: 'opencode', model: undefined });
+    expect(resolveWorker(ROSTER, { runner: 'opencode', model: 'any-model' })).toMatchObject({ ok: true, model: 'any-model', key: 'opencode:' });
     expect(resolveWorker(ROSTER, { runner: 'claude', model: 'haiku' })).toMatchObject({ ok: true, key: 'claude:haiku' });
     expect(resolveWorker(ROSTER, { runner: 'claude', model: 'sonnet' })).toMatchObject({ ok: true, key: 'claude:sonnet' });
   });
@@ -134,18 +134,18 @@ describe('manager–worker engine (dry-run)', () => {
 
   it('allows a listed worker and refuses a backend outside the roster, naming the allowed list', async () => {
     const m = await parked();
-    const good = await ok(m.id, 'mock:done write docs', { backend: 'pi', title: 'docs' });
-    expect(store.getRun(good.id)).toMatchObject({ runner: 'pi', dispatch: { workerKey: 'pi:', parentRunId: m.id } });
+    const good = await ok(m.id, 'mock:done write docs', { backend: 'opencode', title: 'docs' });
+    expect(store.getRun(good.id)).toMatchObject({ runner: 'opencode', dispatch: { workerKey: 'opencode:', parentRunId: m.id } });
     // The worker's record carries no dispatch-teaching prompt (it gets the report-only brief at session start).
     expect(store.getRun(good.id)!.systemPrompt).toBeUndefined();
     const reason = await refused(m.id, 'mock:done nope', { backend: 'cursor', title: 'nope' });
     expect(reason).toContain('cursor is not an allowed worker');
     expect(reason).toContain('allowed workers:');
-    expect(reason).toContain('pi — docs');
+    expect(reason).toContain('opencode — docs');
     expect(store.listRuns().filter((x) => x.dispatch?.parentRunId === m.id)).toHaveLength(1);
     // The same fence answers through the old name.
     expect(await refused(m.id, 'mock:done nope', { runner: 'cursor', title: 'nope2' })).toContain('not an allowed worker');
-    expect(await refused(m.id, 'x', { runner: 'pi', backend: 'claude', model: 'haiku' })).toContain('disagree');
+    expect(await refused(m.id, 'x', { runner: 'opencode', backend: 'claude', model: 'haiku' })).toContain('disagree');
   }, 60_000);
 
   it('tells two entries on one backend apart by model', async () => {
@@ -162,7 +162,7 @@ describe('manager–worker engine (dry-run)', () => {
     const m = await parked();
     const worker = await ok(m.id, 'mock:monitoring worker', { backend: 'claude', model: 'haiku', title: 'w' });
     await waitFor(worker.id, (x) => x?.activity === 'monitoring');
-    expect(await refused(worker.id, 'mock:done more', { backend: 'pi', title: 'deeper' })).toContain('depth is capped at 1');
+    expect(await refused(worker.id, 'mock:done more', { backend: 'opencode', title: 'deeper' })).toContain('depth is capped at 1');
   }, 60_000);
 
   it('forks from the manager\'s uncommitted work: a labelled WIP commit lands first, whatever ONNI_AUTOSAVE says', async () => {
@@ -170,7 +170,7 @@ describe('manager–worker engine (dry-run)', () => {
     const m = await parked();
     const wt = store.getRun(m.id)!.worktreePath!;
     writeFileSync(join(wt, 'wip.txt'), 'half done\n');
-    const child = await ok(m.id, 'mock:done pick it up', { backend: 'pi', title: 'pick up' });
+    const child = await ok(m.id, 'mock:done pick it up', { backend: 'opencode', title: 'pick up' });
     const { stdout: log } = await run('git', ['log', '--format=%s', '-3'], { cwd: wt });
     expect(log).toContain('onni: wip before dispatch');
     const childBase = store.getRun(child.id)!.baseBranch!;
@@ -178,7 +178,7 @@ describe('manager–worker engine (dry-run)', () => {
     expect(tree).toContain('wip.txt');
     // A clean worktree makes no empty commit.
     const before = (await run('git', ['rev-list', '--count', 'HEAD'], { cwd: wt })).stdout.trim();
-    await ok(m.id, 'mock:done again', { backend: 'pi', title: 'again' });
+    await ok(m.id, 'mock:done again', { backend: 'opencode', title: 'again' });
     expect((await run('git', ['rev-list', '--count', 'HEAD'], { cwd: wt })).stdout.trim()).toBe(before);
   }, 60_000);
 
@@ -186,7 +186,7 @@ describe('manager–worker engine (dry-run)', () => {
     const m = await parked();
     const wt = store.getRun(m.id)!.worktreePath!;
     writeFileSync(join(wt, 'a.txt'), '<<<<<<< ours\none\n=======\ntwo\n>>>>>>> theirs\n');
-    const reason = await refused(m.id, 'mock:done fork', { backend: 'pi', title: 'fork' });
+    const reason = await refused(m.id, 'mock:done fork', { backend: 'opencode', title: 'fork' });
     expect(reason).toContain('could not be committed before forking');
     expect(store.listRuns().some((x) => x.dispatch?.parentRunId === m.id)).toBe(false);
     expect(store.readEvents(m.id).some((e) => String((e as { message?: unknown }).message ?? '').includes('could not be committed'))).toBe(true);
@@ -203,7 +203,7 @@ describe('manager–worker engine (dry-run)', () => {
     await takeIndexLock(lock);
     writeFileSync(join(wt, 'half-written.txt'), 'partial conte');
     try {
-      const reason = await refused(m.id, 'mock:done fork', { backend: 'pi', title: 'fork' });
+      const reason = await refused(m.id, 'mock:done fork', { backend: 'opencode', title: 'fork' });
       expect(reason).toContain('could not be committed before forking');
       expect(store.listRuns().some((x) => x.dispatch?.parentRunId === m.id)).toBe(false);
       // Nothing was damaged: the lock is still the other process's, and the file is untouched and uncommitted.
@@ -215,7 +215,7 @@ describe('manager–worker engine (dry-run)', () => {
       rmSync(lock, { force: true });
     }
     // Once the other process lets go, the same dispatch goes through and the WIP is committed.
-    const child = await ok(m.id, 'mock:done fork', { backend: 'pi', title: 'fork' });
+    const child = await ok(m.id, 'mock:done fork', { backend: 'opencode', title: 'fork' });
     const { stdout: tree } = await run('git', ['ls-tree', '--name-only', store.getRun(child.id)!.baseBranch!], { cwd: repoRoot });
     expect(tree).toContain('half-written.txt');
   }, 60_000);
@@ -296,7 +296,7 @@ describe('manager–worker engine (dry-run)', () => {
 
   it('does not note it when the manager delegated', async () => {
     const m = await parked();
-    await ok(m.id, 'mock:done piece', { backend: 'pi', title: 'p' });
+    await ok(m.id, 'mock:done piece', { backend: 'opencode', title: 'p' });
     expect(store.getRun(m.id)!.managerDidNotDelegate).toBeUndefined();
   }, 60_000);
 
@@ -502,8 +502,8 @@ describe('manager–worker engine (dry-run)', () => {
         waitFor(b.id, (x) => x?.activity === 'monitoring'),
       ]);
 
-      const forward = await ok(m.id, 'mock:monitoring combine A and B', { backend: 'pi', title: 'forward', after: ['A', 'B'] });
-      const reverse = await ok(m.id, 'mock:monitoring combine B and A', { backend: 'pi', title: 'reverse', after: ['B', 'A'] });
+      const forward = await ok(m.id, 'mock:monitoring combine A and B', { backend: 'opencode', title: 'forward', after: ['A', 'B'] });
+      const reverse = await ok(m.id, 'mock:monitoring combine B and A', { backend: 'opencode', title: 'reverse', after: ['B', 'A'] });
       const runA = store.getRun(a.id)!;
       const runB = store.getRun(b.id)!;
       const runForward = store.getRun(forward.id)!;
@@ -523,7 +523,7 @@ describe('manager–worker engine (dry-run)', () => {
         waitFor(a.id, (x) => x?.activity === 'monitoring'),
         waitFor(b.id, (x) => x?.activity === 'monitoring'),
       ]);
-      const c = await ok(m.id, 'mock:monitoring C', { backend: 'pi', title: 'C', after: ['A', 'B'] });
+      const c = await ok(m.id, 'mock:monitoring C', { backend: 'opencode', title: 'C', after: ['A', 'B'] });
       expect(store.getRun(c.id)!.status).toBe('queued');
 
       expect(manager.sendMessage(b.id, [{ type: 'text', text: 'mock:auth-error B failed' }])).toBe(true);
@@ -573,7 +573,7 @@ describe('manager–worker engine (dry-run)', () => {
       const big = await parked();
       await waitFor(big.id, (x) => x?.worktreePath !== undefined);
       writeFiles(store.getRun(big.id)!.worktreePath!, COMPLEXITY.warnFiles + 1);
-      await ok(big.id, 'mock:done piece', { backend: 'pi', title: 'piece' });
+      await ok(big.id, 'mock:done piece', { backend: 'opencode', title: 'piece' });
       const b = fakeState();
       expect(await manager.checkManagerComplexity(big.id, { state: b.state, stepId: 'task', done: false })).toBe(false);
       expect(b.sendMessage).not.toHaveBeenCalled();

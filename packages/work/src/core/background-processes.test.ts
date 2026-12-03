@@ -34,9 +34,7 @@ import { discoverClaudeModels } from './claude-model-catalog.ts';
 import { discoverClineModels } from './cline-model-catalog.ts';
 import { spawnCodexAppServer } from './codex-app-server-transport.ts';
 import { discoverCursorModels } from './cursor-model-catalog.ts';
-import { spawnJunieAcp } from './junie-acp-transport.ts';
 import { discoverOpencodeModels } from './opencode-model-catalog.ts';
-import { discoverPiModels } from './pi-model-catalog.ts';
 import { spawnTaskProcess } from './task-process-spawn.ts';
 import { localBranchExists, worktreeChangedFilesReadOnly } from '../git-worktree.ts';
 import { getDiff } from '../server/git.ts';
@@ -73,9 +71,7 @@ describe('background CLI commands stay hidden on Windows', () => {
     ['Claude models', () => discoverClaudeModels({ cwd: process.cwd(), bin: 'claude-test' })],
     ['Cline models', () => discoverClineModels({ cwd: process.cwd(), bin: 'cline-test' })],
     ['OpenCode models', () => discoverOpencodeModels({ cwd: process.cwd(), bin: 'opencode-test' })],
-    ['Pi models', () => discoverPiModels({ cwd: process.cwd(), bin: 'pi-test' })],
     ['Codex discovery transport', () => spawnCodexAppServer('codex-test', process.cwd())],
-    ['Junie discovery transport', () => spawnJunieAcp('junie-test', process.cwd())],
     ['task process without a task id', () => spawnTaskProcess('agent-test', [], { cwd: process.cwd() })],
   ] as const)('%s hides its launcher', async (_name, run) => {
     await Promise.resolve().then(async () => { await run(); }).catch(() => undefined);
@@ -87,9 +83,7 @@ describe('background CLI commands stay hidden on Windows', () => {
     ['Claude', (cwd: string, bin: string) => discoverClaudeModels({ cwd, bin })],
     ['Cline', (cwd: string, bin: string) => discoverClineModels({ cwd, bin })],
     ['OpenCode', (cwd: string, bin: string) => discoverOpencodeModels({ cwd, bin })],
-    ['Pi', (cwd: string, bin: string) => discoverPiModels({ cwd, bin })],
     ['Codex', (cwd: string, bin: string) => spawnCodexAppServer(bin, cwd)],
-    ['Junie', (cwd: string, bin: string) => spawnJunieAcp(bin, cwd)],
   ] as const)('%s discovery resolves relative Windows shims against the child cwd', async (_name, run) => {
     if (process.platform !== 'win32') return;
     const root = mkdtempSync(join(tmpdir(), 'onni-model-cwd-'));

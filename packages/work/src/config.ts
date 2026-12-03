@@ -57,7 +57,7 @@ const configSchema = z.object({
    * step (workflow). The GUI only offers runners actually installed; this is
    * the preselected default. Also the runner the chain planner uses.
    */
-  defaultRunner: z.enum(RUNNER_IDS).default('claude'),
+  defaultRunner: z.enum(RUNNER_IDS).default('claude').catch('claude'),
   /** Model for the chain planner (spec 008) — cheap but reliable at JSON. */
   plannerModel: z.string().min(1).default('sonnet'),
   /** Model for the task namer (spec 2026-07-17-task-auto-naming) — the cheapest
@@ -104,9 +104,7 @@ const configSchema = z.object({
       claude: z.string().trim().min(1).max(200).optional(),
       codex: z.string().trim().min(1).max(200).optional(),
       opencode: z.string().trim().min(1).max(200).optional(),
-      junie: z.string().trim().min(1).max(200).optional(),
       cursor: z.string().trim().min(1).max(200).optional(),
-      pi: z.string().trim().min(1).max(200).optional(),
       copilot: z.string().trim().min(1).max(200).optional(),
       cline: z.string().trim().min(1).max(200).optional(),
     })
@@ -131,7 +129,6 @@ const configSchema = z.object({
       claude: z.boolean().optional(),
       codex: z.boolean().optional(),
       opencode: z.boolean().optional(),
-      pi: z.boolean().optional(),
     })
     .optional()
     .catch(undefined),

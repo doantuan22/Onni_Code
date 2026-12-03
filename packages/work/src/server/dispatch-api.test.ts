@@ -180,7 +180,7 @@ describe('the dispatch routes', () => {
     });
 
     const res = await apiRequest(app, `/api/v1/runs/${rootRun.id}/roster`, json({
-      roster: { manager: { runner: 'claude' }, workers: [{ runner: 'pi', role: 'new worker', maxConcurrent: 1 }] },
+      roster: { manager: { runner: 'claude' }, workers: [{ runner: 'opencode', role: 'new worker', maxConcurrent: 1 }] },
     }, 'PUT'));
 
     expect(res.status).toBe(409);
@@ -329,15 +329,15 @@ describe('the dispatch routes', () => {
     const roster = { manager: { runner: 'claude' as const }, workers: [{ runner: 'codex' as const, role: 'worker', maxConcurrent: 1 }] };
     store.updateRun(root.id, { dispatch: { rootRunId: root.id }, roster });
 
-    const user = await apiRequest(app, `/api/v1/runs/${root.id}/roster`, json({ roster: { ...roster, workers: [{ runner: 'pi', role: 'added' }] } }, 'PUT'));
+    const user = await apiRequest(app, `/api/v1/runs/${root.id}/roster`, json({ roster: { ...roster, workers: [{ runner: 'opencode', role: 'added' }] } }, 'PUT'));
     expect(user.status).toBe(200);
-    expect(calls.at(-1)).toMatchObject({ kind: 'roster', runId: root.id, body: { manager: { runner: 'claude' }, workers: [{ runner: 'pi', role: 'added' }] } });
+    expect(calls.at(-1)).toMatchObject({ kind: 'roster', runId: root.id, body: { manager: { runner: 'claude' }, workers: [{ runner: 'opencode', role: 'added' }] } });
 
-    const agent = await apiRequest(app, `/api/v1/runs/${root.id}/roster`, json({ workers: [{ runner: 'pi', role: 'manager-added' }] }, 'PATCH'));
+    const agent = await apiRequest(app, `/api/v1/runs/${root.id}/roster`, json({ workers: [{ runner: 'opencode', role: 'manager-added' }] }, 'PATCH'));
     expect(agent.status).toBe(200);
-    expect(calls.at(-1)).toMatchObject({ kind: 'roster', runId: root.id, body: { workers: [{ runner: 'pi', role: 'manager-added' }] } });
+    expect(calls.at(-1)).toMatchObject({ kind: 'roster', runId: root.id, body: { workers: [{ runner: 'opencode', role: 'manager-added' }] } });
 
-    const invalid = await apiRequest(app, `/api/v1/runs/${root.id}/roster`, json({ manager: { runner: 'pi' }, workers: [] }, 'PATCH'));
+    const invalid = await apiRequest(app, `/api/v1/runs/${root.id}/roster`, json({ manager: { runner: 'opencode' }, workers: [] }, 'PATCH'));
     expect(invalid.status).toBe(400);
   });
 

@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpencodeAcpRunner } from './opencode-acp-runner.ts';
 import { CopilotAcpRunner } from './copilot-acp-runner.ts';
 import { ClineAcpRunner } from './cline-acp-runner.ts';
-import { JunieRunner } from './junie-runner.ts';
 import { AntigravityRunner } from './antigravity-runner.ts';
 
 const calls = vi.hoisted(() => ({ spawn: vi.fn() }));
@@ -26,7 +25,7 @@ describe('runner executable lookup uses the child environment (A3)', () => {
   });
   it.each([
     ['opencode', OpencodeAcpRunner], ['copilot', CopilotAcpRunner], ['cline', ClineAcpRunner],
-    ['junie', JunieRunner], ['agy', AntigravityRunner],
+    ['agy', AntigravityRunner],
   ] as const)('%s selects the child PATH instead of the engine PATH', (name, Runner) => {
     if (process.platform !== 'win32') return;
     const dir = mkdtempSync(path.join(tmpdir(), 'onni-env-audit-'));

@@ -48,9 +48,6 @@ const RESUME_COMMAND_PREFIX: Record<Runner, string> = {
   codex: 'codex resume',
   opencode: 'opencode --session',
   cursor: 'agent --resume',
-  // Junie names the session by flag, not positionally — handled in resumeCommand.
-  junie: 'junie --resume',
-  pi: 'pi --session',
   copilot: 'copilot --resume',
   // `--id <session-id>` resumes a session and `--tui` opens it interactively (`cline --help`, 3.0.74);
   // the id is the ACP one, which `cline history` lists.
@@ -68,7 +65,6 @@ const RESUME_COMMAND_PREFIX: Record<Runner, string> = {
  *  either. Fails closed: no hint beats a hint that runs `rm -rf ~` on paste. */
 export function resumeCommand(runner: Runner | undefined, sessionId: string): string | undefined {
   if (!SAFE_SESSION_ID.test(sessionId)) return undefined
-  if (runner === 'junie') return `${RESUME_COMMAND_PREFIX.junie} --session-id=${sessionId}`
   return `${RESUME_COMMAND_PREFIX[runner ?? 'claude']} ${sessionId}`
 }
 

@@ -872,13 +872,13 @@ describe('the agent accounts section', () => {
     renderAccounts()
 
     await waitFor(() => expect(rows()).toHaveLength(1))
-    // OpenCode, Cursor and pi get a tab too: it is where "is this agent installed?" is answered,
+    // OpenCode and Cursor get a tab too: it is where "is this agent installed?" is answered,
     // and hiding the ones that cannot carry a second login would only move that question elsewhere.
     expect(
       [...document.querySelectorAll('[data-slot="accounts-tabs"] [data-provider]')].map((el) =>
         el.getAttribute('data-provider'),
       ),
-    ).toEqual(['claude', 'codex', 'junie', 'opencode', 'cursor', 'pi', 'copilot', 'cline', 'antigravity'])
+    ).toEqual(['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'])
   })
 
   it('offers no Add on an agent that cannot carry a second account, and says why', async () => {

@@ -64,75 +64,11 @@ it('previews use the cached identity read; launch revalidation reads fresh', asy
   expect(probe.mock.calls[1]![1]).toBeUndefined();
 });
 
-it('previews, confirms, persists and validates a Pi date without a Claude directory', async () => {
-  vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'missing-claude'));
-  const piTask = { ...task, runner: 'pi' as const, model: 'pi-model' };
-  const previewed = await previewDeferredStart(root, { task: piTask, start }, true);
-  expect(previewed.preview.available).toBe(true);
-  if (!previewed.preview.available) throw new Error('Pi preview unavailable');
-  expect(previewed.binding?.accounts).toEqual([{ runner: 'pi', id: 'default', path: '' }]);
-  expect(previewed.binding?.models).toEqual([expect.objectContaining({ runner: 'pi', model: 'pi-model' })]);
-
-  // Confirmation uses the same resolver again, just as the create endpoint does.
-  vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'another-missing-claude'));
-  const confirmed = await previewDeferredStart(root, { task: piTask, start }, true);
-  expect(confirmed.preview).toEqual(previewed.preview);
-  const store = AutomationStore.open(join(root, 'automations'));
-  const definition = store.create({
-    name: 'Pi later', kind: 'schedule', enabled: true, schedule: confirmed.schedule!,
-    task: { prompt: piTask.task, workflow: piTask.workflow, runner: piTask.runner, model: piTask.model },
-    deferredStart: {
-      origin: 'composer', reason: 'at', notBefore: previewed.preview.notBefore,
-      timeZone: previewed.preview.timeZone, binding: confirmed.binding!,
-      creationKey: 'pi-date', requestDigest: 'pi-date', status: 'pending', runIds: [],
-    },
-  }) as ScheduleAutomationDefinition;
-  const persisted = AutomationStore.open(join(root, 'automations')).get(definition.id)!;
-  await expect(validateDeferredBinding(root, persisted)).resolves.toBeUndefined();
-  expect(probe).not.toHaveBeenCalled();
-  // The directory workaround must neither be needed nor change the saved binding.
-  mkdirSync(join(root, 'another-missing-claude'));
-  await expect(validateDeferredBinding(root, persisted)).resolves.toBeUndefined();
-  await expect(validateDeferredBinding(root, { ...persisted, task: { ...persisted.task, model: 'changed' } }))
-    .rejects.toBeInstanceOf(DeferredBindingError);
-});
-
-it('keeps Pi reset scheduling unsupported and refuses an uncarryable Pi account', async () => {
-  vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'missing-claude'));
-  const piTask = { ...task, runner: 'pi' as const };
-  expect((await previewDeferredStart(root, { task: piTask, start: { kind: 'usage-reset' } }, true)).preview)
-    .toMatchObject({ available: false, reason: 'unsupported' });
-  expect((await previewDeferredStart(root, { task: { ...piTask, agentProfile: 'work' }, start }, true)).preview)
-    .toMatchObject({ available: false, reason: 'account-unverifiable', message: 'Pi supports only the default account.' });
-});
-
-it('still requires the Claude directory in a workflow mixing Pi and Claude', async () => {
-  const claudeDir = join(root, 'claude');
-  vi.stubEnv('CLAUDE_CONFIG_DIR', claudeDir);
-  const mixed = { task: 'Later', runner: 'pi' as const, steps: [
-    { id: 'pi-step', type: 'agent' as const, prompt: 'Pi', runner: 'pi' as const },
-    { id: 'claude-step', type: 'agent' as const, prompt: 'Claude', runner: 'claude' as const },
-  ] };
-  expect((await previewDeferredStart(root, { task: mixed, start }, true)).preview)
-    .toMatchObject({ available: false, reason: 'account-unverifiable' });
-  mkdirSync(claudeDir);
-  const ready = await previewDeferredStart(root, { task: mixed, start }, true);
-  expect(ready.preview.available).toBe(true);
-  expect(ready.binding?.accounts).toEqual([
-    { runner: 'pi', id: 'default', path: '' },
-    { runner: 'claude', id: 'default', path: realpathSync(claudeDir) },
-  ]);
-  const definition = { task: { ...mixed, prompt: mixed.task }, deferredStart: { binding: ready.binding! } } as unknown as Parameters<typeof validateDeferredBinding>[1];
-  rmSync(claudeDir, { recursive: true });
-  await expect(validateDeferredBinding(root, definition)).rejects.toBeInstanceOf(DeferredBindingError);
-});
-
 it.each([
   ['claude', 'CLAUDE_CONFIG_DIR'],
   ['codex', 'CODEX_HOME'],
   ['opencode', 'XDG_CONFIG_HOME'],
   ['cursor', 'CURSOR_CONFIG_DIR'],
-  ['junie', 'HOME'],
   ['copilot', 'COPILOT_HOME'],
 ] as const)('keeps the missing-profile gate for %s', async (runner, env) => {
   vi.stubEnv(env, join(root, 'missing-provider-home'));

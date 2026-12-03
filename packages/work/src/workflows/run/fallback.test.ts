@@ -12,15 +12,15 @@ describe('chooseFallbackTarget', () => {
   });
 
   it('skips the current provider even when it is usable', () => {
-    expect(chooseFallbackTarget('codex', usable('codex', 'pi'), held())).toBe('pi');
+    expect(chooseFallbackTarget('codex', usable('codex', 'opencode'), held())).toBe('opencode');
   });
 
   it('skips a provider whose default account is held for its own usage window', () => {
-    expect(chooseFallbackTarget('claude', usable('codex', 'pi'), held('codex:default'))).toBe('pi');
+    expect(chooseFallbackTarget('claude', usable('codex', 'opencode'), held('codex:default'))).toBe('opencode');
   });
 
   it('skips providers that are not usable (no connected CLI)', () => {
-    expect(chooseFallbackTarget('claude', usable('pi'), held())).toBe('pi');
+    expect(chooseFallbackTarget('claude', usable('opencode'), held())).toBe('opencode');
   });
 
   it('returns undefined when no other provider qualifies', () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * An offline stand-in for `cline --acp`, so `ONNI_DRY_RUN=1` never reaches a model provider — the
- * same role `mock-copilot-acp.mjs` and `mock-junie-acp.mjs` play for their runners.
+ * same role `mock-copilot-acp.mjs` plays for its runner.
  *
  * It speaks the frames the real CLI spoke on a live 3.0.74 session
  * (`src/core/__fixtures__/cline/README.md`): the `initialize` capabilities are the real ones, a

@@ -494,6 +494,17 @@ export const runRecordSchema = z.object({
    *  dir gone, recoverable via `git worktree add`"; it excludes the run from the
    *  retention budget until the dir is re-materialized (resume clears it). */
   worktreeReclaimedAt: z.string().optional(),
+  /** What the post-merge cleanup did with a manager–worker branch. `tip` is what a Continue restores. */
+  branchCleanup: z
+    .object({
+      status: z.enum(['deleted', 'kept']),
+      at: z.string(),
+      tip: z.string().optional(),
+      mergedInto: z.string().optional(),
+      reason: z.string().optional(),
+    })
+    .optional()
+    .catch(undefined),
   /** Parallel variants (spec 010): tasks sharing a groupId are one group. */
   groupId: z.string().optional(),
   /** Variant letter within the group — 'A' | 'B' | 'C' (kept as a string). */

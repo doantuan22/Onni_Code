@@ -139,6 +139,10 @@ on Linux and Windows. `npm test` and `npm run test:unit` must stay server-free a
   A manager may merge only when the root run carries `managerFullAccess` (Settings → Manager–Worker, or per task;
   default OFF): `POST /runs/:id/merge` checks it on the server, merges locally only, never pushes, and logs every
   attempt. It is a gate for the tool, not a sandbox — raw `git merge` in the manager's own worktree is not blocked.
+  Once the root is `done`, the engine (never the manager) deletes a worker's branch and worktree when git shows its tip
+  is in the manager's branch and the worker was accepted or changed nothing (`runs/worker-branch-cleanup.ts`; owner-approved
+  default-on, off switch `safety.managerBranchCleanup`, Settings → Manager–Worker). Unproven work is kept with a note; the
+  tip is stored on the record and Continue recreates the branch from it.
 - **Local-first.** No account, no database, no cloud, no upload. `gh` and the agent CLIs run as
   the user.
 - **The API is `/api/v1` only, described by zod.** Every request and response shape is a schema

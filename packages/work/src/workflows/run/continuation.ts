@@ -20,7 +20,7 @@ import { loadConfig } from '../../config.ts';
 import { READ_ONLY_TOOLS } from '../landing.ts';
 import { autosaveCommit } from '../../git-worktree.ts';
 import { compactContinuationContext, freshContinuationContext } from '../continuation-context.ts';
-import { rematerializeReclaimedWorktree } from '../../runs/retention.ts';
+import { rematerializeReclaimedWorktree, restoreCleanedBranch } from '../../runs/retention.ts';
 import { AgentTempDirError } from '../../runs/agent-tmpdir.ts';
 import { stripTaskMarkers } from '../../runs/task-markers.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
@@ -337,6 +337,10 @@ export async function runContinuation(ctx: ContinuationContext,
     const pairRun = isPairMember(beforePreparation) || isPairRoot(beforePreparation);
     let gatedContinuation = false;
     if (!pairRun) {
+      // Before any worktree is prepared: a branch the post-merge cleanup deleted comes back at its commit.
+      if (!await restoreCleanedBranch(ctx.repoRoot, ctx.store, runId)) {
+        ctx.store.appendEvent(runId, { type: 'note', message: "the branch deleted after the merge could not be restored — its commits are in the manager's branch" });
+      }
       gatedContinuation = !!beforePreparation?.worktreePath && await ctx.lifecycle.requiresGate(runId).catch(() => true);
       if (ctx.abandonCancelledStart(runId)) return;
       if (beforePreparation?.worktreePath && gatedContinuation) {

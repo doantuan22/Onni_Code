@@ -275,6 +275,7 @@ export class ProjectContexts {
         await pruneOrphans(project.root, new Set(store.listRuns().map((r) => r.id)), id => manager.lifecycle.allowOrphanPrune(id)).catch(
           () => [] as string[],
         );
+        await manager.cleanupWorkerBranches().catch(() => [] as string[]);
         const keep = await resolveWorktreeRetention(project.root).catch(
           () => DEFAULT_WORKTREE_RETENTION,
         );

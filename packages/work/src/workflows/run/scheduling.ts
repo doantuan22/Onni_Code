@@ -1,9 +1,11 @@
+import { join } from 'node:path';
 import { accountStateHint, classifyAgentFailure, MAX_TRANSIENT_RETRIES, transientRetryDelayMs } from '../../core/agent-failure-class.ts';
 import type { RunnerId } from '../../core/agent-runner.ts';
 import { loadConfig, resolveWorktreeRetention } from '../../config.ts';
 import { diskFullAgentErrorText } from '../../disk-space.ts';
 import { isTerminalStatus } from '../../dispatch/engine.ts';
 import { reclaimWorktrees } from '../../runs/retention.ts';
+import { cleanupWorkerBranches as sweepWorkerBranches } from '../../runs/worker-branch-cleanup.ts';
 import type { RunRecord, StepState } from '../../runs/store.ts';
 import { parseUsageLimit } from '../../core/usage-limit.ts';
 import { followupsEnabled } from '../../handoff.ts';
@@ -432,8 +434,20 @@ export function clearAutoResume(context: SchedulingContext, runId: string): void
   }
 }
 
+/** Delete merged worker branches of finished manager trees, unless Settings switched it off. */
+export async function cleanupWorkerBranches(context: SchedulingContext): Promise<string[]> {
+  if (context.semaphore.safety().managerBranchCleanup === false) return [];
+  return sweepWorkerBranches(context.repoRoot, context.store, {
+    dataDir: join(context.repoRoot, '.ai/onni'),
+    isActive: (id) => context.active.has(id) || context.starting.has(id) || context.queue.includes(id),
+    lifecycle: context.lifecycle,
+  });
+}
+
 export async function enforceRetention(context: SchedulingContext): Promise<void> {
   try {
+    // First: a merged worker's directory goes with its branch instead of taking a retention slot.
+    await cleanupWorkerBranches(context);
     const keep = await resolveWorktreeRetention(context.repoRoot);
     await reclaimWorktrees(context.repoRoot, context.store, keep, {lifecycle: context.lifecycle});
   } catch {

@@ -491,7 +491,9 @@ export async function mergeFromAgent(
       const known = members.map((r) => `${r.id.slice(0, 8)} (${r.branch})`).join(', ') || 'none yet';
       return { denied: `"${ref}" is not a worker of this task. Workers: ${known}` };
     }
-    sourceBranch = hit.branch;
+    // A branch the post-merge cleanup deleted is still named by its commit: the merge reports up-to-date.
+    const cleaned = hit.branchCleanup?.status === 'deleted' ? hit.branchCleanup.tip : undefined;
+    sourceBranch = cleaned ?? hit.branch;
     // The merge tool takes only checked work: an explicit accept, or a passing verify at the branch's head.
     const decided = hit.dispatch?.decision?.decision;
     if (decided === 'leave-out') {
@@ -499,7 +501,7 @@ export async function mergeFromAgent(
       note(`merge refused — ${denied}`, 'danger');
       return { denied };
     }
-    if (decided !== 'accept') {
+    if (decided !== 'accept' && !cleaned) {
       const head = hit.worktreePath && existsSync(hit.worktreePath) ? await worktreeHeadShort(hit.worktreePath) : undefined;
       const basis = acceptBasis(hit, head, false);
       if ('refused' in basis) {

@@ -97,6 +97,7 @@ const safetyConfigSchema = z
     dispatchRetryLimit: z.number().int().min(0).max(3).default(DEFAULT_SAFETY_SETTINGS.dispatchRetryLimit).catch(DEFAULT_SAFETY_SETTINGS.dispatchRetryLimit),
     managerComplexityPolicy: z.boolean().default(true).catch(true),
     managerFullAccess: z.boolean().default(false).catch(false),
+    managerBranchCleanup: z.boolean().default(true).catch(true),
   })
   .prefault(() => ({}));
 

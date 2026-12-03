@@ -817,6 +817,13 @@ worker or one with a passing verify at its head. The manager's `ONNI:DONE` is he
 running or a settled worker with work has no decision; after two refusals it goes through with a warning
 note, so the gate never traps a session. Review workers and redirected runs need no decision.
 
+When a manager task finishes as `done`, onni deletes the branch and worktree of every worker whose commits
+are all in the manager's branch and that was accepted or changed no files. Everything else is kept (left out,
+failed, cancelled, not merged, squashed or cherry-picked, uncommitted changes, or still used by an unfinished
+task) and the manager's timeline says why. Nothing is deleted while the manager is running, waiting, in review,
+failed or cancelled. The deleted commit is recorded on the worker, and Continue recreates the branch from it.
+Cockpit start also sweeps older finished trees. Switch it off under Settings → Manager–Worker.
+
 With the complexity policy on, the manager is instructed to save a tree plan before assigning
 complex work, give independently verifiable parts separate file scopes, and dispatch all ready
 parts in the same turn. It uses the roster's roles, tiers and kinds to assign specialized parts

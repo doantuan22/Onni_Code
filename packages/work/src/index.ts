@@ -344,6 +344,11 @@ async function serveCommand(
     if (orphans.length > 0) {
       console.log(`  cleaned ${orphans.length} orphaned worktree(s): ${orphans.map((id) => id.slice(0, 8)).join(', ')}`);
     }
+    // Merged worker branches of finished manager trees (a sweep the last process did not get to).
+    const merged = await manager.cleanupWorkerBranches().catch(() => [] as string[]);
+    if (merged.length > 0) {
+      console.log(`  deleted ${merged.length} merged worker branch(es): ${merged.map((id) => id.slice(0, 8)).join(', ')}`);
+    }
     // Count-based worktree retention (#483): reclaim finished worktrees beyond
     // the keep-limit (directory only — `onni/<id8>` branch kept, so recoverable).
     // Best-effort; never blocks boot.

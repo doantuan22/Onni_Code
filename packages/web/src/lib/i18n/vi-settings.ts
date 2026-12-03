@@ -833,6 +833,8 @@ export const viSettings: Record<string, string> = {
   'Hide subtasks': 'Ẩn task con',
   'Show subtasks': 'Hiện task con',
   'Hand complex work to workers': 'Giao việc phức tạp cho worker',
+  'Delete merged worker branches': 'Xóa nhánh worker đã merge',
+  'When a manager task finishes, onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.': 'Khi task manager hoàn thành, onni xóa nhánh và worktree của từng worker đã được accept và có toàn bộ commit trong nhánh của manager. Phần chưa merge luôn được giữ lại, và Continue một worker sẽ khôi phục nhánh của nó.',
   'A manager may do a small job itself (about 2 files, 40 lines). Bigger or multi-part work it must hand to workers or split with them, and onni warns it when it does a big job alone. Off restores the old behaviour.':
     'Manager được tự làm việc nhỏ (khoảng 2 file, 40 dòng). Việc lớn hoặc nhiều phần thì phải giao cho worker hoặc chia việc cùng họ, và onni sẽ cảnh báo khi manager tự làm trọn việc lớn. Tắt để quay về hành vi cũ.',
   'Search…': 'Tìm kiếm…',

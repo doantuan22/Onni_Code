@@ -163,6 +163,7 @@ import {
   cancelAutoResume as schedulingCancelAutoResume,
   clearAutoResume as schedulingClearAutoResume,
   enforceRetention as schedulingEnforceRetention,
+  cleanupWorkerBranches as schedulingCleanupWorkerBranches,
   parkRepoRoot as schedulingParkRepoRoot,
   claimFreeRepoRoot as schedulingClaimFreeRepoRoot,
   chainRepoRoot as schedulingChainRepoRoot,
@@ -1395,7 +1396,12 @@ export class RunManager {
       busySlots: () => this.busySlots(),
       isActive: id => this.isActive(id),
       cancelAndWait: id => this.cancelAndWait(id),
-      onWorktreeRemoved: () => this.sweepPrHeadRefs(),
+      onWorktreeRemoved: async () => {
+        await this.sweepPrHeadRefs();
+        // A scripted teardown just freed a worker's directory: its merged branch can go now.
+        // Not awaited — the sweep may queue another teardown while this one is still committing.
+        void this.cleanupWorkerBranches();
+      },
       onTaskDeleted: id => deleteRunLayouts(this.dataDir, id),
       cancelPending: id => {
         const queued = this.queue.indexOf(id);
@@ -1416,6 +1422,7 @@ export class RunManager {
       },
     });
     this.store.on('run', this.onRunHoldInputs);
+    this.store.on('run', this.onManagerRootDone);
     this.store.on('deleted', this.onRunDeletedHolds);
     this.onQueueHoldChange();
     // Memory guard (#memory-guard): the shared process-tree sampler already ticks ~every 2 s for
@@ -1443,6 +1450,7 @@ export class RunManager {
     for (const path of this.baselineTrees) this.retryBaselineCleanup(path);
     ++this.queueReasonRevision;
     this.store.off('run', this.onRunHoldInputs);
+    this.store.off('run', this.onManagerRootDone);
     this.store.off('deleted', this.onRunDeletedHolds);
     this.lifecycle.dispose();
     this.offUsage();
@@ -2607,6 +2615,25 @@ export class RunManager {
   private clearAutoResume(runId: string): void {
     return schedulingClearAutoResume(this.schedulingContext(), runId);
   }
+
+  /** Delete merged worker branches of finished manager trees (boot and every terminal transition). */
+  cleanupWorkerBranches(): Promise<string[]> {
+    return schedulingCleanupWorkerBranches(this.schedulingContext());
+  }
+
+  private readonly doneManagerRoots = new Set<string>();
+
+  /** A root settled outside the live registry (an accepted review, an opened PR) has no `dropActive`. */
+  private readonly onManagerRootDone = (run: RunRecord) => {
+    if (!run.roster) return;
+    if (run.status !== 'done') {
+      this.doneManagerRoots.delete(run.id);
+      return;
+    }
+    if (this.doneManagerRoots.has(run.id) || this.isActive(run.id)) return;
+    this.doneManagerRoots.add(run.id);
+    this.retentionPass = this.enforceRetention();
+  };
 
   /** Reclaim finished worktrees beyond the keep-limit (#483) — directory only,
    *  `onni/<id8>` branch kept. Best-effort; a failure never affects run

@@ -111,6 +111,7 @@ Theo tin nhắn duyệt, **tin nhắn thắng**. Chỗ lệch / làm khác so v�
 | `onni run --manager` | Cần cockpit đang chạy (gọi `POST /runs`): một `onni run` headless không có API cho manager dispatch | `dispatchReachable` cần `ONNI_API_URL`; role và `maxConcurrent` chỉ đặt được ở composer/preset |
 | Route `GET roster-backends` | Không thêm; dùng `GET /providers/status` có sẵn | Ít route hơn |
 | Retention (10) | Thu hồi chỉ xoá **thư mục** (nhánh luôn được giữ — `retention.ts`); thêm `protectedByLiveTree`: không thu hồi, không `remove-worktree`/`DELETE` thủ công worker khi root chưa ở trạng thái cuối | Xác nhận cơ chế hiện tại và sửa chỗ thiếu |
+| Dọn nhánh worker | Khi root `done`, engine xoá nhánh + worktree của worker đã accept (hoặc không đổi file) **và** git xác nhận tip đã nằm trong nhánh manager; còn lại giữ và ghi lý do. SHA lưu ở `branchCleanup`, Continue tạo lại nhánh. Mặc định bật, tắt bằng `safety.managerBranchCleanup` | Không xoá ngay sau từng merge: khi manager còn chạy, `--after`/review vẫn có thể cần nhánh. `decide accept` đứng trước merge nên một mình nó không đủ |
 | Deadlock (9) | Kiểm chứng: manager đỗ `monitoring` vì chính dispatch của nó (`unitParents`) **không tính** vào `maxParallel` (`busySlots`), nên không cần sửa. Còn lại: trong lúc turn của manager còn chạy nó giữ 1 slot, worker xếp hàng tới khi turn kết thúc — bounded bởi inactivity/ceiling | Test với `maxParallel` 1 và 2 |
 
 **Rủi ro còn lại (thêm):** (a) run top-level tạo qua HTTP thô không bị ràng roster (chấp nhận, đã ghi vào docs/UI);

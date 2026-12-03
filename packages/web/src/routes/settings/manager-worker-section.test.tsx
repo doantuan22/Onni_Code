@@ -126,6 +126,20 @@ describe('Settings → Manager–Worker', () => {
     expect(puts()[0]!.body).toEqual({ safety: { managerFullAccess: true } })
   })
 
+  it('deletes merged worker branches by default and saves turning it off', async () => {
+    serve()
+    renderSection()
+    const toggle = await waitFor(() => {
+      const el = document.querySelector('[data-slot="mw-branch-cleanup"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(puts()[0]!.body).toEqual({ safety: { managerBranchCleanup: false } })
+  })
+
   it('saves the default preset to the workspace config', async () => {
     serve()
     renderSection()

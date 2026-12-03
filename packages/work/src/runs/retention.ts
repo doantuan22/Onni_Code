@@ -5,7 +5,7 @@
 // recoverable) and the thin I/O enforcer that performs the reclaim. The selector
 // is pure and unit-testable; the enforcer never throws (helper discipline).
 import { existsSync } from 'node:fs';
-import { branchFor, createWorktree, localBranchExists, removeWorktree } from '../git-worktree.ts';
+import { branchFor, createBranchAt, createWorktree, localBranchExists, removeWorktree } from '../git-worktree.ts';
 import { prunePrHeadRefs } from '../automations/pr-head.ts';
 import type { RunRecord, RunStatus } from './store.ts';
 
@@ -65,7 +65,7 @@ export interface RetentionStore {
 /** The slice of the store the re-materializer needs. */
 export interface RematerializeStore {
   getRun(id: string): RunRecord | undefined;
-  updateRun(id: string, patch: { worktreeReclaimedAt?: string }): unknown;
+  updateRun(id: string, patch: { worktreeReclaimedAt?: string; branchCleanup?: RunRecord['branchCleanup'] }): unknown;
 }
 
 /**
@@ -87,6 +87,49 @@ function claimedForResume(runId: string, now = Date.now()): boolean {
   return false;
 }
 
+/** Run a removal under the same fence retention uses, so a resume waits for it and a resumed run is skipped. */
+export async function withRemovalClaim(runId: string, remove: () => Promise<void>): Promise<void> {
+  if (claimedForResume(runId) || reclaimsInFlight.has(runId)) return;
+  let settle!: () => void;
+  reclaimsInFlight.set(runId, new Promise<void>((resolve) => { settle = resolve; }));
+  try {
+    await remove();
+  } finally {
+    reclaimsInFlight.delete(runId);
+    settle();
+  }
+}
+
+/** The branch a new task may fork from: none once cleanup deleted it (its commits are in the manager's). */
+export function liveBranchOf(run: Pick<RunRecord, 'branch' | 'branchCleanup'> | undefined): string | undefined {
+  return run?.branchCleanup?.status === 'deleted' ? undefined : run?.branch;
+}
+
+/**
+ * Recreate a worker branch the post-merge cleanup deleted, at the commit it held. Call it before a
+ * resumed run gets a worktree: without the branch, one would be forked fresh off the base.
+ * Returns false only when a deleted branch could not be brought back.
+ */
+export async function restoreCleanedBranch(
+  repoRoot: string,
+  store: RematerializeStore,
+  runId: string,
+): Promise<boolean> {
+  resumeClaims.set(runId, Date.now());
+  await reclaimsInFlight.get(runId)?.catch(() => undefined);
+  const run = store.getRun(runId);
+  if (run?.branchCleanup?.status !== 'deleted') return true;
+  const { tip } = run.branchCleanup;
+  if (!run.branch || !tip) return false;
+  try {
+    if (!await localBranchExists(repoRoot, run.branch)) await createBranchAt(repoRoot, run.branch, tip);
+    store.updateRun(runId, { branchCleanup: undefined });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * If retention (#483) reclaimed this run's worktree — branch kept, directory
  * gone, `worktreeReclaimedAt` stamped — re-materialize the directory (via the
@@ -102,8 +145,7 @@ export async function rematerializeReclaimedWorktree(
   store: RematerializeStore,
   runId: string,
 ): Promise<boolean> {
-  resumeClaims.set(runId, Date.now());
-  await reclaimsInFlight.get(runId)?.catch(() => undefined);
+  if (!await restoreCleanedBranch(repoRoot, store, runId)) return false;
   const run = store.getRun(runId);
   if (!run?.worktreePath || existsSync(run.worktreePath)) return false;
   try {

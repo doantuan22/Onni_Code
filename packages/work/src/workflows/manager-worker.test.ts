@@ -350,6 +350,34 @@ describe('manager–worker engine (dry-run)', () => {
     }, 120_000);
   });
 
+  it('a finished manager tree deletes the accepted, merged worker branch', async () => {
+    writeFileSync(join(repoRoot, '.git', 'info', 'exclude'), '.ai/\n', { flag: 'a' });
+    const m = await parked();
+    const w = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'w' });
+    await waitFor(w.id, (x) => x?.activity === 'monitoring');
+    const wt = store.getRun(w.id)!.worktreePath!;
+    writeFileSync(join(wt, 'from-worker.txt'), 'x\n');
+    // The parking turn may still be reading the tree: retry past its index lock.
+    await vi.waitFor(() => run('git', ['add', '-A'], { cwd: wt }), { timeout: 20_000, interval: 100 });
+    await vi.waitFor(() => run('git', [...GIT_ID, 'commit', '-q', '-m', 'work'], { cwd: wt }), { timeout: 20_000, interval: 100 });
+    const branch = store.getRun(w.id)!.branch!;
+    expect(manager.sendMessage(w.id, [{ type: 'text', text: 'mock:done finished' }])).toBe(true);
+    await waitFor(w.id, (x) => x?.status === 'done' && !manager.isActive(w.id));
+    expect(await manager.decideWorkerFor(m.id, { target: w.id, decision: 'accept', note: 'read the diff by hand', manual: true }))
+      .toMatchObject({ decision: 'accept' });
+    await run('git', [...GIT_ID, 'merge', '--no-ff', '--no-edit', branch], { cwd: store.getRun(m.id)!.worktreePath! });
+
+    expect(manager.sendMessage(m.id, [{ type: 'text', text: 'mock:done all integrated' }])).toBe(true);
+    // An interactive manager parks after its last turn; nothing is deleted until the task finishes.
+    await waitFor(m.id, (x) => x?.status === 'waiting');
+    expect(store.getRun(w.id)!.branchCleanup).toBeUndefined();
+    expect(manager.finish(m.id)).toBe(true);
+    await waitFor(m.id, (x) => x?.status === 'done');
+    await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+    expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
+    expect(existsSync(wt)).toBe(false);
+  }, 120_000);
+
   describe('integration gate: decide, and ONNI:DONE waits for a decision per worker', () => {
     const fakeState = () => {
       const sendMessage = vi.fn(() => true);

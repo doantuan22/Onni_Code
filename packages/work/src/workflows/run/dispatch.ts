@@ -19,6 +19,7 @@ import type { RunEvent, RunRecord } from '../../runs/store.ts';
 import type { DispatchContext, RedirectDispatchOrigin } from './internal-types.ts';
 import type { PastedContent } from './preparation.ts';
 import { checkpointPair } from './pair-runtime.ts';
+import { liveBranchOf } from '../../runs/retention.ts';
 
 /** Last completed assistant text, used to build an automatic manager report when an agy child skips CLI reporting. */
 export function finalAssistantText(events: readonly RunEvent[]): string | undefined {
@@ -83,7 +84,8 @@ export function refreshQueuedDependencyEnvelope(context: DispatchContext, run: R
   const afterRuns = dispatch.after.map((id) => context.store.getRun(id));
   const line = `- Starts after: ${dispatch.after.map((id, index) => {
     const dependency = afterRuns[index];
-    return `${dependency?.title ?? id} (${id.slice(0, 8)}${dependency?.branch ? `, branch ${dependency.branch}` : ''})`;
+    const branch = liveBranchOf(dependency);
+    return `${dependency?.title ?? id} (${id.slice(0, 8)}${branch ? `, branch ${branch}` : ''})`;
   }).join(', ')} — onni holds you queued until they have finished successfully`;
   const taskLines = run.task.split('\n');
   const startsAfter = taskLines.findIndex((candidate) => candidate.startsWith('- Starts after: '));
@@ -94,7 +96,7 @@ export function refreshQueuedDependencyEnvelope(context: DispatchContext, run: R
   }
   const task = taskLines.join('\n');
   const parentBranch = context.store.getRun(dispatch.parentRunId ?? '')?.branch;
-  const baseBranch = afterRuns[0]?.branch ?? parentBranch;
+  const baseBranch = liveBranchOf(afterRuns[0]) ?? parentBranch;
   if (task === run.task && baseBranch === run.baseBranch) return;
   context.store.updateRun(run.id, { task, baseBranch });
   const job = context.pendingJobs.get(run.id);
@@ -386,7 +388,7 @@ export function dispatch(
     // The tree directory lines are composed against the id the run is ABOUT to get: `startRun`
     // mints it, so the envelope is finished below once it exists.
     task: childTaskEnvelope(
-      afterIds.length ? { ...input, after: afterIds.map((id) => { const dep = runs.find((r) => r.id === id); return `${dep?.title ?? id} (${id.slice(0, 8)}${dep?.branch ? `, branch ${dep.branch}` : ''})`; }) } : input,
+      afterIds.length ? { ...input, after: afterIds.map((id) => { const dep = runs.find((r) => r.id === id); const branch = liveBranchOf(dep); return `${dep?.title ?? id} (${id.slice(0, 8)}${branch ? `, branch ${branch}` : ''})`; }) } : input,
       { id: parentId, branch: parent.branch },
       ['{{TREE_PATHS}}'],
     ),
@@ -436,7 +438,7 @@ export function dispatch(
   // A run that waits for a sibling forks off THAT sibling's branch (which already contains the
   // parent's tip plus its work), so it starts on top of what it depended on. More than one
   // dependency: the first is the fork point and the order lists the rest to merge.
-  const afterBranch = afterIds.length ? runs.find((r) => r.id === afterIds[0])?.branch : undefined;
+  const afterBranch = afterIds.length ? liveBranchOf(runs.find((r) => r.id === afterIds[0])) : undefined;
   const forkPoint = afterBranch ?? parent.branch;
   context.store.updateRun(record.id, { title, ...(forkPoint ? { baseBranch: forkPoint } : {}) });
   const paths = taskPaths(context.dataDir, rootRunId, record.id);

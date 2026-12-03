@@ -74,6 +74,8 @@ export const safetySettingsSchema = z.object({
   managerComplexityPolicy: z.boolean().optional(),
   /** Default for "Full quyền manager" (the manager may merge). Absent = off. A task can override it. */
   managerFullAccess: z.boolean().optional(),
+  /** Manager–worker: delete a worker branch once its tree is done and its commits are in the manager's. Absent = on. */
+  managerBranchCleanup: z.boolean().optional(),
 });
 export type SafetySettings = z.infer<typeof safetySettingsSchema>;
 export const DEFAULT_SAFETY_SETTINGS: SafetySettings = {
@@ -86,4 +88,5 @@ export const DEFAULT_SAFETY_SETTINGS: SafetySettings = {
   dispatchRetryLimit: 1,
   managerComplexityPolicy: true,
   managerFullAccess: false,
+  managerBranchCleanup: true,
 };

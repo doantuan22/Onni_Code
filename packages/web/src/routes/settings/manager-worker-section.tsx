@@ -61,6 +61,8 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
   // Shipped ON: a server that predates the key answers without it, and that must still read as on.
   const complexityPolicy = config.safety.managerComplexityPolicy ?? true
   const fullAccess = config.safety.managerFullAccess ?? false
+  // Shipped ON, like the complexity policy: an absent key reads as on.
+  const branchCleanup = config.safety.managerBranchCleanup ?? true
   const unlimited = config.resources.maxParallelUnlimited
   const [confirmingAccess, setConfirmingAccess] = useState(false)
   const saveFullAccess = useMutation({
@@ -70,6 +72,12 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
   })
   const saveComplexityPolicy = useMutation({
     mutationFn: (on: boolean) => putWorkspaceConfig({ safety: { managerComplexityPolicy: on } }),
+    onSuccess: (result) => queryClient.setQueryData(workspaceQueryKeys.config, result),
+    onError: (error: Error) => toast(error.message, { tone: 'danger' }),
+  })
+
+  const saveBranchCleanup = useMutation({
+    mutationFn: (on: boolean) => putWorkspaceConfig({ safety: { managerBranchCleanup: on } }),
     onSuccess: (result) => queryClient.setQueryData(workspaceQueryKeys.config, result),
     onError: (error: Error) => toast(error.message, { tone: 'danger' }),
   })
@@ -180,6 +188,22 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
             saveFullAccess.mutate(true)
           }}
         />
+      </SettingsField>
+
+      <SettingsField
+        title={t('Delete merged worker branches')}
+        hint={t('When a manager task finishes, onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.')}
+      >
+        <label className="flex w-fit items-center gap-3">
+          <Switch
+            aria-label={t('Delete merged worker branches')}
+            data-slot="mw-branch-cleanup"
+            checked={branchCleanup}
+            disabled={saveBranchCleanup.isPending}
+            onCheckedChange={(on) => saveBranchCleanup.mutate(on)}
+          />
+          <span className="text-[12.5px] text-muted-foreground">{branchCleanup ? t('On') : t('Off')}</span>
+        </label>
       </SettingsField>
 
       <SettingsField title={t('Limits that apply to the whole tree')} hint={t('A manager and its workers share one set of ceilings, and workers run within the parallel-task cap.')}>

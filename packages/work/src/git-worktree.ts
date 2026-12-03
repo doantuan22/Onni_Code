@@ -503,6 +503,13 @@ export function worktreeSizeBytes(path: string): Promise<number | null> {
   });
 }
 
+/** Create a local branch at a commit; throws when git refuses (the branch exists, the commit is gone). */
+export async function createBranchAt(repoRoot: string, branch: string, commit: string): Promise<void> {
+  if (!isSafeGitRef(branch) || !isSafeGitRef(commit)) throw new Error(`refusing option-like ref: ${branch} ${commit}`);
+  const res = await git(repoRoot, ['branch', branch, commit]);
+  if (!res.ok) throw new Error(`git branch ${branch} failed: ${res.stderr.trim()}`);
+}
+
 /** Remove a task worktree and its branch. Best effort — never throws. */
 export async function removeWorktree(
   repoRoot: string,

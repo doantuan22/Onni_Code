@@ -387,6 +387,16 @@ export const runRecordSchema = z.object({
   /** Set when count-based retention (#483) reclaimed the worktree DIRECTORY (the branch is
    *  kept): the dir is gone but recoverable. */
   worktreeReclaimedAt: z.string().optional(),
+  /** What the post-merge cleanup did with a manager–worker branch. `tip` is what a Continue restores. */
+  branchCleanup: z
+    .object({
+      status: z.enum(['deleted', 'kept']),
+      at: z.string(),
+      tip: z.string().optional(),
+      mergedInto: z.string().optional(),
+      reason: z.string().optional(),
+    })
+    .optional(),
   /** Parallel variants (spec 010): runs sharing a groupId are one group. */
   groupId: z.string().optional(),
   /** Variant letter within the group — 'A' | 'B' | 'C'. */

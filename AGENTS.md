@@ -288,6 +288,8 @@ Adding one back needs an owner decision, not a PR.
   composer toggle and the "While you were away" digest on that page are gone. An existing
   `todos.json` is left on disk and stays git-ignored; old run records and automation definitions
   that carry its fields still load. The per-task handoff journal ("Notes") stays.
+- **`manager-eval` scorer.** The hand-run script that scored saved dispatch trees, its fixtures and
+  its doc are gone; the engine never imported it.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

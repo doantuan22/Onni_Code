@@ -658,23 +658,6 @@ export function hasScheduledAutoResume(context: LifecycleContext, runId: string)
   return context.autoResumeTimers.has(runId);
 }
 
-/** Removal waits for the captured provider result, never merely the cancel flag. */
-export async function cancelAndWait(context: LifecycleContext, runId: string): Promise<boolean> {
-  const state = context.active.get(runId);
-  const result = state?.session?.result;
-  if (!isActive(context, runId)) return true;
-  if (!context.cancel(runId)) return false;
-  // A run cancelled while `starting` has no session yet: it leaves once its gate await returns.
-  if (!result) return context.cancelledStarting.has(runId) ? waitInactive(context, runId, 10_000) : !isActive(context, runId);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const settled = await Promise.race([
-    result.then(() => true, () => true),
-    new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 10_000); }),
-  ]);
-  if (timer) clearTimeout(timer);
-  return settled && !isActive(context, runId);
-}
-
 export async function waitInactive(context: LifecycleContext, runId: string, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (isActive(context, runId) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));

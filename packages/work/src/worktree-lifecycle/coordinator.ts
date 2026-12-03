@@ -41,7 +41,6 @@ export class WorktreeLifecycleCoordinator {
   private readonly controllers = new Map<string, AbortController>();
   /** This process's agent leases, counted per run: the file lock is taken at 0→1 and dropped at 1→0. */
   private readonly agentLeases = new Map<string, {count: number; held: boolean; ready: Promise<void>; release: () => void}>();
-  private readonly ownedDiscardReservations = new Set<string>();
   private readonly executing = new Set<string>();
   private readonly liveOperations = new Map<string, LifecycleOperation>();
   private readonly completions = new Map<string, Promise<void>>();
@@ -54,7 +53,6 @@ export class WorktreeLifecycleCoordinator {
     deferCleanup?: boolean;
     busySlots: () => number;
     isActive: (runId: string) => boolean;
-    cancelAndWait: (runId: string) => Promise<boolean>;
     cancelPending?: (runId: string) => void;
     onWorktreeRemoved?: () => Promise<void>;
     /** Task-owned state outside the run store (layouts) goes with a delete-task teardown. */
@@ -91,7 +89,7 @@ export class WorktreeLifecycleCoordinator {
   async requiresGate(runId: string): Promise<boolean> {
     const record = await this.readRecord(runId);
     // A pending operation always gates; a settled record gates only while scripts exist, so a
-    // hook-free variant discard (which enrolls a record) leaves the legacy routes unchanged.
+    // hook-free removal (which enrolls a record) leaves the legacy routes unchanged.
     if (record?.activeOperationId) return true;
     const run = this.runs.getRun(runId);
     if (!record && run && !run.worktreePath) return false;
@@ -467,109 +465,17 @@ export class WorktreeLifecycleCoordinator {
       return this.view(operation, record);
     });
   }
-  /** Reservations serialize with retention without waiting on the agent's lifetime worktree lease. */
-  private variantIntentLock<T>(runId: string, action: () => Promise<T>): Promise<T> {
-    return withLifecycleFileLock(join(this.store.directory, 'locks', `variant-${runId}.lock`), action);
-  }
   async reclaim(runId: string): Promise<boolean> {
     try {
       if (!await this.requiresGate(runId)) return false;
-      await this.variantIntentLock(runId, async () => {
-        const record = await this.enroll(runId);
-        if (record.autoCleanupSuppressed || record.activeOperationId) return;
-        // A discard intent is durable before cancellation can trigger terminal retention.
-        // It may briefly precede the active pointer while an owned setup child is stopping.
-        const operations = await this.store.listOperations(record.worktreeId);
-        if (operations.some(operation => operation.intent === 'discard-variant' && !terminal.has(operation.state))) return;
-        await this.startRecordRemoval(record, 'reclaim', randomUUID(), bodyHash({runId, intent: 'reclaim'}));
-      });
+      const record = await this.enroll(runId);
+      if (record.autoCleanupSuppressed || record.activeOperationId) return false;
+      // A discard saved by an older Onni may still be pending without being the active operation.
+      const operations = await this.store.listOperations(record.worktreeId);
+      if (operations.some(operation => operation.intent === 'discard-variant' && !terminal.has(operation.state))) return false;
+      await this.startRecordRemoval(record, 'reclaim', randomUUID(), bodyHash({runId, intent: 'reclaim'}));
     } catch { /* automatic cleanup preserves ambiguous context */ }
     return false; // Queued removal is never reported as reclaimed.
-  }
-  async discardVariant(runId: string): Promise<LifecycleOperationView | null> {
-    const known = await this.store.readWorktree(runId);
-    if (!known && !this.runs.getRun(runId)?.worktreePath) {
-      if (!await this.options.cancelAndWait(runId)) throw new LifecycleConflict('Variant process has not exited; worktree retained');
-      return null;
-    }
-    // Even a hook-free materialized variant is enrolled before cancellation: otherwise
-    // dropActive's retention can remove its directory and retain the branch first.
-    const reservation = await this.variantIntentLock(runId, async () => {
-      const record = await this.enroll(runId);
-      const active = record.activeOperationId ? await this.store.readOperation(record.activeOperationId) : null;
-      if (record.activeOperationId && !active) throw new LifecycleConflict('Variant lifecycle metadata is missing; worktree retained');
-      if (active?.phase === 'teardown' && !terminal.has(active.state) && active.intent !== 'discard-variant') {
-        throw new LifecycleConflict('Variant already has a pending teardown; resolve that operation first');
-      }
-      if (active?.agentQuiescencePending && !this.ownedDiscardReservations.has(active.id)) {
-        throw new LifecycleConflict('Cannot verify that the previous variant agent exited; worktree retained for manual recovery');
-      }
-      if (active?.intent === 'discard-variant' && active.state !== 'committing') return {record, operation: active, existing: true};
-      const pending = (await this.store.listOperations(record.worktreeId)).find(operation =>
-        operation.generation === record.generation && operation.intent === 'discard-variant' && operation.state === 'committing');
-      if (pending?.agentQuiescencePending && !this.ownedDiscardReservations.has(pending.id)) {
-        throw new LifecycleConflict('Cannot verify that the previous variant agent exited; worktree retained for manual recovery');
-      }
-      const operation = pending ?? this.makeOperation(record, 'discard-variant');
-      if (!pending) {
-        operation.state = 'committing'; // No recovery actions while the old executor could still own the directory.
-        operation.error = 'Stopping the variant before cleanup can begin';
-        operation.failureStage = 'process';
-        operation.agentQuiescencePending = true;
-        operation.requests.push({requestId: randomUUID(), bodyHash: bodyHash({runId, intent: 'discard-variant'})});
-        await this.store.writeOperation(operation, null);
-        this.ownedDiscardReservations.add(operation.id);
-      }
-      record.autoCleanupSuppressed = true;
-      const setupId = active?.phase === 'setup' && !terminal.has(active.state) ? active.id : undefined;
-      if (!setupId) record.activeOperationId = operation.id;
-      // Persist the exclusion before cancelAndWait, but defer its run projection: the
-      // ordinary manager cancellation guard must still be able to stop its agent.
-      await this.store.writeWorktree(record);
-      return {record, operation, existing: false, setupId};
-    });
-    if (reservation.existing) return this.view(reservation.operation, reservation.record);
-    const {operation, setupId} = reservation;
-    if (setupId) {
-      const completion = this.completions.get(setupId);
-      this.controllers.get(setupId)?.abort();
-      if (completion) await completion;
-      await this.store.withWorktreeLock(runId, async () => {
-        const record = await this.store.readWorktree(runId);
-        if (!record) throw new LifecycleConflict('Variant context disappeared; worktree retained');
-        if (record.activeOperationId && record.activeOperationId !== setupId && record.activeOperationId !== operation.id) {
-          throw new LifecycleConflict('Variant lifecycle changed while stopping; worktree retained');
-        }
-        const setup = await this.store.readOperation(setupId);
-        if (!setup || !await this.processQuiescent(setup) || setup.executions.some(execution =>
-          (execution.state === 'running' || execution.state === 'interrupted') && !execution.process)) {
-          throw new LifecycleConflict('Previous setup process may still be running; worktree retained');
-        }
-        record.autoCleanupSuppressed = true;
-        if (!terminal.has(setup.state)) {
-          setup.state = 'cancelled'; setup.finishedAt = now(); delete record.activeOperationId;
-          await this.save(record, setup);
-        }
-        record.activeOperationId = operation.id;
-        await this.store.writeWorktree(record);
-      });
-    }
-    this.options.cancelPending?.(runId);
-    if (!await this.options.cancelAndWait(runId)) {
-      throw new LifecycleConflict('Variant process has not exited; its cleanup intent and worktree are retained');
-    }
-    return this.store.withWorktreeLock(runId, async () => {
-      const record = await this.store.readWorktree(runId);
-      const current = await this.store.readOperation(operation.id);
-      if (!record || !current || record.activeOperationId !== operation.id) throw new LifecycleConflict('Variant cleanup context changed; worktree retained');
-      if (current.state !== 'committing') return this.view(current, record);
-      if (this.options.isActive(runId)) throw new LifecycleConflict('Variant is still active; worktree retained');
-      current.state = 'queued'; delete current.error; delete current.failureStage; delete current.agentQuiescencePending;
-      await this.save(record, current);
-      this.ownedDiscardReservations.delete(current.id);
-      this.queue.set(current.id, Date.now()); queueMicrotask(() => { void this.pump(); });
-      return this.view(current, record);
-    });
   }
   private async pump(): Promise<void> {
     if (this.disposed || !this.cleanupStarted) return;

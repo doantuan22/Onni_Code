@@ -63,7 +63,6 @@ import {
   cancel as lifecycleCancel,
   cancelAll as lifecycleCancelAll,
   settleIdlePair as lifecycleSettleIdlePair,
-  cancelAndWait as lifecycleCancelAndWait,
   cancelOne as lifecycleCancelOne,
   dropActive as lifecycleDropActive,
   failOwnedContinuation as lifecycleFailOwnedContinuation,
@@ -1384,7 +1383,6 @@ export class RunManager {
       deferCleanup: true,
       busySlots: () => this.busySlots(),
       isActive: id => this.isActive(id),
-      cancelAndWait: id => this.cancelAndWait(id),
       onWorktreeRemoved: async () => {
         await this.sweepPrHeadRefs();
         // A scripted teardown just freed a worker's directory: its merged branch can go now.
@@ -2767,10 +2765,6 @@ export class RunManager {
     return lifecycleHasScheduledAutoResume(this.lifecycleContext(), runId);
   }
 
-  cancelAndWait(runId: string): Promise<boolean> {
-    return lifecycleCancelAndWait(this.lifecycleContext(), runId);
-  }
-
   private waitInactive(runId: string, timeoutMs: number): Promise<boolean> {
     return lifecycleWaitInactive(this.lifecycleContext(), runId, timeoutMs);
   }
@@ -3193,7 +3187,7 @@ export class RunManager {
    * (the retry prompt); an agent node whose `done` ends the run is the interactive tail; a
    * mid-graph `ONNI:ASK` park ends the walk and the settlement in `execute` owns the outcome.
    */
-  // executeGraphTask owns this async boundary; an async pass-through races cancelAndWait (worktree-lifecycle.test.ts).
+  // executeGraphTask owns this async boundary; an async pass-through races a cancel (worktree-lifecycle.test.ts).
   private executeGraph(
     runId: string,
     state: ActiveRun,

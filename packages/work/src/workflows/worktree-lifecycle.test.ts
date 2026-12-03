@@ -63,7 +63,7 @@ afterEach(async () => {
 // Real runs, up to ~100 sequential git spawns each: ~10 s alone on Windows, over double that under
 // the full parallel suite. The deadlines are there to catch hangs, not a busy box.
 describe('RunManager worktree lifecycle admission', { timeout: 60_000 }, () => {
-  it.each(['reclaim', 'remove-worktree', 'delete-task', 'discard-variant'] as const)('sweeps the last PR head ref only after %s teardown removes its worktree', async intent => {
+  it.each(['reclaim', 'remove-worktree', 'delete-task'] as const)('sweeps the last PR head ref only after %s teardown removes its worktree', async intent => {
     const p = await project();
     await writeLifecycleConfig(p.root, {afterCreate: [entry('true')], beforeRemove: [entry('touch {{ root_path }}/cleanup-started; while [ ! -e {{ root_path }}/release-cleanup ]; do sleep 0.02; done')]}, null);
     const run = p.manager.startRun(workflow, {task: 'PR head cleanup', runner: 'claude'});
@@ -76,15 +76,12 @@ describe('RunManager worktree lifecycle admission', { timeout: 60_000 }, () => {
     await exec('git', ['update-ref', ref, head], {cwd: p.root});
     p.store.updateRun(run.id, {prHead: {number: 42, repo: 'fixture/project', headRepo: 'fixture/project', headRef: 'feature', headSha: head, baseRef: 'main', ref}});
     p.manager.lifecycle.start();
-    const operation = intent === 'discard-variant'
-      ? await p.manager.lifecycle.discardVariant(run.id)
-      : await p.manager.lifecycle.startRemoval({requestId: randomUUID(), runId: run.id, intent});
-    expect(operation).not.toBeNull();
+    const operation = await p.manager.lifecycle.startRemoval({requestId: randomUUID(), runId: run.id, intent});
     await wait(() => expect(existsSync(join(p.root, 'cleanup-started'))).toBe(true));
     await expect(exec('git', ['show-ref', '--verify', ref], {cwd: p.root})).resolves.toBeDefined();
     expect(existsSync(worktreePath)).toBe(true);
     writeFileSync(join(p.root, 'release-cleanup'), 'go');
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(operation!.id)).state).toBe('completed'), {timeout: 30_000, interval: 25});
+    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(operation.id)).state).toBe('completed'), {timeout: 30_000, interval: 25});
     expect(existsSync(worktreePath)).toBe(false);
     await expect(exec('git', ['show-ref', '--verify', ref], {cwd: p.root})).rejects.toMatchObject({code: 128});
   });
@@ -221,38 +218,6 @@ describe('RunManager worktree lifecycle admission', { timeout: 60_000 }, () => {
     await wait(() => expect(p.manager.isActive(run.id)).toBe(false));
   });
 
-  it('reserves variant cleanup before cancelling an agent, waits for its result, and excludes retention', async () => {
-    const p = await project();
-    await writeLifecycleConfig(p.root, { afterCreate: [entry('true')], beforeRemove: [entry('printf cleanup > {{ root_path }}/variant-cleanup')] }, null);
-    let finishAgent!: () => void;
-    const interrupted = vi.fn();
-    vi.mocked(ClaudeCliRunner.prototype.startSession).mockImplementation(spec => {
-      launched.push(spec);
-      return { result: new Promise(resolve => { finishAgent = () => resolve({text: '', toolCalls: [], tokensUsed: 0, sessionId: spec.sessionId}); }), open: true, sendMessage: () => true, end: interrupted, interrupt: interrupted };
-    });
-    const run = p.manager.startRun(workflow, { task: 'active losing variant', runner: 'claude' });
-    await wait(() => expect(launched).toHaveLength(1));
-    const record = await p.manager.lifecycle.store.readWorktree(run.id);
-    p.manager.lifecycle.start();
-    const discarding = p.manager.lifecycle.discardVariant(run.id);
-    try {
-      await wait(() => expect(interrupted).toHaveBeenCalled());
-      const operations = await p.manager.lifecycle.store.listOperations(record!.worktreeId);
-      expect(operations.some(operation => operation.intent === 'discard-variant' && operation.state === 'committing')).toBe(true);
-      expect(existsSync(record!.worktreePath)).toBe(true);
-      expect(existsSync(join(p.root, 'variant-cleanup'))).toBe(false);
-      expect(await p.manager.lifecycle.reclaim(run.id)).toBe(false);
-      expect((await p.manager.lifecycle.store.listOperations(record!.worktreeId)).some(operation => operation.intent === 'reclaim')).toBe(false);
-    } finally { finishAgent(); await discarding.catch(() => undefined); }
-    const cleanup = await discarding;
-    expect(cleanup?.intent).toBe('discard-variant');
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(cleanup!.id)).state).toBe('completed'), {timeout: 30_000, interval: 25});
-    expect(readFileSync(join(p.root, 'variant-cleanup'), 'utf8')).toBe('cleanup');
-    expect(existsSync(record!.worktreePath)).toBe(false);
-    await expect(exec('git', ['show-ref', '--verify', `refs/heads/${record!.branch}`], {cwd: p.root})).rejects.toThrow();
-    expect(p.store.getRun(run.id)?.worktreeReclaimedAt).toBeUndefined();
-  });
-
   it.each(['resolved', 'rejected'] as const)('retains a surviving agent worktree lease after manager disposal until its result is %s', async outcome => {
     const p = await project();
     await writeLifecycleConfig(p.root, { afterCreate: [entry('true')], beforeRemove: [] }, null);
@@ -273,7 +238,7 @@ describe('RunManager worktree lifecycle admission', { timeout: 60_000 }, () => {
     p.manager.dispose();
     const other = new WorktreeLifecycleCoordinator(p.root, p.store, {
       semaphore, busySlots: () => 0, isActive: () => false,
-      cancelAndWait: async () => true, resume: async () => undefined,
+      resume: async () => undefined,
     });
     let mutated = false;
     const mutation = other.withWorktreeMutation(run.id, async () => {
@@ -309,38 +274,6 @@ describe('RunManager worktree lifecycle admission', { timeout: 60_000 }, () => {
     let acquired = false;
     await p.manager.lifecycle.store.withWorktreeLock(run.id, async () => { acquired = true; });
     expect(acquired).toBe(true);
-  });
-
-  it('stops an active setup variant before cleanup and never launches its agent', async () => {
-    const p = await project();
-    await writeLifecycleConfig(p.root, { afterCreate: [entry('printf started > setup-started; sleep 30')], beforeRemove: [entry('test -f setup-started; printf cleanup > {{ root_path }}/setup-variant-cleanup')] }, null);
-    const run = p.manager.startRun(workflow, { task: 'variant discarded during setup', runner: 'claude' });
-    const worktreePath = join(p.root, '.ai/onni/worktrees', run.id);
-    await wait(() => expect(existsSync(join(worktreePath, 'setup-started'))).toBe(true));
-    const before = await p.manager.lifecycle.store.readWorktree(run.id);
-    const setupId = before!.activeOperationId!;
-    p.manager.lifecycle.start();
-    // C-05: recovery follows verified quiescence, not a platform assumption.
-    const outcome = await p.manager.lifecycle.discardVariant(run.id)
-      .then(operation => ({operation}), (error: unknown) => ({error}));
-    if ('error' in outcome) {
-      expect(process.platform).toBe('win32');
-      expect(outcome.error).toMatchObject({message: expect.stringMatching(/Previous setup process may still be running; worktree retained/)});
-      const stopped = await p.manager.lifecycle.store.readOperation(setupId);
-      expect(stopped?.executions.at(-1)?.process?.quiescent).not.toBe(true);
-      expect(existsSync(worktreePath)).toBe(true);
-      expect(launched).toHaveLength(0);
-      return;
-    }
-    const cleanup = outcome.operation;
-    expect(cleanup?.intent).toBe('discard-variant');
-    const stopped = await p.manager.lifecycle.store.readOperation(setupId);
-    expect(stopped?.state).toBe('cancelled');
-    expect(stopped?.executions.at(-1)?.process?.quiescent).toBe(true);
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(cleanup!.id)).state).toBe('completed'), {timeout: 30_000, interval: 25});
-    expect(readFileSync(join(p.root, 'setup-variant-cleanup'), 'utf8')).toBe('cleanup');
-    expect(existsSync(worktreePath)).toBe(false);
-    expect(launched).toHaveLength(0);
   });
 
   it('fails visibly if a managed continuation loses its directory between preparation and agent admission', async () => {
@@ -400,12 +333,12 @@ describe('cancelling a continuation still awaiting its lifecycle gate', { timeou
     expect(p.manager.isActive(run.id)).toBe(true);
     expect(p.manager.continueRun(run.id, {text: 'twice'})).toEqual({ok: false, error: 'run is still active'});
 
-    const cancelled = p.manager.cancelAndWait(run.id);
+    expect(p.manager.cancel(run.id)).toBe(true);
     expect(p.store.getRun(run.id)?.status).toBe('cancelled');
     // Nothing may buffer for a session that will never open (it would leak into the next Continue).
     expect(p.manager.deferMessage(run.id, [{type: 'text', text: 'late'}])).toBe(false);
     openGate!(false);
-    expect(await cancelled).toBe(true);
+    await wait(() => expect(p.manager.isActive(run.id)).toBe(false));
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(launched.length).toBe(launchedBefore);
     expect(p.store.getRun(run.id)?.status).toBe('cancelled');

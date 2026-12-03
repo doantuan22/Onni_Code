@@ -33,8 +33,7 @@ async function project(semaphore = new WorkspaceSemaphore({initial: {maxParallel
     deleteRun: (runId: string) => { records.delete(runId); },
   } as unknown as RunStore;
   const resume = vi.fn(async () => {});
-  const cancelAndWait = vi.fn(async () => true);
-  const coordinator = new WorktreeLifecycleCoordinator(root, runs, {semaphore, busySlots: () => 0, isActive: () => false, cancelAndWait, resume});
+  const coordinator = new WorktreeLifecycleCoordinator(root, runs, {semaphore, busySlots: () => 0, isActive: () => false, resume});
   coordinators.push(coordinator);
   const config = async (afterCreate: ScriptEntry[] = [], beforeRemove: ScriptEntry[] = []) => {
     const prior = await readLifecycleConfig(root);
@@ -45,7 +44,7 @@ async function project(semaphore = new WorkspaceSemaphore({initial: {maxParallel
     const operation = await coordinator.operation(operationId);
     return coordinator.action(operationId, {action, expectedRevision: operation.revision, requestId: randomUUID()});
   };
-  return {root, id, git, records, runs, coordinator, config, prepare, action, resume, cancelAndWait, semaphore};
+  return {root, id, git, records, runs, coordinator, config, prepare, action, resume, semaphore};
 }
 async function settled(coordinator: WorktreeLifecycleCoordinator, id: string): Promise<LifecycleOperationView> {
   let current: LifecycleOperationView | undefined;
@@ -105,7 +104,7 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     const record = await p.coordinator.store.readWorktree(p.id);
     const before = await p.coordinator.store.readOperation(record!.activeOperationId!);
     const peer = new WorktreeLifecycleCoordinator(p.root, p.runs, {semaphore: p.semaphore,
-      busySlots: () => 0, isActive: () => false, cancelAndWait: p.cancelAndWait, resume: p.resume});
+      busySlots: () => 0, isActive: () => false, resume: p.resume});
     coordinators.push(peer);
     try {
       await peer.reconcile();
@@ -114,54 +113,6 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(await outcome).toMatchObject({value: {ready: true}});
     expect(await readFile(join(path, 'result'), 'utf8')).toBe('ready\n');
     expect((await peer.operation(before!.id)).state).toBe('completed');
-  });
-
-  it('does not replace an existing teardown intent when a variant is discarded', async () => {
-    const p = await project(); await p.config([], [entry('exit 19')]); await p.prepare();
-    const removal = await p.coordinator.startRemoval({requestId: randomUUID(), runId: p.id, intent: 'reclaim'});
-    expect((await settled(p.coordinator, removal.id)).state).toBe('needs_attention');
-    await expect(p.coordinator.discardVariant(p.id)).rejects.toThrow('teardown');
-    expect((await p.coordinator.operation(removal.id)).intent).toBe('reclaim');
-    expect((await p.coordinator.operation(removal.id)).state).toBe('needs_attention');
-    expect(existsSync(p.records.get(p.id)!.worktreePath!)).toBe(true);
-  });
-
-  it('retains interrupted setup with an unverifiable process rather than converting it to variant removal', async () => {
-    const p = await project(); await p.config([entry('exit 9')]);
-    const prepared = await p.prepare();
-    const setup = await p.coordinator.store.readOperation(prepared.operationId!);
-    setup!.state = 'interrupted';
-    setup!.executions.at(-1)!.process = {pid: 123, hostname: 'unverifiable-host', startedAt: new Date().toISOString(), quiescent: false};
-    setup!.revision++;
-    await p.coordinator.store.writeOperation(setup!, setup!.revision - 1);
-    await expect(p.coordinator.discardVariant(p.id)).rejects.toThrow('process');
-    expect(existsSync(prepared.path)).toBe(true);
-    expect((await p.coordinator.store.readOperation(setup!.id))?.state).toBe('interrupted');
-  });
-
-  it('keeps a crashed variant cancellation blocked when the prior agent exit cannot be verified', async () => {
-    const p = await project(); await p.config([entry('true')], [entry('touch should-not-run')]);
-    const prepared = await p.prepare();
-    p.cancelAndWait.mockResolvedValue(false);
-    await expect(p.coordinator.discardVariant(p.id)).rejects.toThrow('has not exited');
-    const record = await p.coordinator.store.readWorktree(p.id);
-    const operationId = record!.activeOperationId!;
-    expect((await p.coordinator.store.readOperation(operationId))?.agentQuiescencePending).toBe(true);
-    p.coordinator.dispose();
-    const cancelAndWait = vi.fn(async () => true);
-    const restarted = new WorktreeLifecycleCoordinator(p.root, p.runs, {semaphore: p.semaphore, busySlots: () => 0, isActive: () => false, cancelAndWait, resume: p.resume});
-    coordinators.push(restarted);
-    await expect(restarted.discardVariant(p.id)).rejects.toThrow('Cannot verify');
-    await restarted.reconcile();
-    const interrupted = await restarted.operation(operationId);
-    expect(interrupted).toMatchObject({state: 'interrupted', allowedActions: [], error: expect.stringContaining('manual recovery')});
-    for (const action of ['retry', 'force-delete'] as const) {
-      await expect(restarted.action(operationId, {requestId: randomUUID(), expectedRevision: interrupted.revision, action})).rejects.toThrow('not available');
-    }
-    expect(cancelAndWait).not.toHaveBeenCalled();
-    expect(existsSync(prepared.path)).toBe(true);
-    expect(existsSync(join(prepared.path, 'should-not-run'))).toBe(false);
-    expect(p.semaphore.busy()).toBe(0);
   });
 
   it('lists a missing active operation as persistent attention rather than a prepared worktree', async () => {
@@ -328,16 +279,6 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     await expect(p.coordinator.prepare(p.id, 'main', {kind: 'initial', runId: p.id}, undefined, {branch: 'main/child'})).rejects.toThrow();
   });
 
-  it('a hook-free variant discard leaves the legacy routes ungated (#1358 review)', async () => {
-    const p = await project(); const prepared = await p.prepare();
-    Object.assign(p.records.get(p.id)!, {status: 'done', worktreePath: prepared.path, branch: prepared.branch});
-    expect(await p.coordinator.requiresGate(p.id)).toBe(false);
-    const discard = await p.coordinator.discardVariant(p.id);
-    expect((await settled(p.coordinator, discard!.id)).state).toBe('completed');
-    expect(existsSync(prepared.path)).toBe(false);
-    expect(await p.coordinator.requiresGate(p.id)).toBe(false);
-  });
-
   it('dry run mocks scripts only: the worktree is real and delete-task really deletes', async () => {
     const p = await project(); await p.config([entry('exit 9')], [entry('exit 9')]);
     vi.stubEnv('ONNI_DRY_RUN', '1');
@@ -385,7 +326,7 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     const first = await p.coordinator.acquireAgentLease(p.id);
     const second = await p.coordinator.acquireAgentLease(p.id);
     first();
-    const peer = new WorktreeLifecycleCoordinator(p.root, p.runs, {semaphore: new WorkspaceSemaphore(), busySlots: () => 0, isActive: () => false, cancelAndWait: async () => true, resume: async () => {}});
+    const peer = new WorktreeLifecycleCoordinator(p.root, p.runs, {semaphore: new WorkspaceSemaphore(), busySlots: () => 0, isActive: () => false, resume: async () => {}});
     coordinators.push(peer);
     await expect(peer.withWorktreeMutation(p.id, async () => 'teardown')).rejects.toThrow(/busy/);
     second();

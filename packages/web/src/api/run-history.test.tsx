@@ -7,7 +7,7 @@ import { resetSharedRunStreamsForTests } from './run-stream-share'
 import type { ApiRun, RunHistoryContext, RunHistoryPage, RunRecord } from '@onni/api-client'
 import { getRunHistory, getRunHistoryContext } from './client'
 import { queryKeys } from './queries'
-import { coveredLiveEventSeqs, mergeRunHistoryEvents, useRunHistory } from './run-history'
+import { coveredLiveEventSeqs, MAX_RETAINED_TAIL_EVENTS, mergeRunHistoryEvents, retainShownHistory, useRunHistory } from './run-history'
 import { RUN_EVENT_BATCH_MS } from './run-events'
 
 vi.mock('./client', () => ({
@@ -475,10 +475,40 @@ describe('useRunHistory', () => {
     resolveCompacted(compactedTail)
     await waitFor(() => expect(result.current.retainedPages).toBe(1))
     await waitFor(() => expect(result.current.visibleEvents.at(-1)?.seq).toBe(301))
+    // The newer page starts at 201, yet nothing already on screen may drop out from under the reader.
+    expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual(Array.from({ length: 202 }, (_, index) => 100 + index))
     expect(result.current.visibleEvents.some(({ seq, type }) => seq === 301 && type === 'item.delta')).toBe(true)
     expect(result.current.retainedPages).toBe(1)
     expect(FakeEventSource.instances).toHaveLength(1)
     vi.unstubAllGlobals()
+  })
+
+  it('keeps the rows on screen when a refetched tail overlaps them', async () => {
+    const turn = { seq: 1, ts: '2026-07-30T00:00:00.000Z', type: 'turn.started', turnId: 'turn_1' }
+    const line = (seq: number) => page(seq).events[0]!
+    mockHistory
+      .mockResolvedValueOnce(page(3, { events: [turn, line(2), line(3)] }))
+      .mockResolvedValueOnce(page(4, { events: [turn, line(3), line(4)], olderCursor: 'older-3', hasOlder: true }))
+      .mockResolvedValue(page(90, { events: [turn, line(90)], olderCursor: 'older-90', hasOlder: true }))
+    mockContext.mockResolvedValue(context())
+    const { client, wrapper } = harness()
+    const { result } = renderHook(() => useRunHistory('run-1'), { wrapper })
+    await waitFor(() => expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual([1, 2, 3]))
+
+    await act(() => client.invalidateQueries({ queryKey: ['run-history'] }))
+    await waitFor(() => expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual([1, 2, 3, 4]))
+    expect(result.current.hasOlder).toBe(false)
+
+    // Nothing but the turn line is shared here: stitching would hide the gap, so the page replaces.
+    await act(() => client.invalidateQueries({ queryKey: ['run-history'] }))
+    await waitFor(() => expect(result.current.visibleEvents.map(({ seq }) => seq)).toEqual([1, 90]))
+  })
+
+  it('restarts from the newest page once the retained tail reaches its ceiling', () => {
+    const lines = (from: number, count: number) => Array.from({ length: count }, (_, index) => page(from + index).events[0]!)
+    const shown = page(MAX_RETAINED_TAIL_EVENTS, { events: lines(1, MAX_RETAINED_TAIL_EVENTS) })
+    const latest = page(MAX_RETAINED_TAIL_EVENTS + 1)
+    expect(retainShownHistory(shown, [], latest)).toBe(latest)
   })
 
   it('only covers live deltas that a durable item snapshot can reconstruct', () => {

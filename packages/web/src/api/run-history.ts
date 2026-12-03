@@ -14,6 +14,8 @@ const LIVE_FRAME_MS = 120
 const COMPACT_LIVE_AT_EVENTS = 200
 const LIVE_COMPACTION_SIZE_TRIGGER = 5_000
 const COMPACTION_TIMEOUT_MS = 15_000
+/** Ceiling on the durable events a growing tail keeps before it restarts from the newest page. */
+export const MAX_RETAINED_TAIL_EVENTS = 4_000
 const EMPTY_RUN_EVENTS: RunEvent[] = []
 
 function orderedUnique(...groups: readonly (readonly RunEvent[])[]): RunEvent[] {
@@ -98,6 +100,42 @@ export function coveredLiveEventSeqs(
 }
 
 /**
+ * A compaction page holds only the newest items, so installing it as-is drops rows the reader can
+ * see and re-keys their turn — the transcript jumps and remounts mid-run. Grow the tail instead:
+ * what was shown, the durable live lines, then the fresh page (which wins on a shared seq).
+ */
+export function retainShownHistory(
+  shown: RunHistoryPage | undefined,
+  liveEvents: readonly RunEvent[],
+  latest: RunHistoryPage,
+): RunHistoryPage {
+  if (shown === undefined) return latest
+  const durableLive = liveEvents.filter(
+    ({ seq, type }) => seq <= latest.asOfSeq && type !== 'item.delta' && type !== 'item.updated',
+  )
+  const events = orderedUnique(shown.events as RunEvent[], durableLive, latest.events as RunEvent[])
+  if (events.length > MAX_RETAINED_TAIL_EVENTS) return latest
+  const { olderCursor: _unused, ...rest } = latest
+  return {
+    ...rest,
+    events: events as RunHistoryPage['events'],
+    hasOlder: shown.hasOlder,
+    ...(shown.olderCursor === undefined ? {} : { olderCursor: shown.olderCursor }),
+  }
+}
+
+/** Boundary lines repeat on every page of a turn, so only a shared item line proves no gap. */
+const BOUNDARY_EVENT_TYPES = new Set(['user-message', 'turn.started', 'turn.completed', 'session.started'])
+
+/** A refetch of the newest page has no live buffer to bridge a gap: grow only where they meet. */
+function refreshedTail(shown: RunHistoryPage | undefined, latest: RunHistoryPage): RunHistoryPage {
+  if (shown === undefined || latest.asOfSeq < shown.asOfSeq) return latest
+  const seen = new Set(shown.events.map(({ seq }) => seq))
+  const meets = latest.events.some(({ seq, type }) => !BOUNDARY_EVENT_TYPES.has(type) && seen.has(seq))
+  return meets ? retainShownHistory(shown, [], latest) : latest
+}
+
+/**
  * The optimized stream is append-only between history compactions. Keep that hot path linear and
  * preserve the old dedup/sort fallback for reconnects or a page replacement that overlaps it.
  */
@@ -158,7 +196,11 @@ export function useRunHistory(
     queryKey: historyKey,
     enabled: runId !== undefined && enabled,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => getRunHistory(runId!, pageParam, { signal }),
+    // A reconnect or tab return refetches the tail; it must not drop the rows already on screen.
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await getRunHistory(runId!, pageParam, { signal })
+      return pageParam === undefined ? refreshedTail(queryClient.getQueryData<RunHistoryPage>(tailKey), page) : page
+    },
     getPreviousPageParam: (firstPage) => firstPage.olderCursor,
     getNextPageParam: (lastPage) => lastPage.newerCursor,
     maxPages: MAX_HISTORY_PAGES,
@@ -254,16 +296,19 @@ export function useRunHistory(
       // Decide and install against the same snapshot. Computing coverage before an updater can
       // reject a stale page would remove live frames even though that page never became cache.
       if (latestKnownAsOfSeq > latestPage.asOfSeq) return false
+      // The replay fallback stays bounded to the newest page; only the optimized view grows.
+      const shown = ownerRef.current.fallbackLatched ? undefined : currentTail ?? cachedTail ?? newestPageRef.current
+      const tailPage = retainShownHistory(shown, liveEvents, latestPage)
       const next: InfiniteData<RunHistoryPage, string | undefined> = current
         ? (() => {
           const pages = [...current.pages]
           const pageParams = [...current.pageParams]
           const latestIndex = currentTail ? pages.indexOf(currentTail) : -1
           if (latestIndex >= 0) {
-            pages[latestIndex] = latestPage
+            pages[latestIndex] = tailPage
             pageParams[latestIndex] = undefined
           } else {
-            pages.push(latestPage)
+            pages.push(tailPage)
             pageParams.push(undefined)
           }
           while (pages.length > MAX_HISTORY_PAGES) {
@@ -272,10 +317,10 @@ export function useRunHistory(
           }
           return { pages, pageParams }
         })()
-        : { pages: [latestPage], pageParams: [undefined] }
+        : { pages: [tailPage], pageParams: [undefined] }
       queryClient.setQueryData(historyKey, next)
-      queryClient.setQueryData(tailKey, latestPage)
-      newestPageRef.current = latestPage
+      queryClient.setQueryData(tailKey, tailPage)
+      newestPageRef.current = tailPage
       const persistedEvents = next.pages.flatMap((page) => page.events as RunEvent[])
       // The optimized-to-replay handoff can also hold ephemeral frames (audit perf P7).
       // Release them only once the same durable coverage that trims replay can repair them.

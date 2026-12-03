@@ -358,6 +358,7 @@ export function ThreadView({
     onLoadOlder: history?.hasOlder ? history.loadOlder : undefined,
     onJumpToLatest: history?.jumpToLatest,
     rowKeys: rows.map(({ key }) => key),
+    live: run.status === 'running',
   })
   // The iOS keyboard lifts the dock via `--kb`; once it settles, a pinned reader re-pins
   // (research §7: re-run scrollToEnd after the viewport settles).

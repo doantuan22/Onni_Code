@@ -46,6 +46,17 @@ export function threadRowClass(scrollAnchoring: boolean): string {
   return scrollAnchoring ? `${base} [contain-intrinsic-block-size:auto_3rem] [content-visibility:auto]` : base
 }
 
+/**
+ * The live-turn height floor: grouping and folding shrink a running thread, which drags a pinned
+ * view down and back. `slack` is the blank kept under the rows so the total height only grows;
+ * `cap` bounds it, so one huge shrink can never leave the reader looking at nothing.
+ */
+export function holdHeight(floor: number, natural: number, cap: number): { floor: number; slack: number } {
+  if (natural <= 0) return { floor, slack: 0 } // a hidden view measures nothing
+  const slack = Math.min(Math.max(floor - natural, 0), cap)
+  return { floor: natural + slack, slack }
+}
+
 /** ~80px per the research: pin-to-bottom while streaming only when the reader is this close. */
 export const NEAR_BOTTOM_SLACK_PX = 80
 export const HISTORY_BOUNDARY_SLACK_PX = 600

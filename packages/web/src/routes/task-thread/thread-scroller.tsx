@@ -15,6 +15,7 @@ import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 import {
   NEAR_BOTTOM_SLACK_PX,
+  holdHeight,
   isNearHistoryStart,
   isNearBottom,
   firstVisibleThreadAnchor,
@@ -94,9 +95,11 @@ export function useThreadScroll(
     onLoadOlder?: () => Promise<void>
     onJumpToLatest?: () => Promise<void>
     rowKeys?: readonly string[]
+    /** A turn is streaming into this view: its height may grow but not shrink (holdHeight). */
+    live?: boolean
   } = {},
 ): ThreadScrollControls {
-  const { surface = 'document', onLoadOlder, onJumpToLatest, rowKeys = [] } = options
+  const { surface = 'document', onLoadOlder, onJumpToLatest, rowKeys = [], live = false } = options
   const reducedMotion = usePrefersReducedMotion()
   const scrollElRef = useRef<HTMLElement | null>(null)
   // State, not a ref: crossing the virtualization threshold mid-replay REPLACES the rows
@@ -176,6 +179,36 @@ export function useThreadScroll(
   const anchorFrameRef = useRef(0)
   const rowKeysRef = useRef(rowKeys)
   rowKeysRef.current = rowKeys
+
+  const liveRef = useRef(live)
+  liveRef.current = live
+  const heightFloorRef = useRef(0)
+  const heldWidthRef = useRef(0)
+  // The blank is a bottom margin: it adds no node, and the observed content box stays natural.
+  const holdContentHeight = useCallback((content: HTMLElement) => {
+    const scroller = scrollElRef.current
+    if (!scroller || !liveRef.current) return
+    const { height: natural, width } = content.getBoundingClientRect()
+    // A reflow (window or panel resize) makes the old height meaningless.
+    if (width !== heldWidthRef.current) heightFloorRef.current = 0
+    heldWidthRef.current = width
+    // The window bounds the cap too: a narrow layout leaves this scroller as tall as its content.
+    const cap = Math.min(scroller.clientHeight, window.innerHeight) / 2
+    const { floor, slack } = holdHeight(heightFloorRef.current, natural, cap)
+    heightFloorRef.current = floor
+    content.style.marginBottom = slack > 0 ? `${slack}px` : ''
+  }, [])
+
+  // A new view or container starts without a floor; a settled turn gives the blank back.
+  useLayoutEffect(() => {
+    if (!contentEl || !live) return
+    holdContentHeight(contentEl)
+    return () => {
+      heightFloorRef.current = 0
+      contentEl.style.marginBottom = ''
+      if (stuckRef.current) toBottom()
+    }
+  }, [viewKey, contentEl, live, holdContentHeight, toBottom])
 
   const measuredRows = useCallback((scroller: HTMLElement): ThreadRowPosition[] =>
     [...scroller.querySelectorAll<HTMLElement>('[data-slot="thread-row"][data-row-key]')].map((row) => {
@@ -446,6 +479,8 @@ export function useThreadScroll(
     let observer: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
+        // Before any pin or anchor math: they must see the held height.
+        holdContentHeight(content)
         const pending = pendingRestoreRef.current
         if (pending !== null) {
           const maxTop = scroller.scrollHeight - scroller.clientHeight
@@ -489,7 +524,7 @@ export function useThreadScroll(
       scroller.removeEventListener('keydown', onKey)
       observer?.disconnect()
     }
-  }, [viewKey, contentEl, loadOlder, setOffset, toBottom])
+  }, [viewKey, contentEl, loadOlder, setOffset, toBottom, holdContentHeight])
 
   return { attachContent, scrollElRef, virtualizerRef, pillVisible, jumpToLatest, loadOlder, restickIfStuck }
 }

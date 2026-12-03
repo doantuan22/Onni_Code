@@ -291,7 +291,10 @@ export function SessionTranscript({
     () => providedRowModels ?? buildTranscriptRows(sections, runId),
     [providedRowModels, sections, runId],
   )
-  const internalScroll = useThreadScroll(`${runId}:${viewId}`, { surface: mode })
+  const internalScroll = useThreadScroll(`${runId}:${viewId}`, {
+    surface: mode,
+    live: sections.some((section) => section.settled === false),
+  })
   const controls = scrollControls ?? internalScroll
   const rows = useMemo<ThreadRow[]>(
     () =>

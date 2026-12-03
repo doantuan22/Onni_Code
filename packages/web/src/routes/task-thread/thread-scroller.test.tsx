@@ -293,6 +293,55 @@ describe('useThreadScroll — growth must not scroll under a finger', () => {
     expect(scroller.scrollTop).toBe(1_500)
   })
 
+  function LiveHarness({ live }: { live: boolean }) {
+    const controls = useThreadScroll('run-floor:main', { live })
+    return (
+      <main
+        ref={(element) => {
+          if (element) {
+            Object.defineProperties(element, {
+              scrollTop: { value: element.scrollTop, writable: true, configurable: true },
+              clientHeight: { value: 500, configurable: true },
+              scrollHeight: { value: 2_000, configurable: true },
+            })
+          }
+        }}
+        data-slot="main"
+      >
+        <div data-testid="content" ref={controls.attachContent} />
+      </main>
+    )
+  }
+
+  it('keeps a live thread from shrinking, and gives the blank back when the turn settles', () => {
+    const resize = stubGrowthObserver()
+    const { getByTestId, rerender } = render(<LiveHarness live />)
+    const content = getByTestId('content')
+    const measure = (height: number, width = 800) => {
+      content.getBoundingClientRect = () => ({ height, width }) as DOMRect
+      resize()
+    }
+
+    measure(1_000)
+    measure(946) // two cards merged into a group
+    expect(content.style.marginBottom).toBe('54px')
+    measure(980) // new output fills the blank first
+    expect(content.style.marginBottom).toBe('20px')
+    measure(1_040)
+    expect(content.style.marginBottom).toBe('')
+    measure(200) // a huge collapse keeps at most half a viewport
+    expect(content.style.marginBottom).toBe('250px')
+    measure(180, 1_200) // a wider pane reflows the rows: nothing to hold
+    expect(content.style.marginBottom).toBe('')
+    measure(150, 1_200)
+    expect(content.style.marginBottom).toBe('30px')
+
+    rerender(<LiveHarness live={false} />)
+    expect(content.style.marginBottom).toBe('')
+    measure(100)
+    expect(content.style.marginBottom).toBe('')
+  })
+
   /**
    * The anchoring polyfill. Rows above the reader change height while an agent works — a
    * streaming tool box grows toward its cap, a finished one gains "Show all N lines", an image

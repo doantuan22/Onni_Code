@@ -34,8 +34,7 @@ describe('dispatch structure', () => {
 
   beforeEach(async () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-dispatch-structure-'));
-    for (const key of ['ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_WEBHOOKS']) saved[key] = process.env[key];
-    delete process.env.ONNI_WEBHOOKS;
+    for (const key of ['ONNI_DRY_RUN', 'ONNI_DISPATCH']) saved[key] = process.env[key];
     process.env.ONNI_DRY_RUN = '1';
     process.env.ONNI_DISPATCH = '1';
     await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });

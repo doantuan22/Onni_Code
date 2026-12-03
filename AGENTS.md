@@ -277,8 +277,9 @@ Adding one back needs an owner decision, not a PR.
   keep the packable package honest. No publish workflow, no dist-tags, no `npx` install path.
 - **Skills auto-update.** No `npx skills` check/apply, no coordinator, no `/workspace/skills-update*`
   routes, no `ONNI_SKILLS_AUTO_UPDATE`. Skills install and update by hand.
-- **Slack and Discord webhook formats.** Only the signed `onni.json.v1` receiver exists; chat
-  destinations go through your own endpoint.
+- **Outbound webhooks.** Settings → Webhooks, the signed `onni.json.v1`/Slack/Discord receivers,
+  `/api/v1/webhooks/*` and `ONNI_WEBHOOKS` are gone; an existing `webhooks/` data directory stays on
+  disk and git-ignored. The workflow graph's `notify.webhook` node (`ONNI_WORKFLOW_WEBHOOKS`) stays.
 - **Background scenes.** The procedural pixel landscapes, their engine, controls and
   `appearance.scene` preference are gone; an old stored key is ignored.
 - **TesterArmy e2e setup.** Settings → External integrations, the one-click `e2e` install task, its

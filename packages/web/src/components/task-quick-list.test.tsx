@@ -24,7 +24,7 @@ const HEALTH: HealthResponse = {
     terminal: false,
     designMode: false,
     singleProject: false,
-    automations: false, webhooks: false,
+    automations: false,
     dispatch: false,
     tokenMetrics: true,
     tokenUsageMetrics: true,

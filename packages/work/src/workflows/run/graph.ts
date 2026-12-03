@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { WebhookAttentionRequest } from '@onni/contract';
+import type { AttentionRequest } from '@onni/contract';
 import { resolve as resolvePath } from 'node:path';
 import type { ContentBlock, RunnerId } from '../../core/agent-runner.ts';
 import { childSettleReport, handoffSectionExcerpt, isTerminalStatus } from '../../dispatch/engine.ts';
@@ -1058,7 +1058,7 @@ export async function parkGraphNode(context: GraphContext,
     runId: string,
     state: GraphActiveRun,
     nodeId: string,
-    opts: { askParked?: boolean; attentionRequest?: WebhookAttentionRequest; activity?: 'monitoring'; timeoutMs?: number },
+    opts: { askParked?: boolean; attentionRequest?: AttentionRequest; activity?: 'monitoring'; timeoutMs?: number },
     arm: (resolve: (o: GraphParkOutcome) => void) => () => void,
   ): Promise<GraphParkOutcome> {
     if (state.cancelled) return { kind: 'cancelled' };

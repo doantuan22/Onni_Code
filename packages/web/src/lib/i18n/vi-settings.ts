@@ -56,52 +56,25 @@ export const viSettings: Record<string, string> = {
   ', a git URL or a local path; access uses your existing git credentials.':
     ', một URL git hoặc đường dẫn cục bộ; việc truy cập dùng thông tin git hiện có của bạn.',
   ', then': ', sau đó',
-  ', then reload this page. If someone else runs this server, ask them to turn webhooks on.':
-    ', sau đó tải lại trang này. Nếu người khác chạy server này, hãy nhờ họ bật webhooks.',
   '. Local deletion does not revoke the vendor token.':
     '. Xoá cục bộ không thu hồi token của nhà cung cấp.',
   '. The folder, its git history and its task history all stay exactly where they are, and adding it back later finds everything intact.':
     '. Thư mục, lịch sử git và lịch sử nhiệm vụ đều giữ nguyên tại chỗ, và khi thêm lại sau này mọi thứ vẫn còn nguyên.',
-  '. The result filter applies to loaded entries. Times in {zone}.':
-    '. Bộ lọc kết quả áp dụng cho các mục đã tải. Thời gian theo {zone}.',
-  '(availability unknown)': '(không rõ tình trạng)',
   '(default)': '(mặc định)',
-  '(deleted)': '(đã xoá)',
   '(effective)': '(hiệu lực)',
   '(no skills match)': '(không có skill nào khớp)',
   '(no skills yet — the generic launcher above still works)':
     '(chưa có skill — trình khởi chạy chung ở trên vẫn dùng được)',
   '(optional)': '(tuỳ chọn)',
   '(reclaimable)': '(có thể thu hồi)',
-  '{action} {name}?': '{action} {name}?',
   '{action} {provider} credentials': '{action} thông tin đăng nhập {provider}',
-  '{active} active · {paused} paused': '{active} đang hoạt động · {paused} đã tạm dừng',
   '{chord} moved from {previous} to {current}': '{chord} đã chuyển từ {previous} sang {current}',
-  '{count} attempt': '{count} lần thử',
-  '{count} attempts': '{count} lần thử',
   '{count} characters — the limit is {limit}.': '{count} ký tự — giới hạn là {limit}.',
   '{count} cores': '{count} lõi',
-  '{count} failed attempt in a row.': '{count} lần thử thất bại liên tiếp.',
-  '{count} failed attempts in a row.': '{count} lần thử thất bại liên tiếp.',
-  '{count} inactive': '{count} không hoạt động',
-  '{count} need attention': '{count} cần xử lý',
-  '{count} pending': '{count} đang chờ',
-  '{count} pending deliveries': '{count} lượt gửi đang chờ',
-  '{count} pending deliveries will be cancelled; one already sending may still arrive.':
-    '{count} lượt gửi đang chờ sẽ bị huỷ; một lượt đang gửi có thể vẫn đến.',
-  '{count} pending delivery': '{count} lượt gửi đang chờ',
-  '{count} pending delivery will be cancelled; one already sending may still arrive.':
-    '{count} lượt gửi đang chờ sẽ bị huỷ; một lượt đang gửi có thể vẫn đến.',
   '{count} presets is the cap — edit or delete one first':
     'Đã đạt giới hạn {count} preset — hãy sửa hoặc xoá một preset trước',
-  '{count} queued now': '{count} đang trong hàng đợi',
-  '{count} receiver': '{count} receiver',
-  '{count} receivers': '{count} receiver',
-  '{count} sending': '{count} đang gửi',
   '{count} worktree': '{count} worktree',
   '{count} worktrees': '{count} worktree',
-  '{name} — deleted {time}': '{name} — đã xoá {time}',
-  '{name} — history': '{name} — lịch sử',
   '{name} can be tried again.': 'Có thể thử lại {name}.',
   '{name} connected': 'Đã kết nối {name}',
   '{name} contents': 'Nội dung {name}',
@@ -112,11 +85,8 @@ export const viSettings: Record<string, string> = {
   '{name} saved': 'Đã lưu {name}',
   '{path} — click to copy': '{path} — bấm để sao chép',
   '{phase} — command {number}': '{phase} — lệnh {number}',
-  '{profile} content': 'Nội dung {profile}',
   '{provider} credentials for this project': 'Thông tin đăng nhập {provider} cho dự án này',
   '{provider} picker': 'Bộ chọn {provider}',
-  '{receivers} will be paused. {deliveries} will be cancelled; {inFlight} in flight may still arrive.':
-    '{receivers} sẽ bị tạm dừng. {deliveries} sẽ bị huỷ; {inFlight} đang gửi có thể vẫn đến.',
   '{size} on disk': '{size} trên đĩa',
   '1 means a worker cannot dispatch further tasks. Higher values let workers fan out too.':
     '1 nghĩa là worker không thể giao thêm nhiệm vụ. Giá trị cao hơn cho phép worker cũng phân nhánh.',
@@ -140,17 +110,12 @@ export const viSettings: Record<string, string> = {
   'Add agent account': 'Thêm tài khoản agent',
   'Add cleanup command': 'Thêm lệnh dọn dẹp',
   'Add or replace a secret': 'Thêm hoặc thay secret',
-  'Add receiver': 'Thêm receiver',
   'Add repository': 'Thêm repository',
   'Add setup command': 'Thêm lệnh thiết lập',
   'Add to your projects': 'Thêm vào dự án của bạn',
-  'Add your own endpoint. Send a test, then activate it.':
-    'Thêm endpoint của riêng bạn. Gửi thử, sau đó kích hoạt.',
   Added: 'Đã thêm',
   Advanced: 'Nâng cao',
   'Advanced timeout': 'Thời gian chờ nâng cao',
-  'After saving, use Rotate key and copy the new signing key into your receiver before testing.':
-    'Sau khi lưu, dùng Xoay khoá và sao chép khoá ký mới vào receiver trước khi kiểm tra.',
   Age: 'Thời gian tồn tại',
   Agent: 'Agent',
   'Agent config did not load': 'Không tải được cấu hình agent',
@@ -160,18 +125,12 @@ export const viSettings: Record<string, string> = {
     'Agent không bao giờ là đối tượng nhận: secret không thể trao cho phiên Claude Code, Codex hay OpenCode.',
   'agy cannot ask you before running a command when Onni drives it, so what it may do is decided here. It applies to every project.':
     'Khi Onni điều khiển agy, nó không thể hỏi bạn trước khi chạy lệnh, nên những gì nó được làm sẽ quyết định ở đây. Áp dụng cho mọi dự án.',
-  'Allow a receiver on this computer or private network':
-    'Cho phép receiver trên máy này hoặc mạng riêng',
   Allowed: 'Được phép',
-  'and cancels {count} pending deliveries': 'và huỷ {count} lượt gửi đang chờ',
-  'and cancels {count} pending delivery': 'và huỷ {count} lượt gửi đang chờ',
   'Antigravity is set to skip all confirmations for watched tasks. Choose another level to turn it off.':
     'Antigravity đang được đặt bỏ qua mọi xác nhận cho các nhiệm vụ được theo dõi. Chọn mức khác để tắt.',
   'Antigravity permission level': 'Mức quyền của Antigravity',
   'Antigravity will run shell commands, drive a browser and fetch web pages without asking, as you, in the task worktree and beyond it. Onni’s push guard is a barrier, not a sandbox. This applies to tasks you start yourself; unattended tasks keep the narrow allow-rules.':
     'Antigravity sẽ chạy lệnh shell, điều khiển trình duyệt và tải trang web mà không hỏi, với quyền của bạn, trong worktree của nhiệm vụ và cả bên ngoài. Hàng rào push của Onni là rào chắn, không phải sandbox. Điều này áp dụng cho nhiệm vụ bạn tự khởi động; nhiệm vụ không giám sát vẫn giữ allow-rules hẹp.',
-  'Any local process, including agents, can change receivers and read signing keys. If this wasn’t you, review it.':
-    'Mọi tiến trình cục bộ, kể cả agent, đều có thể thay đổi receiver và đọc khoá ký. Nếu không phải bạn, hãy xem lại.',
   'API key': 'API key',
   'Applied consistently to Claude, Codex and OpenCode.':
     'Áp dụng nhất quán cho Claude, Codex và OpenCode.',
@@ -208,8 +167,6 @@ export const viSettings: Record<string, string> = {
     'Đã khôi phục mặc định nhánh riêng cho mỗi nhiệm vụ',
   'Browse {provider}': 'Duyệt {provider}',
   'Browse…': 'Duyệt…',
-  'Cancel, check the refreshed receiver or its history, then choose the action again. Earlier consent is not reused.':
-    'Huỷ, kiểm tra receiver đã làm mới hoặc lịch sử của nó, rồi chọn lại hành động. Sự đồng ý trước đó không được dùng lại.',
   'Cancels every queued and running task in every project. Also: onni stop --all.':
     'Huỷ mọi nhiệm vụ đang chờ và đang chạy trong mọi dự án. Còn có: onni stop --all.',
   'Capacity: {active} active + {monitoring} monitoring. Set 0 to make monitoring share active slots.':
@@ -217,16 +174,12 @@ export const viSettings: Record<string, string> = {
   'cgroup limits detected': 'đã phát hiện giới hạn cgroup',
   'cgroup limits detected · {source}': 'đã phát hiện giới hạn cgroup · {source}',
   'Change the shortcut for {command} ({chord})': 'Đổi phím tắt cho {command} ({chord})',
-  'Changed: {fields}': 'Đã thay đổi: {fields}',
-  'Changing where or what {name} sends makes it Inactive again{cancels}. A delivery already sending may still arrive. Renaming alone keeps it active.':
-    'Thay đổi nơi hoặc nội dung {name} gửi sẽ khiến nó Không hoạt động trở lại{cancels}. Một lượt gửi đang đi có thể vẫn đến. Chỉ đổi tên thì vẫn giữ hoạt động.',
   'Check again': 'Kiểm tra lại',
   'Check the highlighted command before saving.': 'Kiểm tra lệnh được đánh dấu trước khi lưu.',
   'Check the highlighted commands before saving.':
     'Kiểm tra các lệnh được đánh dấu trước khi lưu.',
   'Choose a provider.': 'Chọn một nhà cung cấp.',
   'Choose a tracker project first.': 'Chọn một dự án tracker trước.',
-  'Choose events': 'Chọn sự kiện',
   'Cleanup requested. The worktree remains until cleanup and removal complete.':
     'Đã yêu cầu dọn dẹp. Worktree vẫn còn cho đến khi dọn dẹp và xoá hoàn tất.',
   'Clipboard unavailable': 'Không dùng được clipboard',
@@ -249,9 +202,6 @@ export const viSettings: Record<string, string> = {
     'Kết nối các agent lập trình có trên máy này.',
   'Connection status unavailable.': 'Không có trạng thái kết nối.',
   'Copy command': 'Sao chép lệnh',
-  'Copy it into your receiver now — it is shown only once. If you lose it, use Rotate key to get a new one (or Revoke old keys while a rotation is still overlapping).':
-    'Hãy sao chép nó vào receiver ngay — khoá chỉ hiện một lần. Nếu làm mất, dùng Xoay khoá để lấy khoá mới (hoặc Thu hồi khoá cũ khi việc xoay khoá vẫn còn thời gian chồng lấn).',
-  'Copy key': 'Sao chép khoá',
   'Copy the project folder path': 'Sao chép đường dẫn thư mục dự án',
   'Cost, token, time and step ceilings, the subtask cap and the unanswered-wait expiry are under':
     'Giới hạn chi phí, token, thời gian và số bước, giới hạn subtask và thời hạn chờ không phản hồi nằm trong',
@@ -261,14 +211,9 @@ export const viSettings: Record<string, string> = {
   'Could not read the file.': 'Không đọc được tệp.',
   'Could not read the project registry — {message}':
     'Không đọc được sổ đăng ký dự án — {message}',
-  'Couldn’t copy — select the key and copy it manually before closing.':
-    'Không sao chép được — hãy chọn khoá và sao chép thủ công trước khi đóng.',
-  'Couldn’t load the latest settings.': 'Không tải được cài đặt mới nhất.',
   'CPU over the last up to {seconds} seconds': 'CPU trong tối đa {seconds} giây gần nhất',
   'Credentials saved for this project. Browse and connect a scope.':
     'Đã lưu thông tin đăng nhập cho dự án này. Hãy duyệt và kết nối một phạm vi.',
-  'Current: {destination} (path hidden)': 'Hiện tại: {destination} (đường dẫn bị ẩn)',
-  'Custom receiver (signed onni JSON)': 'Receiver tuỳ chỉnh (JSON onni có ký)',
   Default: 'Mặc định',
   'Default agent': 'Agent mặc định',
   'Default model for {runner}': 'Model mặc định cho {runner}',
@@ -277,18 +222,9 @@ export const viSettings: Record<string, string> = {
   'Default skills': 'Skill mặc định',
   'Delete "{name}"?': 'Xoá "{name}"?',
   'Delete {name}': 'Xoá {name}',
-  'Delete {name}?': 'Xoá {name}?',
-  'Delete receiver': 'Xoá receiver',
   'Delete the worktree for {task}': 'Xoá worktree của {task}',
   'Delete this worktree?': 'Xoá worktree này?',
-  'Deleted {time} — read-only. Its settings and signing keys are gone; history is kept for up to 30 days.':
-    'Đã xoá {time} — chỉ đọc. Cài đặt và khoá ký đã mất; lịch sử được giữ tối đa 30 ngày.',
   Deliveries: 'Lượt gửi',
-  'Delivery ID': 'ID lượt gửi',
-  'Delivery needs an OS-verified process identity to keep a single sender. Linux, macOS and Windows provide one; this platform does not.':
-    'Việc gửi cần danh tính tiến trình do hệ điều hành xác minh để đảm bảo chỉ một nguồn gửi. Linux, macOS và Windows có; nền tảng này thì không.',
-  'Delivery results and setting changes for this receiver.':
-    'Kết quả gửi và thay đổi cài đặt của receiver này.',
   'Describe your branch naming convention…': 'Mô tả quy ước đặt tên nhánh của bạn…',
   Destination: 'Đích',
   'Development model': 'Mô hình phát triển',
@@ -299,10 +235,6 @@ export const viSettings: Record<string, string> = {
   docs: 'docs',
   "Drag a button below to your browser's bookmarks bar. On any GitHub PR or issue, click it to open this cockpit directly. The cockpit must be running:":
     'Kéo một nút bên dưới vào thanh bookmark của trình duyệt. Trên bất kỳ PR hoặc issue GitHub nào, bấm nút để mở thẳng cockpit này. Cockpit phải đang chạy:',
-  'Each receiver gets the task updates you choose while onni is running. New receivers stay Inactive until you test and activate them.':
-    'Mỗi receiver nhận các cập nhật nhiệm vụ bạn chọn khi onni đang chạy. Receiver mới ở trạng thái Không hoạt động cho đến khi bạn kiểm tra và kích hoạt.',
-  'Earlier webhook action failed: {message}': 'Hành động webhook trước đó thất bại: {message}',
-  'Edit receiver': 'Sửa receiver',
   'Effective values come from this process’s own cgroup; host totals are labelled.':
     'Giá trị hiệu lực lấy từ cgroup của chính tiến trình này; tổng của máy chủ được ghi rõ.',
   'Emergency stop': 'Dừng khẩn cấp',
@@ -311,16 +243,13 @@ export const viSettings: Record<string, string> = {
   'Enter a whole number from 1 to 60 minutes.': 'Nhập số nguyên từ 1 đến 60 phút.',
   'Enter a whole number of at least {min} MiB, or leave empty for no limit.':
     'Nhập số nguyên tối thiểu {min} MiB, hoặc để trống nếu không giới hạn.',
-  'Event ID': 'ID sự kiện',
   Events: 'Sự kiện',
-  'Example data only — nothing is sent.': 'Chỉ là dữ liệu ví dụ — không gửi gì cả.',
   'Example preview — illustrative values': 'Xem trước ví dụ — giá trị minh hoạ',
   'Example values (illustrative)': 'Giá trị ví dụ (minh hoạ)',
   Excluded: 'Bị loại trừ',
   'Extra monitoring sessions': 'Phiên theo dõi bổ sung',
   'Extra rules for every agent run — conventions, tone, review requirements…':
     'Quy tắc bổ sung cho mọi lượt chạy agent — quy ước, giọng điệu, yêu cầu đánh giá…',
-  'Failures that resume automatically': 'Các lỗi sẽ tự động tiếp tục',
   'Filter bookmarklet skills': 'Lọc skill bookmarklet',
   'Filter skills…': 'Lọc skill…',
   Find: 'Tìm',
@@ -332,7 +261,6 @@ export const viSettings: Record<string, string> = {
   'follow checked-out branch (default)': 'theo nhánh đang checkout (mặc định)',
   'for literal double braces, for example': 'cho dấu ngoặc nhọn kép theo nghĩa đen, ví dụ',
   'For local credential cleanup, run': 'Để dọn thông tin đăng nhập cục bộ, chạy',
-  'for task {taskId}': 'cho nhiệm vụ {taskId}',
   'General rules for every project — conventions, tone, review requirements…':
     'Quy tắc chung cho mọi dự án — quy ước, giọng điệu, yêu cầu đánh giá…',
   "Git repositories whose skills are available in every project, kept up to date from the remote. A project's own skills with the same name win. Use":
@@ -340,10 +268,8 @@ export const viSettings: Record<string, string> = {
   'Global instructions cleared': 'Đã xoá hướng dẫn toàn cục',
   'Global instructions saved': 'Đã lưu hướng dẫn toàn cục',
   'Global system prompt': 'System prompt toàn cục',
-  'Hide deleted receivers': 'Ẩn receiver đã xoá',
   'Hide folders': 'Ẩn thư mục',
   History: 'Lịch sử',
-  'History kept until': 'Lịch sử được giữ đến',
   'host {cores} · {memory} RAM': 'máy chủ {cores} · {memory} RAM',
   'host {count} cores': 'máy chủ {count} lõi',
   'Host totals - no cgroup limit tighter than the host detected for this process.':
@@ -364,24 +290,12 @@ export const viSettings: Record<string, string> = {
     'Số lần cùng một lệnh có thể được giao lại sau khi thất bại. Lệnh chỉ có thể giảm giá trị này.',
   'How new task branches are named. Generated from the first prompt.':
     'Cách đặt tên nhánh cho nhiệm vụ mới. Sinh từ prompt đầu tiên.',
-  'How to build a receiver': 'Cách tạo một receiver',
-  'HTTP is unencrypted — others on the network may read these messages. Use HTTPS where possible.':
-    'HTTP không được mã hoá — người khác trên mạng có thể đọc các thông điệp này. Hãy dùng HTTPS khi có thể.',
   'HTTP status': 'Trạng thái HTTP',
-  'I allow delivery to this computer or private network.':
-    'Tôi cho phép gửi đến máy này hoặc mạng riêng.',
-  'I understand Standard sends task titles, questions and error text to this receiver.':
-    'Tôi hiểu Standard gửi tiêu đề nhiệm vụ, câu hỏi và nội dung lỗi đến receiver này.',
-  'I’ve saved the key': 'Tôi đã lưu khoá',
-  'If the test passes, {name} becomes Active and sends its queued deliveries that are still current{queued}.':
-    'Nếu bài kiểm tra đạt, {name} sẽ Hoạt động và gửi các lượt gửi đang chờ còn hiệu lực{queued}.',
   'in {path} — onni does not edit Claude’s state file.':
     'trong {path} — onni không sửa tệp trạng thái của Claude.',
   'In the checkout: no worktree or branch per task. Write tasks take turns on the working tree, so two tasks started together never conflict. The composer can still ask for a worktree per task.':
     'Trong checkout: không có worktree hay nhánh riêng cho mỗi nhiệm vụ. Các nhiệm vụ ghi lần lượt trên cây làm việc, nên hai nhiệm vụ khởi động cùng lúc không bao giờ xung đột. Khung soạn vẫn có thể yêu cầu worktree riêng cho mỗi nhiệm vụ.',
   'In your projects': 'Trong dự án của bạn',
-  'Include failures that will resume automatically (always included in All results)':
-    'Bao gồm cả lỗi sẽ tự động tiếp tục (luôn có trong kết quả Tất cả)',
   Included: 'Được bao gồm',
   'Inherit environment': 'Kế thừa môi trường',
   'Inherited:': 'Kế thừa:',
@@ -396,10 +310,7 @@ export const viSettings: Record<string, string> = {
     'được giữ nguyên khi ghi và mở rộng khi agent chạy.',
   'Isolated worktree per task': 'Worktree riêng cho mỗi nhiệm vụ',
   'Issue tracker': 'Issue tracker',
-  'Its settings and signing keys are removed; delivery history stays for up to 30 days.':
-    'Cài đặt và khoá ký của nó bị xoá; lịch sử gửi được giữ tối đa 30 ngày.',
   'Jira site URL': 'URL trang Jira',
-  'Keep draft and review again': 'Giữ bản nháp và xem lại',
   'Keep it': 'Giữ lại',
   'Keep last N finished worktrees': 'Giữ N worktree đã xong gần nhất',
   'Keep last N worktrees': 'Giữ N worktree gần nhất',
@@ -413,13 +324,9 @@ export const viSettings: Record<string, string> = {
   'Keeping the last {count} finished worktrees': 'Đang giữ {count} worktree đã xong gần nhất',
   'Keeping the last {count} finished worktrees on disk.':
     'Đang giữ {count} worktree đã xong gần nhất trên đĩa.',
-  'Key copied. Store it in your receiver.': 'Đã sao chép khoá. Hãy lưu vào receiver của bạn.',
   'Label for {name}': 'Nhãn cho {name}',
   'last known': 'lần cuối đã biết',
   'Last opened': 'Mở gần nhất',
-  'Last test: {result}': 'Lần kiểm tra cuối: {result}',
-  'Latest: revision {revision} · {state}': 'Mới nhất: bản sửa đổi {revision} · {state}',
-  'Leave blank to keep the current URL': 'Để trống để giữ URL hiện tại',
   'Leave empty and save to clear. Applied to new runs only.':
     'Để trống và lưu để xoá. Chỉ áp dụng cho lượt chạy mới.',
   'Leave empty for the default names. A new task waits for its name before it forks.':
@@ -432,35 +339,26 @@ export const viSettings: Record<string, string> = {
   'Live title updates off': 'Đã tắt cập nhật tiêu đề trực tiếp',
   'Live title updates on': 'Đã bật cập nhật tiêu đề trực tiếp',
   'Load average': 'Tải trung bình',
-  'Load older': 'Tải mục cũ hơn',
   'Loaded saved scripts.': 'Đã tải script đã lưu.',
-  'Loading activity…': 'Đang tải hoạt động…',
   'Loading agent config…': 'Đang tải cấu hình agent…',
   'Loading agent settings…': 'Đang tải cài đặt agent…',
   'Loading bookmarklets…': 'Đang tải bookmarklet…',
   'Loading branches…': 'Đang tải nhánh…',
   'Loading connection…': 'Đang tải kết nối…',
-  'Loading deliveries…': 'Đang tải lượt gửi…',
   'Loading file…': 'Đang tải tệp…',
-  'Loading history…': 'Đang tải lịch sử…',
   'Loading instructions…': 'Đang tải hướng dẫn…',
   'Loading project…': 'Đang tải dự án…',
   'Loading prompt templates…': 'Đang tải mẫu prompt…',
-  'Loading receivers…': 'Đang tải receiver…',
   'Loading resource settings…': 'Đang tải cài đặt tài nguyên…',
   'Loading skill settings…': 'Đang tải cài đặt skill…',
   'Loading task settings…': 'Đang tải cài đặt nhiệm vụ…',
-  'Loading the latest settings…': 'Đang tải cài đặt mới nhất…',
   'Loading the workspace limit…': 'Đang tải giới hạn workspace…',
   'Loading tracker settings…': 'Đang tải cài đặt tracker…',
-  'Loading webhook status…': 'Đang tải trạng thái webhook…',
   'Loading worktree settings…': 'Đang tải cài đặt worktree…',
   'Loading worktrees…': 'Đang tải worktree…',
   Machine: 'Máy',
-  'Manage webhooks': 'Quản lý webhook',
   'Managed by': 'Được quản lý bởi',
   'Manager–worker settings did not load': 'Không tải được cài đặt quản lý–worker',
-  'Mark as reviewed': 'Đánh dấu đã đánh giá',
   'Max parallel tasks': 'Số nhiệm vụ song song tối đa',
   'Unlimited parallel tasks': 'Không giới hạn nhiệm vụ song song',
   'No workspace-wide cap: every queued task starts as soon as its project allows.':
@@ -472,9 +370,7 @@ export const viSettings: Record<string, string> = {
   Memory: 'Bộ nhớ',
   'Memory limit cleared': 'Đã xoá giới hạn bộ nhớ',
   'Memory limit set to {size} MiB': 'Đã đặt giới hạn bộ nhớ {size} MiB',
-  'Message content': 'Nội dung thông điệp',
   Minimal: 'Tối thiểu',
-  'Minimal — IDs, status and your own title': 'Tối thiểu — ID, trạng thái và tiêu đề của bạn',
   minutes: 'phút',
   'Minutes an autonomous or dispatched task may wait for an answer before it ends as failed (worktree and session kept; Continue answers it). Cannot be switched off.':
     'Số phút một nhiệm vụ tự động hoặc được giao việc có thể chờ phản hồi trước khi kết thúc với trạng thái thất bại (worktree và phiên được giữ; Continue sẽ trả lời). Không thể tắt.',
@@ -485,37 +381,24 @@ export const viSettings: Record<string, string> = {
   'Monitoring wake-up': 'Đánh thức khi theo dõi',
   'Monitoring will re-check every {count} minutes': 'Theo dõi sẽ kiểm tra lại mỗi {count} phút',
   'Monitoring will stay parked': 'Theo dõi sẽ tạm dừng hẳn',
-  'More actions for {name}': 'Thêm hành động cho {name}',
   'Move {phase} command {number} down': 'Chuyển lệnh {number} của {phase} xuống',
   'Move {phase} command {number} up': 'Chuyển lệnh {number} của {phase} lên',
   'Move down': 'Chuyển xuống',
   'Move up': 'Chuyển lên',
   'Need a different limit for one project?': 'Cần giới hạn khác cho một dự án?',
-  'New and changed receivers stay Inactive until you test and activate them.':
-    'Receiver mới và receiver đã thay đổi ở trạng thái Không hoạt động cho đến khi bạn kiểm tra và kích hoạt.',
-  'New events aren’t queued.': 'Sự kiện mới không được xếp hàng.',
-  'New events won’t be queued while it is paused.': 'Sự kiện mới sẽ không được xếp hàng khi nó đang tạm dừng.',
   'New preset': 'Preset mới',
   'New runs are unlimited ∞': 'Lượt chạy mới không giới hạn ∞',
   'New task defaults': 'Mặc định cho nhiệm vụ mới',
   'New task skill': 'Skill cho nhiệm vụ mới',
   'New task worktrees branch from this and draft PRs target it. Also settable from the Git view.':
     'Worktree của nhiệm vụ mới tách nhánh từ đây và PR nháp nhắm vào đây. Cũng có thể đặt từ chế độ xem Git.',
-  'Next attempt': 'Lần thử tiếp theo',
-  'Next retry {time}.': 'Thử lại tiếp theo {time}.',
   'No — served because onni was started here': 'Không — được phục vụ vì onni được khởi động ở đây',
-  'No activity in the retained history.': 'Không có hoạt động trong lịch sử được giữ.',
   'No cgroup information available for this process - host totals only.':
     'Không có thông tin cgroup cho tiến trình này - chỉ có tổng của máy chủ.',
   'No commands. This phase completes without running a script.':
     'Không có lệnh. Giai đoạn này hoàn tất mà không chạy script.',
-  'No deleted receivers are kept.': 'Không giữ receiver đã xoá nào.',
-  'No deliveries match.': 'Không có lượt gửi nào khớp.',
-  'No payload was created for this delivery.': 'Không có payload nào được tạo cho lượt gửi này.',
   'No presets yet.': 'Chưa có preset nào.',
   'No projects or teams match.': 'Không có dự án hay nhóm nào khớp.',
-  'No receivers yet': 'Chưa có receiver',
-  'No receivers yet.': 'Chưa có receiver.',
   'No secrets stored.': 'Chưa lưu secret nào.',
   'no shortcut': 'không có phím tắt',
   'No subfolders here — pick this folder by typing its path above.':
@@ -532,40 +415,27 @@ export const viSettings: Record<string, string> = {
   None: 'Không dùng',
   'Not a git repository — tasks run in place, no branching.':
     'Không phải repository git — nhiệm vụ chạy tại chỗ, không tách nhánh.',
-  'Not allowed': 'Không được phép',
-  'Not available on this server’s platform.': 'Không có trên nền tảng của server này.',
   'Not connected: {backends}': 'Chưa kết nối: {backends}',
   'not installed': 'chưa cài đặt',
-  'Nothing is queued, so nothing will be retried until the next event.':
-    'Không có gì trong hàng đợi, nên sẽ không thử lại cho đến sự kiện tiếp theo.',
   'nothing on disk is deleted': 'không có gì trên đĩa bị xoá',
   'Nothing to reclaim — all worktrees are within the limit':
     'Không có gì để thu hồi — mọi worktree đều trong giới hạn',
   'Notify when an agent needs you': 'Thông báo khi agent cần bạn',
   Off: 'Tắt',
-  'Off on this server.': 'Đã tắt trên server này.',
-  'Old and new keys both sign deliveries for 24 hours. Install the new key in your receiver within that time.':
-    'Khoá cũ và mới cùng ký lượt gửi trong 24 giờ. Hãy cài khoá mới vào receiver trong thời gian đó.',
-  'Old keys stop signing immediately, and deliveries fail until your receiver uses the new key. Also remove old keys from your receiver — onni can’t revoke keys it still accepts.':
-    'Khoá cũ ngừng ký ngay lập tức, và việc gửi sẽ thất bại cho đến khi receiver dùng khoá mới. Đồng thời xoá khoá cũ khỏi receiver — onni không thể thu hồi khoá mà nó vẫn chấp nhận.',
   'Older finished worktrees are reclaimed to free disk; their branch is kept so the work stays recoverable. 0 = unlimited. In-review and running tasks are never reclaimed, so the count on disk can exceed this.':
     'Worktree đã xong cũ hơn sẽ được thu hồi để giải phóng đĩa; nhánh của chúng được giữ để công việc vẫn khôi phục được. 0 = không giới hạn. Nhiệm vụ đang đánh giá và đang chạy không bao giờ bị thu hồi, nên số trên đĩa có thể vượt mức này.',
   On: 'Bật',
   'One-click launch (auto-submit)': 'Khởi chạy một bấm (tự gửi)',
-  'Only events from now on are sent — nothing from before {action}.':
-    'Chỉ những sự kiện từ giờ trở đi được gửi — không có gì từ trước {action}.',
   'onni ({project}): this PR/issue': 'onni ({project}): PR/issue này',
   'onni is serving this folder because you started it here — starting onni somewhere new never adds it to your project list for you. Adding it keeps it in the sidebar between runs and gives it a registry entry to hold settings like the task cap. Nothing on disk changes either way.':
     'onni đang phục vụ thư mục này vì bạn khởi động nó ở đây — khởi động onni ở nơi khác sẽ không tự thêm vào danh sách dự án. Thêm vào giúp nó luôn có trên thanh bên giữa các lần chạy và có mục trong sổ đăng ký để lưu cài đặt như giới hạn nhiệm vụ. Không có gì trên đĩa thay đổi dù chọn cách nào.',
   'onni: this PR/issue': 'onni: PR/issue này',
-  'Open webhook settings': 'Mở cài đặt webhook',
   'Open with': 'Mở bằng',
   'opened locally': 'được mở cục bộ',
   'Opening the project folder in {app}': 'Đang mở thư mục dự án trong {app}',
   'Opening…': 'Đang mở…',
   'Opens the new-task composer with this preset switched on. None keeps manager–worker off until you turn it on for a task.':
     'Mở khung soạn nhiệm vụ mới với preset này được bật. Chọn Không dùng để giữ chế độ quản lý–worker tắt cho đến khi bạn bật cho một nhiệm vụ.',
-  'Optional — show one task’s deliveries': 'Tuỳ chọn — hiển thị lượt gửi của một nhiệm vụ',
   'Organisation skills repositories': 'Repository skill của tổ chức',
   'Orphan {id}': 'Worktree mồ côi {id}',
   'Orphan cleanup requested. Review its progress below.':
@@ -576,20 +446,11 @@ export const viSettings: Record<string, string> = {
   'Park until resumed': 'Tạm dừng cho đến khi được tiếp tục',
   'Park uses no model turns. Re-check sends the same agent a follow-up on this cadence until work completes or the 40-wakeup safety cap is reached.':
     'Tạm dừng không dùng lượt model nào. Kiểm tra lại sẽ gửi agent đó một tin nhắc theo nhịp này cho đến khi xong việc hoặc chạm giới hạn an toàn 40 lần đánh thức.',
-  'Pause {name}?': 'Tạm dừng {name}?',
-  'Pause receiver': 'Tạm dừng receiver',
   'Paused scripts wait for an explicit recovery choice.':
     'Script bị tạm dừng chờ bạn chọn cách khôi phục rõ ràng.',
-  'Paused when this project was removed from the workspace.':
-    'Đã tạm dừng khi dự án này bị xoá khỏi workspace.',
-  'Paused.': 'Đã tạm dừng.',
-  'Payload availability is unknown.': 'Không rõ tình trạng payload.',
-  'Payload kept until': 'Payload được giữ đến',
   'Per-task memory limit': 'Giới hạn bộ nhớ mỗi nhiệm vụ',
   'Per-task memory limit in MiB': 'Giới hạn bộ nhớ mỗi nhiệm vụ (MiB)',
   'pick at least one audience': 'chọn ít nhất một đối tượng nhận',
-  'Plain HTTP is not encrypted. Use HTTPS outside a trusted local network.':
-    'HTTP thường không được mã hoá. Dùng HTTPS ngoài mạng nội bộ tin cậy.',
   'prefills the form — nothing starts by itself': 'điền sẵn biểu mẫu — không có gì tự khởi chạy',
   'Preselected for new tasks in THIS repo, and used by the chain planner. Each task can still pick another agent or account. The account is stored on this machine only — it is never committed, so a teammate keeps their own.':
     'Được chọn sẵn cho nhiệm vụ mới trong repo NÀY, và dùng cho chain planner. Mỗi nhiệm vụ vẫn có thể chọn agent hoặc tài khoản khác. Tài khoản chỉ lưu trên máy này — không bao giờ được commit, nên đồng nghiệp giữ tài khoản riêng.',
@@ -607,16 +468,12 @@ export const viSettings: Record<string, string> = {
   'Preview does not execute commands or expand shell expressions.':
     'Xem trước không chạy lệnh hay mở rộng biểu thức shell.',
   'Preview failed': 'Xem trước thất bại',
-  'Preview JSON · {profile}': 'Xem trước JSON · {profile}',
   'Previewing…': 'Đang xem trước…',
-  'Private network': 'Mạng riêng',
   'Project credentials removed': 'Đã xoá thông tin đăng nhập dự án',
   'Project folder': 'Thư mục dự án',
   'Project folder copied': 'Đã sao chép thư mục dự án',
   'Prompt templates did not load': 'Không tải được mẫu prompt',
   'Prompt templates saved': 'Đã lưu mẫu prompt',
-  'Prompts and transcripts are never sent. Redaction of other text is best effort.':
-    'Prompt và bản ghi hội thoại không bao giờ được gửi. Việc ẩn thông tin trong văn bản khác chỉ là nỗ lực tối đa.',
   'Provider is already connected.': 'Nhà cung cấp đã được kết nối.',
   'Provider status could not be loaded': 'Không tải được trạng thái nhà cung cấp',
   Providers: 'Nhà cung cấp',
@@ -628,17 +485,12 @@ export const viSettings: Record<string, string> = {
   'Read-only: agent config is edited from the machine that owns the checkout (this cockpit runs in hosted mode). You can still see every file and which one wins.':
     'Chỉ đọc: cấu hình agent được sửa từ máy sở hữu checkout (cockpit này chạy ở chế độ hosted). Bạn vẫn xem được mọi tệp và tệp nào đang thắng.',
   Reason: 'Lý do',
-  Receiver: 'Receiver',
-  'Receiver history': 'Lịch sử receiver',
-  'Receiver URL': 'URL receiver',
-  Receivers: 'Receiver',
   'Reclaim now': 'Thu hồi ngay',
   'Reclaim old worktrees?': 'Thu hồi worktree cũ?',
   'Reclaimed {count} worktree (branch kept)': 'Đã thu hồi {count} worktree (giữ nhánh)',
   'Reclaimed {count} worktrees (branch kept)': 'Đã thu hồi {count} worktree (giữ nhánh)',
   "Refresh a task's short title through the namer model as the run progresses. A manual rename always wins and stops updates for that task.":
     'Làm mới tiêu đề ngắn của nhiệm vụ qua model đặt tên khi lượt chạy tiến triển. Đổi tên thủ công luôn thắng và dừng cập nhật cho nhiệm vụ đó.',
-  'Refresh latest settings': 'Làm mới cài đặt mới nhất',
   'Reload from disk': 'Tải lại từ đĩa',
   'Reload saved scripts': 'Tải lại script đã lưu',
   Remove: 'Xoá',
@@ -654,8 +506,6 @@ export const viSettings: Record<string, string> = {
   'Remove the shortcut for {command}': 'Xoá phím tắt của {command}',
   Replace: 'Thay thế',
   Replay: 'Phát lại',
-  'Replay this event?': 'Phát lại sự kiện này?',
-  'Replay unavailable: {reason}': 'Không phát lại được: {reason}',
   'Required checks': 'Kiểm tra bắt buộc',
   'Required checks saved': 'Đã lưu kiểm tra bắt buộc',
   'Reset {command} to {shortcut}': 'Đặt lại {command} về {shortcut}',
@@ -666,10 +516,7 @@ export const viSettings: Record<string, string> = {
   Resume: 'Tiếp tục',
   resuming: 'đang tiếp tục',
   'Retries per dispatched order': 'Số lần thử lại cho mỗi lệnh được giao',
-  'Retries until': 'Thử lại đến',
   'Retry in {count}s': 'Thử lại sau {count} giây',
-  'Retry now': 'Thử lại ngay',
-  'Retry this delivery now?': 'Thử lại lượt gửi này ngay?',
   'Return to {task} and Retry': 'Quay lại {task} và Thử lại',
   'Reusable snippets you can insert into a prompt — the new-task composer, the GitHub hand-over, and the Inbox\'s “Add instructions” box all offer this list. Assign a template to a skill and it fills the prompt in for you when you pick that skill, as long as you have not typed anything yet.':
     'Các đoạn tái sử dụng có thể chèn vào prompt — khung soạn nhiệm vụ mới, luồng bàn giao GitHub và ô "Add instructions" của Hộp thư đều dùng danh sách này. Gán một mẫu cho skill thì mẫu sẽ tự điền prompt khi bạn chọn skill đó, miễn là bạn chưa nhập gì.',
@@ -679,11 +526,6 @@ export const viSettings: Record<string, string> = {
   'Review changes before finishing': 'Xem lại thay đổi trước khi hoàn tất',
   'Review gate off': 'Đã tắt cổng đánh giá',
   'Review gate on': 'Đã bật cổng đánh giá',
-  'revision {revision}': 'bản sửa đổi {revision}',
-  'Revoke old keys': 'Thu hồi khoá cũ',
-  'Revoke old signing keys now?': 'Thu hồi khoá ký cũ ngay?',
-  'Rotate key': 'Xoay khoá',
-  'Rotate signing key?': 'Xoay khoá ký?',
   'Run a task’s commands from the keyboard while the task is open. {palette} lists them all; press {setShortcut} on a row there to set its shortcut. {modifier} chords also work while you type.':
     'Chạy lệnh của nhiệm vụ bằng bàn phím khi nhiệm vụ đang mở. {palette} liệt kê tất cả; nhấn {setShortcut} trên một dòng để đặt phím tắt. Tổ hợp {modifier} cũng dùng được khi bạn đang gõ.',
   'Run after a worktree is created and before its agent starts, including recreation after reclamation.':
@@ -693,14 +535,11 @@ export const viSettings: Record<string, string> = {
     'Chạy khi các tệp trong worktree vẫn còn, trước khi xoá hoặc thu hồi. Nếu thất bại, thư mục được giữ lại để khôi phục.',
   'Runtime: noninteractive Bash, in the isolated worktree directory. Bash must be installed on the host. Commands run in order; the default timeout is 30 minutes.':
     'Môi trường chạy: Bash không tương tác, trong thư mục worktree riêng. Bash phải được cài trên máy chủ. Các lệnh chạy theo thứ tự; thời gian chờ mặc định là 30 phút.',
-  'Save changes?': 'Lưu thay đổi?',
   'Save limits': 'Lưu giới hạn',
   'Save preset': 'Lưu preset',
   'Save project credentials': 'Lưu thông tin đăng nhập dự án',
-  'Save receiver': 'Lưu receiver',
   'Save scripts': 'Lưu script',
   'Save secret': 'Lưu secret',
-  'Save your signing key': 'Lưu khoá ký của bạn',
   Saved: 'Đã lưu',
   "Saved in a private .env file for this project, without encryption. Use read-only access limited to this project's data. Saving replaces this project's connection and requires selecting its scope again.":
     'Được lưu trong tệp .env riêng của dự án này, không mã hoá. Hãy dùng quyền chỉ đọc giới hạn ở dữ liệu của dự án này. Lưu sẽ thay kết nối hiện tại của dự án và phải chọn lại phạm vi.',
@@ -714,15 +553,6 @@ export const viSettings: Record<string, string> = {
   seeded: 'đã tạo sẵn',
   'Select a config file to view or edit it.': 'Chọn một tệp cấu hình để xem hoặc sửa.',
   'Selected worktree preview': 'Xem trước worktree đã chọn',
-  'Send a passing test of these settings before activating.':
-    'Gửi một bài kiểm tra đạt cho các cài đặt này trước khi kích hoạt.',
-  'Send task updates to your own endpoint when a task needs you, is ready for review or finishes.':
-    'Gửi cập nhật nhiệm vụ đến endpoint của bạn khi nhiệm vụ cần bạn, sẵn sàng đánh giá hoặc hoàn tất.',
-  'Send test': 'Gửi thử',
-  'Sends the same event again with a new 72-hour retry window. Your receiver or channel may show it twice.':
-    'Gửi lại đúng sự kiện đó với cửa sổ thử lại 72 giờ mới. Receiver hoặc kênh của bạn có thể hiển thị hai lần.',
-  'Sends the same message again now. Rate limits and freshness checks still apply.':
-    'Gửi lại đúng thông điệp đó ngay. Giới hạn tần suất và kiểm tra độ mới vẫn áp dụng.',
   'Set a shortcut for {command}': 'Đặt phím tắt cho {command}',
   'Set stable composer defaults across projects. Explicit choices and run-shape constraints still win.':
     'Đặt mặc định ổn định cho khung soạn trên mọi dự án. Lựa chọn rõ ràng và ràng buộc của lượt chạy vẫn được ưu tiên.',
@@ -731,9 +561,6 @@ export const viSettings: Record<string, string> = {
   'Settings could not be loaded': 'Không tải được cài đặt',
   'Shell commands, one per line, run in the checkout before every auto-land (e.g. npm test). A failure goes back to the agent with its output.':
     'Các lệnh shell, mỗi dòng một lệnh, chạy trong checkout trước mỗi lần tự động merge (ví dụ npm test). Nếu thất bại, kết quả được gửi lại agent.',
-  'Show deleted receivers ({count})': 'Hiện receiver đã xoá ({count})',
-  'Showing {range} of {total}': 'Đang hiện {range} trong {total}',
-  'Showing the latest 100 actions.': 'Đang hiện 100 hành động mới nhất.',
   Size: 'Kích thước',
   'size unavailable': 'không rõ kích thước',
   'Skill settings did not load': 'Không tải được cài đặt skill',
@@ -741,17 +568,10 @@ export const viSettings: Record<string, string> = {
     'Skill từ các repository chung của nhóm. Tắt đi nếu dự án có skill nằm ngay trong repo. Hướng dẫn cho mọi nhiệm vụ của dự án nằm trong Hướng dẫn.',
   'Skip all Antigravity confirmations?': 'Bỏ qua mọi xác nhận của Antigravity?',
   'Skip confirmations': 'Bỏ qua xác nhận',
-  'Skipped if you reply, or the task stops waiting or leaves review, before the delay ends.':
-    'Sẽ bỏ qua nếu bạn trả lời, hoặc nhiệm vụ thôi chờ hoặc rời khỏi đánh giá, trước khi hết thời gian trễ.',
   'skips the hook.': 'bỏ qua hook.',
   'Source-dependent — skills on, workflows off': 'Tuỳ nguồn — bật skill, tắt workflow',
   Standard: 'Tiêu chuẩn',
-  'Standard — task titles, questions and errors': 'Tiêu chuẩn — tiêu đề nhiệm vụ, câu hỏi và lỗi',
   'Start onni with': 'Khởi động onni bằng',
-  'Status unavailable — could not load server health.':
-    'Không có trạng thái — không tải được tình trạng server.',
-  'Status unavailable — open Webhooks for details.':
-    'Không có trạng thái — mở Webhooks để xem chi tiết.',
   stored: 'đã lưu',
   'Stored project secrets': 'Secret của dự án đã lưu',
   'Stored workspace secrets': 'Secret của workspace đã lưu',
@@ -830,17 +650,13 @@ export const viSettings: Record<string, string> = {
   'Total worker calls in one tree (not the number running at once). Applies when the task was not started with its own subtask limit.':
     'Tổng số lượt gọi worker trong một cây nhiệm vụ (không phải số worker chạy song song). Áp dụng khi nhiệm vụ không có giới hạn riêng.',
   Swap: 'Bộ nhớ hoán đổi',
-  'Synthetic JSON sample': 'Mẫu JSON tổng hợp',
   'System prompt': 'System prompt',
   'System prompt cleared': 'Đã xoá system prompt',
   'System prompt saved': 'Đã lưu system prompt',
   'task {id}': 'nhiệm vụ {id}',
   'task at once (same page).': 'nhiệm vụ cùng lúc (cùng trang).',
-  'Task ID': 'ID nhiệm vụ',
   'Task settings did not load': 'Không tải được cài đặt nhiệm vụ',
   'Task shortcuts': 'Phím tắt nhiệm vụ',
-  'Task updates sent to your own endpoint.':
-    'Cập nhật nhiệm vụ được gửi đến endpoint của bạn.',
   'Task worktrees currently materialized on disk': 'Worktree nhiệm vụ hiện có trên đĩa',
   'Task worktrees currently on disk. Delete one to reclaim its space now, or reclaim everything past the keep-limit at once. Reclamation keeps branches; deleting a worktree also deletes its managed branch.':
     'Worktree nhiệm vụ hiện có trên đĩa. Xoá một cái để lấy lại dung lượng ngay, hoặc thu hồi mọi thứ vượt giới hạn giữ lại cùng lúc. Thu hồi giữ nhánh; xoá worktree cũng xoá nhánh được quản lý của nó.',
@@ -852,26 +668,16 @@ export const viSettings: Record<string, string> = {
   'Tasks stopped by a usage limit will stay failed':
     'Nhiệm vụ bị dừng do giới hạn sử dụng sẽ vẫn ở trạng thái thất bại',
   'Team skill repositories': 'Repository skill của nhóm',
-  'Test after repair': 'Kiểm tra sau khi sửa',
-  'Test and recover': 'Kiểm tra và khôi phục',
-  'Test and recover?': 'Kiểm tra và khôi phục?',
-  'Tests will contact this private address. Hosted onni sends to public HTTPS receivers only.':
-    'Bài kiểm tra sẽ gọi địa chỉ riêng này. onni hosted chỉ gửi đến receiver HTTPS công khai.',
   'The config folder this account uses. It does not have to exist yet — Connect signs in and the CLI creates it.':
     'Thư mục cấu hình tài khoản này dùng. Chưa cần tồn tại — Kết nối sẽ đăng nhập và CLI tạo nó.',
   'The default for new runs. Capped applies only the numbers you enter (blank = no limit on that axis); Unlimited applies none. Each run keeps the values it started with, and a task tree shares its root\'s ceilings.':
     'Mặc định cho lượt chạy mới. Có giới hạn chỉ áp dụng các con số bạn nhập (trống = không giới hạn ở trục đó); Không giới hạn thì không áp dụng gì. Mỗi lượt chạy giữ giá trị lúc bắt đầu, và cây nhiệm vụ dùng chung mức trần của gốc.',
   'The file changed on disk since you opened it.':
     'Tệp đã thay đổi trên đĩa kể từ khi bạn mở.',
-  'The last test failed with a temporary error, so delivery may still fail.':
-    'Lần kiểm tra trước thất bại do lỗi tạm thời, nên việc gửi có thể vẫn thất bại.',
   'The model preselected in the composer for each runner. Auto lets the runner decide per task.':
     'Model được chọn sẵn trong khung soạn cho từng runner. Tự động để runner quyết định theo từng nhiệm vụ.',
-  'the payload or receiver is no longer eligible.':
-    'payload hoặc receiver không còn đủ điều kiện.',
   'The preset is removed. Tasks already started with it keep their roster.':
     'Preset đã bị xoá. Nhiệm vụ đã bắt đầu với nó vẫn giữ roster.',
-  'The previous signing key stops working {time}.': 'Khoá ký trước sẽ ngừng hoạt động {time}.',
   'The registry entry for this checkout — re-probed every time the project list is read.':
     'Mục sổ đăng ký cho checkout này — được dò lại mỗi lần đọc danh sách dự án.',
   'The repo checkout, one write task at a time': 'Checkout của repo, mỗi lần một nhiệm vụ ghi',
@@ -888,15 +694,6 @@ export const viSettings: Record<string, string> = {
   "This browser is blocking notifications for the cockpit. The preference is saved, but nothing will be delivered here until you allow notifications in the browser's site settings.":
     'Trình duyệt này đang chặn thông báo cho cockpit. Tuỳ chọn đã được lưu, nhưng sẽ không có gì được gửi ở đây cho đến khi bạn cho phép thông báo trong cài đặt trang của trình duyệt.',
   'This only unregisters the project —': 'Thao tác này chỉ bỏ đăng ký dự án —',
-  'This receiver changed in the meantime, so nothing was applied. Review its latest state and confirm again.':
-    'Receiver đã thay đổi trong lúc này, nên không có gì được áp dụng. Xem trạng thái mới nhất và xác nhận lại.',
-  'This receiver link is invalid.': 'Liên kết receiver này không hợp lệ.',
-  'This receiver no longer exists. Close this dialog to return to the list.':
-    'Receiver này không còn tồn tại. Đóng hộp thoại này để quay lại danh sách.',
-  'This receiver’s history is unavailable or no longer kept.':
-    'Lịch sử của receiver này không có hoặc không còn được giữ.',
-  'This receiver’s settings are unavailable — it may have been deleted.':
-    'Cài đặt của receiver này không có — có thể nó đã bị xoá.',
   'This removes the worktree directory and its branch — the local-only work is not recoverable afterwards. Configured cleanup scripts run first; failures retain the directory for your recovery choice.':
     'Thao tác này xoá thư mục worktree và nhánh của nó — công việc chỉ có cục bộ sẽ không khôi phục được sau đó. Script dọn dẹp đã cấu hình chạy trước; nếu thất bại, thư mục được giữ để bạn chọn cách khôi phục.',
   "This scope needs reconnection with this project's credentials. Configure a connection, then browse and select its scope again.":
@@ -904,7 +701,6 @@ export const viSettings: Record<string, string> = {
   'this template': 'mẫu này',
   'Timeout in seconds (1–86,400; blank uses 1,800)':
     'Thời gian chờ tính bằng giây (1–86.400; trống thì dùng 1.800)',
-  'Times in {zone}.': 'Thời gian theo {zone}.',
   'Tracker disconnected': 'Đã ngắt kết nối tracker',
   'Trunk-based — work in the checkout, land checked changes on the base branch':
     'Trunk-based — làm việc trong checkout, merge các thay đổi đã kiểm tra vào nhánh nền',
@@ -928,22 +724,9 @@ export const viSettings: Record<string, string> = {
   Variables: 'Biến',
   'Verification failed. Check again when the provider is available.':
     'Xác thực thất bại. Kiểm tra lại khi nhà cung cấp sẵn sàng.',
-  'via {source}': 'qua {source}',
-  'View activity': 'Xem hoạt động',
-  'View its history': 'Xem lịch sử',
-  'Waiting and review delay': 'Độ trễ chờ và đánh giá',
   'Waiting-session idle timeout': 'Thời gian nhàn rỗi của phiên chờ',
   'waiting…': 'đang chờ…',
   'Wake interval in minutes': 'Khoảng đánh thức (phút)',
-  'Webhook delivery needs attention. Open Webhooks for details.':
-    'Việc gửi webhook cần xử lý. Mở Webhooks để xem chi tiết.',
-  'Webhook state is unavailable. Removal will report whether receivers could be paused.':
-    'Không có trạng thái webhook. Khi xoá sẽ báo có tạm dừng được receiver hay không.',
-  'Webhook status unavailable — could not load server health.':
-    'Không có trạng thái webhook — không tải được tình trạng server.',
-  Webhooks: 'Webhooks',
-  'Webhooks are off': 'Webhooks đang tắt',
-  'Webhooks aren’t available on this platform': 'Webhooks không có trên nền tảng này',
   "When a task's whole process tree crosses this, the engine pauses it with a warning and starts the next queued task. Leave empty for no limit.":
     'Khi toàn bộ cây tiến trình của nhiệm vụ vượt mức này, engine sẽ tạm dừng với cảnh báo và chạy nhiệm vụ tiếp theo trong hàng đợi. Để trống nếu không giới hạn.',
   'When an agent stops because its provider usage limit is reached, onni waits for the reset the provider named and continues the task 30 seconds later — up to 12 times in a row without you. Off leaves the task failed with its Continue button.':
@@ -964,8 +747,6 @@ export const viSettings: Record<string, string> = {
   worktrees: 'worktree',
   Worktrees: 'Worktree',
   'Worktrees did not load: {message}': 'Không tải được worktree: {message}',
-  'Your draft is kept. Saving it replaces the latest settings below; a blank URL keeps the current destination.':
-    'Bản nháp của bạn được giữ. Lưu sẽ thay thế cài đặt mới nhất bên dưới; để trống URL thì giữ đích hiện tại.',
 
   // Agent accounts
   '— folder not created yet; Connect will make it': '— thư mục chưa được tạo; Connect sẽ tạo nó',
@@ -1084,64 +865,10 @@ export const viSettings: Record<string, string> = {
   '{name} is gone — remove it in Projects': '{name} không còn — hãy xoá nó trong Projects',
 
   // Webhook test feedback
-  'Address is never allowed': 'Địa chỉ không bao giờ được phép',
-  'A newer action replaced it': 'Một thao tác mới hơn đã thay thế',
-  'A newer update replaced it': 'Một cập nhật mới hơn đã thay thế',
-  'Automatic resume changed': 'Cài đặt tự động tiếp tục đã đổi',
   cancelled: 'bị huỷ',
-  'Check that your receiver is reachable and responds within 10 seconds.':
-    'Kiểm tra xem receiver có truy cập được và phản hồi trong 10 giây không.',
-  'Check the receiver’s authentication and the signing key in its verifier.':
-    'Kiểm tra xác thực của receiver và khoá ký trong verifier của nó.',
-  'Check the URL and that the endpoint still exists.': 'Kiểm tra URL và xem endpoint còn tồn tại không.',
-  'Could not connect to the receiver': 'Không kết nối được tới receiver',
-  'Delivery failed': 'Gửi thất bại',
   dropped: 'bị bỏ',
-  'Fix the receiver, then send a new test. Tests are not retried automatically.':
-    'Sửa receiver rồi gửi thử mới. Lần gửi thử không được thử lại tự động.',
-  'History storage is full': 'Bộ nhớ lịch sử đã đầy',
-  'Message could not be built': 'Không tạo được nội dung tin nhắn',
-  'Network error': 'Lỗi mạng',
-  'onni restarted during delivery': 'onni khởi động lại trong khi gửi',
-  'Private-network delivery not allowed': 'Không cho phép gửi trong mạng riêng',
-  'Rate limited': 'Bị giới hạn tần suất',
-  'Receiver did not respond within 10 seconds': 'Receiver không phản hồi trong 10 giây',
-  'Result unknown — it may have arrived': 'Không rõ kết quả — có thể đã đến',
-  'Retry window ended': 'Hết thời gian thử lại',
   Stopped: 'Đã dừng',
   superseded: 'bị thay thế',
-  'Test delivered to {name}': 'Đã gửi thử tới {name}',
-  'Test delivered.': 'Đã gửi thử thành công.',
-  'Test result for {name} is unknown': 'Không rõ kết quả gửi thử tới {name}',
-  'Test result is unavailable. Check the history.': 'Không có kết quả gửi thử. Xem trong lịch sử.',
-  'Test result unknown — it may have arrived. Check your receiver before testing again.':
-    'Không rõ kết quả — có thể đã đến. Kiểm tra receiver trước khi gửi thử lại.',
-  'Test sent — waiting for the result…': 'Đã gửi thử — đang chờ kết quả…',
-  'Test sent. Its result is in the history.': 'Đã gửi thử. Kết quả có trong lịch sử.',
-  'Test to {name} failed': 'Gửi thử tới {name} thất bại',
-  'Test {status}{reason}.': 'Gửi thử {status}{reason}.',
-  'The receiver hostname did not resolve to a usable address.':
-    'Tên máy chủ của receiver không phân giải tới địa chỉ dùng được.',
-  'The receiver hostname does not resolve. Check the URL.': 'Tên máy chủ của receiver không phân giải được. Kiểm tra URL.',
-  'The receiver hostname resolves to both public and private addresses. Use a hostname with one kind of address.':
-    'Tên máy chủ của receiver phân giải tới cả địa chỉ công khai và riêng tư. Hãy dùng tên máy chủ chỉ có một loại địa chỉ.',
-  'The receiver resolves to an address that is never allowed.':
-    'Receiver phân giải tới một địa chỉ không bao giờ được phép.',
-  'The receiver URL is not allowed. Use a plain http(s) URL without credentials or a fragment.':
-    'URL của receiver không được phép. Hãy dùng URL http(s) thuần, không có thông tin đăng nhập hay fragment.',
-  'This address is on this computer or a private network. Edit the receiver and turn on “Allow a receiver on this computer or private network”.':
-    'Địa chỉ này nằm trên máy tính này hoặc một mạng riêng. Sửa receiver và bật “Allow a receiver on this computer or private network”.',
-  "This address points at the onni server itself. Use your receiver's own port.":
-    'Địa chỉ này trỏ vào chính server onni. Hãy dùng cổng riêng của receiver.',
-  'This server only sends to HTTPS receivers. Use an https:// URL.':
-    'Server này chỉ gửi tới receiver HTTPS. Hãy dùng URL https://.',
-  'This server only sends to public receivers. Use a publicly reachable HTTPS URL.':
-    'Server này chỉ gửi tới receiver công khai. Hãy dùng URL HTTPS truy cập được từ Internet.',
-  'View in history': 'Xem trong lịch sử',
-  'Webhook data was reset': 'Dữ liệu webhook đã được đặt lại',
-  '{action} the receiver to start sending task updates.': '{action} receiver để bắt đầu gửi cập nhật nhiệm vụ.',
-  '{hint} Activation stays blocked until a test passes.':
-    '{hint} Kích hoạt vẫn bị chặn cho đến khi có lần gửi thử thành công.',
 
   // Prompt templates
   'Add template': 'Thêm template',
@@ -1185,7 +912,6 @@ export const viSettings: Record<string, string> = {
   'Connect this project to Jira or Linear.': 'Kết nối dự án này với Jira hoặc Linear.',
   'Encrypted values for this project’s check steps and onni — never for agents.':
     'Giá trị mã hoá cho các bước kiểm tra của dự án này và onni — không bao giờ cho agent.',
-  'Send task updates to your own endpoint.': 'Gửi cập nhật nhiệm vụ tới endpoint của riêng bạn.',
   'Providers, default runner and models.': 'Nhà cung cấp, runner mặc định và model.',
   'What you write for the models: system prompt, branch naming, prompt templates.':
     'Những gì bạn viết cho model: system prompt, cách đặt tên branch, template prompt.',

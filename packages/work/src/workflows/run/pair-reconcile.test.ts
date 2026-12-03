@@ -111,7 +111,7 @@ describe('One & One pair reconciliation', () => {
     expect(pairs.readState(MANAGER_ID)).toMatchObject({ phase: 'manager_review', currentOrderId: order.id });
     expect(store.getRun(MANAGER_ID)?.dispatch?.pair?.phase).toBe('manager_review');
     expect(pairs.getOrder(MANAGER_ID, order.id)).toMatchObject({ status: 'reported', report });
-    expect(store.getRun(WORKER_ID)).toMatchObject({ status: 'done', completionReason: 'completed' });
+    expect(store.getRun(WORKER_ID)).toMatchObject({ status: 'done' });
     expect(delivered.join('')).toContain(report);
   });
 

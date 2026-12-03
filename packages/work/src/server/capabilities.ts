@@ -46,7 +46,6 @@
  * changes collection, persistence, events, or API run records.
  */
 
-import { webhookPlatformSupported } from '../webhooks/platform.ts';
 import type { Capabilities } from '@onni/contract';
 
 /** Every IPv4 address in 127.0.0.0/8, anchored. Anchoring is load-bearing: a
@@ -230,8 +229,6 @@ export function resolveCapabilities(env: NodeJS.ProcessEnv = process.env, bindHo
     designMode: designModeEnabled(env, bindHost),
     singleProject: env.ONNI_SINGLE_PROJECT === '1',
     automations: env.ONNI_AUTOMATIONS !== '0',
-    webhooks: webhookPlatformSupported() && env.ONNI_WEBHOOKS === '1',
-    ...(!webhookPlatformSupported() ? { webhooksUnavailableReason: 'unsupported_platform' as const } : {}),
     dispatch: env.ONNI_DISPATCH !== '0',
     tokenMetrics: tokenUsageMetrics && costMetrics,
     tokenUsageMetrics,

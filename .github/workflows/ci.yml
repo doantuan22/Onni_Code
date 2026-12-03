@@ -90,19 +90,17 @@ jobs:
         run: |
           npm pack --dry-run --ignore-scripts -w @onni/work
 
-  # Exercise filesystem ownership/recovery on every supported OS. macOS and Windows also
-  # build and test the installed release package; Linux does that in `verify` above.
-  # Required merge checks are configured separately in branch protection; local test
-  # commands still run only on the developer's own OS.
-  webhooks-cross-platform:
+  # macOS and Windows build and test the installed release package; Linux does that in `verify`
+  # above. Required merge checks are configured separately in branch protection.
+  package-cross-platform:
     # Separate OS checks make platform failures visible in branch protection.
-    name: Webhook ownership on ${{ matrix.os }}
+    name: Package on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
 
     steps:
       - name: Check out repository
@@ -117,20 +115,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run the webhook suite
-        if: runner.os != 'Windows'
-        run: npm test -- packages/work/src/webhooks
-
-      # A cold Windows PowerShell probe is intentionally fail-closed and expensive. Serial files
-      # avoid a worker-start stampede while the first successful probe populates its process cache.
-      - name: Run the webhook suite on Windows
-        if: runner.os == 'Windows'
-        run: npm test -- packages/work/src/webhooks --no-file-parallelism --testTimeout=180000 --hookTimeout=30000
-
       - name: Build application on macOS and Windows
-        if: runner.os != 'Linux'
         run: npm run build
 
       - name: Run packaged CLI E2E tests on macOS and Windows
-        if: runner.os != 'Linux'
         run: npm run test:package

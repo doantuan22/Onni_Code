@@ -14,7 +14,7 @@ import {
   type TreePlanPart,
   type TreePlanPatch,
   type TreePlanPut,
-  type WebhookAttentionRequest,
+  type AttentionRequest,
 } from '@onni/contract';
 import type { AskRequest } from '../../core/ask.ts';
 import { parseAskMarker } from '../../core/ask.ts';
@@ -628,7 +628,7 @@ export function notifyTreeInboxes(context: ManagerStateContext, rootRunId: strin
   }
 }
 
-export function recordAsk(context: ManagerStateContext, runId: string, sink: UiEventSink, ask: AskRequest): WebhookAttentionRequest {
+export function recordAsk(context: ManagerStateContext, runId: string, sink: UiEventSink, ask: AskRequest): AttentionRequest {
   const requestId = context.emitAskRequested(sink, ask);
   const attention = recordAttention(requestId, ask.questions);
   const dispatch = context.dispatchOf(runId);
@@ -669,8 +669,8 @@ export function recordAsk(context: ManagerStateContext, runId: string, sink: UiE
 export function recordAttention(
   requestId: string,
   input: readonly { question: string; options?: readonly { label: string; description?: string }[] }[],
-): WebhookAttentionRequest {
-  const attention: WebhookAttentionRequest = {
+): AttentionRequest {
+  const attention: AttentionRequest = {
     requestId,
     askedAt: new Date().toISOString(),
     questions: input.slice(0, 20).map((q) => ({

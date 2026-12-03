@@ -123,7 +123,6 @@ function reconcileWorker(
       }
       context.store.updateRun(workerId, {
         status: 'done',
-        completionReason: 'completed',
         error: undefined,
         finishedAt: worker.finishedAt ?? recoveredAt,
         currentStepId: undefined,

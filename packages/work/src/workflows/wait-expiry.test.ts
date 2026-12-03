@@ -29,8 +29,7 @@ describe('unattended wait expiry', () => {
 
   beforeEach(async () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-wait-expiry-'));
-    for (const key of ['ONNI_DRY_RUN', 'ONNI_WEBHOOKS']) saved[key] = process.env[key];
-    delete process.env.ONNI_WEBHOOKS;
+    for (const key of ['ONNI_DRY_RUN']) saved[key] = process.env[key];
     process.env.ONNI_DRY_RUN = '1';
     await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
     writeFileSync(join(repoRoot, 'a.txt'), 'one\n');

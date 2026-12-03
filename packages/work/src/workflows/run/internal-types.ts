@@ -19,7 +19,7 @@ import type {
   RunDispatch,
   TrackerAssociation,
   UsageWindowsObservation,
-  WebhookAttentionRequest,
+  AttentionRequest,
 } from '@onni/contract';
 import type { QueuedMessage, RunRecord, RunStore } from '../../runs/store.ts';
 import type { AccountHolds, WorkspaceSemaphore } from '../../workspace/semaphore.ts';
@@ -844,7 +844,7 @@ export interface ContinuationContext {
   privateMcpForLaunch(backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
   provisionTaskSkills(state: ContinuationActiveRun, wantedSkills: { stepSkill?: string; slash?: string }): Promise<string[]>;
   raiseAfterLimit(run: RunRecord): void;
-  recordAsk(runId: string, sink: UiEventSink, ask: import('../../core/ask.ts').AskRequest): WebhookAttentionRequest;
+  recordAsk(runId: string, sink: UiEventSink, ask: import('../../core/ask.ts').AskRequest): AttentionRequest;
   recordNoteMeta(runId: string, event: Extract<AgentEvent, { type: 'note' }>): void;
   recordTurnEnd(runId: string, turnText: string, owner?: ContinuationActiveRun): Promise<void>;
   recordUsagePeaks(runId: string, owner: ContinuationActiveRun): void;
@@ -951,7 +951,7 @@ export interface GraphContext {
   recordAttention(
     requestId: string,
     input: readonly { question: string; options?: readonly { label: string; description?: string }[] }[],
-  ): WebhookAttentionRequest;
+  ): AttentionRequest;
   runFork(
     graph: WorkflowGraph,
     runId: string,
@@ -1110,8 +1110,8 @@ export interface AgentStepContext {
   landOnDone(runId: string, state: AgentStepActiveRun, stepId: string | undefined, close: () => void): boolean;
   tryAutonomousNudge(runId: string, state: AgentStepActiveRun, stepId: string, ask: import('../../core/ask.ts').AskRequest | null, turn: DispatchTurnResult): boolean;
   tryCompactionContinue(runId: string, state: AgentStepActiveRun, stepId: string, options: { markerless: boolean; dispatchTurn: DispatchTurnResult }): boolean;
-  recordAsk(runId: string, sink: UiEventSink, ask: import('../../core/ask.ts').AskRequest): WebhookAttentionRequest;
-  recordAttention(requestId: string, questions: readonly { question: string; options?: readonly { label: string; description?: string }[] }[]): WebhookAttentionRequest;
+  recordAsk(runId: string, sink: UiEventSink, ask: import('../../core/ask.ts').AskRequest): AttentionRequest;
+  recordAttention(requestId: string, questions: readonly { question: string; options?: readonly { label: string; description?: string }[] }[]): AttentionRequest;
   enterMonitoring(runId: string, spawnParked: boolean): void;
   leaveMonitoring(runId: string): void;
   releaseSlot(): void;

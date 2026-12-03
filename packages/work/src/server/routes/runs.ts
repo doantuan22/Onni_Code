@@ -1324,7 +1324,6 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
           store.updateRun(id, {
             pullRequestUrl: outcome.url,
             status: 'done',
-            completionReason: 'pr_opened',
             finishedAt: run.finishedAt ?? new Date().toISOString(),
           });
           store.appendEvent(id, {

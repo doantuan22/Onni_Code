@@ -48,33 +48,21 @@ function finish(runId: string): Promise<void> {
   return spy.mock.results.at(-1)!.value as Promise<void>;
 }
 
-it.each(['manual', 'clean', 'dirty'])('Finish records accepted atomically (%s)', async mode => {
+it.each(['manual', 'clean', 'dirty'])('Finish settles the review as done (%s)', async mode => {
   if (mode !== 'manual') config();
   const run = record();
   if (mode === 'dirty') writeFileSync(join(root, 'a.txt'), 'changed\n');
-  const reasons: unknown[] = [];
-  store.setLifecycleObserver((_before, after) => {
-    if (after?.status === 'done') reasons.push(after.completionReason);
-  });
   await finish(run.id);
   expect(run.status).toBe('done');
-  expect(run.completionReason).toBe('accepted');
-  expect(reasons).toEqual(['accepted']);
 });
 
-it.each(['review', 'done', 'cancelled'] as const)('explicit Commit from %s preserves done or records acceptance', async status => {
+it.each(['review', 'done', 'cancelled'] as const)('explicit Commit from %s ends done', async status => {
   config();
   const run = record();
-  store.updateRun(run.id, { status, completionReason: status === 'done' ? 'completed' : undefined });
+  store.updateRun(run.id, { status });
   writeFileSync(join(root, 'a.txt'), 'changed\n');
-  const reasons: unknown[] = [];
-  store.setLifecycleObserver((before, after) => {
-    if (before?.status !== 'done' && after?.status === 'done') reasons.push(after.completionReason);
-  });
   expect((await manager.land(run.id)).outcome).toBe('landed');
-  expect(reasons).toEqual(status === 'done' ? [] : ['accepted']);
   expect(run.status).toBe('done');
-  expect(run.completionReason).toBe(status === 'done' ? 'completed' : 'accepted');
 });
 
 for (const action of ['commit', 'finish'] as const) {
@@ -90,8 +78,9 @@ for (const action of ['commit', 'finish'] as const) {
       const run = record();
       writeFileSync(join(root, 'a.txt'), 'changed\n');
       const statuses: string[] = [];
-      store.setLifecycleObserver((before, after) => {
-        if (after && before?.status !== after.status) statuses.push(after.status);
+      let last = run.status;
+      store.on('run', (changed: { id: string; status: typeof last }) => {
+        if (changed.id === run.id && changed.status !== last) statuses.push(last = changed.status);
       });
       const work = action === 'commit' ? manager.land(run.id) : finish(run.id);
       try {
@@ -130,7 +119,6 @@ it('no-policy Finish cannot accept a newer review generation after its await', a
     release();
     await work;
     expect(run.status).toBe('review');
-    expect(run.completionReason).toBeUndefined();
   } finally {
     release();
     await work;
@@ -143,7 +131,6 @@ it('Finish keeps review open when a required check fails', async () => {
   writeFileSync(join(root, 'a.txt'), 'changed\n');
   await finish(run.id);
   expect(run.status).toBe('review');
-  expect(run.completionReason).toBeUndefined();
   expect(run.landing?.status).toBe('failed');
 });
 

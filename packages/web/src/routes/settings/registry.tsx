@@ -1,7 +1,6 @@
 import {
   BellIcon,
   BrainIcon,
-  WebhookIcon,
   BookmarkIcon,
   BotIcon,
   FileCogIcon,
@@ -45,7 +44,6 @@ const WorktreesSection = lazyRoute(() => import('./worktrees-section').then((m) 
 const TrackerSection = lazyRoute(() => import('./tracker-section').then((m) => ({ default: m.TrackerSection })))
 const ProjectSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.ProjectSecretsSection })))
 const WorkspaceSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.WorkspaceSecretsSection })))
-const WebhooksSection = lazyRoute(() => import('./webhooks-section').then((m) => ({ default: m.WebhooksSection })))
 
 /**
  * The Settings section registry (R6 Step 1.3, spec §"Settings"): the ONE place a section is
@@ -83,7 +81,6 @@ export type SettingsSectionId =
   | 'skills'
   | 'tracker'
   | 'secrets'
-  | 'webhooks'
   | 'workspace-secrets'
 
 /** Which settings area a section belongs to — and therefore which store it writes. */
@@ -169,14 +166,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'Encrypted values for this project’s check steps and onni — never for agents.',
     icon: KeyRoundIcon,
     component: ProjectSecretsSection,
-    scope: 'project',
-  },
-  {
-    id: 'webhooks',
-    title: 'Webhooks',
-    description: 'Send task updates to your own endpoint.',
-    icon: WebhookIcon,
-    component: WebhooksSection,
     scope: 'project',
   },
   {

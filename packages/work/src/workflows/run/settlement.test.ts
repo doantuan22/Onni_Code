@@ -91,7 +91,6 @@ it('settles a reported pair worker without ordinary landing', async () => {
   expect(await settleSuccess(context, WORKER_ID, owner)).toBe(true);
   expect(store.getRun(WORKER_ID)).toMatchObject({
     status: 'done',
-    completionReason: 'completed',
     finishedAt: expect.any(String),
   });
   expect(store.getRun(WORKER_ID)?.error).toBeUndefined();

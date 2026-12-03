@@ -58,7 +58,7 @@ mà tarball không thể resolve từ npm.
 │  Hono: /api/v1 · SSE /api/v1/workspace/events · WS /api/v1/ws         │
 │  RunManager + workflow runner + 9 runner adapter                      │
 │  git worktree mỗi task · diff base · draft PR qua gh                  │
-│  dispatch, automations, skills, tracker, webhooks, agent-config       │
+│  dispatch, automations, skills, tracker, agent-config                 │
 └───────────────┬──────────────────────────────────────────────────────┘
                 │ contract (zod) — một định nghĩa cho cả hai phía
 ┌───────────────▼──────────────────────────────────────────────────────┐
@@ -87,7 +87,7 @@ tới cockpit. Cùng engine đó chạy được không cần desktop: `node pac
 | `git-worktree.ts`, `git-diff-base.ts`, `git-remotes.ts` | Worktree mỗi task, chọn base diff đúng, chọn remote push/PR. |
 | `agent-config/` | Đọc/ghi file config gốc của agent (byte-exact, chỉ local). |
 | `self-update/` | **Chỉ còn layout phiên bản local**: `onni link` / `onni unlink` ghi `~/.onni/versions`. Không registry, không npm, không server. |
-| `server-install/`, `webhooks/`, `worktree-lifecycle/` | Cài cockpit lên VPS, webhook ra ngoài, lịch sử chuẩn bị/dọn worktree. |
+| `server-install/`, `worktree-lifecycle/` | Cài cockpit lên VPS, lịch sử chuẩn bị/dọn worktree. |
 | `paths.ts` | `onniHomeDir()` — mọi đường dẫn `~/.onni` đi qua đây; `ONNI_HOME` cho test/container. |
 
 ### 3.2 Backend agent
@@ -261,7 +261,7 @@ npm run build:windows  # NSIS: shell + engine + Node.js + RTK + Repo Map
 
 Trên Windows, **Smart App Control phải TẮT** (nếu không `cargo` lỗi 4551) và **Developer Mode phải
 BẬT** (nếu không test tạo symlink lỗi `EPERM`). CI: `ci.yml` (typecheck, vitest shard 3, unit,
-build, package, webhook đa nền tảng) + `desktop-check.yml` (`cargo check`/`cargo test`, Linux và
+build, package đa nền tảng) + `desktop-check.yml` (`cargo check`/`cargo test`, Linux và
 Windows) + `codeql.yml`.
 
 `build:windows` tự tăng phiên bản desktop một phần mười và hoàn nguyên nếu build lỗi; không

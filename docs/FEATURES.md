@@ -42,7 +42,7 @@ Con số 339 **khớp chính xác** cảnh báo trong `AGENTS.md` §Windows ("~3
 Mỗi dòng **ĐÃ XÁC MINH** ở dưới hoặc là dry-run thật, hoặc là test file **xanh hoàn toàn** trên máy này; nếu file còn fail vì môi trường thì ghi rõ trong cột Căn cứ. Bốn trường hợp **không** quy được cho môi trường thì để `CÓ TRONG CODE` và ghi "cần CI": `create-project`, `project-context`, `worktree-lifecycle`, `deferred-start` (+ `checkout`, `repo-sync`, `tracker-association`, `ubuntu-vps`, `macosx-ngrok`, `server-install/state`, `workspace/secrets`, `workflows/secrets`).
 
 Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
-`npm test -- runs/store runs/retention runs/layouts runs/drafts runs/auto-name dispatch/ git-diff-base review-gate workspace/semaphore server/ws terminal/ runner-factory skills uploads.test start-app automations/ webhooks/ server/capabilities secrets-api server-install/ versioned-surface`
+`npm test -- runs/store runs/retention runs/layouts runs/drafts runs/auto-name dispatch/ git-diff-base review-gate workspace/semaphore server/ws terminal/ runner-factory skills uploads.test start-app automations/ server/capabilities secrets-api server-install/ versioned-surface`
 
 ---
 
@@ -147,7 +147,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Depth cap | `safety.dispatchMaxDepth`, mặc định **1** (worker không dispatch tiếp), tối đa 3; độ sâu tính bằng cách đi ngược `parentRunId` | `dispatch/engine.ts` (`dispatchDepth`) · `workflows/run.ts` (`dispatch()`) | Settings → Resources → Limits → Advanced | ĐÃ XÁC MINH | `workflows/dispatch-structure.test.ts` pass |
 | `retry_limit` | Được thực thi: cùng một order (cùng `title` dưới cùng parent) chỉ được dispatch lại tối đa `min(retry_limit, safety.dispatchRetryLimit)` lần sau khi failed/cancelled; order chỉ được hạ trần, không nâng | `workflows/run.ts` (`dispatch()`) | `onni task create --retry-limit` | ĐÃ XÁC MINH | `workflows/dispatch-structure.test.ts` pass |
 
-## 6. Automations, webhooks, tracker
+## 6. Automations, tracker
 
 | Chức năng | Mô tả ngắn | Nơi trong code | Cách dùng | Trạng thái | Căn cứ |
 | --- | --- | --- | --- | --- | --- |
@@ -160,15 +160,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Cron/once schedule + auto-pause | grace 10′, catch-up 24h, pause sau 3 lần lỗi | `automations/schedule-runner.ts:29-31,93` | UI editor | ĐÃ XÁC MINH | `schedule-runner.test.ts` pass |
 | Gate ONNI_AUTOMATIONS | route trả 409 `AUTOMATIONS_OFF` khi tắt | `capabilities.ts:247` · `server.ts:4012,4023` | env | ĐÃ XÁC MINH | `automations-gate.test.ts` pass; 1 fail là `rmSync` EPERM |
 | Deferred start | khởi động trễ, chịu được SIGKILL | `automations/deferred-start.ts` · 7 route | UI `/automations/:id` | CÓ TRONG CODE | `deferred-start.test.ts`, `deferred-binding-check.test.ts`, `deferred-dispatch.test.ts`, `deferred-graph.test.ts`, `deferred-reset.test.ts`: 5 fail vì máy Windows không có `SIGKILL` → chưa kết luận được, cần CI |
-| Webhook **outbound** chỉ khi bật | 409 nếu `ONNI_WEBHOOKS!=1` | `server/webhooks.ts:17` · `capabilities.ts:248` | env | ĐÃ XÁC MINH | `webhooks.test.ts`, `single-project-webhooks.test.ts` pass |
-| 40 route webhooks | endpoint/history/operations/chat | `server/server.ts` family `webhooks` | API | ĐÃ XÁC MINH | `contract-parity.webhooks.test.ts` pass |
-| Lifecycle events | `task.attention_required/review_ready/finished/failed/cancelled` | `webhooks/lifecycle.ts:6` | subscription | ĐÃ XÁC MINH | `webhooks/lifecycle.test.ts` pass |
-| Chữ ký HMAC | `v1,<b64>` over `id.timestamp.body`, `whsec_`, `timingSafeEqual`, cửa sổ 300s | `webhooks/signing.ts:11,16` · header `transport.ts:120` | endpoint config | ĐÃ XÁC MINH | `webhooks/signing.test.ts` pass |
-| Retry/backoff | 5s×2^n, trần 1h; outbox `outbox.ndjson` 50 MiB | `transport.ts:185` · `outbox.ts:25` | tự động | ĐÃ XÁC MINH | `webhooks/outbox.test.ts` pass |
-| Admission + giới hạn | 8 MiB payload, hết hạn 72h, 10 token, 3 test/phút, 10 manual fail/60s | `admission.ts:40,156,158` · `limits.ts:7,62,63` | tự động | ĐÃ XÁC MINH | `webhooks/limits.test.ts`, `admission.test.ts` pass |
 | `notify.webhook` trong workflow | node riêng, cần `ONNI_WORKFLOW_WEBHOOKS=1` | `graph.ts:232` · `run.ts:6437` | YAML | ĐÃ XÁC MINH | `contract-parity.automations.test.ts` pass |
-| Attention request payload | `requestId/askedAt/questions 1..20` | `contract/webhooks.ts:20` · sinh `run.ts:2766,2805` · render `payload.ts:63` | API | CÓ TRONG CODE | `webhooks/contract.test.ts` pass |
-| ~~Slack/Discord~~ | ~~không ký, chỉ POST~~ | ~~`webhooks/slack.ts` · `discord.ts`, format `slack.v1`/`discord.v1`, bộ chọn Destination + preview trong UI~~ | ~~UI~~ | ĐÃ VÔ HIỆU | **ĐÃ XOÁ 2026-10-31** (ADR 0004). Receiver Slack/Discord đã lưu bị bỏ khi load và để lại 1 dòng history; webhook `onni.json.v1` (HMAC, outbox, retry) giữ nguyên |
 | Tracker: chỉ Jira + Linear | 2 vendor, không có Asana/Shortcut… | `contract/tracker.ts:4` | UI `/tracker` | ĐÃ XÁC MINH | `tracker/jira.test.ts`, `linear.test.ts` pass |
 | Credential tracker | `~/.onni/tracker-connections/<sha256(realpath)>.env`, 0600/0700 | `server/tracker/connections.ts:16,20` | Settings | CÓ TRONG CODE | `connections.test.ts`: assertion mode fail trên Win |
 | Xoá connection | `onni tracker-connections list` / `remove <64hex>`; **không revoke phía vendor** | `connections-cli.ts:9` | CLI | ĐÃ XÁC MINH | `connections-cli.test.ts` pass |
@@ -307,10 +299,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | 90 ngày | `automations/store.ts:47` | retention receipts/log | **không** |
 | 120 s / 60 s / 2 147 483 647 ms | `automations/scheduler.ts:12,302,304` | cursor overlap, retry floor, timer ceiling | **không** |
 | 10′ / 24 h / 3 | `automations/schedule-runner.ts:29-31` | grace, catch-up, auto-pause sau N lỗi | **không** |
-| 8 MiB / 72 h / 50 MiB | `webhooks/admission.ts:40,158` · `outbox.ts:25` | payload, hạn, outbox | **không** |
-| 10 token · 500 ms refill · 3 test/phút · 10 manual fail/60 s | `webhooks/limits.ts:7,48,62-63` | rate limit | **không** |
-| 5 s×2^n, trần 1 h · cửa sổ chữ ký 300 s | `webhooks/transport.ts:185` · `signing.ts:16` | backoff, replay window | **không** |
-| 4 project song song · 1 in-flight/host | `webhooks/scheduler.ts:21` | delivery concurrency | **không** |
 | 16 KiB | `contract/secrets.ts:14` | độ dài secret | **không** |
 | 24 h / 512 MiB | `work/src/uploads.ts:18-19` | TTL & cap file đính kèm | **không** |
 | 3 cột / 12 tab / 80 ký tự / 50 layout | `workspace-layouts.ts:21-24,53` | bố cục | **không** |
@@ -331,7 +319,6 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Loại node workflow mới | `graph.ts:50` schema + `:175 NODE_PORTS` + `:212 NODE_CATALOG` + executor trong `workflows/run.ts` | `graph.ts` (đủ 4 chỗ) |
 | Loại automation mới | `automations/github-poller.ts` + `event-poll-cycle.ts:10` | `automations/types.ts:110` (kind enum) + `scheduler.ts:313` |
 | Vendor tracker mới | `server/tracker/jira.ts` + `jira-events.ts` | `contract/tracker.ts:4` (union) + `tracker-poller.ts` |
-| ~~Webhook channel mới~~ | ~~`webhooks/discord.ts`~~ — đã xoá (ADR 0004); format chỉ còn `onni.json.v1` | `webhooks/transport.ts` + `endpoints.ts` |
 | Platform cài server mới | `server-install/platforms/ubuntu-vps.ts:22` | `server-install/index.ts:637` |
 | Route mới | `packages/contract/src/runs.ts` (schema) + `server/validators.ts` | chain vào family ở `server.ts`; `route-parity.test.ts` + `contract-parity.runs.test.ts` (15 file `contract-parity*`) bắt đủ 2 mount point |
 | Trang cockpit mới | `packages/web/src/routes/dashboard/state.ts` | `packages/web/src/routes.tsx` |

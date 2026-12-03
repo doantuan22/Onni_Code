@@ -28,11 +28,10 @@ describe('antigravity through the API (dry-run)', () => {
 
   beforeEach(() => {
     for (const key of [
-      'ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_REMOTE', 'ONNI_WEBHOOKS', 'ONNI_HOME', 'ONNI_ANTIGRAVITY_BIN',
+      'ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_REMOTE', 'ONNI_HOME', 'ONNI_ANTIGRAVITY_BIN',
       'ONNI_ANTIGRAVITY_UNATTENDED_BYPASS',
     ]) saved[key] = process.env[key];
     delete process.env.ONNI_REMOTE;
-    delete process.env.ONNI_WEBHOOKS;
     delete process.env.ONNI_ANTIGRAVITY_BIN;
     delete process.env.ONNI_ANTIGRAVITY_UNATTENDED_BYPASS;
     process.env.ONNI_DRY_RUN = '1';

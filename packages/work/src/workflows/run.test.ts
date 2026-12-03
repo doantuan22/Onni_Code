@@ -751,7 +751,6 @@ describe('RunManager.settleSuccess — optional review gate', () => {
     const record = await changedRun();
     await settle(record.id);
     expect(store.getRun(record.id)?.status).toBe('done');
-    expect(store.getRun(record.id)?.completionReason).toBe('completed');
   });
 
   it('gate on (env) + non-autonomous + changes → review', async () => {
@@ -771,10 +770,8 @@ describe('RunManager.settleSuccess — optional review gate', () => {
   it('gate on + no changes → done (the diff check stays first)', async () => {
     process.env.ONNI_REVIEW_GATE = '1';
     const record = await cleanRun();
-    store.setLifecycleObserver(() => undefined);
     await settle(record.id);
     expect(store.getRun(record.id)?.status).toBe('done');
-    expect(store.getRun(record.id)?.completionReason).toBe('no_changes');
   });
 });
 
@@ -1660,7 +1657,6 @@ describe('ONNI:ASK parks as waiting and emits ask.requested (#473)', () => {
       expect(store.getRun(record.id)?.status).toBe('review');
       (manager as unknown as { dropActive: (id: string, s: object) => void }).dropActive(record.id, state);
       expect(store.getRun(record.id)?.status).toBe('done');
-      expect(store.getRun(record.id)?.completionReason).toBe('accepted');
     });
 
     it('a repeated End session that lands after the review settle does not accept the review', () => {

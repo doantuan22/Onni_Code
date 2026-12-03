@@ -263,7 +263,7 @@ import {
 } from './run/agent-step.ts';
 export { makeRunTitle };
 import { WorktreeLifecycleCoordinator } from '../worktree-lifecycle/coordinator.ts';
-import { DEFAULT_AGENT_PERMISSION_LEVEL, VERIFY_TOTAL_TIMEOUT_MS, CONFLICTS_FILES_MAX, CONFLICTS_MAX_PAIRS, CONFLICTS_TRIAL_MAX, type DispatchConflicts, type DispatchConflictWorker, type DispatchTrialMerge, type DispatchVerifyInput, type DispatchVerifyResult, type WorkerDecisionInput, type WorkerDecisionResult, MANAGER_MEMORY_MAX_BYTES, PEEK_ALL_MAX_CHARS_TOTAL, PEEK_FILES_MAX, PEEK_MAX_ENTRIES, PEEK_TAIL_MAX_CHARS_PER_LINE, PEEK_TAIL_MAX_LINES, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchPeek, type DispatchPeekEntry, type ManagerAskInput, type ManagerAskResponse, type ManagerMemoryAdd, type ManagerMemoryPut, type ManagerMemoryRead, type ManagerRosterUpdateInput, type TreePlan, type TreePlanPatch, type TreePlanPut, type WebhookAttentionRequest, type TrackerAssociation, type UsageWindowsObservation } from '@onni/contract';
+import { DEFAULT_AGENT_PERMISSION_LEVEL, VERIFY_TOTAL_TIMEOUT_MS, CONFLICTS_FILES_MAX, CONFLICTS_MAX_PAIRS, CONFLICTS_TRIAL_MAX, type DispatchConflicts, type DispatchConflictWorker, type DispatchTrialMerge, type DispatchVerifyInput, type DispatchVerifyResult, type WorkerDecisionInput, type WorkerDecisionResult, MANAGER_MEMORY_MAX_BYTES, PEEK_ALL_MAX_CHARS_TOTAL, PEEK_FILES_MAX, PEEK_MAX_ENTRIES, PEEK_TAIL_MAX_CHARS_PER_LINE, PEEK_TAIL_MAX_LINES, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchPeek, type DispatchPeekEntry, type ManagerAskInput, type ManagerAskResponse, type ManagerMemoryAdd, type ManagerMemoryPut, type ManagerMemoryRead, type ManagerRosterUpdateInput, type TreePlan, type TreePlanPatch, type TreePlanPut, type AttentionRequest, type TrackerAssociation, type UsageWindowsObservation } from '@onni/contract';
 import { saveUsageWindows } from '../workspace/usage-windows.ts';
 import { probeCodexIdentity, probeCodexUsageWindows } from '../core/codex-usage-probe.ts';
 import { TrackerAgentBindingError } from '../server/tracker/agent-credentials.ts';
@@ -2265,14 +2265,14 @@ export class RunManager {
     notifyManagerTreeInboxes(this.managerStateContext(), rootRunId, writerId);
   }
 
-  private recordAsk(runId: string, sink: UiEventSink, ask: AskRequest): WebhookAttentionRequest {
+  private recordAsk(runId: string, sink: UiEventSink, ask: AskRequest): AttentionRequest {
     return recordManagerAsk(this.managerStateContext(), runId, sink, ask);
   }
 
   private recordAttention(
     requestId: string,
     input: readonly { question: string; options?: readonly { label: string; description?: string }[] }[],
-  ): WebhookAttentionRequest {
+  ): AttentionRequest {
     return recordManagerAttention(requestId, input);
   }
 
@@ -3062,7 +3062,6 @@ export class RunManager {
     if (!finalized.ok) return { error: finalized.error };
     this.store.updateRun(runId, {
       status: 'done',
-      completionReason: 'completed',
       finishedAt: new Date().toISOString(),
       activity: undefined,
       currentStepId: undefined,

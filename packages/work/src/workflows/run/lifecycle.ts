@@ -298,7 +298,7 @@ export function dropActive(context: LifecycleContext, runId: string, expectedSta
   // Read before the registries below forget it: why a message deferred in this window must not resume the run.
   const stoppedBy = deferredStopReason(context, runId, state, !!acceptReview, !!queuedContinue);
   if (acceptReview && !landOnAccept) {
-    context.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
+    context.store.updateRun(runId, { status: 'done' });
     context.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — finished without a PR' });
   }
   state?.releaseWorktree?.();

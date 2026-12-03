@@ -25,9 +25,8 @@ describe('manager–worker through the API (dry-run)', () => {
   const started: string[] = [];
 
   beforeEach(() => {
-    for (const key of ['ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_REMOTE', 'ONNI_WEBHOOKS']) saved[key] = process.env[key];
+    for (const key of ['ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_REMOTE']) saved[key] = process.env[key];
     delete process.env.ONNI_REMOTE;
-    delete process.env.ONNI_WEBHOOKS;
     process.env.ONNI_DRY_RUN = '1';
     process.env.ONNI_DISPATCH = '1';
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-mw-api-'));

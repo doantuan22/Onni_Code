@@ -2,7 +2,6 @@ import { mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { attachmentExtension, isOneAndOneRoster, storedAttachmentExtension } from '@onni/contract';
 import type { ContentBlock } from '../../core/agent-runner.ts';
-import { completionReason } from '../completion-reason.ts';
 import { generateCommitMessage } from '../commit-message.ts';
 import { isLifecycleConfigTracked } from '../../worktree-lifecycle/config.ts';
 import {
@@ -277,7 +276,6 @@ export async function settleSuccess(
     }
     ctx.store.updateRun(runId, {
       status: 'done',
-      completionReason: 'completed',
       finishedAt: new Date().toISOString(),
       currentStepId: undefined,
       autoResumeAttempts: undefined,
@@ -320,7 +318,6 @@ export async function settleSuccess(
     if (!finalized.ok) return holdForRetry(finalized.error);
     ctx.store.updateRun(runId, {
       status: 'done',
-      completionReason: 'completed',
       finishedAt: new Date().toISOString(),
       currentStepId: undefined,
       autoResumeAttempts: undefined,
@@ -363,11 +360,8 @@ export async function settleSuccess(
   }
   const review = await ctx.reviewGateApplies(runId);
   if (!canSettle()) return false;
-  const resolution = !review && ctx.store.hasLifecycleObserver ? await completionReason(run) : 'completed';
-  if (!canSettle()) return false;
   ctx.store.updateRun(runId, {
     status: review ? 'review' : 'done',
-    completionReason: review ? undefined : resolution,
     finishedAt: new Date().toISOString(),
     currentStepId: undefined,
     // A run that got all the way to a settled turn is not in a limit loop, so the resume
@@ -631,7 +625,7 @@ export async function land(ctx: SettlementContext, runId: string): Promise<LandA
       : { outcome: 'failed', message: `${outcome.stage} failed: ${ctx.store.redactRunText(runId, outcome.error).split('\n')[0]}` };
   }
   if (run.status !== 'done') {
-    ctx.store.updateRun(runId, { status: 'done', completionReason: 'accepted', error: undefined });
+    ctx.store.updateRun(runId, { status: 'done', error: undefined });
     ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'changes landed' });
   }
   return landAnswer(outcome, base, false);
@@ -646,7 +640,7 @@ export async function finishReview(ctx: SettlementContext, runId: string): Promi
   const policy = await ctx.landingPolicy(run, await loadConfig(ctx.repoRoot));
   if (!canLand()) return;
   if (!policy) {
-    ctx.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
+    ctx.store.updateRun(runId, { status: 'done' });
     ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — finished without a PR' });
     return;
   }
@@ -672,7 +666,7 @@ export async function finishReview(ctx: SettlementContext, runId: string): Promi
     });
     return;
   }
-  ctx.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
+  ctx.store.updateRun(runId, { status: 'done' });
   ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — changes landed' });
 }
 

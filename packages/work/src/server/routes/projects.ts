@@ -13,7 +13,6 @@ import type { ProjectContext, ProjectContexts } from '../project-context.ts';
 import type { RunStatus } from '../../runs/store.ts';
 import type { WorkspaceSemaphore } from '../../workspace/semaphore.ts';
 import type { TrackerWatches } from '../tracker/watch.ts';
-import type { WebhookCoordinator } from '../../webhooks/coordinator.ts';
 import { jsonZodValidator } from '../validators.ts';
 
 type ProjectApiEnv = { Variables: { project: ProjectContext } };
@@ -84,7 +83,6 @@ type ProjectsRouteDeps = {
   workspaceEvents: { emit: (event: 'project-added' | 'project-updated' | 'project-removed' | 'checkout-progress', data: unknown) => void };
   trackerWatches: Pick<TrackerWatches, 'invalidateProject'>;
   stopTaskProcesses: (runId: string) => void;
-  webhooks: Pick<WebhookCoordinator, 'remove'> | undefined;
   workspaceBrowseRoot: () => Promise<string>;
   singleProjectRefusal: (action: 'adding projects' | 'editing projects' | 'removing projects' | 'folder browsing') => { error: string };
   semaphore?: WorkspaceSemaphore;
@@ -101,7 +99,6 @@ export function projectsRoutes(deps: ProjectsRouteDeps) {
     workspaceEvents,
     trackerWatches,
     stopTaskProcesses,
-    webhooks,
     workspaceBrowseRoot,
     singleProjectRefusal,
   } = deps;
@@ -241,9 +238,6 @@ export function projectsRoutes(deps: ProjectsRouteDeps) {
       // Lost a race with another writer (or another onni process): the entry is
       // gone, which is what the caller wanted, but say it honestly.
       if (!removed) return c.json({ error: `unknown project: ${id}` }, 404);
-      // Stop capture only after the registry commit; failed removal must leave
-      // the registered project operational. Pause before disposing its context.
-      const webhookWarning = await webhooks?.remove(entry.root);
       // In-process handles for a project no route can reach any more: store
       // closed (index flushed), manager's timers and usage subscription dropped.
       trackerWatches.invalidateProject(entry.root);
@@ -251,7 +245,7 @@ export function projectsRoutes(deps: ProjectsRouteDeps) {
       for (const run of contexts.peek(id)?.store.listRuns() ?? []) stopTaskProcesses(run.id);
       contexts.dispose(id);
       workspaceEvents.emit('project-removed', { id });
-      const body: RemoveProjectResponse = { removed: true, id, ...(webhookWarning ? { warning: webhookWarning } : {}) };
+      const body: RemoveProjectResponse = { removed: true, id };
       return c.json(body);
     })
 

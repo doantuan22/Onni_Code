@@ -1,4 +1,3 @@
-import { WebhookCard } from './webhook-card'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -51,7 +50,7 @@ function fullDate(iso: string): string {
   return at.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export function ProjectGeneral({ capabilities }: { capabilities?: Partial<Pick<Capabilities, 'singleProject' | 'webhooks' | 'webhooksUnavailableReason'>> }) {
+export function ProjectGeneral({ capabilities }: { capabilities?: Partial<Pick<Capabilities, 'singleProject'>> }) {
   const { t } = useI18n()
   const projectId = useActiveProjectId()
   const projects = useProjects()
@@ -92,7 +91,6 @@ export function ProjectGeneral({ capabilities }: { capabilities?: Partial<Pick<C
     <div data-slot="project-general" className="flex w-full min-w-0 flex-col gap-5">
       <ProjectFolderField />
       <ProjectFacts project={project} canRemove={managesRegistry} />
-      <WebhookCard />
       <ClearProjectData project={project} />
       {project.unregistered ? (
         <SettingsField

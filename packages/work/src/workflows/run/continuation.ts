@@ -1,4 +1,3 @@
-import { completionReason } from '../completion-reason.ts';
 import { TrackerAgentBindingError } from '../../server/tracker/agent-credentials.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -105,7 +104,7 @@ export function finish(ctx: ContinuationContext, runId: string): boolean {
       return true;
     }
     if (run?.status === 'review' && !ctx.isActive(runId)) {
-      ctx.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
+      ctx.store.updateRun(runId, { status: 'done' });
       ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — finished without a PR' });
       return true;
     }

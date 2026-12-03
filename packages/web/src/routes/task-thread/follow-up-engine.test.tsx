@@ -60,7 +60,7 @@ const HEALTH_MULTI: HealthResponse = {
     { name: 'git', available: true },
   ],
   forge: null,
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, singleProject: false, automations: false, dispatch: false },
 }
 
 type Recorded = { method: string; url: string; body?: unknown }

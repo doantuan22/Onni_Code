@@ -1,6 +1,5 @@
 import { deferredBindingSchema, queueWaitReasonSchema } from './deferred-start-state.ts';
 import { z } from 'zod';
-import { webhookAttentionRequestSchema, webhookCompletionReasonSchema } from './webhooks.ts';
 import { worktreeLifecycleProjectionSchema } from './worktree-lifecycle.ts';
 import { runnerSchema } from './health.ts';
 import { referenceStatusSchema } from './github.ts';
@@ -160,6 +159,19 @@ export const processUsageSchema = z.object({
 });
 export type ProcessUsage = z.infer<typeof processUsageSchema>;
 
+const attentionId = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
+
+/** The question a `waiting` run is parked on. */
+export const attentionRequestSchema = z.strictObject({
+  requestId: attentionId,
+  askedAt: z.iso.datetime(),
+  questions: z.array(z.strictObject({
+    question: z.string().min(1).max(2000),
+    options: z.array(z.strictObject({ label: z.string().min(1).max(120), description: z.string().max(500).optional() })).max(10).optional(),
+  })).min(1).max(20),
+});
+export type AttentionRequest = z.infer<typeof attentionRequestSchema>;
+
 /**
  * The stored run record, as `runs.json` holds it (`src/runs/store.ts`).
  *
@@ -289,8 +301,7 @@ export const runRecordSchema = z.object({
    */
   dispatch: dispatchSchema.optional(),
   status: runStatusSchema,
-  attentionRequest: webhookAttentionRequestSchema.optional(),
-  completionReason: webhookCompletionReasonSchema.optional(),
+  attentionRequest: attentionRequestSchema.optional(),
   /** `monitoring` while `status === 'running'` and the agent is working on downstream work.
    *  Absent on old runs; cleared on resume/end. */
   activity: runActivitySchema.optional(),

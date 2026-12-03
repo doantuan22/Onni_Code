@@ -82,7 +82,6 @@ const health = (terminal: boolean): HealthResponse => ({
     costMetrics: true,
     singleProject: false,
     automations: false,
-    webhooks: false,
     dispatch: false,
   },
 })

@@ -21,7 +21,6 @@ const HEALTH: HealthResponse = {
     costMetrics: true,
     singleProject: false,
     automations: false,
-    webhooks: false,
     dispatch: false,
   },
 }

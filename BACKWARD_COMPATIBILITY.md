@@ -96,7 +96,8 @@ required to boot.
 | `attachments/`, `drafts/`, `layouts/`, `tmp/` | attachment library, unsent composer text, task layouts, per-run agent temp dirs | various |
 | `todos.json` | written by builds that had the follow-up inbox; no longer read, never deleted, still git-ignored | `data-gitignore.ts` |
 | `tracker.json`, `automations.json`, `automation-state.json`, `automation-*.ndjson` | tracker + automation state | `server/tracker/`, `automations/` |
-| `webhooks/`, `dispatch/`, `lifecycle/` | signing keys and delivery snapshots, dispatch channel, worktree lifecycle history | `webhooks/`, `dispatch/`, `worktree-lifecycle/` |
+| `dispatch/`, `lifecycle/` | dispatch channel, worktree lifecycle history | `dispatch/`, `worktree-lifecycle/` |
+| `webhooks/` | written by builds that had outbound webhooks (signing keys); no longer read, never deleted, still git-ignored | `data-gitignore.ts` |
 | `mcp.local.json`, `launch-key` | private per-project MCP servers, bookmarklet launch secret | `core/private-mcp.ts`, `server/launch-key.ts` |
 
 `workflows/` and `skills/` are the only committable entries. The `.gitignore` list is a per-entry

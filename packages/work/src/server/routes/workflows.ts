@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 import type { ProjectContext } from '../project-context.ts';
-import { graphIssues, graphToSteps, NODE_CATALOG, workflowGraphFileSchema, workflowGraphSchema } from '../../workflows/graph.ts';
+import { graphIssues, graphToSteps, workflowGraphFileSchema, workflowGraphSchema } from '../../workflows/graph.ts';
 import { WORKFLOWS_DIR, loadWorkflows } from '../../workflows/load.ts';
 import { normalizeWorkflowDoc, skillStackOf, skillsToSteps, stepsIssue, workflowFileSchema, workflowStepSchema } from '../../workflows/types.ts';
 import { slugify } from '../../planner.ts';
@@ -25,7 +25,6 @@ const saveWorkflowSchema = z
     message: 'provide either "steps" or "skills", not both',
   });
 
-const validateGraphSchema = z.object({ graph: workflowGraphSchema });
 const saveGraphSchema = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().max(2_000, 'must be at most 2000 characters').optional(),
@@ -103,12 +102,7 @@ export function createWorkflowsRoutes() {
       return c.json({ ok: true, path: target });
     })
 
-    // Graph workflows (spec 2026-09-30-workflow-node-editor): the palette's node catalog, a
-    // structural validator the editor calls as you edit, and the `version: 2` save.
-    .get('/workflows/nodes', (c) => c.json({ nodes: NODE_CATALOG }))
-    .post('/workflows/validate', jsonZodValidator(validateGraphSchema), (c) =>
-      c.json({ issues: graphIssues(c.req.valid('json').graph) }),
-    )
+    // Graph workflows (spec 2026-09-30-workflow-node-editor): the `version: 2` save.
     .post('/workflows/graph', jsonZodValidator(saveGraphSchema), async (c) => {
       const { root: repoRoot } = c.get('project');
       const body = c.req.valid('json');

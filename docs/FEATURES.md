@@ -312,7 +312,7 @@ Lệnh tái hiện: `npm test` (toàn bộ) hoặc hẹp hơn:
 | Mở rộng | Copy file nào | Đăng ký ở đâu |
 | --- | --- | --- |
 | Backend agent mới | `packages/work/src/core/claude-cli-runner.ts` + `claude-ui-mapper.ts` + `claude-model-catalog.ts` | `core/runner-factory.ts:19`, rồi `AGENT_PROTOCOL.md` checklist; bộ `core/claude-cli-runner.test.ts` + `core/claude-ui-mapper.test.ts` là mẫu |
-| Loại node workflow mới | `graph.ts:50` schema + `:175 NODE_PORTS` + `:212 NODE_CATALOG` + executor trong `workflows/run.ts` | `graph.ts` (đủ 4 chỗ) |
+| Loại node workflow mới | `graph.ts:50` schema + `:175 NODE_PORTS` + `NODE_LABELS` + executor trong `workflows/run.ts` | `graph.ts` (đủ 4 chỗ) |
 | Loại automation mới | `automations/github-poller.ts` + `event-poll-cycle.ts:10` | `automations/types.ts:110` (kind enum) + `scheduler.ts:313` |
 | Vendor tracker mới | `server/tracker/jira.ts` + `jira-events.ts` | `contract/tracker.ts:4` (union) + `tracker-poller.ts` |
 | Route mới | `packages/contract/src/runs.ts` (schema) + `server/validators.ts` | chain vào family ở `server.ts`; `route-parity.test.ts` + `contract-parity.runs.test.ts` (15 file `contract-parity*`) bắt đủ 2 mount point |

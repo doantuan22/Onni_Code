@@ -210,42 +210,30 @@ export const NODE_PORTS: Record<GraphNodeType, readonly string[]> = {
   'notify.webhook': ['done', 'failed'],
 };
 
-export interface NodeCatalogEntry {
-  type: GraphNodeType;
-  category: 'flow' | 'agents' | 'scripts' | 'git';
-  label: string;
-  description: string;
-  /** Default ports; an agent with `verdicts` replaces `done` with one port per verdict. */
-  ports: string[];
-  /** Fields readable as `{{nodes.<id>.<field>}}` once the node has run. */
-  outputs: string[];
-}
-
-/** What the editor's palette lists (`GET /workflows/nodes`). Phase-1 types only; the palette
- *  never hard-codes a type, so a later node is one entry here. */
-export const NODE_CATALOG: NodeCatalogEntry[] = [
-  { type: 'start', category: 'flow', label: 'Start', description: 'Entry point — receives {{task}}.', ports: ['next'], outputs: [] },
-  { type: 'end', category: 'flow', label: 'End', description: 'Finishes the run as success or failed.', ports: [], outputs: [] },
-  { type: 'loop', category: 'flow', label: 'Loop', description: 'Bounded repeat; every cycle passes through one.', ports: ['repeat', 'exhausted'], outputs: ['iteration', 'max'] },
-  { type: 'agent', category: 'agents', label: 'Agent', description: 'One agent session: prompt, skill, runner, model, optional verdicts.', ports: ['done', 'failed'], outputs: ['summary', 'verdict', 'costUsd'] },
-  { type: 'check', category: 'scripts', label: 'Check', description: 'Shell command in the worktree — exit 0 passes.', ports: ['pass', 'fail'], outputs: ['exitCode', 'output'] },
-  { type: 'gate.human', category: 'flow', label: 'Human gate', description: 'Pause for your approve / reject. Holds no slot while it waits.', ports: ['approve', 'reject'], outputs: ['comment'] },
-  { type: 'ask-user', category: 'agents', label: 'Ask user', description: 'Ask a question and continue with the answer.', ports: ['answered'], outputs: ['answer'] },
-  { type: 'dispatch', category: 'agents', label: 'Dispatch subtask', description: 'A child task in its own worktree, budget carved from this run.', ports: ['done', 'failed'], outputs: ['runId', 'status', 'summary'] },
-  { type: 'git.commit', category: 'git', label: 'Commit', description: 'Commit everything in the worktree.', ports: ['done', 'nothing', 'failed'], outputs: ['sha'] },
-  { type: 'github.draft-pr', category: 'git', label: 'Draft PR', description: 'Push the branch and open a draft PR through gh.', ports: ['created', 'failed'], outputs: ['url', 'number'] },
-  { type: 'github.wait-ci', category: 'git', label: 'Wait for CI', description: "Park until the PR's checks pass or fail (timeout required).", ports: ['green', 'red', 'timeout', 'failed'], outputs: ['status'] },
-  { type: 'github.pr-comment', category: 'git', label: 'PR comment', description: 'Comment on the task PR.', ports: ['done', 'failed'], outputs: [] },
-  { type: 'fork', category: 'flow', label: 'Fork', description: 'Split into 2–4 agents that run at once, each a fresh subtask. Wire every branch into one Join.', ports: ['1', '2', '3'], outputs: ['runIds'] },
-  { type: 'join', category: 'flow', label: 'Join', description: "Where a fork's agents meet: wait for all, or the first to succeed.", ports: ['done', 'failed'], outputs: ['succeeded', 'failed'] },
-  { type: 'if', category: 'flow', label: 'If', description: 'Branch on the diff size, changed paths, a node output or the base branch.', ports: ['true', 'false'], outputs: ['result', 'value'] },
-  { type: 'git.push', category: 'git', label: 'Push', description: 'Push the task branch to origin.', ports: ['done', 'failed'], outputs: [] },
-  { type: 'git.sync-base', category: 'git', label: 'Sync with base', description: 'Merge the latest base branch in; stops on conflict for an agent to resolve.', ports: ['done', 'conflict', 'failed'], outputs: ['conflicts'] },
-  { type: 'github.pr-update', category: 'git', label: 'Update PR', description: 'Mark the task PR ready, add labels, request reviewers.', ports: ['done', 'failed'], outputs: [] },
-  { type: 'github.issue-comment', category: 'git', label: 'Issue comment', description: "Comment on the task's issue.", ports: ['done', 'failed'], outputs: ['issue'] },
-  { type: 'notify.webhook', category: 'scripts', label: 'Webhook', description: 'POST a message to a URL (needs ONNI_WORKFLOW_WEBHOOKS=1).', ports: ['done', 'failed'], outputs: ['status'] },
-  { type: 'workflow', category: 'flow', label: 'Sub-workflow', description: 'Run another saved workflow as a subtask and wait for it.', ports: ['done', 'failed'], outputs: ['runId', 'status', 'summary'] },
-];
+/** What the run rail calls a node that has no name of its own. */
+const NODE_LABELS: Record<GraphNodeType, string> = {
+  start: 'Start',
+  end: 'End',
+  loop: 'Loop',
+  agent: 'Agent',
+  check: 'Check',
+  'gate.human': 'Human gate',
+  'ask-user': 'Ask user',
+  dispatch: 'Dispatch subtask',
+  'git.commit': 'Commit',
+  'github.draft-pr': 'Draft PR',
+  'github.wait-ci': 'Wait for CI',
+  'github.pr-comment': 'PR comment',
+  fork: 'Fork',
+  join: 'Join',
+  if: 'If',
+  'git.push': 'Push',
+  'git.sync-base': 'Sync with base',
+  'github.pr-update': 'Update PR',
+  'github.issue-comment': 'Issue comment',
+  'notify.webhook': 'Webhook',
+  workflow: 'Sub-workflow',
+};
 
 /** Ports that end the run as `failed` when left unwired; every other unwired port succeeds. */
 const FAILURE_PORTS = new Set(['failed', 'fail', 'exhausted', 'reject', 'red', 'timeout', 'conflict']);
@@ -434,10 +422,9 @@ export function graphToSteps(graph: WorkflowGraph): WorkflowStepDef[] {
  *  onni runs itself (gates, PRs, CI waits…) ride the rail as `check`-kind rows: they are not
  *  agent sessions, which is the only distinction the rail's `kind` draws. */
 export function graphRailSteps(graph: WorkflowGraph): { id: string; name: string; kind: 'agent' | 'check' }[] {
-  const label = (type: GraphNodeType) => NODE_CATALOG.find((c) => c.type === type)?.label ?? type;
   return walkOrder(graph)
     .filter((n) => n.type !== 'start' && n.type !== 'end' && n.type !== 'loop' && n.type !== 'join')
-    .map((n) => ({ id: n.id, name: n.name ?? (n.type === 'agent' || n.type === 'check' ? n.id : label(n.type)), kind: n.type === 'agent' ? 'agent' : 'check' }));
+    .map((n) => ({ id: n.id, name: n.name ?? (n.type === 'agent' || n.type === 'check' ? n.id : NODE_LABELS[n.type]), kind: n.type === 'agent' ? 'agent' : 'check' }));
 }
 
 /** Node ids on the path from `from` forward to (and including) `to`, walking actual edges —

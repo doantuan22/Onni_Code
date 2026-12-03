@@ -302,8 +302,8 @@ Adding one back needs an owner decision, not a PR.
   (`runs/retired-runners.ts`): finished tasks stay, unfinished ones fail, automations are switched off.
 - **Workflow node editor.** Drag-and-drop editing, the node palette, the inspector and the path
   simulator are gone; `/workflows` edits the YAML beside a read-only drawing. The graph engine, the
-  `version: 2` format and the task and activity graph viewers stay. The server's node-catalog and
-  validate routes stay.
+  `version: 2` format and the task and activity graph viewers stay. `GET /workflows/nodes` and
+  `POST /workflows/validate` went with it; `POST /workflows/parse` and the save validate on their own.
 - **Docs site and release workflow.** No docs site build; `docs/` is read in the repo. No tag
   push and no release workflow — `v*` tags are never created.
 

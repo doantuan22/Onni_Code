@@ -246,50 +246,6 @@ export const saveWorkflowGraphInputSchema = z.object({
 });
 export type SaveWorkflowGraphInput = z.infer<typeof saveWorkflowGraphInputSchema>;
 
-/** `POST /workflows/validate` body and answer: structural problems of a graph, `[]` when sound.
- *  A body that is not a graph at all is a 400 like every other validator. */
-export const validateWorkflowGraphInputSchema = z.object({ graph: workflowGraphSchema });
-export type ValidateWorkflowGraphInput = z.infer<typeof validateWorkflowGraphInputSchema>;
-export const validateWorkflowGraphResponseSchema = z.object({ issues: z.array(z.string()) });
-export type ValidateWorkflowGraphResponse = z.infer<typeof validateWorkflowGraphResponseSchema>;
-
-/** `GET /workflows/nodes` — the editor palette's node catalog. */
-export const workflowNodeCatalogResponseSchema = z.object({
-  nodes: z.array(
-    z.object({
-      type: z.enum([
-        'start',
-        'end',
-        'loop',
-        'agent',
-        'check',
-        'gate.human',
-        'ask-user',
-        'dispatch',
-        'git.commit',
-        'github.draft-pr',
-        'github.wait-ci',
-        'github.pr-comment',
-        'fork',
-        'join',
-        'if',
-        'workflow',
-        'git.push',
-        'git.sync-base',
-        'github.pr-update',
-        'github.issue-comment',
-        'notify.webhook',
-      ]),
-      category: z.enum(['flow', 'agents', 'scripts', 'git']),
-      label: z.string(),
-      description: z.string(),
-      ports: z.array(z.string()),
-      outputs: z.array(z.string()),
-    }),
-  ),
-});
-export type WorkflowNodeCatalogResponse = z.infer<typeof workflowNodeCatalogResponseSchema>;
-
 /**
  * `DELETE /workflows/:name` — file workflows only; built-ins answer 400.
  *

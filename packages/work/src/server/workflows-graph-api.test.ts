@@ -43,45 +43,6 @@ describe('the workflow graph API', () => {
     layout: { work: { x: 10, y: 20 } },
   };
 
-  it('serves the node catalog', async () => {
-    const res = await apiRequest(app(), '/api/v1/workflows/nodes');
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { nodes: { type: string; ports: string[] }[] };
-    expect(body.nodes.map((n) => n.type)).toEqual([
-      'start',
-      'end',
-      'loop',
-      'agent',
-      'check',
-      'gate.human',
-      'ask-user',
-      'dispatch',
-      'git.commit',
-      'github.draft-pr',
-      'github.wait-ci',
-      'github.pr-comment',
-      'fork',
-      'join',
-      'if',
-      'git.push',
-      'git.sync-base',
-      'github.pr-update',
-      'github.issue-comment',
-      'notify.webhook',
-      'workflow',
-    ]);
-    expect(body.nodes.find((n) => n.type === 'loop')?.ports).toEqual(['repeat', 'exhausted']);
-  });
-
-  it('validates: [] for a sound graph, issues for an unsound one, 400 for a non-graph', async () => {
-    expect(await (await post('/api/v1/workflows/validate', { graph: GRAPH })).json()).toEqual({ issues: [] });
-    const cyclic = { ...GRAPH, edges: [...GRAPH.edges, { from: 'tests.fail', to: 'work' }] };
-    const res = await post('/api/v1/workflows/validate', { graph: cyclic });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { issues: string[] }).issues.join()).toMatch(/does not pass a loop node/);
-    expect((await post('/api/v1/workflows/validate', { graph: { nodes: 'x' } })).status).toBe(400);
-  });
-
   it('saves a version: 2 file (409 without overwrite), and the catalog loads it back', async () => {
     const created = await post('/api/v1/workflows/graph', { name: 'Review Flow', graph: GRAPH });
     expect(created.status).toBe(201);

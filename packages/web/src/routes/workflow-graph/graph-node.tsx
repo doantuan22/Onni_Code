@@ -28,7 +28,7 @@ import { memo } from 'react'
 import { Link } from '@/lib/project-router'
 import { useI18n, type Translate } from '@/lib/i18n'
 
-import type { WorkflowGraph, WorkflowGraphNode, WorkflowNodeCatalogResponse } from '@onni/api-client'
+import type { WorkflowGraph, WorkflowGraphNode } from '@onni/api-client'
 import { cn } from '@/lib/utils'
 import {
   CAPTION_WIDTH,
@@ -55,7 +55,7 @@ import {
  * exactly when the label says something (pass / fail, approve / reject).
  */
 
-export type Category = WorkflowNodeCatalogResponse['nodes'][number]['category']
+export type Category = 'flow' | 'agents' | 'scripts' | 'git'
 
 export const CATEGORY_ORDER: { id: Category; label: string; color: string }[] = [
   { id: 'agents', label: 'Agents', color: 'var(--violet)' },

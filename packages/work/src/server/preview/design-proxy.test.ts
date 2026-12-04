@@ -3,7 +3,7 @@ import { connect, type AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DesignProxies, injectPicker, parseDesignTarget } from './design-proxy.ts';
+import { DesignProxies, injectPicker, parseDesignTarget, relaxCsp } from './design-proxy.ts';
 import { PICKER_PATH, pickerScript } from './picker-script.ts';
 
 /**
@@ -62,6 +62,16 @@ describe('the Design Mode proxy', () => {
         res.writeHead(302, { location: 'https://example.com/elsewhere' }).end();
         return;
       }
+      if (req.url === '/strict') {
+        res
+          .writeHead(200, {
+            'content-type': 'text/html; charset=utf-8',
+            'x-frame-options': 'DENY',
+            'content-security-policy': "default-src 'self'; script-src 'nonce-abc123' 'strict-dynamic'; frame-ancestors 'none'",
+          })
+          .end('<!doctype html><html><head></head><body>x</body></html>');
+        return;
+      }
       if (req.url === '/app.js') {
         res.writeHead(200, { 'content-type': 'application/javascript' }).end('console.log("<head>")');
         return;
@@ -110,6 +120,14 @@ describe('the Design Mode proxy', () => {
     expect(Number(page.headers['content-length'])).toBe(Buffer.byteLength(page.body));
     const script = await get(`${origin}/app.js`);
     expect(script.body).toBe('console.log("<head>")');
+  });
+
+  it('lets the cockpit frame a strict app: no frame-ancestors, and the picker carries the nonce', async () => {
+    const origin = await open();
+    const page = await get(`${origin}/strict`);
+    expect(page.headers['x-frame-options']).toBeUndefined();
+    expect(page.headers['content-security-policy']).toBe("default-src 'self'; script-src 'nonce-abc123' 'strict-dynamic'");
+    expect(page.body).toContain('<script nonce="abc123" src=');
   });
 
   it('serves the picker bound to the cockpit origin and the real app origin', async () => {
@@ -273,5 +291,17 @@ describe('pickerScript', () => {
     expect(source).not.toContain('</script>');
     expect(source).toContain('"upstreamOrigin":"$&$1"');
     expect(() => new Function(source)).not.toThrow();
+  });
+});
+
+describe('relaxCsp', () => {
+  it('drops only frame-ancestors, and reads the script nonce', () => {
+    expect(relaxCsp("script-src 'nonce-n1'; frame-ancestors 'none'; img-src *")).toEqual({
+      value: "script-src 'nonce-n1'; img-src *",
+      nonce: 'n1',
+    });
+  });
+  it('returns null when nothing is left', () => {
+    expect(relaxCsp("frame-ancestors 'self'")).toEqual({ value: null });
   });
 });

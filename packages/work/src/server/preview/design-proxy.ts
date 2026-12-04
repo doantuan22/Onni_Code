@@ -96,17 +96,34 @@ function portOf(url: URL): number {
   return url.port === '' ? 80 : Number(url.port);
 }
 
+/**
+ * Make an app's Content-Security-Policy compatible with being framed by the cockpit and with the
+ * injected picker, for this one proxied page only (loopback, the user's own dev app):
+ *  - `frame-ancestors` is dropped, or the cockpit's iframe is refused;
+ *  - a script nonce is returned so the picker tag can carry it — `'self'` alone does not admit a
+ *    script when the policy uses `'strict-dynamic'`/nonces.
+ * Everything else in the policy is left as the app wrote it.
+ */
+export function relaxCsp(value: string): { value: string | null; nonce?: string } {
+  const directives = value.split(';').map((part) => part.trim()).filter(Boolean);
+  const kept = directives.filter((directive) => !/^frame-ancestors(\s|$)/i.test(directive));
+  const scripts = kept.find((d) => /^script-src(\s|$)/i.test(d)) ?? kept.find((d) => /^default-src(\s|$)/i.test(d));
+  const nonce = scripts ? /'nonce-([^']+)'/.exec(scripts)?.[1] : undefined;
+  return { value: kept.length ? kept.join('; ') : null, ...(nonce ? { nonce } : {}) };
+}
+
 /** Where the script tag goes: as early as a parser allows, so it is in place before the app's
  *  own scripts can throw. */
-export function injectPicker(html: string): string {
+export function injectPicker(html: string, nonce?: string): string {
+  const tag = nonce ? SCRIPT_TAG.replace('<script ', `<script nonce="${nonce.replace(/[^A-Za-z0-9+/=_-]/g, '')}" `) : SCRIPT_TAG;
   for (const pattern of [/<head[^>]*>/i, /<html[^>]*>/i, /<!doctype[^>]*>/i]) {
     const match = pattern.exec(html);
     if (match) {
       const at = match.index + match[0].length;
-      return html.slice(0, at) + SCRIPT_TAG + html.slice(at);
+      return html.slice(0, at) + tag + html.slice(at);
     }
   }
-  return SCRIPT_TAG + html;
+  return tag + html;
 }
 
 export class DesignProxies {
@@ -283,6 +300,20 @@ export class DesignProxies {
         }
         const status = incoming.statusCode ?? 502;
         const type = String(incoming.headers['content-type'] ?? '');
+        // The page is shown in the cockpit's iframe: an app that forbids framing, or whose CSP would
+        // refuse the picker script, would otherwise show a blank pane with no explanation.
+        let nonce: string | undefined;
+        if (/^text\/html/i.test(type)) {
+          delete answer['x-frame-options'];
+          for (const name of ['content-security-policy', 'content-security-policy-report-only']) {
+            const header = answer[name];
+            if (header === undefined) continue;
+            const relaxed = relaxCsp(Array.isArray(header) ? header.join(', ') : header);
+            nonce ??= relaxed.nonce;
+            if (relaxed.value === null) delete answer[name];
+            else answer[name] = relaxed.value;
+          }
+        }
         const encoded = incoming.headers['content-encoding'];
         const html = /^text\/html\b/i.test(type) && (encoded === undefined || encoded === 'identity') && req.method !== 'HEAD';
         if (!html) {
@@ -313,7 +344,7 @@ export class DesignProxies {
             res.end();
             return;
           }
-          const body = Buffer.from(injectPicker(Buffer.concat(chunks).toString('utf8')), 'utf8');
+          const body = Buffer.from(injectPicker(Buffer.concat(chunks).toString('utf8'), nonce), 'utf8');
           delete answer['content-length'];
           res.writeHead(status, { ...answer, 'content-length': String(body.length) });
           res.end(body);

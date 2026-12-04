@@ -4,7 +4,7 @@ import { useScheduledTasksGate } from '@/lib/scheduled-tasks-gate'
 import { ChevronDownIcon, ChevronRightIcon, ScaleIcon, XIcon } from 'lucide-react'
 import * as React from 'react'
 import { useArchiveRun, useHealth, usePinRun, useProjectRepoBase, useReferenceProjectId, useRunsForProject } from '@/api/queries'
-import { Link, scopeTo, useActiveProjectId, useProjectMatch } from '@/lib/project-router'
+import { Link, scopeTo, useActiveProjectId, useNavigate, useProjectMatch } from '@/lib/project-router'
 import type { RunRecord } from '@onni/api-client'
 import { DiffStatLabel } from '@/components/diff-stat'
 import { useListView } from '@/components/list-view'
@@ -15,7 +15,7 @@ import { ReferenceStatusProvider } from '@/components/reference-status'
 import { StatusDot } from '@/components/status-dot'
 import { toast } from '@/components/ui/toaster'
 import { UnreadMarker } from '@/components/unread-marker'
-import { deriveAttention } from '@/lib/attention'
+import { deriveAttention, isNavigatorNeedsYou } from '@/lib/attention'
 import { groupNavigatorRows, type NavigatorBucket } from '@/lib/navigator-groups'
 import { shortAge } from '@/lib/format'
 import { needsYou } from '@/lib/needs-you'
@@ -251,7 +251,8 @@ export function QuickListBuckets({
               depth={node.depth}
               childCount={node.childCount}
               childrenOpen={node.childrenOpen}
-              onToggleChildren={toggleChildren}
+              // Chevron only when a worker is actually listed (one that failed or waits on you).
+              onToggleChildren={node.children.length > 0 ? toggleChildren : undefined}
               currentRunId={currentRunId}
               now={now}
               scope={scope}
@@ -323,6 +324,14 @@ function nestRows(rows: readonly QuickListRow[], folds: ReadonlyMap<string, bool
   const roots = buildTaskTree<RowInput>(
     rows.map((row) => ({ id: row.run.id, dispatch: row.run.dispatch, row })),
   )
+  // Workers live in the task's graph, not here: a manager with many workers would bury the list.
+  // `childCount` was measured above and still reads "N subtasks"; only a worker that needs you
+  // (failed / waiting) stays listed so a problem is never hidden.
+  const prune = (node: TaskTreeNode<RowInput>): boolean => {
+    node.children = node.children.filter(prune)
+    return isNavigatorNeedsYou(node.run.row.run) || node.run.id === currentRunId || node.children.length > 0
+  }
+  for (const root of roots) root.children = root.children.filter(prune)
   const open = new Map<string, boolean>()
   // Returns [subtree needs eyes, subtree contains the open task].
   const decide = (node: TaskTreeNode<RowInput>): [boolean, boolean] => {
@@ -409,7 +418,7 @@ function Row({
   childCount: number
   /** Whether this task's subtasks are listed under it. */
   childrenOpen: boolean
-  onToggleChildren: (runId: string, open: boolean) => void
+  onToggleChildren?: (runId: string, open: boolean) => void
   currentRunId: string | null
   now: number
   scope: string | null
@@ -557,6 +566,12 @@ const RunRow = React.memo(function RunRow({
   const age = queuePosition !== null ? `#${queuePosition}` : shortAge(lastActivityAt(run), now)
 
   const subtasks = subtaskLabel(childCount)
+  const navigate = useNavigate()
+  const openGraph = (event: React.SyntheticEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    navigate(scopeTo(scope, `/tasks/${run.id}/graph`))
+  }
   const dispatchKind = dispatchKindLabel(run)
 
   return (
@@ -664,10 +679,18 @@ const RunRow = React.memo(function RunRow({
                 rows right underneath. Droppable metadata like the diff pair, per the width-priority
                 rule above; the rows themselves are what carry the information. */}
             {subtasks ? (
+              // A span, not a button/anchor: it sits inside the row's own Link. Opens the task's graph,
+              // where every worker can be browsed.
               <span
                 data-slot="subtask-count"
-                title={subtasks}
-                className="hidden shrink-0 rounded-sm bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground @min-[19rem]/sidebar:inline"
+                role="link"
+                tabIndex={0}
+                title={`${subtasks} — ${t('Open the graph')}`}
+                onClick={openGraph}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') openGraph(event)
+                }}
+                className="hidden shrink-0 cursor-pointer rounded-sm bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground @min-[19rem]/sidebar:inline"
               >
                 {childCount}
               </span>

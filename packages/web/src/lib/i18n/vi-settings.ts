@@ -585,6 +585,7 @@ export const viSettings: Record<string, string> = {
   'Defaults the composer starts with.': 'Giá trị mặc định của ô soạn nhiệm vụ.',
   'Use as the default agent for new projects': 'Đặt làm agent mặc định cho dự án mới',
   'Hide subtasks': 'Ẩn task con',
+  'Open the graph': 'Mở đồ thị',
   'Show subtasks': 'Hiện task con',
   'Hand complex work to workers': 'Giao việc phức tạp cho worker',
   'Delete merged worker branches': 'Xóa nhánh worker đã merge',

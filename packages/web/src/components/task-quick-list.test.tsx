@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/api/query-client'
@@ -52,11 +52,16 @@ function run(over: Partial<RunRecord & { lastViewedSeq?: number; lastSeq?: numbe
   }
 }
 
+function Where() {
+  return <output data-slot="where">{useLocation().pathname}</output>
+}
+
 function renderList(props: Partial<Parameters<typeof TaskQuickList>[0]> = {}, route = '/') {
   const onViewChange = props.onViewChange ?? vi.fn()
   const utils = render(
     <MemoryRouter initialEntries={[route]}>
       <TaskQuickList runs={[]} view="active" now={NOW} {...props} onViewChange={onViewChange} />
+      <Where />
     </MemoryRouter>
   )
   return { ...utils, onViewChange }
@@ -798,7 +803,8 @@ describe('dispatched subtasks in the quick-list', () => {
       el.getAttribute('data-run-id'),
     )
 
-  it('nests a child under its parent, indented, in the parent’s own position', () => {
+  // Workers are browsed in the task's graph; the sidebar only counts them.
+  it('hides a finished worker under its manager and keeps the subtask count', () => {
     renderList({
       runs: [
         run({ id: 'newer', status: 'done', createdAt: ago(1_000) }),
@@ -812,11 +818,31 @@ describe('dispatched subtasks in the quick-list', () => {
       ],
     })
     expect(idsIn('Recent')).toEqual(['newer', 'parent'])
-    openAll()
-    expect(idsIn('Recent')).toEqual(['newer', 'parent', 'child'])
-    expect(row('child')?.getAttribute('data-depth')).toBe('1')
-    expect(row('parent')?.getAttribute('data-depth')).toBe('0')
+    expect(row('child')).toBeNull()
     expect(row('parent')?.querySelector('[data-slot="subtask-count"]')?.textContent).toBe('1')
+    expect(row('parent')?.querySelector('[data-slot="subtask-toggle"]')).toBeNull()
+  })
+
+  it('opens the task graph when the subtask count is clicked, without opening the thread', () => {
+    renderList({
+      runs: [
+        run({ id: 'p', status: 'done' }),
+        run({ id: 'c', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
+      ],
+    })
+    fireEvent.click(row('p')?.querySelector('[data-slot="subtask-count"]') as HTMLElement)
+    expect(document.querySelector('[data-slot="where"]')?.textContent).toBe('/tasks/p/graph')
+  })
+
+  it('keeps a running worker out of the list', () => {
+    renderList({
+      runs: [
+        run({ id: 'p', status: 'running' }),
+        run({ id: 'c', status: 'running', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
+      ],
+    })
+    expect(row('c')).toBeNull()
+    expect(row('p')?.querySelector('[data-slot="subtask-count"]')?.textContent).toBe('1')
   })
 
   // Buckets are the unit the sidebar renders: a child that needs you must not be filed under a
@@ -837,14 +863,15 @@ describe('dispatched subtasks in the quick-list', () => {
   it('remembers a fold choice across a remount', () => {
     const runs = [
       run({ id: 'p', status: 'done' }),
-      run({ id: 'c', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
+      run({ id: 'c', status: 'failed', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
     ]
     renderList({ runs })
-    fireEvent.click(document.querySelector('[data-slot="subtask-toggle"]') as HTMLElement)
     expect(row('c')).not.toBeNull()
+    fireEvent.click(document.querySelector('[data-slot="subtask-toggle"]') as HTMLElement)
+    expect(row('c')).toBeNull()
     cleanup()
     renderList({ runs })
-    expect(row('c')).not.toBeNull()
+    expect(row('c')).toBeNull()
   })
 
   it('never folds away the open task', () => {
@@ -881,8 +908,8 @@ describe('dispatched subtasks in the quick-list', () => {
     renderList({
       runs: [
         run({ id: 'p', status: 'done' }),
-        run({ id: 'rev', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
-        run({ id: 'imp', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
+        run({ id: 'rev', status: 'failed', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
+        run({ id: 'imp', status: 'failed', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
       ],
     })
     openAll()
@@ -899,7 +926,7 @@ describe('dispatched subtasks in the quick-list', () => {
     renderList({
       runs: [
         run({ id: 'p', status: 'done' }),
-        run({ id: 'rev', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
+        run({ id: 'rev', status: 'failed', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
       ],
       onTogglePin: vi.fn(),
     })
@@ -1001,10 +1028,9 @@ describe('dispatched subtasks in the quick-list', () => {
     renderList({
       runs: [
         run({ id: 'p', status: 'done' }),
-        run({ id: 'rev', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
+        run({ id: 'rev', status: 'failed', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
       ],
     })
-    fireEvent.click(document.querySelector('[data-slot="subtask-toggle"]') as HTMLElement)
     const kind = row('rev')?.querySelector('[data-slot="dispatch-kind"]') as HTMLElement
     expect(kind.className).not.toContain('hidden')
   })

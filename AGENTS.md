@@ -71,6 +71,7 @@ npm run dev:server         # API only (tsx packages/work/src/index.ts)
 npm run dev:web            # Vite only (proxies /api)
 npm run typecheck          # contract + api-client + server + web (builds the server first)
 npm test                   # vitest: server + cockpit unit suites
+npm run test:changed       # vitest, only the files that import something you changed (`-- <ref>` to diff against a commit)
 npm run test:unit          # node:test: fast core-module coverage
 npm run build              # tsc -> packages/work/dist, vite -> packages/work/web/dist, pack gate
 npm run test:package       # pack/install the release tarball and exercise the built CLI

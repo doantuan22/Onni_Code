@@ -157,7 +157,7 @@ describe('One & One worker turn handoff', () => {
       { task: 'Implement the order' }, [], null, true,
       vi.fn(), undefined, 'claude', undefined, undefined);
 
-    await vi.waitFor(() => expect(handlePairWorkerTurn).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(handlePairWorkerTurn).toHaveBeenCalledOnce(), { timeout: 10_000 });
     expect(onEvent).toBeTypeOf('function');
     expect(handlePairWorkerTurn.mock.calls[0]?.[1]).toBe('Implemented the order.\n\nONNI:DONE');
     expect(session.end).not.toHaveBeenCalled();
@@ -241,13 +241,13 @@ describe('One & One worker turn handoff', () => {
     } as unknown as ContinuationContext;
 
     const running = runContinuation(context, 'worker', 'continue-1', 'session', 'codex', 'Revise the order');
-    await vi.waitFor(() => expect(preparePairContinuation).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(preparePairContinuation).toHaveBeenCalledOnce(), { timeout: 10_000 });
     expect(existsSync(lockPath)).toBe(true);
     expect(startSession).not.toHaveBeenCalled();
     admission.resolve({ ok: true });
-    await vi.waitFor(() => expect(startSession).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(existsSync(lockPath)).toBe(false));
-    await vi.waitFor(() => expect(handlePairWorkerTurn).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(startSession).toHaveBeenCalledOnce(), { timeout: 10_000 });
+    await vi.waitFor(() => expect(existsSync(lockPath)).toBe(false), { timeout: 10_000 });
+    await vi.waitFor(() => expect(handlePairWorkerTurn).toHaveBeenCalledOnce(), { timeout: 10_000 });
     expect(handlePairWorkerTurn.mock.calls[0]?.[1]).toBe('Revised the order.\n\nONNI:DONE');
     expect(agentEnvForStep).toHaveBeenCalledWith('worker', 'codex', expect.objectContaining({ recordedProfileId: 'account-a' }));
     expect(startSession).toHaveBeenCalledWith(

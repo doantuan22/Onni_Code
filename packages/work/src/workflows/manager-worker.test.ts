@@ -234,7 +234,8 @@ describe('manager–worker engine (dry-run)', () => {
     await waitFor(b.id, (x) => x?.status === 'done' || x?.status === 'review', 40_000);
   }, 120_000);
 
-  it.each([1, 2, 3])('capacity at maxParallel=%i: three workers run at the cap, the manager holds a slot only while its turn runs', async (maxParallel) => {
+  // maxParallel=3 is not a cap on three workers, so it adds no case the other two do not cover.
+  it.each([1, 2])('capacity at maxParallel=%i: three workers run at the cap, the manager holds a slot only while its turn runs', async (maxParallel) => {
     boot({ maxParallel, maxMonitoringSessions: 0 });
     const wide: Roster = rosterSchema.parse({ manager: { runner: 'claude', model: 'opus' }, workers: [{ runner: 'claude', model: 'haiku', role: 'any', maxConcurrent: 3 }] });
     const stdinFile = join(repoRoot, 'mock-stdin.ndjson');

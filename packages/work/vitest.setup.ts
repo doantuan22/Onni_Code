@@ -51,9 +51,19 @@ if (insideGitWorkTree(realpathSync(tmpdir()))) {
 // under parallel load. Signing is irrelevant to every fixture, so switch it off here —
 // injected through git's env config, so no global or repo config file is touched.
 if (!process.env.GIT_CONFIG_COUNT) {
-  process.env.GIT_CONFIG_COUNT = '1'
-  process.env.GIT_CONFIG_KEY_0 = 'commit.gpgsign'
-  process.env.GIT_CONFIG_VALUE_0 = 'false'
+  // Every `git commit` in a fixture otherwise spawns `maintenance run --auto` / `gc --auto` too:
+  // measured ~158ms -> ~112ms per commit on Windows, where a process spawn costs ~100ms and the
+  // suite is spawn-bound. Fixture repos are a few commits; nothing needs repacking.
+  const config: Array<[string, string]> = [
+    ['commit.gpgsign', 'false'],
+    ['gc.auto', '0'],
+    ['maintenance.auto', 'false'],
+  ]
+  process.env.GIT_CONFIG_COUNT = String(config.length)
+  config.forEach(([key, value], index) => {
+    process.env[`GIT_CONFIG_KEY_${index}`] = key
+    process.env[`GIT_CONFIG_VALUE_${index}`] = value
+  })
 }
 
 // Fixtures under `tmpdir()` that are deliberately NOT repositories must stay that way when the

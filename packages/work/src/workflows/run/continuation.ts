@@ -537,6 +537,7 @@ export async function runContinuation(ctx: ContinuationContext,
         return;
       }
       ctx.store.appendEvent(runId, { ...event, stepId });
+      if (event.type === 'tool-call') state.usedTool = true;
       if (event.type === 'note') ctx.recordNoteMeta(runId, event);
       if (event.type === 'error') {
         sessionError ??= event.message;
@@ -606,6 +607,8 @@ export async function runContinuation(ctx: ContinuationContext,
           turnText,
           Boolean(sessionOpen) && !done && !dispatchTurn.dispatched,
         );
+        // A spawn, or a manager gone quiet while its workers still run (`stalledOnWorkers`).
+        const awaitsWorkers = dispatchTurn.dispatched || ctx.stalledOnWorkers(runId, state, dispatchTurn);
         // A spawn parks the parent exactly as `ONNI:MONITORING` does — it is waiting on its
         // children, not on the user, and it has to surrender its slot to them. An over-budget run
         // parks `waiting` instead, whatever it asked for (Q6 ii).
@@ -614,7 +617,7 @@ export async function runContinuation(ctx: ContinuationContext,
           !done &&
           !ask &&
           !dispatchTurn.overBudget &&
-          (dispatchTurn.dispatched || ctx.helpers.endsWithMonitoringMarker(turnText));
+          (awaitsWorkers || ctx.helpers.endsWithMonitoringMarker(turnText));
         turnText = '';
         for (const note of askNotes) ctx.store.appendEvent(runId, { type: 'note', ...note, stepId });
         // The twin of `runAgentStep`'s rule (#1282): a turn retires the question park an earlier
@@ -668,7 +671,7 @@ export async function runContinuation(ctx: ContinuationContext,
               ctx.store.updateStep(runId, stepId, { status: 'running' });
               // A park caused by this turn's own dispatch is slot-exempt outright — see
               // `enterMonitoring` and `busySlots`.
-              ctx.enterMonitoring(runId, dispatchTurn.dispatched);
+              ctx.enterMonitoring(runId, awaitsWorkers);
               ctx.clearIdleTimer(state);
               ctx.armMonitoringWakeTimer(runId, state);
             } else {

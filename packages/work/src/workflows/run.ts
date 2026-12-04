@@ -27,6 +27,7 @@ import {
   parkMonitorAsWaiting as monitoringParkMonitorAsWaiting,
   periodicAutosaveEnabled,
   reconcileMonitoringWakeTimers as monitoringReconcileMonitoringWakeTimers,
+  stalledOnWorkers as monitoringStalledOnWorkers,
   tryAutonomousNudge as monitoringTryAutonomousNudge,
   tryCompactionContinue as monitoringTryCompactionContinue,
 } from './run/monitoring.ts';
@@ -872,6 +873,10 @@ interface ActiveRun {
    *  cannot answer (a disabled capability, a missing credential), and parks instead of burning
    *  the remaining nudges — the live-session lesson behind `tryAutonomousNudge`. */
   lastOverriddenAsk?: string;
+  /** Set when onni prompts the session itself (nudge or wake-up) and cleared of `usedTool`;
+   *  a manager that ends that turn without a tool call is blocked (`monitoring.ts`). */
+  awaitingWork?: boolean;
+  usedTool?: boolean;
   /** Registry snapshot used to expand `/skill` follow-ups before a backend can
    *  mistake them for its own slash commands (#676). */
   skills?: Skill[];
@@ -3014,6 +3019,7 @@ export class RunManager {
       settleUnansweredPark: (runId, finishedAt, monitorHandoff) => this.settleUnansweredPark(runId, finishedAt, monitorHandoff),
       softAskFor: (runId, requestId) => this.softAskFor(runId, requestId),
       tryAutonomousNudge: (runId, run, stepId, ask, dispatchTurn) => this.tryAutonomousNudge(runId, state(run), stepId, ask, dispatchTurn),
+      stalledOnWorkers: (runId, run, dispatchTurn) => monitoringStalledOnWorkers(this.monitoringContext(), runId, state(run), dispatchTurn),
       tryCompactionContinue: (runId, run, stepId, opts) => this.tryCompactionContinue(runId, state(run), stepId, opts),
     };
   }
@@ -3316,6 +3322,7 @@ export class RunManager {
       recordTurnEnd: (runId, text, state) => this.recordTurnEnd(runId, text, state as ActiveRun | undefined),
       landOnDone: (runId, state, stepId, close) => this.landOnDone(runId, state as ActiveRun, stepId, close),
       tryAutonomousNudge: (runId, state, stepId, ask, turn) => this.tryAutonomousNudge(runId, state as ActiveRun, stepId, ask, turn),
+      stalledOnWorkers: (runId, state, turn) => monitoringStalledOnWorkers(this.monitoringContext(), runId, state as ActiveRun, turn),
       tryCompactionContinue: (runId, state, stepId, options) => this.tryCompactionContinue(runId, state as ActiveRun, stepId, options),
       recordAsk: (runId, sink, ask) => this.recordAsk(runId, sink, ask),
       enterMonitoring: (runId, spawnParked) => this.enterMonitoring(runId, spawnParked),

@@ -52,6 +52,10 @@ const COMPACTION_CONTINUE_NUDGE =
  *  pins the coupling so the drift is caught here rather than there. */
 export const AUTONOMOUS_NUDGE =
   'Continue working autonomously until the task is fully complete. Do not ask me for confirmation or clarification — make reasonable assumptions and proceed. When everything is done, end the session with your done signal.';
+/** Appended for a roster manager: the plain nudge forbids asking, which left a manager waiting on a
+ *  user-only action with nothing to do but repeat itself. */
+const MANAGER_NUDGE_SUFFIX =
+  ' If the only thing left is an action only the user can perform, do not repeat your last message and do not work around it: end the turn with ONNI:ASK.';
 const MONITORING_WAKE_NUDGE =
   'Re-check the downstream work you were monitoring. Continue toward the task goal; emit ONNI:MONITORING again only if it is still pending.';
 
@@ -124,7 +128,20 @@ export function tryAutonomousNudge(
     });
     return false;
   }
-  if (!state.session?.sendMessage([{ type: 'text', text: AUTONOMOUS_NUDGE }])) return false;
+  const manager = isRosterManager(context, runId);
+  // A manager that answered the last nudge without touching a tool is blocked, not slow: another
+  // nudge only prints the same "still waiting" message again.
+  if (manager && answeredWithoutWork(state)) {
+    context.store.appendEvent(runId, {
+      type: 'note',
+      stepId,
+      message: 'autonomous — the last continue produced no work, so the run parks for you instead of continuing',
+    });
+    return false;
+  }
+  const text = manager ? `${AUTONOMOUS_NUDGE}${MANAGER_NUDGE_SUFFIX}` : AUTONOMOUS_NUDGE;
+  if (!state.session?.sendMessage([{ type: 'text', text }])) return false;
+  expectWork(state);
   state.autoContinues = (state.autoContinues ?? 0) + 1;
   context.store.appendEvent(runId, {
     type: 'note',
@@ -145,6 +162,37 @@ export function tryAutonomousNudge(
     });
   }
   return true;
+}
+
+/**
+ * A manager whose last nudge produced no work while its workers are still going is waiting on
+ * them and only forgot `ONNI:MONITORING`: the callers park it as a monitor, so a report wakes it.
+ */
+export function stalledOnWorkers(
+  context: MonitoringContext,
+  runId: string,
+  state: MonitoringActiveRun,
+  dispatchTurn: DispatchTurnResult,
+): boolean {
+  if (!state.autonomous || dispatchTurn.rePrompted || !answeredWithoutWork(state)) return false;
+  if (!isRosterManager(context, runId) || !hasInFlightChildren(context, runId)) return false;
+  state.awaitingWork = false;
+  return true;
+}
+
+function isRosterManager(context: MonitoringContext, runId: string): boolean {
+  const run = context.store.getRun(runId);
+  return Boolean(run?.roster && !run.dispatch?.parentRunId && !isPairRoot(run));
+}
+
+/** Marks that onni itself just prompted the session; any tool call after this counts as work. */
+function expectWork(state: MonitoringActiveRun): void {
+  state.awaitingWork = true;
+  state.usedTool = false;
+}
+
+function answeredWithoutWork(state: MonitoringActiveRun): boolean {
+  return state.awaitingWork === true && !state.usedTool;
 }
 
 /**
@@ -301,6 +349,22 @@ export function armMonitoringWakeTimer(
       monitoringWakeCapReached(context, runId, state);
       return;
     }
+    // A manager with no worker running that is waiting on the user (an open question, or a last
+    // wake-up that did nothing) would only repeat "still waiting" on every interval.
+    if (isRosterManager(context, runId)) {
+      const asked = Boolean(context.store.getRun(runId)?.dispatch?.softAsk);
+      if (asked || (wakeups > 0 && answeredWithoutWork(state))) {
+        context.parkMonitorAsWaiting(
+          runId,
+          state,
+          asked
+            ? 'waiting for your answer with no worker running; parked instead of waking it again'
+            : 'the last wake-up produced no work and no worker is running; parked for your reply',
+        );
+        return;
+      }
+    }
+    expectWork(state);
     state.monitoringWakeups = wakeups + 1;
     context.store.appendEvent(runId, {
       type: 'note',

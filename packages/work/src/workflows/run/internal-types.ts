@@ -713,6 +713,8 @@ export interface ContinuationOptions {
 
 /** Active-run fields used by continuation and finish flows. */
 export interface ContinuationActiveRun {
+  awaitingWork?: boolean;
+  usedTool?: boolean;
   ownerToken: symbol;
   cancelled: boolean;
   interrupt: () => void;
@@ -866,6 +868,7 @@ export interface ContinuationContext {
   settleUnansweredPark(runId: string, finishedAt: string, monitorHandoff: boolean): void;
   softAskFor(runId: string, requestId: string | undefined): RunDispatch['softAsk'];
   tryAutonomousNudge(runId: string, state: ContinuationActiveRun, stepId: string, ask: import('../../core/ask.ts').AskRequest | null, dispatchTurn: DispatchTurnResult): boolean;
+  stalledOnWorkers(runId: string, state: ContinuationActiveRun, dispatchTurn: DispatchTurnResult): boolean;
   tryCompactionContinue(runId: string, state: ContinuationActiveRun, stepId: string, opts: { markerless: boolean; dispatchTurn: DispatchTurnResult }): boolean;
 }
 
@@ -1011,6 +1014,10 @@ export interface MonitoringActiveRun {
   autoContinues?: number;
   lastOverriddenAsk?: string;
   compactionContinues?: number;
+  /** Set when onni prompts the session itself (nudge or wake-up); see `answeredWithoutWork`. */
+  awaitingWork?: boolean;
+  /** A tool ran since that prompt. */
+  usedTool?: boolean;
   idleTimer?: NodeJS.Timeout;
   idleClosed?: boolean;
   waitExpired?: boolean;
@@ -1109,6 +1116,7 @@ export interface AgentStepContext {
   recordTurnEnd(runId: string, turnText: string, owner?: AgentStepActiveRun): Promise<void>;
   landOnDone(runId: string, state: AgentStepActiveRun, stepId: string | undefined, close: () => void): boolean;
   tryAutonomousNudge(runId: string, state: AgentStepActiveRun, stepId: string, ask: import('../../core/ask.ts').AskRequest | null, turn: DispatchTurnResult): boolean;
+  stalledOnWorkers(runId: string, state: AgentStepActiveRun, turn: DispatchTurnResult): boolean;
   tryCompactionContinue(runId: string, state: AgentStepActiveRun, stepId: string, options: { markerless: boolean; dispatchTurn: DispatchTurnResult }): boolean;
   recordAsk(runId: string, sink: UiEventSink, ask: import('../../core/ask.ts').AskRequest): AttentionRequest;
   recordAttention(requestId: string, questions: readonly { question: string; options?: readonly { label: string; description?: string }[] }[]): AttentionRequest;

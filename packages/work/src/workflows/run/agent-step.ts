@@ -176,6 +176,7 @@ export async function runAgentStep(
       return;
     }
     emit({ ...event, stepId: step.id });
+    if (event.type === 'tool-call') state.usedTool = true;
     if (event.type === 'note') ctx.recordNoteMeta(runId, event);
     if (event.type === 'error') {
       sessionError ??= event.message;
@@ -252,6 +253,8 @@ export async function runAgentStep(
         turnText,
         Boolean(sessionOpen) && !done && !dispatchTurn.dispatched,
       );
+      // A spawn, or a manager gone quiet while its workers still run (`stalledOnWorkers`).
+      const awaitsWorkers = dispatchTurn.dispatched || ctx.stalledOnWorkers(runId, state, dispatchTurn);
       // Does this turn park the WORKFLOW — hold a non-final step open instead
       // of letting `execute` mark it done and run the next check (#917, #1076)?
       //
@@ -270,7 +273,7 @@ export async function runAgentStep(
         !done &&
         !ask &&
         !dispatchTurn.overBudget &&
-          (dispatchTurn.dispatched || ctx.endsWithMonitoringMarker(turnText));
+          (awaitsWorkers || ctx.endsWithMonitoringMarker(turnText));
       const parksWorkflow = !interactive && (ask !== null || monitoring);
       // A turn that does not park retires a park an earlier turn left standing. The park is
       // otherwise cleared only by `sendMessage`, and a parked session can wake without one:
@@ -353,7 +356,7 @@ export async function runAgentStep(
           ctx.store.updateStep(runId, step.id, { status: 'running' });
           // The twin of `runContinuation`'s park: a spawn-caused park is slot-exempt outright
           // (`enterMonitoring` / `busySlots`), a plain `ONNI:MONITORING` one is capped.
-          ctx.enterMonitoring(runId, dispatchTurn.dispatched);
+          ctx.enterMonitoring(runId, awaitsWorkers);
           ctx.clearIdleTimer(state);
           ctx.armMonitoringWakeTimer(runId, state);
         } else {

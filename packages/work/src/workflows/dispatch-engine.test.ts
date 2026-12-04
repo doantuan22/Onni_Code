@@ -14,6 +14,7 @@ import { childSettleReport, childTaskEnvelope } from '../dispatch/engine.ts';
 import { writeReport } from '../dispatch/tree-fs.ts';
 import { PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import type { WorkflowDef } from './types.ts';
+import { seedRepo } from '../git-seed.testkit.ts';
 
 const run = promisify(execFile);
 const GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
@@ -49,10 +50,7 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
     delete process.env.ONNI_API_URL;
     process.env.ONNI_DRY_RUN = '1';
     process.env.ONNI_DISPATCH = '1';
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
-    writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
-    await run('git', ['add', '-A'], { cwd: repoRoot });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'base'], { cwd: repoRoot });
+    seedRepo(repoRoot, { 'a.txt': 'one\n' });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     manager = boot();
     started.length = 0;

@@ -42,33 +42,39 @@ async function git(
  * remote read (including successful discovery of an empty remote list). */
 export async function getRepoInfo(
   dir: string,
-  options: { requireRemoteRead?: boolean; allowUnborn?: boolean } = {},
+  options: { requireRemoteRead?: boolean; allowUnborn?: boolean; skipRemote?: boolean } = {},
 ): Promise<RepoInfo | null> {
   try {
-    const root = (await git(dir, ['rev-parse', '--show-toplevel'])).trim();
-    // Identity-only callers may inspect unborn repositories. Default callers (including
-    // task isolation) still require a commit and use their existing null fallback.
-    const branch = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])
-      .catch((error: unknown) => {
-        if (!options.allowUnborn) throw error;
-        return git(root, ['symbolic-ref', '--short', 'HEAD']);
-      })).trim();
-    let remote: string | undefined;
+    // One spawn for root + branch; an unborn HEAD fails the pair, so fall back to the two reads.
+    let root: string;
+    let branch: string;
     try {
-      remote = (await git(root, ['remote', 'get-url', 'origin'])).trim() || undefined;
+      const [top = '', head = ''] = (await git(dir, ['rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'])).split('\n');
+      root = top.trim();
+      branch = head.trim();
+      if (!root || !branch) throw new Error('incomplete rev-parse');
     } catch {
-      // No remote named `origin` — fall back to the first configured remote,
-      // so repos whose only remote is named e.g. `github` or `upstream` still
-      // get forge detection. An empty list confirms a remote-less repo; a failed
+      root = (await git(dir, ['rev-parse', '--show-toplevel'])).trim();
+      // Identity-only callers may inspect unborn repositories. Default callers (including
+      // task isolation) still require a commit and use their existing null fallback.
+      branch = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])
+        .catch((error: unknown) => {
+          if (!options.allowUnborn) throw error;
+          return git(root, ['symbolic-ref', '--short', 'HEAD']);
+        })).trim();
+    }
+    let remote: string | undefined;
+    // Callers that only need root/branch skip the remote probe (one spawn saved per call).
+    if (options.skipRemote) return { root, branch, remote };
+    try {
+      // List first: a remote-less repo (most task repos) costs one spawn instead of a failing
+      // `get-url origin` plus the list. An empty list confirms a remote-less repo; a failed
       // command cannot establish that the remote was removed.
-      try {
-        const names = (await git(root, ['remote'])).split('\n').map((n) => n.trim()).filter(Boolean);
-        if (names[0]) {
-          remote = (await git(root, ['remote', 'get-url', names[0]])).trim() || undefined;
-        }
-      } catch {
-        if (options.requireRemoteRead) return null;
-      }
+      const names = (await git(root, ['remote'])).split('\n').map((n) => n.trim()).filter(Boolean);
+      const name = names.includes('origin') ? 'origin' : names[0];
+      if (name) remote = (await git(root, ['remote', 'get-url', name])).trim() || undefined;
+    } catch {
+      if (options.requireRemoteRead) return null;
     }
     return { root, branch, remote };
   } catch {

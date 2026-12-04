@@ -86,7 +86,7 @@ async function validateWorkspace(
   lease?: RepositoryLease | null,
   allowHeadDrift = false,
 ): Promise<{ head: string; status: StatusEntry[] }> {
-  const repo = await getRepoInfo(root);
+  const repo = await getRepoInfo(root, { skipRemote: true });
   lease?.assertValid();
   const sameCheckout = repo ? await realpath(root) === await realpath(repo.root) : false;
   lease?.assertValid();
@@ -155,7 +155,7 @@ export async function initializePair(
         await validateWorkspace(root, existing, true, lease, true);
         return { ok: true, state: mirrorPairState(store, existing) };
       }
-      const repo = await getRepoInfo(root);
+      const repo = await getRepoInfo(root, { skipRemote: true });
       lease?.assertValid();
       const head = await getHeadCommit(root);
       lease?.assertValid();

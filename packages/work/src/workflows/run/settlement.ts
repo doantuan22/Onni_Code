@@ -396,7 +396,7 @@ export async function landingPolicy(
     note?.('auto-land is off — an autonomous or dispatched run only commits in its own worktree');
     return undefined;
   }
-  const repo = await getRepoInfo(ctx.repoRoot);
+  const repo = await getRepoInfo(ctx.repoRoot, { skipRemote: true });
   if (!repo) return undefined;
   if (await isLifecycleConfigTracked(ctx.repoRoot).catch(() => true)) {
     note?.('auto-land is off — .ai/onni/config.json is tracked by git, and only local configuration can grant it');
@@ -582,7 +582,7 @@ export async function land(ctx: SettlementContext, runId: string): Promise<LandA
   const policy = await ctx.landingPolicy(run, await loadConfig(ctx.repoRoot));
   if (!canLand()) return superseded;
   if (!policy) return { outcome: 'unavailable', message: 'auto-land is not enabled for this project' };
-  const base = policy.baseBranch ?? (await getRepoInfo(ctx.repoRoot))?.branch ?? 'the base branch';
+  const base = policy.baseBranch ?? (await getRepoInfo(ctx.repoRoot, { skipRemote: true }))?.branch ?? 'the base branch';
   if (!canLand()) return superseded;
   const state = ctx.active.get(runId);
   if (state?.session?.open && run.status === 'waiting') {

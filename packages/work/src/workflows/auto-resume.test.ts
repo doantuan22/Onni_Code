@@ -20,6 +20,7 @@ import {
   RunManager,
 } from './run.ts';
 import { QUICK_TASK_WORKFLOW, type WorkflowDef } from './types.ts';
+import { seedRepo } from '../git-seed.testkit.ts';
 
 const run = promisify(execFile);
 const GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
@@ -81,10 +82,7 @@ describe('a run stopped by a usage limit resumes itself', () => {
     // Far enough out that the schedule is unambiguous and the timer never fires mid-test.
     process.env.ONNI_MOCK_LIMIT_RESET_SECONDS = '3600';
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-auto-resume-'));
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
-    writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
-    await run('git', ['add', '-A'], { cwd: repoRoot });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'base'], { cwd: repoRoot });
+    seedRepo(repoRoot, { 'a.txt': 'one\n' });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
   });
 

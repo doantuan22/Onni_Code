@@ -11,6 +11,7 @@ import { WorkspaceSemaphore, type WorkspaceResourceLimits } from '../workspace/s
 import { COMPLEXITY, managerDoingComplexAlone, managerPrompt, resolveWorker } from './manager-worker.ts';
 import { RunManager } from './run.ts';
 import type { WorkflowDef } from './types.ts';
+import { seedRepo } from '../git-seed.testkit.ts';
 
 const run = promisify(execFile);
 const GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
@@ -64,10 +65,7 @@ describe('manager–worker engine (dry-run)', () => {
     for (const key of ['ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_MOCK_STDIN_FILE']) saved[key] = process.env[key];
     process.env.ONNI_DRY_RUN = '1';
     process.env.ONNI_DISPATCH = '1';
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
-    writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
-    await run('git', ['add', '-A'], { cwd: repoRoot });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'base'], { cwd: repoRoot });
+    seedRepo(repoRoot, { 'a.txt': 'one\n' });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     boot();
     started.length = 0;
@@ -243,10 +241,10 @@ describe('manager–worker engine (dry-run)', () => {
     const busy = () => (manager as unknown as { busySlots(): number }).busySlots();
     const m = startManager('mock:pause plan the work', wide, { autonomous: true });
     await waitFor(m.id, () => existsSync(stdinFile) && readFileSync(stdinFile, 'utf8').includes('plan the work'));
-    // Phase A — the manager's turn is running and it dispatches three workers.
+    // Phase A — the manager's turn is running (sampled before dispatch: a fast worker may already hold the second slot) and it dispatches three workers.
+    const turnSlots = busy();
     const kids = [] as string[];
     for (let i = 0; i < 3; i += 1) kids.push((await ok(m.id, `mock:pause mock:done part ${i}`, { backend: 'claude', model: 'haiku', title: `part ${i}` })).id);
-    const turnSlots = busy();
     // Phase B — the turn ends, the manager parks as a monitor; sample until every worker has settled.
     let parkedSlots: number | undefined;
     let maxRunning = 0;

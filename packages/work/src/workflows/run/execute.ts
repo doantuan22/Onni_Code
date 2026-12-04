@@ -137,7 +137,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     // `.ai/onni/worktrees/<id>`, never in the user's working tree. A Git task
     // that requests isolation fails closed if the worktree cannot be
     // established; only explicit opt-out and non-Git modes run in place.
-    const repo = await getRepoInfo(ctx.repoRoot);
+    const repo = await getRepoInfo(ctx.repoRoot, { skipRemote: true });
     if (state.cancelled) {
       ctx.dropActive(runId, state);
       return;
@@ -348,7 +348,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     }
     if (repo && switchInPlaceTo && !state.cancelled) {
       // Re-read HEAD: the lease wait may have let another in-place run move the checkout.
-      const current = (await getRepoInfo(ctx.repoRoot))?.branch ?? repo.branch;
+      const current = (await getRepoInfo(ctx.repoRoot, { skipRemote: true }))?.branch ?? repo.branch;
       const base = await chooseForkBase(ctx.repoRoot, current, config.baseBranch, (message) =>
         emit({ type: 'note', message }),
       );

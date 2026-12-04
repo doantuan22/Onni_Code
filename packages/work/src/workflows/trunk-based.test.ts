@@ -8,6 +8,7 @@ import { RunStore, type RunRecord } from '../runs/store.ts';
 import { RunManager } from './run.ts';
 import type { WorkflowDef } from './types.ts';
 import { removeTempDir } from '../test-fixtures/remove-temp-dir.testkit.ts';
+import { seedRepo } from '../git-seed.testkit.ts';
 
 const run = promisify(execFile);
 const GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
@@ -39,10 +40,7 @@ describe('trunk-based projects', { timeout: 20_000 }, () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-kb-'));
     savedEnv.ONNI_DRY_RUN = process.env.ONNI_DRY_RUN;
     process.env.ONNI_DRY_RUN = '1';
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
-    writeFileSync(join(repoRoot, 'daily.md'), 'one\n');
-    await run('git', ['add', '-A'], { cwd: repoRoot });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'base'], { cwd: repoRoot });
+    seedRepo(repoRoot, { 'daily.md': 'one\n' });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     manager = new RunManager(store, repoRoot);
   });

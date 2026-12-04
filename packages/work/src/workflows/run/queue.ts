@@ -69,7 +69,7 @@ export async function pump<Input, Workflow extends WorkflowDef>(context: QueueCo
   try {
     do {
       context.pumpAgain = false;
-      const repo = await getRepoInfo(context.repoRoot);
+      const repo = await getRepoInfo(context.repoRoot, { skipRemote: true });
       const maxParallel = context.semaphore.maxParallel();
       const projectMax = context.semaphore.projectMaxParallel(context.repoRoot);
       const capacity = () =>

@@ -42,6 +42,24 @@ async function openDetails() {
   return screen.findByRole('dialog', { name: 'Meeting details' })
 }
 
+describe('Meeting decisions → tasks', () => {
+  it('offers Create task on an accepted decision only, and opens the composer with its text', async () => {
+    vi.mocked(api.getMeeting).mockResolvedValue({
+      ...detail,
+      decisions: [
+        { ...detail.decisions[0]!, id: 'd1', title: 'Ship it', detail: 'Behind a flag', status: 'accepted' },
+        { ...detail.decisions[0]!, id: 'd2', title: 'Maybe', detail: '', status: 'proposed' },
+      ],
+    })
+    mount()
+    const dialog = await openDetails()
+    const buttons = within(dialog).getAllByRole('button', { name: 'Create task' })
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0]!)
+    expect(JSON.parse(localStorage.getItem([...Object.keys(localStorage)].find((key) => key.includes('draft'))!)!).text).toBe('Ship it\n\nBehind a flag')
+  })
+})
+
 describe('Meetings audit regressions', () => {
   it('opens mobile details with decisions and closes with Escape', async () => {
     mount()

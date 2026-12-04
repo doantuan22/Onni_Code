@@ -70,6 +70,7 @@ export const viMeetings: Readonly<Record<string, string>> = {
   'Save notes': 'Lưu ghi chú',
   'Notes': 'Ghi chú',
   'Record a decision': 'Ghi một quyết định',
+  'Create task': 'Tạo task',
   'Decision': 'Quyết định',
   'What was decided?': 'Đã quyết định điều gì?',
   'Reason or details': 'Lý do hoặc chi tiết',

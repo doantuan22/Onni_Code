@@ -31,7 +31,6 @@ import {
   type AutomationDefinition,
 } from '../automations/types.ts';
 import { trackerTriggerSchema, automationScheduleSchema, localTimeZone, nextOccurrence, scheduleLabel, type AutomationSchedule } from '@onni/contract';
-import type { IncomingMessage } from 'node:http';
 import { access, constants as fsConstants, lstat, mkdir, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -101,6 +100,8 @@ import { agentUsageOverview } from '../workspace/usage-overview.ts';
 
 import { detectEnvironment } from '../core/backend-detect.ts';
 import { resolveCursorAgentBin } from '../core/cursor-bin.ts';
+import { resumeCommand } from './resume-command.ts';
+import { hostnameOfHost, authorityOfHost, authorityOfOrigin, hostnameOfOrigin, verifyWsUpgrade } from './ws-upgrade.ts';
 import { hostUsageSampler, type HostSampler } from '../core/host-usage.ts';
 
 
@@ -109,7 +110,7 @@ import { discoverClaudeModels } from '../core/claude-model-catalog.ts';
 import { resolveClaudeExecutable } from '../core/claude-cli-runner.ts';
 import { discoverCodexModels } from '../core/codex-model-catalog.ts';
 import { resolveCodexExecutable } from '../core/codex-app-server-transport.ts';
-import { resolveAntigravityBin, resolveAntigravityExecutable } from '../core/antigravity-bin.ts';
+import { resolveAntigravityExecutable } from '../core/antigravity-bin.ts';
 import { discoverAntigravityModels } from '../core/antigravity-cli.ts';
 import { discoverCursorModels } from '../core/cursor-model-catalog.ts';
 import { discoverOpencodeModels, resolveOpencodeExecutable } from '../core/opencode-model-catalog.ts';
@@ -196,8 +197,8 @@ import { ProjectContextError, ProjectContexts, type ProjectContext } from './pro
 import { reviewGateEnabled } from '../runs/review-gate.ts';
 import { agentHomePaths, onniHomeDir, expandTilde, isAbsolutePath } from '../paths.ts';
 import { renameWithRetry } from '../fs-rename.ts';
-import { agentAccountsEnabled, isLoopbackHostHeader, normalizeHostname, resolveCapabilities } from './capabilities.ts';
-import { createSocketHub, type SocketHub, type WsUpgradeVerdict } from './ws.ts';
+import { agentAccountsEnabled, isLoopbackHostHeader, resolveCapabilities } from './capabilities.ts';
+import { createSocketHub, type SocketHub } from './ws.ts';
 import { applyKeepAlive } from './keep-alive.ts';
 import { browseDirectory, isInsideBrowseRoot, isLexicallyInsideBrowseRoot, resolveBrowseRoot } from './fs-browse.ts';
 import { parseRemote, resolveForge, type ForgeAvailability } from './forge/index.ts';
@@ -2433,182 +2434,11 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
   });
 }
 
-/**
- * The WebSocket twin of the `/api/*` request-origin guard (#426), applied
- * before the `/api/v1/ws` handshake. WebSocket is NOT subject to CORS — any web
- * page may open `ws://127.0.0.1:<port>/api/v1/ws` and, unlike a forced HTTP GET,
- * would get to READ what comes back — so this guard is load-bearing:
- *
- *   1. Host allowlist (local mode): a non-loopback Host is a DNS-rebound
- *      request; kill it before the handshake. Same anchored
- *      `isLoopbackHostHeader` rules as the HTTP guard.
- *   2. Origin check: browsers always attach `Origin` to a WS handshake. A
- *      same-authority Origin is the cockpit itself. A LOOPBACK origin with a
- *      loopback Host is also admitted — that is the `npm run dev` Vite proxy
- *      (`changeOrigin` rewrites Host, the browser's `localhost:5173` Origin
- *      survives). Unlike the HTTP write guard we cannot REQUIRE `Sec-Fetch-Site`
- *      here — Safari sends no `Sec-Fetch-*` at all and requiring it would lock
- *      the dev proxy out of it — but we do honor it when it is there: Chromium
- *      does send it on a WS handshake, and page JS cannot forge it (forbidden
- *      header name), so a cross-port attacker page announcing `same-site` is
- *      rejected on the browser that ships it while Safari/Firefox still fall
- *      back to the loopback rule. Best available, not fail-open.
- *      No Origin at all is a non-browser client — same stance as the HTTP guard.
- *
- * The loopback-origin fallback still admits, on a browser that sends no
- * `Sec-Fetch-Site`, a page served from ANOTHER loopback port. That is no longer
- * a caveat the caller must remember: the verdict carries a `trusted` flag, and
- * the hub only lets an UNtrusted connection subscribe to topics a publisher
- * marked `loopbackReadable`. `health` is flagged so (the CORS-open discovery
- * payload, #431); every other topic stays trusted-only by default, so a topic
- * carrying run or repo content is mechanically unreachable from a foreign local
- * page without any per-topic vigilance. A connection is `trusted` when it is
- * provably the cockpit itself: a same-authority Origin, a no-Origin native
- * client, or a dev proxy the browser vouches for via `Sec-Fetch-Site`.
- */
-export function verifyWsUpgrade(req: IncomingMessage, bindHost?: string, env: NodeJS.ProcessEnv = process.env): WsUpgradeVerdict {
-  const host = req.headers.host;
-  const hostName = hostnameOfHost(host);
-  const hosted = !resolveCapabilities(env, bindHost).localHandoff;
-  if (!hosted && !isLoopbackHostHeader(hostName)) return false;
-  const authToken = configuredAuthToken(env);
-  if (authToken && !bearerMatches(req.headers.authorization, authToken)) return false;
-  const origin = req.headers.origin;
-  if (origin === undefined) return { trusted: true }; // non-browser client — no Origin to spoof
-  // Scheme-checked, like the HTTP guard's comparison: `authorityOfOrigin` is
-  // null for anything that is not an http(s) URL, so the opaque `"null"` origin
-  // of a sandboxed iframe AND a `ftp://127.0.0.1`-shaped one both stay out
-  // rather than reaching the loopback test below on hostname alone.
-  const originAuthority = authorityOfOrigin(origin);
-  const originHost = hostnameOfOrigin(origin);
-  if (originAuthority === null || !originHost) return false;
-  if (originAuthority === authorityOfHost(host)) return { trusted: true }; // the cockpit itself
-  // The dev-proxy fallback. An explicit `cross-site`/`same-site` is an attacker
-  // page on another local port and is refused even though both ends are
-  // loopback; anything else needs loopback on both ends to get in at all.
-  const fetchSite = req.headers['sec-fetch-site'];
-  if (fetchSite !== undefined && fetchSite !== 'same-origin') return false;
-  if (!isLoopbackHostHeader(originHost) || !isLoopbackHostHeader(hostName)) return false;
-  // Loopback on both ends, admitted. If the browser vouches it is same-origin
-  // (`Sec-Fetch-Site: same-origin`, unforgeable by page JS), this is the dev
-  // proxy on Chromium → trust it. An ABSENT header is a browser that ships no
-  // metadata (Safari/Firefox), where the dev proxy and a foreign local page are
-  // indistinguishable: admit as UNTRUSTED so only `loopbackReadable` topics show.
-  return { trusted: fetchSite === 'same-origin' };
-}
-
-/** The bare hostname of a `Host` header — see `normalizeHostname`. `''` when the
- *  header is absent, which no allowlist matches. */
-function hostnameOfHost(host: string | undefined): string {
-  return host ? normalizeHostname(host) : '';
-}
-
-/** The `hostname:port` authority of a `Host` header, e.g. `127.0.0.1:4321`.
- *
- *  The port is kept verbatim and is `''` when the header omits it — which is
- *  exactly when a browser also omits it from `Origin` (both drop the scheme's
- *  default port). That symmetry is what lets us compare the two without knowing
- *  our own scheme, which we cannot know behind a TLS-terminating proxy. */
-function authorityOfHost(host: string | undefined): string {
-  if (!host) return '';
-  const port = host.match(/^\[[^\]]*\]:(\d+)$/)?.[1] ?? host.match(/^[^:]*:(\d+)$/)?.[1] ?? '';
-  return `${normalizeHostname(host)}:${port}`;
-}
-
-/** The `hostname:port` authority of an `Origin` header, or `null` when it is not
- *  a parseable http(s) URL (the opaque `"null"` origin of a sandboxed iframe, a
- *  `file://` page). `URL.port` is `''` for a scheme's default port, matching
- *  `authorityOfHost`. */
-function authorityOfOrigin(origin: string): string | null {
-  try {
-    const u = new URL(origin);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    return `${normalizeHostname(u.hostname)}:${u.port}`;
-  } catch {
-    return null;
-  }
-}
-
-/** The hostname of an `Origin` header, or `null` when it is not a parseable URL
- *  (e.g. the opaque `"null"` origin of a sandboxed iframe). Normalized through
- *  the same path as `hostnameOfHost` so the two compare equal for IPv6 and for
- *  trailing-dot FQDNs. */
-function hostnameOfOrigin(origin: string): string | null {
-  try {
-    return normalizeHostname(new URL(origin).hostname);
-  } catch {
-    return null;
-  }
-}
-
 function resolveWebDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
   // here = <pkg>/dist/server (built) or <pkg>/src/server (tsx dev).
   return join(here, '..', '..', 'web');
 }
 
-/**
- * The session id shape every backend actually mints: UUIDs (claude/codex) and
- * the CLIs' own slug-ish ids. No character here is special to bash, AppleScript
- * OR cmd.exe, and a leading `-` is refused so the id can never be read as an
- * option by the CLI it is passed to (same dash-guard as `isSafeGitRef`, #431).
- * Bounded, like every other input that reaches a spawned process.
- */
-const SAFE_SESSION_ID = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,199}$/;
-
-/** True for session ids safe to splice into the take-over command (see above). */
-export function isSafeSessionId(sessionId: string): boolean {
-  return SAFE_SESSION_ID.test(sessionId);
-}
-
-/** Only plain executable paths can cross both bash and cmd.exe safely. Refuse shell
- * operators, expansions, controls and a trailing backslash (which can escape the closing
- * quote). Paths with spaces remain supported, including Windows install directories. */
-export function quoteResumeBin(bin: string): string | null {
-  if (!bin.trim() || !/^[a-zA-Z0-9_./:\\ -]+$/.test(bin) || bin.endsWith('\\')) return null;
-  return /[\s\\]/.test(bin) ? `"${bin}"` : bin;
-}
-
-/**
- * The CLI command that reopens a run's session for interactive take-over, per
- * backend. Legacy/undefined records default to Claude. Returns null when the id
- * is not a shape we recognise, or when a runner's overridable binary cannot be
- * embedded safely (see {@link quoteResumeBin}) — callers degrade (no take-over)
- * rather than splice either one into a shell.
- *
- * Validate, don't quote (#431): the session id is the only variable spliced
- * into the command string, and `openInTerminal` runs that string through bash
- * on darwin/linux but through `cmd /K` on win32. cmd.exe does not treat `'` as
- * a quote character, so POSIX-quoting the id handed Windows users a literal
- * `claude --resume '9f8e…'` and Claude answered "no conversation found".
- * Constraining the charset to one with no metacharacter in ANY of those shells
- * needs no quoting at all and fails closed on an unexpected id — a stronger
- * guarantee than escaping, and platform-independent. Ids are UUID/CLI-minted
- * today; this keeps a future source safe.
- */
-export function resumeCommand(runner: string | undefined, sessionId: string): string | null {
-  if (!isSafeSessionId(sessionId)) return null;
-  switch (runner) {
-    case 'codex':
-      return `codex resume ${sessionId}`;
-    case 'opencode':
-      return `opencode --session ${sessionId}`;
-    case 'cursor': {
-      const bin = quoteResumeBin(resolveCursorAgentBin());
-      return bin === null ? null : `${bin} --resume ${sessionId}`;
-    }
-    case 'antigravity': {
-      // `--conversation` reopens that conversation interactively (`agy --help`); the id is agy's own.
-      const bin = quoteResumeBin(resolveAntigravityBin());
-      return bin === null ? null : `${bin} --conversation ${sessionId}`;
-    }
-    case 'copilot':
-      // `--resume <id>` takes a session id, a task id or an id prefix (`copilot --help`, 1.0.88).
-      return `copilot --resume ${sessionId}`;
-    case 'cline':
-      // `--id <session-id>` resumes a session; `--tui` makes it interactive (`cline --help`, 3.0.74).
-      return `cline --tui --id ${sessionId}`;
-    default:
-      return `claude --resume ${sessionId}`;
-  }
-}
+export { isSafeSessionId, quoteResumeBin, resumeCommand } from './resume-command.ts';
+export { verifyWsUpgrade } from './ws-upgrade.ts';

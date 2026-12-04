@@ -188,6 +188,12 @@ const GLOBAL_SECTIONS = [
   'projects',
 ]
 
+// What the nav lists: sections nested into a host (worktrees → tasks, bookmarklets → tracker,
+// agent-permissions → accounts) stay routed but are not rows of their own.
+const NESTED_SECTIONS = ['worktrees', 'bookmarklets', 'agent-permissions']
+const NAV_PROJECT_SECTIONS = PROJECT_SECTIONS.filter((id) => !NESTED_SECTIONS.includes(id))
+const NAV_GLOBAL_SECTIONS = GLOBAL_SECTIONS.filter((id) => !NESTED_SECTIONS.includes(id))
+
 describe('the section registry', () => {
   it('declares the spec §Settings sections, all of them implemented', () => {
     const byId = new Map(SETTINGS_SECTIONS.map((s) => [s.id, s]))
@@ -223,8 +229,8 @@ describe('the settings shell', () => {
     [...nav().querySelectorAll<HTMLAnchorElement>(`[data-project="${projectId}"][data-project-section]`)]
 
   it('exposes both areas at once through settingsSectionsByScope', () => {
-    expect(settingsSectionsByScope().global.map((s) => s.id)).toEqual(GLOBAL_SECTIONS)
-    expect(settingsSectionsByScope().project.map((s) => s.id)).toEqual(PROJECT_SECTIONS)
+    expect(settingsSectionsByScope().global.map((s) => s.id)).toEqual(NAV_GLOBAL_SECTIONS)
+    expect(settingsSectionsByScope().project.map((s) => s.id)).toEqual(NAV_PROJECT_SECTIONS)
     expect(settingsSectionsByScope({ singleProject: true }).global.map((s) => s.id)).not.toContain('projects')
   })
 
@@ -240,14 +246,14 @@ describe('the settings shell', () => {
     expect(document.querySelector('[data-slot="settings-search-empty"]')).not.toBeNull()
 
     fireEvent.change(search, { target: { value: '' } })
-    expect(sectionIds(nav())).toEqual(GLOBAL_SECTIONS)
+    expect(sectionIds(nav())).toEqual(NAV_GLOBAL_SECTIONS)
   })
 
   it('renders ONE nav on a project page: the global sections, then the project tree with the URL\'s project open', () => {
     renderAt('/settings/agents', { projects: REGISTRY })
     expect(nav().getAttribute('data-scope')).toBe('project')
     // The global rows are the flat `[data-section]` links, unprefixed — same as at /settings/global.
-    expect(sectionIds(nav())).toEqual(GLOBAL_SECTIONS)
+    expect(sectionIds(nav())).toEqual(NAV_GLOBAL_SECTIONS)
     expect(nav().querySelector('[data-section="resources"]')?.getAttribute('href')).toBe('/settings/global/resources')
     // No global row is current on a project page…
     expect(nav().querySelector('[data-section][aria-current="page"]')).toBeNull()
@@ -262,9 +268,9 @@ describe('the settings shell', () => {
 
     // Its section links are EXPLICITLY scoped to that project, and the active one is marked.
     const links = projectSectionLinks('boot')
-    expect(links.map((el) => el.getAttribute('data-project-section'))).toEqual(PROJECT_SECTIONS)
+    expect(links.map((el) => el.getAttribute('data-project-section'))).toEqual(NAV_PROJECT_SECTIONS)
     expect(links.map((el) => el.getAttribute('href'))).toEqual(
-      PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`),
+      NAV_PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`),
     )
     expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project-section')).toBe('agents')
     // With Agents open, another project's name is a one-click switch to ITS Agents; the active
@@ -282,7 +288,7 @@ describe('the settings shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand storefront' }))
     const links = projectSectionLinks('other')
     expect(links.map((el) => el.getAttribute('href'))).toEqual(
-      PROJECT_SECTIONS.map((id) => `/p/other/settings/${id}`),
+      NAV_PROJECT_SECTIONS.map((id) => `/p/other/settings/${id}`),
     )
     // Not the active project: none of its rows may claim the current page.
     expect(links.some((el) => el.getAttribute('aria-current') === 'page')).toBe(false)
@@ -322,7 +328,7 @@ describe('the settings shell', () => {
     expect(other().querySelector('a[data-slot="settings-project-link"]')).toBeNull()
     fireEvent.click(other().querySelector('[data-slot="settings-project-toggle"]')!)
     expect(other().hasAttribute('data-expanded')).toBe(true)
-    expect(projectSectionLinks('other')).toHaveLength(PROJECT_SECTIONS.length)
+    expect(projectSectionLinks('other')).toHaveLength(NAV_PROJECT_SECTIONS.length)
     fireEvent.click(other().querySelector('[data-slot="settings-project-toggle"]')!)
     expect(other().hasAttribute('data-expanded')).toBe(false)
     cleanup()
@@ -342,10 +348,10 @@ describe('the settings shell', () => {
     cleanup()
 
     // Project page with Worktrees open: clicking the other project lands on ITS Worktrees.
-    renderAt('/settings/worktrees', { projects: REGISTRY })
+    renderAt('/settings/tasks', { projects: REGISTRY })
     fireEvent.click(other().querySelector('a[data-slot="settings-project-link"]')!)
-    expect(currentPathname()).toBe('/p/other/settings/worktrees')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Worktrees')
+    expect(currentPathname()).toBe('/p/other/settings/tasks')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tasks')
     // …and it is now the expanded one, with its Worktrees row current.
     expect(other().hasAttribute('data-expanded')).toBe(true)
     expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project')).toBe('other')
@@ -379,9 +385,9 @@ describe('the settings shell', () => {
 
   it('/settings/global is no card menu: it redirects to the first global section, query and hash kept', () => {
     renderAt('/settings/global?agent=codex#x', { projects: REGISTRY })
-    expect(currentPathname()).toBe(`/settings/global/${GLOBAL_SECTIONS[0]}`)
-    expect(document.querySelector(`[data-route="settings-global-${GLOBAL_SECTIONS[0]}"]`)).not.toBeNull()
-    expect(nav().querySelector('[aria-current="page"]')?.getAttribute('data-section')).toBe(GLOBAL_SECTIONS[0])
+    expect(currentPathname()).toBe(`/settings/global/${NAV_GLOBAL_SECTIONS[0]}`)
+    expect(document.querySelector(`[data-route="settings-global-${NAV_GLOBAL_SECTIONS[0]}"]`)).not.toBeNull()
+    expect(nav().querySelector('[aria-current="page"]')?.getAttribute('data-section')).toBe(NAV_GLOBAL_SECTIONS[0])
     // Nothing that repeated the sidebar survives.
     expect(document.querySelector('[data-slot="settings-index"]')).toBeNull()
     expect(document.querySelector('[data-slot="settings-project-index"]')).toBeNull()
@@ -393,7 +399,7 @@ describe('the settings shell', () => {
   it('renders the SAME nav at /settings/global — global row current, no project row current', () => {
     renderAt('/settings/global/appearance', { projects: REGISTRY })
     expect(nav().getAttribute('data-scope')).toBe('global')
-    expect(sectionIds(nav())).toEqual(GLOBAL_SECTIONS)
+    expect(sectionIds(nav())).toEqual(NAV_GLOBAL_SECTIONS)
     expect(nav().querySelector('[aria-current="page"]')?.getAttribute('data-section')).toBe('appearance')
     expect(nav().querySelector('[data-section="skills"]')?.getAttribute('href')).toBe('/settings/global/skills')
     // The tree is there too, every project collapsed: no project is in scope on a global page.
@@ -447,7 +453,7 @@ describe('the settings shell', () => {
     const own = at('/p/boot/settings/agents')
     expect(own.rows).toEqual([])
     expect(own.nav).toContain('This project')
-    expect(own.sections).toEqual(PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`))
+    expect(own.sections).toEqual(NAV_PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`))
   })
 
   it('renders no stray `end` attribute on the pill row — the project pills are real NavLinks', () => {
@@ -578,11 +584,11 @@ describe('the settings shell', () => {
     expect(nav().querySelector('[data-slot="settings-project"]')).toBeNull()
     expect(nav().textContent).toContain('This project')
     const links = projectSectionLinks('boot')
-    expect(links.map((el) => el.getAttribute('data-project-section'))).toEqual(PROJECT_SECTIONS)
+    expect(links.map((el) => el.getAttribute('data-project-section'))).toEqual(NAV_PROJECT_SECTIONS)
     expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project-section')).toBe('agents')
     // The mobile pill row renders the CURRENT area's sections, led by the way up.
     const pills = document.querySelector('[data-slot="settings-nav-mobile"]')!
-    expect(sectionIds(pills)).toEqual(PROJECT_SECTIONS)
+    expect(sectionIds(pills)).toEqual(NAV_PROJECT_SECTIONS)
     const up = pills.querySelector('[data-slot="settings-all-pill"]')
     expect(up?.getAttribute('href')).toBe('/settings/global')
     expect(up?.textContent).toBe('‹ General settings')
@@ -716,11 +722,13 @@ describe('the settings shell', () => {
   it('/settings is the project registry as an index — one card per visible section', () => {
     renderAt('/settings')
     const index = document.querySelector('[data-slot="settings-index"]')!
-    expect(sectionIds(index)).toEqual(PROJECT_SECTIONS)
+    expect(sectionIds(index)).toEqual(NAV_PROJECT_SECTIONS)
     // Scope-aware links (step 3.2): the flat `to` picks up the active project's prefix.
-    expect(index.querySelector('[data-section="bookmarklets"]')?.getAttribute('href')).toBe(
-      '/p/boot/settings/bookmarklets',
+    expect(index.querySelector('[data-section="tracker"]')?.getAttribute('href')).toBe(
+      '/p/boot/settings/tracker',
     )
+    // Nested sections are not cards of their own — their host carries them.
+    expect(index.querySelector('[data-section="bookmarklets"]')).toBeNull()
     // The old cross-link paragraph is gone — the breadcrumb and the nav are the way up.
     expect(document.querySelector('[data-slot="settings-global-link"]')).toBeNull()
   })

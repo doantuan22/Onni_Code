@@ -45,6 +45,22 @@ const TrackerSection = lazyRoute(() => import('./tracker-section').then((m) => (
 const ProjectSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.ProjectSecretsSection })))
 const WorkspaceSecretsSection = lazyRoute(() => import('./secrets-section').then((m) => ({ default: m.WorkspaceSecretsSection })))
 
+/** A host section followed by the sections nested into it (they keep their own URLs too). */
+function withNested(...parts: ComponentType[]): ComponentType {
+  return function NestedSections() {
+    return (
+      <div className="flex flex-col gap-10">
+        {parts.map((Part, index) => (
+          <Part key={index} />
+        ))}
+      </div>
+    )
+  }
+}
+const TasksWithWorktrees = withNested(TasksSection, WorktreesSection)
+const TrackerWithBookmarklets = withNested(TrackerSection, BookmarkletsSection)
+const AccountsWithPermissions = withNested(AccountsSection, AgentPermissionsSection)
+
 /**
  * The Settings section registry (R6 Step 1.3, spec §"Settings"): the ONE place a section is
  * declared. The shell renders the section nav and the routes from this list, so adding a
@@ -97,6 +113,9 @@ export interface SettingsSection {
   scope: SettingsScope
   /** Declared but not yet implemented: no nav entry, no route (the URL is honestly a 404). */
   hidden?: boolean
+  /** Still routed (old links keep working) but not listed in the nav: a host section renders it
+   *  as a sub-panel instead, so the nav stays short. */
+  nested?: boolean
   /** The column the body centres in, so the page header can start where the content starts.
    *  `form` (default) is `max-w-3xl`, `wide` is `max-w-5xl`, `full` is a layout that spans the pane. */
   measure?: 'form' | 'wide' | 'full'
@@ -115,9 +134,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'tasks',
     title: 'Tasks',
-    description: 'Development model, landing, required checks, base branch, review, live titles.',
+    description: 'Development model, landing, required checks, base branch, review, live titles — and how many finished worktrees to keep.',
     icon: ListChecksIcon,
-    component: TasksSection,
+    component: TasksWithWorktrees,
     scope: 'project',
   },
   {
@@ -134,6 +153,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'How many finished task worktrees this project keeps on disk.',
     icon: FolderGit2Icon,
     component: WorktreesSection,
+    nested: true,
     scope: 'project',
   },
   {
@@ -155,9 +175,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'tracker',
     title: 'Issue tracker',
-    description: 'Connect this project to Jira or Linear.',
+    description: 'Connect this project to Jira or Linear, and launch skills from a GitHub PR or issue.',
     icon: TicketIcon,
-    component: TrackerSection,
+    component: TrackerWithBookmarklets,
     scope: 'project',
   },
   {
@@ -174,6 +194,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'Launch skills from a GitHub PR or issue.',
     icon: BookmarkIcon,
     component: BookmarkletsSection,
+    nested: true,
     scope: 'project',
   },
   // ---- global scope (`/settings/global/…`) — the user and the machine, in mockup order -----
@@ -224,6 +245,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'What Antigravity may do without asking.',
     icon: ShieldIcon,
     component: AgentPermissionsSection,
+    nested: true,
     scope: 'global',
   },
   {
@@ -253,9 +275,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'accounts',
     title: 'Agent accounts',
-    description: 'Second logins, and the agent and models a project uses when it has chosen none.',
+    description: 'Second logins, the agent and models a project uses when it has chosen none, and what Antigravity may do without asking.',
     icon: IdCardIcon,
-    component: AccountsSection,
+    component: AccountsWithPermissions,
     scope: 'global',
     measure: 'wide',
   },
@@ -278,10 +300,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 export function visibleSettingsSections(
   scope: SettingsScope,
   capabilities?: Partial<Pick<Capabilities, 'singleProject'>>,
+  { nav = false }: { nav?: boolean } = {},
 ): SettingsSection[] {
   return SETTINGS_SECTIONS.filter(
     (section) =>
       !section.hidden &&
+      !(nav && section.nested) &&
       section.scope === scope &&
       !(capabilities?.singleProject === true && section.id === 'projects'),
   )
@@ -293,7 +317,7 @@ export function settingsSectionsByScope(
   capabilities?: Partial<Pick<Capabilities, 'singleProject'>>,
 ): Record<SettingsScope, SettingsSection[]> {
   return {
-    global: visibleSettingsSections('global', capabilities),
-    project: visibleSettingsSections('project', capabilities),
+    global: visibleSettingsSections('global', capabilities, { nav: true }),
+    project: visibleSettingsSections('project', capabilities, { nav: true }),
   }
 }

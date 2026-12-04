@@ -48,7 +48,8 @@ export function AgentPermissionsSection() {
 function AgentPermissionsForm({ config }: { config: WorkspaceConfigResponse }) {
   const { t } = useI18n()
   const queryClient = useQueryClient()
-  const current = config.agentPermissions.antigravity
+  // `?.`: an older server answers /workspace/config without `agentPermissions` (version skew).
+  const current = config.agentPermissions?.antigravity ?? 'files-only'
   const [confirming, setConfirming] = useState(false)
   const save = useMutation({
     mutationFn: (patch: { antigravity: AgentPermissionLevel; confirmBypass?: true }) => putWorkspaceConfig({ agentPermissions: patch }),

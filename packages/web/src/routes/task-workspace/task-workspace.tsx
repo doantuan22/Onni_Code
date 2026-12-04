@@ -101,6 +101,9 @@ const GraphColumn = lazyRoute(() =>
  * else. `/changes`, `/files`, `/commits`, `/graph`, `/preview` and `/terminal` render this route with `view`
  * set, which opens that view as a card and leaves every saved layout alone (§5.3).
  */
+/** Views that stay out of the tab row unless active; every other entry point still opens them. */
+const SECONDARY_STRIP_VIEWS: ReadonlySet<ViewId> = new Set<ViewId>(['commits', 'notes'])
+
 export function TaskWorkspaceRoute({ view, runId }: { view?: ViewId; runId?: string }) {
   const { id: routeId } = useParams<{ id: string }>()
   const id = runId ?? routeId
@@ -291,16 +294,21 @@ function WorkspaceView({
 
   const markedUnread = useCallback(() => onMarkedUnread(run.id), [onMarkedUnread, run.id])
 
-  const fixedViews = useMemo<readonly ViewId[]>(
-    () =>
-      taskStripViews(run, terminalAllowed).filter((view) => availableViews.includes(view)),
-    [availableViews, run, terminalAllowed],
-  )
   const fixedActive: ViewId | null = !layouts.ready
     ? null
     : layouts.layout
       ? fixedViewOf(layouts.layout)
       : 'session'
+  // Commits and Notes are reference views: they leave the tab row until you open one (from the
+  // view picker, ⌘K or a link), then stay while it is the active view. Keeps the row to the
+  // surfaces a task is actually worked from.
+  const fixedViews = useMemo<readonly ViewId[]>(
+    () =>
+      taskStripViews(run, terminalAllowed).filter(
+        (view) => availableViews.includes(view) && (!SECONDARY_STRIP_VIEWS.has(view) || view === fixedActive),
+      ),
+    [availableViews, fixedActive, run, terminalAllowed],
+  )
   const cardLayouts = useMemo(
     () => layouts.state.layouts.filter((layout) => fixedViewOf(layout) === null),
     [layouts.state.layouts],

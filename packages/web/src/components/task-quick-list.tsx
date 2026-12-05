@@ -15,8 +15,8 @@ import { ReferenceStatusProvider } from '@/components/reference-status'
 import { StatusDot } from '@/components/status-dot'
 import { toast } from '@/components/ui/toaster'
 import { UnreadMarker } from '@/components/unread-marker'
-import { deriveAttention, isNavigatorNeedsYou } from '@/lib/attention'
-import { groupNavigatorRows, type NavigatorBucket } from '@/lib/navigator-groups'
+import { deriveAttention } from '@/lib/attention'
+import { groupNavigatorRows, hideWorkerRows, type NavigatorBucket } from '@/lib/navigator-groups'
 import { shortAge } from '@/lib/format'
 import { needsYou } from '@/lib/needs-you'
 import { isReadDoneItem, isUnread } from '@/lib/read-state'
@@ -90,7 +90,7 @@ export function TaskQuickList({
 }) {
   const { t } = useI18n()
   const counts = listCounts(runs)
-  const buckets = groupNavigatorRows(groupRuns(runs, view))
+  const buckets = groupNavigatorRows(hideWorkerRows(groupRuns(runs, view), runs, currentRunId))
   // Withheld in the archived view, where `groupRuns` answers one `Archived` bucket and never
   // reads `run.pinned` — the same call the thread header makes on an archived run.
   const pinToggle = view === 'archived' ? undefined : onTogglePin
@@ -249,9 +249,9 @@ export function QuickListBuckets({
               key={node.run.id}
               row={node.run.row}
               depth={node.depth}
-              childCount={node.childCount}
+              childCount={node.run.row.subtasks ?? node.childCount}
               childrenOpen={node.childrenOpen}
-              // Chevron only when a worker is actually listed (one that failed or waits on you).
+              // Chevron only when a worker is actually listed (one that needs you, or the open one).
               onToggleChildren={node.children.length > 0 ? toggleChildren : undefined}
               currentRunId={currentRunId}
               now={now}
@@ -324,14 +324,6 @@ function nestRows(rows: readonly QuickListRow[], folds: ReadonlyMap<string, bool
   const roots = buildTaskTree<RowInput>(
     rows.map((row) => ({ id: row.run.id, dispatch: row.run.dispatch, row })),
   )
-  // Workers live in the task's graph, not here: a manager with many workers would bury the list.
-  // `childCount` was measured above and still reads "N subtasks"; only a worker that needs you
-  // (failed / waiting) stays listed so a problem is never hidden.
-  const prune = (node: TaskTreeNode<RowInput>): boolean => {
-    node.children = node.children.filter(prune)
-    return isNavigatorNeedsYou(node.run.row.run) || node.run.id === currentRunId || node.children.length > 0
-  }
-  for (const root of roots) root.children = root.children.filter(prune)
   const open = new Map<string, boolean>()
   // Returns [subtree needs eyes, subtree contains the open task].
   const decide = (node: TaskTreeNode<RowInput>): [boolean, boolean] => {

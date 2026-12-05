@@ -28,7 +28,7 @@ import { ReferenceStatusProvider } from '@/components/reference-status'
 import { QuickListBuckets, RepoBaseContext } from '@/components/task-quick-list'
 import { toast } from '@/components/ui/toaster'
 import { Link, pathnameProjectId, scopeTo, stripProjectPrefix, useProjectMatch } from '@/lib/project-router'
-import { groupNavigatorRows } from '@/lib/navigator-groups'
+import { groupNavigatorRows, hideWorkerRows } from '@/lib/navigator-groups'
 import { isNavigatorNeedsYou } from '@/lib/attention'
 import { moveProjectId, orderProjects } from '@/lib/project-order'
 import { isProjectCollapsed, readStoredCollapsed, writeStoredCollapsed } from '@/lib/sidebar-collapse'
@@ -454,7 +454,13 @@ function ProjectGroup({
     ? runs.data.filter((run) => !run.archived && isNavigatorNeedsYou(run)).length
     : 0
   const buckets = runs.data
-    ? groupNavigatorRows(capBuckets(groupRuns(filterRunsByOrigin(runs.data, origin), view), RECENT_LIMIT))
+    ? groupNavigatorRows(
+        // Workers leave before the cap, or they would spend the rows real tasks need.
+        capBuckets(
+          hideWorkerRows(groupRuns(filterRunsByOrigin(runs.data, origin), view), runs.data, active ? currentRunId : null),
+          RECENT_LIMIT,
+        ),
+      )
     : []
   // Only the rows this group actually paints: `buckets` is the capped list, so a project with
   // four hundred runs asks about the handful on screen rather than all of them.

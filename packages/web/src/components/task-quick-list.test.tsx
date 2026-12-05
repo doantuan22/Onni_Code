@@ -823,6 +823,31 @@ describe('dispatched subtasks in the quick-list', () => {
     expect(row('parent')?.querySelector('[data-slot="subtask-toggle"]')).toBeNull()
   })
 
+  it.each([
+    ['running', 'done'],
+    ['review', 'done'],
+    ['done', 'running'],
+  ] as const)('keeps workers hidden when the manager is %s and a worker is %s (different buckets)', (manager, worker) => {
+    renderList({
+      runs: [
+        run({ id: 'p', status: manager }),
+        run({ id: 'c', status: worker, dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
+      ],
+    })
+    expect(row('c')).toBeNull()
+    expect(row('p')?.querySelector('[data-slot="subtask-count"]')?.textContent).toBe('1')
+  })
+
+  it('keeps a finished worker hidden after its manager alone is archived', () => {
+    renderList({
+      runs: [
+        run({ id: 'p', status: 'done', archived: true }),
+        run({ id: 'c', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p' } }),
+      ],
+    })
+    expect(row('c')).toBeNull()
+  })
+
   it('opens the task graph when the subtask count is clicked, without opening the thread', () => {
     renderList({
       runs: [
@@ -991,6 +1016,8 @@ describe('dispatched subtasks in the quick-list', () => {
         run({ id: 'p', status: 'running' }),
         run({ id: 'c', status: 'done', dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' } }),
       ],
+      // A finished worker is listed only while it is the open task.
+      currentRunId: 'c',
       onTogglePin: vi.fn(),
     })
     expect(row('c')?.getAttribute('data-depth')).toBe('0')
@@ -1013,6 +1040,8 @@ describe('dispatched subtasks in the quick-list', () => {
           dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' },
         }),
       ],
+      // A finished worker is listed only while it is the open task.
+      currentRunId: 'rev',
       onTogglePin: vi.fn(),
     })
     const meta = row('rev')?.querySelector('[data-slot="task-row-meta"]') as HTMLElement

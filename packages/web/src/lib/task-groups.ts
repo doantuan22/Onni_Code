@@ -62,6 +62,8 @@ export type QuickListRow = {
   run: RunRecord
   /** 1-based position among queued runs, `null` unless the run is queued. */
   queuePosition: number | null
+  /** Direct subtasks across the whole list, set where the rows themselves are hidden (the sidebar). */
+  subtasks?: number
 }
 
 export interface QuickListBucket {

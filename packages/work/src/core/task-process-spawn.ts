@@ -38,8 +38,13 @@ function spawnOwned(
 ): ChildProcessWithoutNullStreams {
   if (process.platform !== 'win32' || !env.ONNI_TASK_ID) {
     // Model discovery has no task id, but still runs behind the Windows desktop.
+    // Force `detached: false` on Windows so callers cannot override `CREATE_NO_WINDOW` with `DETACHED_PROCESS`.
     if (process.platform === 'win32') assertWindowsCommandLine(file, args);
-    return nodeSpawn(file, [...args], { ...options, windowsHide: true });
+    return nodeSpawn(file, [...args], {
+      ...options,
+      ...(process.platform === 'win32' ? { detached: false } : {}),
+      windowsHide: true,
+    });
   }
 
   const cwd = options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd ?? process.cwd();

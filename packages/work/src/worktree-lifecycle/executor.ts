@@ -27,6 +27,8 @@ export interface LifecycleExecutorOptions {
   bashPath?: string;
   /** Platform seam for process-supervision fixtures; defaults to the host. */
   platform?: NodeJS.Platform;
+  /** Spawn seam for testing launch options without starting a real process. */
+  spawn?: typeof spawn;
 }
 export interface LifecycleExecutionResult {
   state: 'succeeded' | 'failed' | 'interrupted';
@@ -181,8 +183,11 @@ export async function executeLifecycleCommand(options: LifecycleExecutorOptions)
   const args = windows
     ? ['--input-type=commonjs', '-e', WINDOWS_SUPERVISOR, bash, options.command, completionMarker]
     : ['-c', 'IFS= read -r _onni_launch || exit 125; exec "$0" -c "$1"', bash, options.command];
-  const child = spawn(file, args, {
-    cwd: options.cwd, env: resolved ? withBashPath(process.env, resolved) : process.env, detached: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+  // On Windows `detached: true` sets `DETACHED_PROCESS` instead of `CREATE_NO_WINDOW`, letting
+  // child console processes open a visible terminal; Windows tree cleanup uses `taskkill /T`.
+  const spawnFn = options.spawn ?? spawn;
+  const child = spawnFn(file, args, {
+    cwd: options.cwd, env: resolved ? withBashPath(process.env, resolved) : process.env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
   });
   const closed = new Promise<void>(resolve => child.once('close', () => { childClosed = true; resolve(); }));
   child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');

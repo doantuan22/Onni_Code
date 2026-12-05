@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { executeLifecycleCommand, probeLifecycleProcess, type LifecycleExecutorOutput } from './executor.ts';
 import { fakeProgram } from '../test-fixtures/fake-program.testkit.ts';
@@ -120,5 +122,40 @@ ${fail ? 'process.exit(1);' : `if (process.platform === 'win32') {
     // C-05: on Windows `taskkill /T` can miss Git Bash's re-exec'd children; the escapee
     // keeps the stdio pipes open, so the executor (correctly) refuses to claim quiescence.
     if (process.platform !== 'win32') expect(result).toMatchObject({quiescent: true});
+  });
+
+  it('keeps windowsHide enabled and avoids detached: true on Windows so CREATE_NO_WINDOW is preserved', async () => {
+    const calls: Array<{ file: string; args: readonly string[]; options: Record<string, unknown> }> = [];
+    const fakeSpawn = ((file: string, args: readonly string[], options: Record<string, unknown>) => {
+      calls.push({ file, args, options });
+      const child = new EventEmitter() as EventEmitter & {
+        pid?: number;
+        stdin: PassThrough;
+        stdout: PassThrough;
+        stderr: PassThrough;
+      };
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      queueMicrotask(() => {
+        child.emit('exit', 0, null);
+        child.emit('close', 0, null);
+      });
+      return child;
+    }) as unknown as NonNullable<Parameters<typeof executeLifecycleCommand>[0]['spawn']>;
+
+    const result = await executeLifecycleCommand({
+      command: 'echo ok',
+      cwd,
+      bashPath: 'bash',
+      platform: 'win32',
+      spawn: fakeSpawn,
+    });
+    expect(result).toMatchObject({ state: 'succeeded', exitCode: 0 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.options).toMatchObject({
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+    });
   });
 });

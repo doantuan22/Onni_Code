@@ -17,7 +17,10 @@ using System.Text;
 
 public static class OnniTaskJobLauncher {
     const uint CREATE_SUSPENDED = 0x00000004;
+    const uint CREATE_NO_WINDOW = 0x08000000;
+    const uint STARTF_USESHOWWINDOW = 0x00000001;
     const uint STARTF_USESTDHANDLES = 0x00000100;
+    const ushort SW_HIDE = 0;
     const uint INFINITE = 0xffffffff;
     const uint WAIT_OBJECT_0 = 0;
     const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
@@ -125,11 +128,12 @@ public static class OnniTaskJobLauncher {
             }
             StartupInfo startup = new StartupInfo();
             startup.cb = (uint)Marshal.SizeOf(typeof(StartupInfo));
-            startup.dwFlags = STARTF_USESTDHANDLES;
+            startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+            startup.wShowWindow = SW_HIDE;
             startup.hStdInput = GetStdHandle(-10);
             startup.hStdOutput = GetStdHandle(-11);
             startup.hStdError = GetStdHandle(-12);
-            if (!CreateProcessW(file, commandLine, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED, IntPtr.Zero, currentDirectory, ref startup, out process)) {
+            if (!CreateProcessW(file, commandLine, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW, IntPtr.Zero, currentDirectory, ref startup, out process)) {
                 int error = Marshal.GetLastWin32Error();
                 throw new Win32Exception(error, "CreateProcessW failed (win32=" + error + ": " + new Win32Exception(error).Message + ")");
             }

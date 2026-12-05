@@ -37,9 +37,11 @@ import { discoverCursorModels } from './cursor-model-catalog.ts';
 import { discoverOpencodeModels } from './opencode-model-catalog.ts';
 import { spawnTaskProcess } from './task-process-spawn.ts';
 import { localBranchExists, worktreeChangedFilesReadOnly } from '../git-worktree.ts';
+import { fetchGithubChecks } from '../server/forge/github.ts';
 import { getDiff } from '../server/git.ts';
 import { collectChanges } from '../server/git-changes.ts';
 import { repoSyncStatus } from '../server/repo-sync.ts';
+import { processSnapshot, resetProcessSnapshot } from '../server/terminal/foreground.ts';
 
 beforeEach(() => {
   calls.exec.mockClear();
@@ -59,11 +61,23 @@ describe('background CLI commands stay hidden on Windows', () => {
     ['task branch probe', () => localBranchExists(process.cwd(), 'task')],
     ['read-only task changes', () => worktreeChangedFilesReadOnly(process.cwd(), 'HEAD')],
     ['Cursor model discovery', () => discoverCursorModels({ bin: 'cursor-test' })],
+    ['GitHub forge query', () => fetchGithubChecks(process.cwd(), [1])],
   ] as const)('%s hides every subprocess', async (_name, run) => {
     await run().catch(() => undefined);
     expect(calls.exec.mock.calls.length).toBeGreaterThan(0);
     for (const args of calls.exec.mock.calls) {
       expect((args[2] as { windowsHide?: boolean }).windowsHide).toBe(true);
+    }
+  });
+
+  it('terminal foreground scan skips ps on Windows and hides it elsewhere', async () => {
+    resetProcessSnapshot();
+    await processSnapshot();
+    if (process.platform === 'win32') {
+      expect(calls.exec).not.toHaveBeenCalled();
+    } else {
+      expect(calls.exec).toHaveBeenCalledOnce();
+      expect((calls.exec.mock.calls[0]?.[2] as { windowsHide?: boolean }).windowsHide).toBe(true);
     }
   });
 
@@ -112,6 +126,11 @@ describe('background CLI commands stay hidden on Windows', () => {
     const [file, args, options] = calls.spawn.mock.calls[0] ?? [];
     expect(file).toBe('agent-test');
     expect(args).toEqual(['models']);
-    expect(options).toEqual({ cwd: process.cwd(), env, detached: true, windowsHide: true });
+    expect(options).toEqual({
+      cwd: process.cwd(),
+      env,
+      detached: process.platform !== 'win32',
+      windowsHide: true,
+    });
   });
 });

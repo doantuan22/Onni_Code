@@ -138,10 +138,11 @@ export function resetProcessSnapshot(): void {
 }
 
 function readProcessTable(): Promise<ProcessRow[] | null> {
+  if (process.platform === 'win32') return Promise.resolve(null);
   return new Promise((resolve) => {
     // Windows has no `ps`, and a hardened container can hide the table; both land on `null`,
     // which says "unknown" rather than "nothing running".
-    execFile('ps', ['-axo', 'pid=,ppid=,command='], { maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+    execFile('ps', ['-axo', 'pid=,ppid=,command='], { maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
       resolve(error ? null : parseProcessRows(stdout));
     });
   });

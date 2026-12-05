@@ -349,6 +349,7 @@ async function gh(repoRoot: string, args: string[], timeout = 15_000): Promise<s
     cwd: repoRoot,
     timeout,
     maxBuffer: 50 * 1024 * 1024,
+    windowsHide: true,
     env: { ...ghEnv(), ...(host ? { GH_HOST: host } : {}) },
   });
   return stdout;

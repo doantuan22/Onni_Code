@@ -58,4 +58,46 @@ describe('Windows task executable resolution (2026-11-20 launch audit)', () => {
     expect(result.stderr).toContain(process.cwd());
     expect(result.stderr).not.toContain('private-prompt-marker');
   }, 15_000);
+
+  it('hides the console window of task processes launched through windows-job-spawn', async () => {
+    if (process.platform !== 'win32') return;
+    const psCode = [
+      'Add-Type -Name WinInfo -Namespace OnniTest -MemberDefinition \'[StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; } [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern void GetStartupInfoW(out STARTUPINFO lpStartupInfo); [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);\'',
+      '$si = New-Object OnniTest.WinInfo+STARTUPINFO',
+      '$si.cb = [System.Runtime.InteropServices.Marshal]::SizeOf($si)',
+      '[OnniTest.WinInfo]::GetStartupInfoW([ref]$si)',
+      '$hwnd = [OnniTest.WinInfo]::GetConsoleWindow()',
+      'Write-Output ("flags=" + $si.dwFlags + " show=" + $si.wShowWindow + " visible=" + [OnniTest.WinInfo]::IsWindowVisible($hwnd))',
+    ].join('; ');
+    const encoded = Buffer.from(psCode, 'utf16le').toString('base64');
+    const child = spawnTaskProcess('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+      cwd: tmpdir(),
+      env: { ...process.env, ONNI_TASK_ID: 'launch-audit-hide-window' },
+    });
+    const result = await output(child);
+    expect(result.code).toBe(0);
+    const match = /flags=(\d+) show=(\d+) visible=(True|False)/.exec(result.stdout);
+    expect(match).not.toBeNull();
+    expect(Number(match![1]) & 0x00000001).toBe(0x00000001); // STARTF_USESHOWWINDOW
+    expect(Number(match![2])).toBe(0); // SW_HIDE
+    expect(match![3]).toBe('False');
+  }, 15_000);
+
+  it('forces detached: false on Windows when ONNI_TASK_ID is unset so children inherit CREATE_NO_WINDOW', async () => {
+    if (process.platform !== 'win32') return;
+    const psExe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const check = [
+      'Add-Type -Name WinConsoleProbe -Namespace OnniTest -MemberDefinition \'[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);\'',
+      '$h = [OnniTest.WinConsoleProbe]::GetConsoleWindow()',
+      '$v = if ($h -ne [IntPtr]::Zero) { [OnniTest.WinConsoleProbe]::IsWindowVisible($h) } else { $false }',
+      'Write-Output ("hwnd=" + $h + " visible=" + $v)',
+    ].join('; ');
+    const inner = `const { spawnSync } = require('node:child_process'); const r = spawnSync(${JSON.stringify(psExe)}, ['-NoProfile', '-Command', ${JSON.stringify(check)}], { encoding: 'utf8' }); process.stdout.write((r.stdout || '').trim()); process.exit(r.status ?? 1);`;
+    const env = { ...process.env };
+    delete env.ONNI_TASK_ID;
+    const child = spawnTaskProcess(process.execPath, ['-e', inner], { cwd: tmpdir(), env, detached: true });
+    const result = await output(child);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('hwnd=0 visible=False');
+  }, 15_000);
 });

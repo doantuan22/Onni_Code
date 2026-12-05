@@ -8,6 +8,10 @@
 //   mock:silent          init, then no output at all                     (watchdog)
 //   mock:nostart         no output at all                                (startup watchdog)
 //   mock:badlines        noise and a cut-off line around valid frames
+//   mock:login-slow      a slow token refresh, as captured on agy 1.5.25: an ERROR result with no init,
+//                        once per ONNI_MOCK_ONCE_FILE; without that file, every time
+//   mock:login-midturn   the same after init
+//   ONNI_MOCK_SIGNED_OUT=1 makes `models` fail, as with no usable login
 //   mock:login-eof       not signed in: asks for a login on stdin; at EOF prints AGY_ERROR and exits 3
 //   mock:login-hang      not signed in: prints a sign-in prompt, then ignores stdin and hangs (watchdog)
 //   mock:grandchild      starts a long-lived grandchild (pid -> ONNI_MOCK_PID_FILE), then hangs silently
@@ -16,7 +20,7 @@
 // Only the shape is documented — `AGY_ERROR: {…}` on stderr and exit code 3 (`agy changelog`).
 
 import { spawn } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 
 const argv = process.argv.slice(2);
 
@@ -35,7 +39,10 @@ if (argv[0] === '--version') {
   process.stdout.write('1.4.12-mock\n');
   exitAfterFlush(0);
 }
-if (argv[0] === 'models') {
+if (argv[0] === 'models' && process.env.ONNI_MOCK_SIGNED_OUT === '1') {
+  await new Promise((done) => process.stderr.write('error: you are not logged into Antigravity\n', done));
+  process.exit(1);
+} else if (argv[0] === 'models') {
   process.stderr.write('Fetching available models...\n');
   process.stdout.write('mock-fast\tMock Fast\nmock-smart\tMock Smart (Thinking)\n');
   exitAfterFlush(0);
@@ -52,8 +59,23 @@ const step = (index, state, type, extra = {}) =>
   emit({ event: 'step_update', step_update: { conversation_id: conversationId, step_index: index, state, step_type: type, ...extra } });
 const usage = { input_tokens: 100, output_tokens: 20, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 120 };
 
+const slowLogin = () => {
+  process.stderr.write('Authentication required. Please sign in to continue.\nerror: authentication failed or timed out\n');
+  emit({ event: 'result', result: { status: 'ERROR', response: '', usage } });
+  process.stdout.write('', () => process.stderr.write('', () => process.exit(1)));
+};
+const firstTime = () => {
+  const file = process.env.ONNI_MOCK_ONCE_FILE;
+  if (!file) return true;
+  if (existsSync(file)) return false;
+  writeFileSync(file, 'x');
+  return true;
+};
+
 const SIGN_IN_PROMPT = 'Sign in required: open https://accounts.example.invalid/signin in a browser and paste the code here\n';
-if (prompt.includes('mock:login-eof')) {
+if (prompt.includes('mock:login-slow') && firstTime()) {
+  slowLogin();
+} else if (prompt.includes('mock:login-eof')) {
   process.stderr.write(SIGN_IN_PROMPT);
   // A real agy would block here reading the pasted code. EOF on stdin ends the wait.
   process.stdin.resume();
@@ -71,7 +93,8 @@ else {
     conversation_id: conversationId,
     init: { cwd: process.cwd(), tools: ['write_file', 'run_command'], permission_mode: 'request-review' },
   });
-  if (prompt.includes('mock:grandchild')) {
+  if (prompt.includes('mock:login-midturn')) slowLogin();
+  else if (prompt.includes('mock:grandchild')) {
     const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore' });
     if (process.env.ONNI_MOCK_PID_FILE) writeFileSync(process.env.ONNI_MOCK_PID_FILE, String(grandchild.pid));
     setInterval(() => {}, 1_000_000);

@@ -42,6 +42,7 @@ const TRANSIENT_RES = [
   /\bno response from api\b/i, // claude (9dd88886)
   /\bmodel is (?:currently )?at capacity\b/i, // codex (a1c2fcc2)
   /\bworkspace routing discovery failed\b/i, // codex remote compact (5919c71a)
+  /\bantigravity sign-in broke off mid-turn\b/i, // agy's token refresh overrunning its own limit
   /\bstream disconnected before completion\b/i, // codex
   /\bapi error:\s*(?:500|502|503|504)\b(?!\s*auth_unavailable)/i, // claude's upstream 5xx
 ] as const;

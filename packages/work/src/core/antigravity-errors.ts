@@ -84,6 +84,19 @@ export function permissionDenialHelp(level: string): string {
 }
 
 /**
+ * agy asked for a sign-in while `agy models` shows the login works. Neither wording may read as an
+ * `auth` failure, so agy's own text is left out. Only a turn that opened a conversation is worded as
+ * transient (`agent-failure-class.ts`): the engine's retry resumes it, and there is nothing to resume
+ * before that.
+ */
+export function signInBrokeOffMessage(conversationStarted: boolean): string {
+  const state = 'although `agy models` shows the login still works';
+  return conversationStarted
+    ? `antigravity sign-in broke off mid-turn ${state}`
+    : `antigravity could not start the turn: it asked for a sign-in ${state} — run the task again`;
+}
+
+/**
  * The failure text a run shows. It contains "authentication failed … not signed in" on purpose: the
  * run engine classifies a failure as `auth` by pattern (`classifyAgentFailure`), which marks the
  * run, adds the "sign in, then Continue" line and tells the cockpit the login is gone.

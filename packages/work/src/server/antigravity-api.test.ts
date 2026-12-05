@@ -29,9 +29,10 @@ describe('antigravity through the API (dry-run)', () => {
   beforeEach(() => {
     for (const key of [
       'ONNI_DRY_RUN', 'ONNI_DISPATCH', 'ONNI_REMOTE', 'ONNI_HOME', 'ONNI_ANTIGRAVITY_BIN',
-      'ONNI_ANTIGRAVITY_UNATTENDED_BYPASS',
+      'ONNI_ANTIGRAVITY_UNATTENDED_BYPASS', 'ONNI_MOCK_SIGNED_OUT',
     ]) saved[key] = process.env[key];
     delete process.env.ONNI_REMOTE;
+    delete process.env.ONNI_MOCK_SIGNED_OUT;
     delete process.env.ONNI_ANTIGRAVITY_BIN;
     delete process.env.ONNI_ANTIGRAVITY_UNATTENDED_BYPASS;
     process.env.ONNI_DRY_RUN = '1';
@@ -133,6 +134,7 @@ describe('antigravity through the API (dry-run)', () => {
 
   it('a worker that is not signed in fails as an auth failure, which the record and the run both say (synthetic login)', async () => {
     const root = await startManager();
+    process.env.ONNI_MOCK_SIGNED_OUT = '1'; // `agy models` fails too: really signed out
     const childId = await dispatch(root.id, 'mock:login-eof do the work');
     await waitFor(childId, (r) => r?.status === 'failed' && r.failureClass === 'auth');
     const child = store.getRun(childId)!;

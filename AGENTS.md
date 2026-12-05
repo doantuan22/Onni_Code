@@ -201,8 +201,9 @@ package; `desktop-check.yml` runs `cargo check` and `cargo test` on Linux and Wi
   prefix and never a pattern, so a step's `bashAllowlist` entry becomes one exact line for this backend. A
   dispatched child gets the fixed worker commands plus discovered repository verification commands.
   The `allow-rules` level is **experimental**. Those rules gate shell commands only — agy's own file and web tools
-  are not limited by them. stdin is closed at spawn so a login is never waited for; a "not signed in" turn is
-  an `auth` failure (`RunRecord.failureClass`). Windows runs agy's commands in PowerShell: `$env:ONNI_BIN`,
+  are not limited by them. stdin is closed at spawn so a login is never waited for. A turn that asked for a sign-in is
+  "not signed in", an `auth` failure (`RunRecord.failureClass`), only when `agy models` fails too; with a
+  working login it is started once more if no conversation had opened, else it is `transient`. Windows runs agy's commands in PowerShell: `$env:ONNI_BIN`,
   not `$ONNI_BIN`.
 
 ## Changing a mechanism that already works

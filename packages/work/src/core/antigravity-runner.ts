@@ -30,8 +30,8 @@ import { hasTerminated, isSignalTerminationExit, prependSystemPrompt } from './a
 import { buildChildEnv } from './agent-env.ts';
 import { spawnTaskProcess } from './task-process-spawn.ts';
 import { antigravityLaunch, resolveAntigravityExecutable } from './antigravity-bin.ts';
-import { probeAntigravityVersion } from './antigravity-cli.ts';
-import { AGY_ERROR_EXIT_CODE, isHeadlessPermissionDenial, needsSignIn, parseAgyError, permissionDenialHelp, signInMessage } from './antigravity-errors.ts';
+import { probeAntigravityModels, probeAntigravityVersion } from './antigravity-cli.ts';
+import { AGY_ERROR_EXIT_CODE, isHeadlessPermissionDenial, needsSignIn, parseAgyError, permissionDenialHelp, signInBrokeOffMessage, signInMessage } from './antigravity-errors.ts';
 import { antigravityPermissionArgs, discoverVerifyCommands } from './antigravity-permissions.ts';
 import { createAntigravityState, foldAntigravityFrame } from './antigravity-ui-mapper.ts';
 import { armInactivityDeadline, inactivityTimeoutMessage } from './inactivity-deadline.ts';
@@ -249,11 +249,107 @@ export class AntigravityRunner implements AgentRunner {
     this.lastSession?.interrupt();
   }
 
+  /**
+   * One turn, started a second time when agy gave up signing in before it opened a conversation
+   * although the login works (its keyring read has a 10 s limit a slow token refresh overruns).
+   * The same argv runs again: there is no conversation to resume, so a Continue would lose the task.
+   * Until agy's `init` frame the first attempt's events are held, so a retried failure reaches
+   * neither the transcript nor the provider's signed-out latch.
+   */
   startSession(
     spec: AgentRunSpec,
     onEvent?: (event: AgentEvent) => void,
     opts: SessionOptions = {},
   ): AgentSession {
+    let held: Array<() => void> | undefined = [];
+    const relay = (deliver: () => void): void => {
+      if (held) held.push(deliver);
+      else deliver();
+    };
+    const release = (): void => {
+      const queued = held ?? [];
+      held = undefined;
+      for (const deliver of queued) deliver();
+    };
+    const onUiEvent = opts.onUiEvent;
+    const first = this.startAttempt(
+      spec,
+      (event) => relay(() => onEvent?.(event)),
+      {
+        ...opts,
+        ...(onUiEvent
+          ? {
+              onUiEvent: (event) =>
+                relay(() => {
+                  try {
+                    onUiEvent(event);
+                  } catch {
+                    /* v2 mapping is best-effort; v1 consumers stay unaffected */
+                  }
+                }),
+            }
+          : {}),
+      },
+      release,
+    );
+
+    let current = first.session;
+    let stopped = false;
+    let finished = false;
+    const result = (async (): Promise<AgentRunResult> => {
+      const settled = await first.session.result.then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+      if (!stopped && held && first.loginWorks()) {
+        held = undefined;
+        onEvent?.({
+          type: 'note',
+          message: 'antigravity gave up signing in before the turn started, but `agy models` shows the login works — starting the turn once more',
+        });
+        current = this.startAttempt(spec, onEvent, opts).session;
+        return current.result;
+      }
+      release();
+      if (!settled.ok) throw settled.error;
+      return settled.value;
+    })().finally(() => {
+      finished = true;
+    });
+
+    const session: AgentSession = {
+      result,
+      get pid() {
+        return current.pid;
+      },
+      sendMessage: (content) => current.sendMessage(content),
+      end() {
+        stopped = true;
+        current.end();
+      },
+      interrupt() {
+        stopped = true;
+        current.interrupt();
+      },
+      hardStop() {
+        stopped = true;
+        current.hardStop?.();
+      },
+      get open() {
+        // Between the two attempts the turn is still running; a stop closes it at once.
+        return !stopped && !finished && (current.open || held !== undefined);
+      },
+    };
+    this.lastSession = session;
+    return session;
+  }
+
+  private startAttempt(
+    spec: AgentRunSpec,
+    onEvent: ((event: AgentEvent) => void) | undefined,
+    opts: SessionOptions,
+    onInit?: () => void,
+  ): { session: AgentSession; loginWorks: () => boolean } {
     const level = spec.permissionLevel ?? 'files-only';
     const args = buildAntigravityArgs({
       userPrompt: spec.userPrompt,
@@ -315,8 +411,15 @@ export class AntigravityRunner implements AgentRunner {
     const noiseLines: string[] = [];
     /** Everything agy said outside the stream — what "needs a sign-in" is read from. */
     const saidOutside = (): string => `${stderrChunks.text()}${String.fromCharCode(10)}${noiseLines.join(String.fromCharCode(10))}`;
-    /** The watchdog's reason, or a sign-in message when agy was in fact waiting for a login. */
-    const stalled = (generic: string): string => (needsSignIn(saidOutside()) ? signInMessage(saidOutside().trim().split(String.fromCharCode(10)).filter(Boolean).at(-1) ?? '') : generic);
+    let initSeen = false;
+    let loginWorks = false;
+    /** What to say when agy asked for a sign-in: "not signed in" only if `agy models` fails too. */
+    const signInFailure = async (detail: string): Promise<string> => {
+      const check = await probeAntigravityModels({ bin, env, fresh: true });
+      if (!check.ok) return signInMessage(detail);
+      loginWorks = true;
+      return signInBrokeOffMessage(initSeen);
+    };
     let mapped = createAntigravityState({ ...(spec.model ? { model: spec.model } : {}), level });
 
     const emit = (event: AgentEvent) => {
@@ -337,7 +440,7 @@ export class AntigravityRunner implements AgentRunner {
 
     // The startup watchdog: nothing at all from agy after spawn. Cleared by the first stdout byte.
     const startup = setTimeout(() => {
-      watchdogReason = stalled(`antigravity produced no output within ${Math.round(this.startupMs / 1000)}s of starting and was killed — agy is known to hang upstream when stdout is not a terminal; Continue tries again`);
+      watchdogReason = `antigravity produced no output within ${Math.round(this.startupMs / 1000)}s of starting and was killed — agy is known to hang upstream when stdout is not a terminal; Continue tries again`;
       terminatedByOnni = true;
       stop();
     }, this.startupMs);
@@ -347,7 +450,7 @@ export class AntigravityRunner implements AgentRunner {
     // that timer does not apply to a running turn, so agy keeps a bound of its own.
     const limitMs = spec.timeoutMs && spec.timeoutMs > 0 ? spec.timeoutMs : this.silenceMs;
     const deadline = armInactivityDeadline(limitMs, () => {
-      watchdogReason = stalled(inactivityTimeoutMessage('antigravity', limitMs, deadline.expiredBy));
+      watchdogReason = inactivityTimeoutMessage('antigravity', limitMs, deadline.expiredBy);
       terminatedByOnni = true;
       stop();
     });
@@ -379,6 +482,10 @@ export class AntigravityRunner implements AgentRunner {
             // noise, or a cut-off line: skipped, never fatal (a few are kept to explain a failure)
             if (noiseLines.length < 20) noiseLines.push(line.slice(0, 300));
             continue;
+          }
+          if (!initSeen && typeof parsed === 'object' && parsed !== null && (parsed as { event?: unknown }).event === 'init') {
+            initSeen = true;
+            onInit?.();
           }
           const folded = foldAntigravityFrame(parsed, mapped);
           mapped = folded.state;
@@ -417,6 +524,8 @@ export class AntigravityRunner implements AgentRunner {
       if (spawnFailed) throw spawnFailed;
 
       if (watchdogReason) {
+        // A watchdog may have killed an agy that was in fact waiting for a login.
+        if (needsSignIn(saidOutside())) watchdogReason = await signInFailure(saidOutside().trim().split(String.fromCharCode(10)).filter(Boolean).at(-1) ?? '');
         onEvent?.({ type: 'error', message: watchdogReason });
         onEvent?.({ type: 'done' });
         return { text, toolCalls, tokensUsed, sessionId };
@@ -449,7 +558,7 @@ export class AntigravityRunner implements AgentRunner {
         const lastLine = stderr.split(String.fromCharCode(10)).filter(Boolean).at(-1) ?? '';
         const detail = stderr ? ` — ${(structured?.text ?? stderr.split(String.fromCharCode(10)).slice(-3).join(' | ')).slice(0, 400)}` : '';
         const message = needsSignIn(saidOutside())
-          ? signInMessage(structured?.text ?? lastLine)
+          ? await signInFailure(structured?.text ?? lastLine)
           : isHeadlessPermissionDenial(stderr)
           ? `antigravity ${permissionDenialHelp(level)}`
           : `antigravity exited with code ${exitCode}${exitCode === AGY_ERROR_EXIT_CODE ? ' (the turn ended on an agent or model error)' : ''}${detail}`;
@@ -463,7 +572,7 @@ export class AntigravityRunner implements AgentRunner {
       if (!resultSeen) {
         const stderr = stderrChunks.text().trim();
         const message = needsSignIn(saidOutside())
-          ? signInMessage(stderr.split(String.fromCharCode(10)).filter(Boolean).at(-1) ?? '')
+          ? await signInFailure(stderr.split(String.fromCharCode(10)).filter(Boolean).at(-1) ?? '')
           : `antigravity exited without a result${stderr ? ` — ${stderr.split(String.fromCharCode(10)).slice(-2).join(' | ')}` : ''}`;
         onEvent?.({ type: 'error', message });
         throw new Error(message);
@@ -510,7 +619,6 @@ export class AntigravityRunner implements AgentRunner {
       },
     };
 
-    this.lastSession = session;
-    return session;
+    return { session, loginWorks: () => loginWorks };
   }
 }

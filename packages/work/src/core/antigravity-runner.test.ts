@@ -161,10 +161,52 @@ function alive(pid: number): boolean {
   }
 }
 
+const SIGNED_OUT = { env: { ONNI_MOCK_SIGNED_OUT: '1' } };
+
+describe('agy asks for a sign-in while the login works', () => {
+  const errorsOf = (events: AgentEvent[]) => events.filter((e) => e.type === 'error') as { message: string }[];
+
+  it('before the conversation opens, the turn is started once more and the first failure is not reported', async () => {
+    const argsFile = join(dir, 'args.ndjson');
+    const env = { ONNI_MOCK_ONCE_FILE: join(dir, 'once'), ONNI_MOCK_ARGS_FILE: argsFile };
+    const { events, ui, result, error } = await runTurn('mock:login-slow', { env, sessionId: 'minted-by-onni' }, { startupMs: 30_000, silenceMs: 30_000 });
+    expect(error).toBeUndefined();
+    expect(result?.text).toContain('dry-run completed');
+    expect(errorsOf(events)).toEqual([]);
+    expect(events.filter((e) => e.type === 'turn-end')).toHaveLength(1);
+    expect(ui.filter((e) => e.type === 'turn.completed')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'note' && e.message.includes('starting the turn once more'))).toBe(true);
+    const turns = readFileSync(argsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]).filter((a) => a[0] === '-p');
+    expect(turns).toHaveLength(2);
+    expect(turns[1]).toEqual(turns[0]);
+    expect(liveAntigravityChildren()).toBe(0);
+  }, 30_000);
+
+  it('a second failure is reported, neither as signed out nor as something to resume', async () => {
+    const { events, error } = await runTurn('mock:login-slow', {}, { startupMs: 30_000, silenceMs: 30_000 });
+    expect(error).toContain('login still works');
+    expect(error).not.toContain('not signed in');
+    expect(classifyAgentFailure(error)).toBe('other');
+    expect(errorsOf(events).filter((e) => e.message === error)).toHaveLength(1);
+  }, 30_000);
+
+  it('mid-turn, it is a transient failure and the turn is not started again', async () => {
+    const { events, error } = await runTurn('mock:login-midturn', {}, { startupMs: 30_000, silenceMs: 30_000 });
+    expect(classifyAgentFailure(error)).toBe('transient');
+    expect(events.some((e) => e.type === 'note' && e.message.includes('once more'))).toBe(false);
+  }, 30_000);
+
+  it('with `agy models` failing too, it is an auth failure', async () => {
+    const { error } = await runTurn('mock:login-slow', SIGNED_OUT, { startupMs: 30_000, silenceMs: 30_000 });
+    expect(error).toContain('not signed in');
+    expect(classifyAgentFailure(error)).toBe('auth');
+  }, 30_000);
+});
+
 describe('not signed in (synthetic scenarios: the real wording was never captured)', () => {
   it('never waits on a login: stdin is closed at spawn, so a login read ends at once', async () => {
     const started = Date.now();
-    const { error, events } = await runTurn('mock:login-eof', {}, { startupMs: 30_000, silenceMs: 30_000 });
+    const { error, events } = await runTurn('mock:login-eof', SIGNED_OUT, { startupMs: 30_000, silenceMs: 30_000 });
     expect(Date.now() - started).toBeLessThan(15_000); // no watchdog was needed
     expect(error).toContain('not signed in');
     expect(error).toContain('run `agy` once');
@@ -173,12 +215,12 @@ describe('not signed in (synthetic scenarios: the real wording was never capture
   }, 30_000);
 
   it('the failure is classified as auth, so the run says "sign in, then Continue" and the digest can count it', async () => {
-    const { error } = await runTurn('mock:login-eof', {}, { startupMs: 30_000, silenceMs: 30_000 });
+    const { error } = await runTurn('mock:login-eof', SIGNED_OUT, { startupMs: 30_000, silenceMs: 30_000 });
     expect(classifyAgentFailure(error)).toBe('auth');
   }, 30_000);
 
   it('an agy that prints a login prompt and then ignores stdin is killed by the watchdog, and reported as a sign-in', async () => {
-    const { events, error } = await runTurn('mock:login-hang', {}, { startupMs: 500, silenceMs: 30_000 });
+    const { events, error } = await runTurn('mock:login-hang', SIGNED_OUT, { startupMs: 500, silenceMs: 30_000 });
     expect(error).toBeUndefined(); // a watchdog kill reports through an error event, like the other timeouts
     const failure = events.find((e) => e.type === 'error') as { message: string } | undefined;
     expect(failure?.message).toContain('not signed in');

@@ -24,6 +24,7 @@ import {
   BotIcon,
   CheckCircle2Icon,
   ClockIcon,
+  CornerDownRightIcon,
   CrownIcon,
   ExternalLinkIcon,
   Loader2Icon,
@@ -52,6 +53,7 @@ import {
   type ActivityNodeSpec,
   type ActivityState,
 } from '@/lib/activity-graph'
+import { afterRoute, assignRoute, roundedPath } from '@/lib/activity-graph-routing'
 import { useI18n } from '@/lib/i18n'
 import { Link } from '@/lib/project-router'
 import { formatCost } from '@/lib/tasks-table'
@@ -95,17 +97,16 @@ function Elapsed({ startedAt, finishedAt }: { startedAt?: string; finishedAt?: s
 }
 
 /**
- * Four invisible anchors, so every edge uses the side it means: an assignment leaves the
- * manager's bottom and lands on a worker's top, and `--after` joins two siblings side to side.
- * Anonymous handles would make a return edge leave the worker's BOTTOM and enter the manager's
- * TOP, looping the whole subtree.
+ * Four invisible anchors, one per side, so the two kinds of wire never share a port: an assignment
+ * leaves the parent's bottom and enters the worker's left; an ordering wire leaves the right and
+ * enters the top.
  */
 const handles = (
   <>
     <Handle id="assign-out" type="source" position={Position.Bottom} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
-    <Handle id="assign-in" type="target" position={Position.Top} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
+    <Handle id="assign-in" type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
     <Handle id="after-out" type="source" position={Position.Right} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
-    <Handle id="after-in" type="target" position={Position.Left} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
+    <Handle id="after-in" type="target" position={Position.Top} className="!size-1 !border-0 !bg-transparent" isConnectable={false} />
   </>
 )
 
@@ -164,6 +165,12 @@ const ActivityCard = memo(function ActivityCard({ data }: NodeProps<Node<CardDat
         <Elapsed startedAt={spec.startedAt} finishedAt={spec.finishedAt} />
         {spec.costUsd !== undefined && spec.costUsd > 0 ? <span className="tabular-nums">{formatCost(spec.costUsd)}</span> : null}
         {spec.tokens ? <span className="tabular-nums">{Intl.NumberFormat('en', { notation: 'compact' }).format(spec.tokens)} tok</span> : null}
+        {spec.after ? (
+          <span data-slot="activity-after" title={spec.after.join('\n')} className="ml-auto inline-flex shrink-0 items-center gap-1">
+            <CornerDownRightIcon className="size-3" aria-hidden="true" />
+            {t('After {count}', { count: spec.after.length })}
+          </span>
+        ) : null}
       </div>
     </div>
   )
@@ -171,152 +178,130 @@ const ActivityCard = memo(function ActivityCard({ data }: NodeProps<Node<CardDat
 
 const nodeTypes = { activity: ActivityCard }
 
-type ActivityEdgeData = { kind: 'assign' | 'after'; fan: number; bus: number; gutter: number; multiRow: boolean }
+type ActivityEdgeData = {
+  kind: 'assign' | 'after'
+  /** Generation of the target, which picks its trunk lane. */
+  depth: number
+  /** Set while this wire is the one to follow (flowing or focused); otherwise the trunk is neutral. */
+  trunkTone?: string
+}
 
 const EDGE_HANDLES = {
   assign: { sourceHandle: 'assign-out', targetHandle: 'assign-in' },
   after: { sourceHandle: 'after-out', targetHandle: 'after-in' },
 } as const
 
-/** An orthogonal path through `points` with rounded corners of at most `radius`. */
-function roundedPath(points: Array<[number, number]>, radius = 9): string {
-  const clean = points.filter((point, index) => {
-    const previous = points[index - 1]
-    return index === 0 || point[0] !== previous![0] || point[1] !== previous![1]
-  })
-  const first = clean[0]
-  if (!first) return ''
-  let d = `M ${first[0]},${first[1]}`
-  for (let i = 1; i < clean.length - 1; i++) {
-    const [px, py] = clean[i - 1]!
-    const [cx, cy] = clean[i]!
-    const [nx, ny] = clean[i + 1]!
-    const inLength = Math.hypot(cx - px, cy - py)
-    const outLength = Math.hypot(nx - cx, ny - cy)
-    const r = Math.min(radius, inLength / 2, outLength / 2)
-    const ax = cx + ((px - cx) / inLength) * r
-    const ay = cy + ((py - cy) / inLength) * r
-    const bx = cx + ((nx - cx) / outLength) * r
-    const by = cy + ((ny - cy) / outLength) * r
-    d += ` L ${ax},${ay} Q ${cx},${cy} ${bx},${by}`
-  }
-  const last = clean[clean.length - 1]!
-  return `${d} L ${last[0]},${last[1]}`
-}
+/** Opaque on purpose: wires sharing a trunk must paint as one line, and translucency would stack. */
+const TRUNK_NEUTRAL = 'color-mix(in srgb, var(--muted-foreground) 42%, var(--background))'
 
 /**
- * Route one edge. Siblings fan out across the manager's bottom edge by `fan`, so every pair has
- * its own rail and no two strokes paint the same trunk; each then steps onto its own `bus` line
- * before turning toward the worker. When a group wraps onto several rows, the turn happens in the
- * `gutter` left of the target column and the trunk runs beside the cards instead of through them,
- * with a short hook into each card's top edge. A return edge reuses its assignment's geometry, so
- * the corridor never carries a second, looping line.
+ * One wire, routed by `lib/activity-graph-routing.ts`. An assignment is drawn in two pieces: the
+ * shared bus and trunk, and the stub that is this worker's own — the stub alone is coloured, dashed,
+ * arrowed and hoverable.
  */
-function routeActivityEdge(kind: ActivityEdgeData['kind'], sx: number, sy: number, tx: number, ty: number, fan: number, bus: number, gutter: number, multiRow: boolean): string {
-  if (kind === 'after') {
-    if (Math.abs(sy - ty) < 2) return `M ${sx},${sy} L ${tx},${ty}`
-    const mx = Math.round((sx + tx) / 2)
-    return roundedPath([[sx, sy], [mx, sy], [mx, ty], [tx, ty]])
-  }
-  const rail = sx + fan
-  if (multiRow) return roundedPath([[rail, sy], [rail, sy + bus], [gutter, sy + bus], [gutter, ty - 14], [tx, ty - 14], [tx, ty]])
-  return roundedPath([[rail, sy], [rail, sy + bus], [tx, sy + bus], [tx, ty]])
-}
-
 const ActivityEdge = memo(function ActivityEdge({ id, sourceX, sourceY, targetX, targetY, markerStart, markerEnd, style, data }: EdgeProps) {
-  const { kind = 'assign', fan = 0, bus = 30, gutter = 0, multiRow = false } = (data ?? {}) as Partial<ActivityEdgeData>
+  const { kind = 'assign', depth = 1, trunkTone } = (data ?? {}) as Partial<ActivityEdgeData>
+  const route = kind === 'assign' ? assignRoute(sourceX, sourceY, targetX, targetY, depth) : null
   return (
-    <BaseEdge
-      id={id}
-      path={routeActivityEdge(kind, sourceX, sourceY, targetX, targetY, fan, bus, gutter, multiRow)}
-      markerStart={markerStart}
-      markerEnd={markerEnd}
-      style={style}
-      interactionWidth={16}
-    />
+    <>
+      {route ? (
+        <path
+          data-slot="activity-trunk"
+          d={roundedPath(route.trunk)}
+          fill="none"
+          stroke={trunkTone ?? TRUNK_NEUTRAL}
+          strokeWidth={trunkTone ? 2 : 1.5}
+          pointerEvents="none"
+        />
+      ) : null}
+      <BaseEdge
+        id={id}
+        path={roundedPath(route ? route.stub : afterRoute(sourceX, sourceY, targetX, targetY))}
+        markerStart={markerStart}
+        markerEnd={markerEnd}
+        style={style}
+        interactionWidth={16}
+      />
+    </>
   )
 })
 
 const edgeTypes = { activity: ActivityEdge }
 
 /**
- * Edges drawn from the run's edge specs, with two decisions made here rather than in the model:
+ * Edges drawn from the run's edge specs, with three decisions made here rather than in the model:
  *
- *  - **A report rides its assignment.** The model keeps assign and report as separate edges
- *    because they mean different things, but two strokes over one corridor read as clutter. They
- *    are folded into one line per pair: violet into the worker while it works, then the worker's
- *    own tone (success, danger, muted) with the arrow at the manager's end once the result is in.
- *  - **Siblings get their own lane** around the manager, ordered by the worker's x, so a fan
- *    reads left to right and no two edges stack on the same trunk.
+ *  - **A report rides its assignment.** One wire per pair: violet into the worker while it works,
+ *    then the worker's own tone with the arrow pointing back once the result is in.
+ *  - **Ordering wires are asked for.** The card says "After N"; the wire itself appears only for the
+ *    hovered or selected task, because all of them at once is what made the map unreadable.
+ *  - **What to follow is on top.** A flowing or focused wire lights its whole route and paints above
+ *    the neutral ones.
  */
-function activityEdges(graph: ActivityGraph, focusId: string | null): Edge[] {
-  const xOf = new Map(graph.nodes.map((node) => [node.id, node.position.x] as const))
-  const yOf = new Map(graph.nodes.map((node) => [node.id, node.position.y] as const))
+function activityEdges(graph: ActivityGraph, selectedId: string | null, hoveredId: string | null): Edge[] {
   const stateOf = new Map(graph.nodes.map((node) => [node.id, node.state] as const))
+  const parentOf = new Map(graph.edges.filter((e) => e.kind === 'assign').map((e) => [e.target, e.source] as const))
+  const depthOf = (id: string): number => {
+    const seen = new Set<string>()
+    let depth = 0
+    for (let at = parentOf.get(id); at !== undefined && !seen.has(at); at = parentOf.get(at)) {
+      seen.add(at)
+      depth += 1
+    }
+    return depth
+  }
   const returned = new Map<string, boolean>()
   for (const edge of graph.edges) {
     if (edge.kind === 'report') returned.set(edge.source, (returned.get(edge.source) ?? false) || edge.active)
   }
-
-  // One lane per TARGET COLUMN, not per sibling: an unwrapped group fans left to right, and a
-  // wrapped one keeps every row on the same rail, so ten rows of workers share four trunks.
-  const lanes = new Map<string, Pick<ActivityEdgeData, 'fan' | 'bus' | 'gutter' | 'multiRow'>>()
-  const groups = new Map<string, ActivityEdgeSpec[]>()
-  for (const edge of graph.edges) {
-    if (edge.kind !== 'assign') continue
-    groups.set(edge.source, [...(groups.get(edge.source) ?? []), edge])
-  }
-  for (const list of groups.values()) {
-    const sorted = [...list].sort((a, b) => (xOf.get(a.target) ?? 0) - (xOf.get(b.target) ?? 0) || a.id.localeCompare(b.id))
-    const columns = [...new Set(sorted.map((edge) => xOf.get(edge.target) ?? 0))].sort((a, b) => a - b)
-    const multiRow = new Set(sorted.map((edge) => yOf.get(edge.target) ?? 0)).size > 1
-    for (const edge of sorted) {
-      const column = Math.max(0, columns.indexOf(xOf.get(edge.target) ?? 0))
-      lanes.set(edge.id, {
-        fan: Math.round((column - (columns.length - 1) / 2) * 14),
-        bus: 22 + column * 9,
-        gutter: (xOf.get(edge.target) ?? 0) - 14,
-        multiRow,
-      })
-    }
-  }
+  const focusId = hoveredId ?? selectedId
 
   return graph.edges.flatMap((spec) => {
     if (spec.kind === 'report') return []
-    const answered = spec.kind === 'assign' ? returned.has(spec.target) : false
+    const ordering = spec.kind === 'after'
+    const touches = focusId === spec.source || focusId === spec.target
+    if (ordering && !touches) return []
+    const answered = !ordering && returned.has(spec.target)
     const workerState = stateOf.get(spec.target)
-    const tone = !answered
-      ? spec.kind === 'after' ? 'var(--muted-foreground)' : 'var(--primary)'
-      : workerState === 'failed' || workerState === 'blocked'
-        ? 'var(--danger)'
-        : workerState === 'cancelled'
-          ? 'var(--muted-foreground)'
-          : 'var(--success)'
+    const tone = ordering
+      ? 'var(--foreground)'
+      : !answered
+        ? 'var(--primary)'
+        : workerState === 'failed' || workerState === 'blocked'
+          ? 'var(--danger)'
+          : workerState === 'cancelled'
+            ? 'var(--muted-foreground)'
+            : 'var(--success)'
     const flowing = answered ? (returned.get(spec.target) ?? false) : spec.active
-    const dimmed = focusId !== null && focusId !== spec.source && focusId !== spec.target
-    const opacity = dimmed ? 0.12 : flowing ? 1 : answered || spec.kind === 'after' ? 0.6 : 0.48
-    const lane = lanes.get(spec.id) ?? { fan: 0, bus: 30, gutter: (xOf.get(spec.target) ?? 0) - 14, multiRow: false }
+    // Focus on a worker follows its route; focus on the manager is every route, so none stands out.
+    const followed = !ordering && focusId === spec.target
+    const dimmed = selectedId !== null && selectedId !== spec.source && selectedId !== spec.target && !followed
     return [
       {
         id: spec.id,
         source: spec.source,
         target: spec.target,
         type: 'activity',
-        ...EDGE_HANDLES[spec.kind === 'after' ? 'after' : 'assign'],
+        zIndex: ordering || followed ? 3 : flowing ? (answered ? 1 : 2) : 0,
+        ...EDGE_HANDLES[ordering ? 'after' : 'assign'],
         className: cn('activity-edge', flowing && (answered ? 'activity-edge-return' : 'activity-edge-flow')),
-        data: { kind: spec.kind === 'after' ? 'after' : 'assign', ...lane } satisfies ActivityEdgeData,
+        data: {
+          kind: ordering ? 'after' : 'assign',
+          depth: depthOf(spec.target),
+          ...(followed || flowing ? { trunkTone: tone } : {}),
+        } satisfies ActivityEdgeData,
         style: {
           stroke: tone,
           // Width lives in a custom property so :hover can thicken it: an inline strokeWidth
           // beat the stylesheet rule and the hover never showed. The unit must be in the value,
           // or the hover's calc(number + px) is invalid and the stroke falls back to 1px.
-          '--edge-w': `${flowing ? 2 : 1.5}px`,
-          opacity,
-          strokeDasharray: answered ? '5 5' : spec.kind === 'after' ? '2 5' : undefined,
+          '--edge-w': `${flowing || followed ? 2 : 1.5}px`,
+          opacity: dimmed ? 0.2 : 1,
+          strokeDasharray: answered ? '4 3' : ordering ? '2 5' : undefined,
         } as CSSProperties,
         ...(answered
-          ? { markerStart: { type: MarkerType.ArrowClosed, color: tone, width: 12, height: 12 } }
-          : { markerEnd: { type: MarkerType.ArrowClosed, color: tone, width: 14, height: 14 } }),
+          ? { markerStart: { type: MarkerType.ArrowClosed, color: tone, width: 11, height: 11 } }
+          : { markerEnd: { type: MarkerType.ArrowClosed, color: tone, width: 12, height: 12 } }),
       },
     ]
   })
@@ -381,7 +366,8 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
   )
   const expand = useMemo(() => () => setCollapse(false), [])
   const nodes = useStableNodes(graph.nodes, expand)
-  const edges = useMemo(() => activityEdges(graph, selectedId), [graph, selectedId])
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const edges = useMemo(() => activityEdges(graph, selectedId, hoveredId), [graph, selectedId, hoveredId])
   const selected = graph.nodes.find((n) => n.id === selectedId && n.kind === 'agent')
   const selectedRun = (runs.data ?? []).find((r) => r.id === selectedId)
 
@@ -409,6 +395,8 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
         elementsSelectable
         onNodeClick={(_, n) => setSelectedId(n.id)}
         onPaneClick={() => setSelectedId(null)}
+        onNodeMouseEnter={(_, n) => setHoveredId(n.id)}
+        onNodeMouseLeave={() => setHoveredId(null)}
         // A user pan/zoom carries a DOM event; our own fitView does not.
         onMoveStart={(event) => {
           if (event) userMoved.current = true

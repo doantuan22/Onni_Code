@@ -281,6 +281,7 @@ export const viTasks: Record<string, string> = {
   'Fit': 'Vừa khung',
   'Show all workers': 'Hiện mọi worker',
   'Group finished': 'Gộp worker đã xong',
+  'After {count}': 'Sau {count} task',
   'Agent details': 'Chi tiết agent',
   'Group by': 'Nhóm theo',
   'Group tasks by': 'Nhóm nhiệm vụ theo',

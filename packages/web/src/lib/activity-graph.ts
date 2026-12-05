@@ -23,6 +23,8 @@ export interface ActivityNodeSpec {
   finishedAt?: string
   costUsd?: number
   tokens?: number
+  /** Titles of the tasks it was ordered to run after (shown on the card; the wire only on hover). */
+  after?: string[]
   /** For a collapsed group: how many finished workers it stands for. */
   count?: number
   position: { x: number; y: number }
@@ -174,9 +176,11 @@ export function buildActivityGraph(
     const list = levels.get(depth)!
     for (let start = 0; start < list.length; start += MAX_COLUMNS) {
       const row = list.slice(start, start + MAX_COLUMNS)
-      const rowWidth = row.length * NODE_WIDTH + (row.length - 1) * GAP_X
+      // A short row is centred by WHOLE columns: every card stays on one grid, so the gutters line up
+      // from row to row and a column's trunk never runs into a card (`activity-graph-routing.ts`).
+      const first = Math.floor((widest - row.length) / 2)
       row.forEach((node, i) => {
-        nodes.push({ ...node, position: { x: (totalWidth - rowWidth) / 2 + i * (NODE_WIDTH + GAP_X), y } })
+        nodes.push({ ...node, position: { x: (first + i) * (NODE_WIDTH + GAP_X), y } })
       })
       y += NODE_HEIGHT + GAP_Y
     }
@@ -201,6 +205,11 @@ export function buildActivityGraph(
   }
   if (folded.length > 0) {
     edges.push({ id: 'assign:group:done', source: rootId, target: 'group:done', kind: 'assign', active: false })
+  }
+  const titles = new Map(nodes.map((n) => [n.id, n.title]))
+  for (const node of nodes) {
+    const after = edges.filter((e) => e.kind === 'after' && e.target === node.id).map((e) => titles.get(e.source)!)
+    if (after.length > 0) node.after = after
   }
   return { nodes, edges, hiddenDone: folded.length }
 }

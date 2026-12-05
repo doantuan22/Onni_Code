@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentEvent, AgentRunner, AgentRunResult, AgentRunSpec, AgentSession, SessionOptions } from '../core/agent-runner.ts';
+import { agentHomePaths } from '../paths.ts';
 import { createMeetingService } from './service.ts';
 import { MeetingStore } from './store.ts';
 
@@ -35,6 +36,7 @@ describe('MeetingService', () => {
     const store = new MeetingStore(root);
     const service = createMeetingService({
       store,
+      agentHomes: agentHomePaths({ HOME: join(root, '..', 'home') }),
       id: () => 'service_meeting',
       now: () => '2026-11-27T00:00:00.000Z',
       createRunner: () => new FakeRunner(),
@@ -92,6 +94,44 @@ describe('MeetingService', () => {
     expect(listEvents).toContain('deleted');
     removeMeetingListener();
     removeListListener();
+    await service.dispose();
+  });
+});
+
+describe('MeetingService removal', () => {
+  it('erases the meeting folder and its agent transcripts, leaving other sessions alone', async () => {
+    const base = tempDir();
+    const root = join(base, 'meeting-data');
+    const homes = agentHomePaths({ HOME: join(base, 'home') });
+    const store = new MeetingStore(root);
+    const service = createMeetingService({ store, agentHomes: homes, id: () => 'doomed_meeting', resolveProject: async () => null });
+    await service.create({ title: 'Secret', participants: [{ id: 'claude', displayName: 'Claude', runner: 'claude' }] });
+    const sessionId = '11111111-2222-3333-4444-555555555555';
+    await store.saveSessions('doomed_meeting', { claude: { sessionId, lastSeenSeq: 0, costBaselineUsd: 0 } });
+    const file = (path: string): string => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, 'x'); return path; };
+    const encoded = store.workspaceDir('doomed_meeting').replace(/[^A-Za-z0-9]/g, '-');
+    const doomed = [
+      file(join(homes.claude, 'projects', encoded, 'replaced-session.jsonl')),
+      file(join(homes.claude, 'session-env', sessionId, 'env')),
+      file(join(homes.codex, 'sessions', '2026', '12', '05', `rollout-now-${sessionId}.jsonl`)),
+      file(join(homes.copilot, 'session-state', sessionId, 'events.jsonl')),
+      file(join(homes.antigravity, 'antigravity-cli', 'conversations', `${sessionId}.db`)),
+      file(join(homes.antigravity, 'antigravity-cli', 'brain', sessionId, 'note.md')),
+    ];
+    const kept = [
+      file(join(homes.claude, 'projects', 'another-project', 'other.jsonl')),
+      file(join(homes.codex, 'sessions', '2026', '12', '05', 'rollout-now-99999999-other.jsonl')),
+    ];
+
+    expect(await service.remove('doomed_meeting')).toBe(true);
+
+    expect(doomed.filter(existsSync)).toEqual([]);
+    expect(kept.filter(existsSync)).toEqual(kept);
+    expect(existsSync(join(root, 'doomed_meeting'))).toBe(false);
+    expect(readFileSync(join(root, 'index.json'), 'utf8')).not.toContain('Secret');
+    await expect(store.saveSessions('doomed_meeting', {})).rejects.toThrow('deleted');
+    expect(existsSync(join(root, 'doomed_meeting'))).toBe(false);
+    expect(await service.remove('doomed_meeting')).toBe(false);
     await service.dispose();
   });
 });

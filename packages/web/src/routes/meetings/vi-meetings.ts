@@ -78,4 +78,10 @@ export const viMeetings: Readonly<Record<string, string>> = {
   'Save decision': 'Lưu quyết định',
   'You': 'Bạn',
   'To: {names}': 'Gửi: {names}',
+  'Delete meeting': 'Xoá cuộc họp',
+  'Delete the meeting “{title}”?': 'Xoá cuộc họp “{title}”?',
+  'Messages, decisions, notes, the summary, workspace files and agent session transcripts are permanently deleted. This cannot be undone.': 'Tin nhắn, quyết định, ghi chú, bản tóm tắt, tệp trong workspace và lịch sử phiên của agent sẽ bị xoá vĩnh viễn. Không thể hoàn tác.',
+  'Delete permanently': 'Xoá vĩnh viễn',
+  'Meeting deleted': 'Đã xoá cuộc họp',
+  'Could not delete the meeting': 'Không thể xoá cuộc họp',
 }

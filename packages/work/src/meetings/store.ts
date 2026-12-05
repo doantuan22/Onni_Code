@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import {
   meetingDecisionSchema,
   meetingMessageSchema,
@@ -28,6 +28,7 @@ export class MeetingStore {
   readonly root: string;
   private readonly writes = new Map<string, Promise<unknown>>();
   private readonly fileWrites = new Map<string, Promise<unknown>>();
+  private readonly removed = new Set<string>();
 
   constructor(root = meetingsDir()) {
     this.root = root;
@@ -36,6 +37,12 @@ export class MeetingStore {
   directory(id: string): string {
     if (!safeMeetingId(id)) throw new Error('Invalid meeting id');
     return join(this.root, id);
+  }
+
+  /** A write that lands after deletion would recreate the folder, so every writer asks here. */
+  private writableDirectory(id: string): string {
+    if (this.removed.has(id)) throw new Error('Meeting was deleted');
+    return this.directory(id);
   }
 
   workspaceDir(id: string): string {
@@ -66,7 +73,7 @@ export class MeetingStore {
 
   async saveMeeting(meeting: Meeting): Promise<void> {
     const value = meetingSchema.parse(meeting);
-    const dir = this.directory(value.id);
+    const dir = this.writableDirectory(value.id);
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     await this.atomicJson(join(dir, 'meeting.json'), value);
     await this.rebuildIndex();
@@ -96,7 +103,7 @@ export class MeetingStore {
 
   async appendMessage(id: string, input: Omit<MeetingMessage, 'seq'> & { seq?: number }): Promise<MeetingMessage> {
     return this.serial(id, async () => {
-      const dir = this.directory(id);
+      const dir = this.writableDirectory(id);
       await fs.mkdir(dir, { recursive: true, mode: 0o700 });
       const previous = await this.getMessages(id);
       const message = meetingMessageSchema.parse({ ...input, seq: (previous.at(-1)?.seq ?? -1) + 1 });
@@ -118,7 +125,7 @@ export class MeetingStore {
   }
 
   async saveDecisions(id: string, decisions: MeetingDecision[]): Promise<void> {
-    await this.atomicJson(join(this.directory(id), 'decisions.json'), z.array(meetingDecisionSchema).parse(decisions));
+    await this.atomicJson(join(this.writableDirectory(id), 'decisions.json'), z.array(meetingDecisionSchema).parse(decisions));
   }
 
   async getSessions(id: string): Promise<MeetingSessions> {
@@ -131,11 +138,11 @@ export class MeetingStore {
   }
 
   async saveSessions(id: string, sessions: MeetingSessions): Promise<void> {
-    await this.atomicJson(join(this.directory(id), 'sessions.json'), sessionsSchema.parse(sessions));
+    await this.atomicJson(join(this.writableDirectory(id), 'sessions.json'), sessionsSchema.parse(sessions));
   }
 
   async writeSummary(id: string, markdown: string): Promise<string> {
-    const path = join(this.workspaceDir(id), 'summary.md');
+    const path = join(this.writableDirectory(id), 'workspace', 'summary.md');
     await this.serialFile(path, async () => {
       await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
       assertOnniHomeWriteIsSandboxed(path);
@@ -158,7 +165,16 @@ export class MeetingStore {
     const dir = this.directory(id);
     const existing = await fs.stat(dir).catch(() => null);
     if (!existing) return false;
-    await fs.rm(dir, { recursive: true, force: true });
+    this.removed.add(id);
+    try {
+      const pending = [...this.fileWrites].filter(([path]) => path.startsWith(dir + sep)).map(([, write]) => write);
+      await Promise.allSettled([this.writes.get(id), ...pending]);
+      // Windows keeps a just-exited agent's cwd locked for a moment.
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch (error) {
+      this.removed.delete(id);
+      throw error;
+    }
     await this.rebuildIndex();
     return true;
   }

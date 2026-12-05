@@ -20,10 +20,12 @@ import {
   type PatchMeetingBody,
   type PostMeetingMessageBody,
 } from '@onni/contract';
+import type { AgentHomePaths } from '../agent-config/catalog.ts';
 import { isAbsolutePath } from '../paths.ts';
 import type { AgentRunner } from '../core/agent-runner.ts';
 import type { MeetingService, MeetingProjectResolver } from './types.ts';
 import { MeetingOrchestrator } from './orchestrator.ts';
+import { purgeAgentSessions } from './purge.ts';
 import { safeMeetingId, MeetingStore } from './store.ts';
 
 type RunnerFactory = (backend: MeetingParticipant['runner']) => AgentRunner;
@@ -34,6 +36,8 @@ export interface CreateMeetingServiceOptions {
   now?: () => string;
   id?: () => string;
   store?: MeetingStore;
+  /** Where the agent CLIs keep transcripts; defaults to this host's. */
+  agentHomes?: AgentHomePaths;
 }
 
 const promptOnlyBackends = new Set<MeetingParticipant['runner']>(['codex', 'cursor', 'cline', 'opencode', 'antigravity']);
@@ -44,6 +48,7 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
   const makeId = options.id ?? randomUUID;
   const listeners = new Map<string, Set<(event: MeetingEvent) => void>>();
   const listListeners = new Set<(event: MeetingsTopicEvent) => void>();
+  const removing = new Set<string>();
   let initialized: Promise<void> | undefined;
   const emit = (meetingId: string, event: MeetingEvent): void => {
     for (const listener of listeners.get(meetingId) ?? []) listener(event);
@@ -69,7 +74,7 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
     const event: MeetingsTopicEvent = { type, meetingId };
     for (const listener of listListeners) listener(event);
   };
-  const find = async (id: string): Promise<Meeting | null> => safeMeetingId(id) ? store.getMeeting(id) : null;
+  const find = async (id: string): Promise<Meeting | null> => safeMeetingId(id) && !removing.has(id) ? store.getMeeting(id) : null;
   const resolveProjects = async (inputs: MeetingProjectInput[] = []): Promise<Meeting['projects']> => {
     const projects: Meeting['projects'] = [];
     for (const raw of inputs) {
@@ -146,8 +151,18 @@ export function createMeetingService(options: CreateMeetingServiceOptions): Meet
       if (!safeMeetingId(id)) return false;
       const current = await find(id);
       if (!current) return false;
-      await orchestrator.forget(id);
-      await store.remove(id);
+      removing.add(id);
+      try {
+        await orchestrator.forget(id);
+        // Transcripts first: if one cannot be erased the meeting stays listed and deletion can be retried.
+        await purgeAgentSessions(store.workspaceDir(id), await store.getSessions(id), options.agentHomes);
+        await store.remove(id);
+      } catch (error) {
+        orchestrator.register(await store.getMeeting(id) ?? current);
+        throw error;
+      } finally {
+        removing.delete(id);
+      }
       listeners.delete(id);
       publishList('deleted', id);
       return true;

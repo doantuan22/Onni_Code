@@ -40,6 +40,8 @@ export const postMeetingMessage = (id: string, body: PostMeetingMessageBody): Pr
   request(`/${encodeURIComponent(id)}/messages`, json(body))
 export const patchMeeting = (id: string, body: PatchMeetingBody): Promise<Meeting> =>
   request(`/${encodeURIComponent(id)}`, { ...json(body), method: 'PATCH' })
+export const deleteMeeting = (id: string): Promise<{ ok: true }> =>
+  request(`/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const controlMeeting = (id: string, body: MeetingControlBody): Promise<Meeting> =>
   request(`/${encodeURIComponent(id)}/control`, json(body))
 export const decideMeeting = (id: string, body: MeetingDecisionBody) =>

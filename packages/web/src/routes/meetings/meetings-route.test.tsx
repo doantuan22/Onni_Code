@@ -190,3 +190,16 @@ describe('Meetings audit regressions', () => {
     expect(screen.getByRole('button', { name: 'Back to meetings' })).toBeTruthy()
   })
 })
+
+describe('Deleting a meeting', () => {
+  it('deletes only after confirmation and returns to the list', async () => {
+    vi.mocked(api.deleteMeeting).mockResolvedValue({ ok: true })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete meeting' }))
+    const confirm = await screen.findByRole('alertdialog')
+    expect(api.deleteMeeting).not.toHaveBeenCalled()
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete permanently' }))
+    await waitFor(() => expect(api.deleteMeeting).toHaveBeenCalledWith('room'))
+    expect(await screen.findByText('No meetings yet')).toBeTruthy()
+  })
+})

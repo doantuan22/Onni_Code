@@ -5,8 +5,8 @@
  * the line from the table is the off switch.
  */
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { assistEnabled } from './assist.ts';
-import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS } from './prompt-budget.ts';
+import { assistEnabled, exchangeEnabled } from './assist.ts';
+import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS, MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS } from './prompt-budget.ts';
 
 export interface TaskCommand {
   name: string;
@@ -17,11 +17,15 @@ export interface TaskCommand {
   brief?: string;
   /** One-line description for the brief when `brief` is not a full usage line. */
   oneLine: string;
-  /** Briefed only while the opt-in `ONNI_MANAGER_ASSIST=1` is on; help always lists it. */
-  optIn?: 'assist';
+  /** The syntax-only form of the compact manager brief; commands without one are left to `--help`. */
+  compact?: string;
+  /** Briefed only while its channel is on (`ONNI_EXCHANGE`, `ONNI_MANAGER_ASSIST`); help always lists it. */
+  optIn?: 'assist' | 'exchange';
+  /** Replaces `brief` while `ONNI_MANAGER_ASSIST=1` also lets a command be asked for. */
+  assistBrief?: string;
 }
 
-const CREATE_USAGE = `onni task create "<objective>" [--title "…"] [--kind implement|review] [--review-of <branch|run>]
+const CREATE_USAGE = `onni task create "<objective>" [--title "…"] [--kind implement|review|investigate] [--review-of <branch|run>]
                   [--scope "…"] [--budget <usd>] [--success "…"] [--evidence "…"] [--tools A,B]
                   [--backend ${RUNNER_IDS.join('|')}] [--model <model>] [--retry-limit <0-3>] [--after "<title or id of an earlier order>" …]
                   [--part <tree plan part id>]`;
@@ -36,8 +40,9 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     name: 'create',
     role: 'manager',
     usage: CREATE_USAGE,
-    brief: 'onni task create "<objective>" --backend <worker backend> [--model <model>] [--after "<earlier order title>"] --scope "<files or dirs it may touch>" --success "<how it knows it is done>" [--title "…"] [--budget <usd>] [--evidence "<what it must show>"] [--kind implement|review] [--review-of <branch or run id>]',
+    brief: 'onni task create "<objective>" --backend <worker backend> [--model <model>] [--after "<earlier order title>"] --scope "<files or dirs it may touch>" --success "<how it knows it is done>" [--title "…"] [--budget <usd>] [--evidence "<what it must show>"] [--kind implement|review|investigate] [--review-of <branch or run id>]',
     oneLine: 'hand one independent part to a worker',
+    compact: 'create "<objective>" --backend <b> [--model <m>] --scope "<paths>" --success "<done when>" --evidence "<what to show>" [--title "…"] [--after "<order title>"] [--part <id>] [--kind investigate | --kind review --review-of <branch>]',
   },
   {
     name: 'ask',
@@ -45,31 +50,36 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task ask "<question>" [--option "<label>" …] [--timeout <minutes>]   ask the user without stopping your turn',
     brief: 'onni task ask "<question>" [--option "<label>" …] [--timeout <minutes>]   ask the user a decision you cannot make; keep working on other workers while you wait, one question open per task',
     oneLine: 'ask the user a question without stopping your turn',
+    compact: 'ask "<question>" [--option "…"] [--timeout <minutes>]',
   },
   {
     name: 'ask-manager',
     role: 'worker',
-    optIn: 'assist',
-    usage: `onni task ask-manager "<question>" [--run "<command>"] [--wait <seconds>]   ask your manager, or have it run a command you cannot
+    optIn: 'exchange',
+    usage: `onni task ask-manager "<text>" [--kind question|objection|proposal] [--blocking] [--evidence "…"]…
+                  [--option "<id>: <title>"]… [--recommend <id>] [--run "<command>"] [--wait <seconds>]
   onni task ask-manager --check <request id> [--wait <seconds>]   wait again for an open request`,
-    brief: 'onni task ask-manager "<question>" [--run "<command>"] [--wait <seconds>]   ask your MANAGER (not the user) to settle a question inside your order, or to run a command you cannot; it prints the answer or the command output. Keep working on what does not depend on it. onni task ask-manager --check <id> waits again. Push, merge, delete and credentials are not for the manager to approve: end the turn with ONNI:ASK',
-    oneLine: 'ask your manager a question or to run a command',
+    brief: 'onni task ask-manager "<text>" [--kind objection --evidence "…"] [--kind proposal --option "a: <title>" --option "b: <title>" --recommend a] [--blocking]   raise a question (default), an objection or a proposal with your MANAGER (not the user); onni task ask-manager --check <id> waits for the answer',
+    assistBrief: 'onni task ask-manager "<text>" [--kind objection --evidence "…"] [--kind proposal --option "a: <title>" --option "b: <title>" --recommend a] [--blocking] [--run "<command>"]   raise a question (default), an objection or a proposal with your MANAGER (not the user), or have it run a command you cannot; onni task ask-manager --check <id> waits for the answer',
+    oneLine: 'ask, object or propose to your manager',
   },
   {
     name: 'requests',
     role: 'manager',
-    optIn: 'assist',
-    usage: 'onni task requests                    open questions and command requests from your workers',
-    brief: 'onni task requests   open worker questions and command requests (also in your inbox)',
-    oneLine: 'list open worker questions and command requests',
+    optIn: 'exchange',
+    usage: 'onni task requests                    open questions, objections, proposals and command requests from your workers',
+    brief: 'onni task requests   what your workers raised and you have not answered (also in your inbox)',
+    oneLine: 'list what workers raised and await an answer',
+    compact: 'requests',
   },
   {
     name: 'answer',
     role: 'manager',
-    optIn: 'assist',
-    usage: 'onni task answer <request id> "<answer>" [--decline]   answer or decline a worker request',
-    brief: 'onni task answer <request id> "<answer>" [--decline]   settle a worker question; never answers a worker ONNI:ASK',
-    oneLine: 'answer or decline a worker request',
+    optIn: 'exchange',
+    usage: 'onni task answer <request id> "<answer>" [--option <id>] [--decline]   answer, choose or decline what a worker raised',
+    brief: 'onni task answer <request id> "<answer>" [--option <id>] [--decline]   --option picks a proposal; never answers a worker ONNI:ASK',
+    oneLine: 'answer or decline what a worker raised',
+    compact: 'answer <request id> "<answer>" [--option <id>] [--decline]',
   },
   {
     name: 'approve',
@@ -78,6 +88,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task approve <request id>      run the command a worker asked for, in its worktree',
     brief: 'onni task approve <request id>   run the command recorded in a worker request, in its worktree (5 min); read it first',
     oneLine: "run a worker's requested command in its worktree",
+    compact: 'approve <request id>   (runs the recorded command; read it first)',
   },
   {
     name: 'report',
@@ -104,6 +115,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
   onni task merge --abort              abandon a merge left in progress`,
     brief: 'onni task merge <run id or branch>   merge one worker branch into yours (needs "Full quyền manager")',
     oneLine: 'merge a worker branch, or the base branch, into your own',
+    compact: 'merge <worker> | merge --to-base | merge --abort',
   },
   {
     name: 'list',
@@ -111,6 +123,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task list                       the tree this task belongs to, with status and cost',
     brief: 'onni task list   the tree this task belongs to, with status and cost',
     oneLine: 'see the tree this task belongs to, with status and cost',
+    compact: 'list | peek [<worker>]   (do not poll: reports arrive)',
   },
   {
     name: 'budget',
@@ -127,6 +140,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
   onni task roster remove <backend[:model]>       remove a worker from future dispatches`,
     brief: 'onni task roster | roster add <backend[:model]> [--role ...] [--tier ...] [--kinds ...] [--concurrent N] | roster remove <backend[:model]>   manage the live worker roster',
     oneLine: 'show or change the live worker roster',
+    compact: 'roster | roster add <backend[:model]> | roster remove <backend[:model]>',
   },
   {
     name: 'peek',
@@ -141,6 +155,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task message <worker id> "<text>"   send a direction to a live or queued worker; does not answer its Guard/ask',
     brief: 'onni task message <worker> "<text>"   direct a live or queued worker; this does not answer its Guard/ask',
     oneLine: 'send a direction to a worker without answering its Guard/ask',
+    compact: 'message <worker> "<direction>" | cancel <worker> | redirect <worker> "<instruction>" [--backend <b>]',
   },
   {
     name: 'cancel',
@@ -162,13 +177,15 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task verify <worker id> [--only "<command>"]… [--baseline]   run checks in a SETTLED worker\'s worktree; --baseline compares failures to the base (heuristic)',
     brief: 'onni task verify <worker id> [--only "<command>" …] [--baseline]   run checks in a settled worker\'s tree; --baseline shows new failures vs base (heuristic); 3 runs, ~5 min',
     oneLine: "have onni run the repository's checks in a settled worker's worktree",
+    compact: 'verify <worker> [--baseline]',
   },
   {
     name: 'decide',
     role: 'manager',
-    usage: 'onni task decide <worker id> accept|leave-out --note "<what you checked>" [--manual]   record your verdict on a settled worker; accept needs a passing verify at its head, or --manual',
-    brief: 'onni task decide <worker> accept|leave-out --note "<what you checked>" [--manual]   your verdict per settled worker; ONNI:DONE waits for one each',
+    usage: 'onni task decide <worker id> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"]… [--manual]   record your verdict on a settled worker; accept needs a passing verify at its head, or --manual, and a --criterion per success criterion',
+    brief: 'onni task decide <worker> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"] [--manual]   your verdict per settled worker; ONNI:DONE waits for one each',
     oneLine: 'record accept or leave-out for a settled worker',
+    compact: 'decide <worker> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"] [--manual]',
   },
   {
     name: 'conflicts',
@@ -176,6 +193,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task conflicts [<worker id>]   ADVISORY: show shared changed files, files outside a path-like scope and trial-merge results; never blocks a merge',
     brief: 'onni task conflicts [<worker id>]   advisory, never blocks: files workers share, files outside path-like scopes, and trial-merge results. Run it before merging and when workers run side by side',
     oneLine: 'see which files workers share and whether a merge would conflict',
+    compact: 'conflicts | budget | memory add "<lesson>"',
   },
   {
     name: 'memory',
@@ -192,6 +210,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
   onni task plan update --part <id> --status planned|assigned|done|dropped [--run <id8>]   mark one part`,
     brief: 'onni task plan show | plan set --json @file | plan update --part <id> --status planned|assigned|done|dropped   keep the plan current; create --part <id> marks that part assigned',
     oneLine: 'write, show or update the plan for this task tree',
+    compact: 'plan set --json @file | plan update --part <id> --status done|dropped',
   },
   {
     name: 'tree',
@@ -211,11 +230,16 @@ export function taskUsage(commands: readonly TaskCommand[] = TASK_COMMANDS): str
   return commands.map((command) => `  ${command.usage}`).join('\n');
 }
 
+function briefed(command: TaskCommand): boolean {
+  if (!command.optIn) return true;
+  return assistEnabled() || (command.optIn === 'exchange' && exchangeEnabled());
+}
+
 /** Brief lines for one role, in table order. */
 export function briefCommands(role: 'manager' | 'worker', commands: readonly TaskCommand[] = TASK_COMMANDS): string {
   return commands
-    .filter((command) => (command.role === role || command.role === 'both') && command.brief && (!command.optIn || assistEnabled()))
-    .map((command) => `  ${command.brief}`)
+    .filter((command) => (command.role === role || command.role === 'both') && command.brief && briefed(command))
+    .map((command) => `  ${assistEnabled() ? command.assistBrief ?? command.brief : command.brief}`)
     .join('\n');
 }
 
@@ -236,9 +260,18 @@ export function clampLines(text: string, maxChars: number): string {
   return kept.join('\n');
 }
 
+/** Syntax lines for the compact manager brief; `merge` is listed only when the user granted it. */
+export function compactManagerCommands(options: { fullAccess: boolean }, commands: readonly TaskCommand[] = TASK_COMMANDS): string {
+  return commands
+    .filter((command) => command.role !== 'worker' && command.compact && briefed(command) && (command.name !== 'merge' || options.fullAccess))
+    .map((command) => `  ${command.compact}`)
+    .join('\n');
+}
+
 /** The manager's command block, capped by its own budget (§3). */
 export function managerCommandsBlock(): string {
-  return clampLines(briefCommands('manager'), MANAGER_COMMANDS_MAX_CHARS + (assistEnabled() ? MANAGER_ASSIST_COMMANDS_EXTRA_CHARS : 0));
+  const extra = (exchangeEnabled() || assistEnabled() ? MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS : 0) + (assistEnabled() ? MANAGER_ASSIST_COMMANDS_EXTRA_CHARS : 0);
+  return clampLines(briefCommands('manager'), MANAGER_COMMANDS_MAX_CHARS + extra);
 }
 
 /** The worker's command block, capped by its own budget (§3). */

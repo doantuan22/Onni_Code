@@ -9,14 +9,14 @@
  * The CLI contract below is the ONLY place an agent is told the `onni task` commands, so it
  * restates the flags of `dispatchInputSchema` and `dispatchReportSchema` key for key.
  */
-import { DISPATCH_MAX_IN_FLIGHT, type DispatchIntent, type DispatchKind } from '@onni/contract';
+import { DISPATCH_MAX_IN_FLIGHT, type DispatchIntent, type OrderKind } from '@onni/contract';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
 
 export const DISPATCH_PROMPT = `Dispatching tasks. onni can run other onni tasks for you, each in its own git worktree forked off YOUR branch as you last committed it, each reporting back into this session when it settles. Use it for work that is genuinely INDEPENDENT of what you are doing — several unrelated fixes, a review of a branch by a fresh pair of eyes, a wide read-only investigation, work on disjoint parts of the repository — and NOT for one tightly coupled change: splitting coupled work across tasks makes it slower, more expensive and inconsistent, and the evidence on that is clear. When in doubt, do it yourself.
 
 To dispatch, run (from your shell) — always through the cockpit's own binary, node "$ONNI_BIN", because a onni on your PATH may be an older install without this command; every "onni task …" below means node "$ONNI_BIN" task …:
 
-  onni task create "<objective>" [--title "…"] [--kind implement|review] [--review-of <branch or run id>] [--scope "<files or dirs it may touch>"] [--budget <usd>] [--success "<how it knows it is done>"] [--evidence "<what it must show>"] [--tools Read,Edit,Bash] [--runner ${RUNNER_IDS.join('|')}] [--model <model>]
+  onni task create "<objective>" [--title "…"] [--kind implement|review|investigate] [--review-of <branch or run id>] [--scope "<files or dirs it may touch>"] [--budget <usd>] [--success "<how it knows it is done>"] [--evidence "<what it must show>"] [--tools Read,Edit,Bash] [--runner ${RUNNER_IDS.join('|')}] [--model <model>]
 
 - The objective is the WHOLE assignment: the child sees it, its task order, and the shared tree directory (below) — nothing else you know. State the goal, the context it needs, and what finished means.
 - Give every sibling a DISJOINT scope. Two tasks editing the same file is the one failure this design cannot recover from.
@@ -43,6 +43,9 @@ The Guard. Before anything irreversible, financial, or outside the scope you wer
 
 export const REVIEW_PROMPT = `Your KIND is review. You did not write the work you were given — you judge it. Read the diff of every branch or run named in your order's "Review of" line (git diff <fork point>..<branch>; the task's report.md and notes.md in the tree directory tell you what it claimed). Run the repository's tests and checks against that branch yourself and read the output. Judge the work against a checklist you try to FALSIFY: does the diff do what the order asked, does every claim in the report match the diff and the test output, does anything touch files outside the stated scope, is anything untested or destructive. Then report with --verdict: approve when the work does what its order asked and the evidence holds; changes with the exact findings (file and line) when it is close; reject when it is wrong or unsafe. You edit nothing on the reviewed branch and commit nothing of your own beyond your notes — a reviewer that fixes the code is no longer a reviewer. The verdict is required.`;
 
+/** The addendum for a read-only order. */
+export const INVESTIGATE_PROMPT = `Your KIND is investigate: find out and report; change nothing and commit nothing. Read the code and run whatever read-only commands settle the question. Report each finding with its evidence (file and line, or the command and what it printed), and say plainly what you could not establish. A done report without evidence is refused.`;
+
 /** The prompt part one task runs under: the dispatch instructions, plus the review addendum. */
 /**
  * What an ordinary task (no tree, no Dispatch toggle) is told: the capability exists, the full
@@ -51,8 +54,9 @@ export const REVIEW_PROMPT = `Your KIND is review. You did not write the work yo
  */
 export const DISPATCH_POINTER = `Dispatching. onni can run other onni tasks as parallel subtasks, but only when the user asks you to split or delegate work — never on your own initiative. If asked, run node "$ONNI_BIN" task --help first for the commands and rules, plan the parts, then create them.`;
 
-export function composeDispatchPrompt(kind: DispatchKind | undefined, intent?: DispatchIntent): string {
-  const base = kind === 'review' ? `${DISPATCH_PROMPT}\n\n${REVIEW_PROMPT}` : DISPATCH_PROMPT;
+export function composeDispatchPrompt(kind: OrderKind | undefined, intent?: DispatchIntent): string {
+  const addendum = kind === 'review' ? REVIEW_PROMPT : kind === 'investigate' ? INVESTIGATE_PROMPT : undefined;
+  const base = addendum ? `${DISPATCH_PROMPT}\n\n${addendum}` : DISPATCH_PROMPT;
   return intent ? `${base}\n\n${dispatchIntentPrompt(intent)}` : base;
 }
 

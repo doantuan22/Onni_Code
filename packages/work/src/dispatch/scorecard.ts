@@ -81,7 +81,8 @@ export function buildWorkerScorecard(
 
   const samples: RunSample[] = [];
   for (const run of runs) {
-    if (!run.dispatch?.parentRunId || !SETTLED_STATUSES.has(run.status)) continue;
+    // An investigation is not the work the scorecard rates.
+    if (!run.dispatch?.parentRunId || run.dispatch.investigate || !SETTLED_STATUSES.has(run.status)) continue;
     const workerKey = getWorkerKey(run);
     if (!workerKey) continue;
     const timestamp = parseTimestamp(run.finishedAt) ?? parseTimestamp(run.createdAt);

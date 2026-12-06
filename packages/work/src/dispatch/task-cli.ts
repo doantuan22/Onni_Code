@@ -156,6 +156,14 @@ function workerIdentity(raw: string): Pick<RosterWorker, 'runner'> & { model?: s
   return { runner: parsed.data, ...(model ? { model } : {}) };
 }
 
+/** `--criterion "2=met: ran the route test"`. */
+function parseCriterion(entry: string): { n: number; state: string; how?: string } {
+  const match = /^\s*(\d+)\s*=\s*(met|not-met|unchecked)\s*(?::\s*([\s\S]*))?$/.exec(entry);
+  if (!match) throw new Error(`--criterion must be "<n>=met|not-met|unchecked: <how>", got "${entry}"`);
+  const how = match[3]?.trim();
+  return { n: Number(match[1]), state: match[2]!, ...(how ? { how: how.slice(0, 300) } : {}) };
+}
+
 export async function runTaskCommand(
   args: string[],
   env: TaskCliEnv = process.env,
@@ -263,22 +271,54 @@ export async function runTaskCommand(
         const { values, positionals } = parseArgs({
           args: rest,
           allowPositionals: true,
-          options: { run: { type: 'string' }, wait: { type: 'string' }, check: { type: 'string' } },
+          options: {
+            run: { type: 'string' },
+            wait: { type: 'string' },
+            check: { type: 'string' },
+            kind: { type: 'string' },
+            blocking: { type: 'boolean' },
+            evidence: { type: 'string', multiple: true },
+            option: { type: 'string', multiple: true },
+            recommend: { type: 'string' },
+          },
         });
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running worker can ask its manager');
-        const wait = number(values.wait, 'wait') ?? 60;
+        const kind = values.kind?.trim();
+        if (kind && kind !== 'question' && kind !== 'objection' && kind !== 'proposal') throw new Error('--kind must be question, objection or proposal');
+        const options = values.option?.map((entry) => {
+          const cut = entry.indexOf(':');
+          const id = entry.slice(0, cut).trim();
+          const title = entry.slice(cut + 1).trim();
+          if (cut < 0 || !id || !title) throw new Error(`--option must be "<id>: <title>", got "${entry}"`);
+          return { id, title };
+        });
+        // Raising an objection or a proposal that blocks nothing must not stall the worker.
+        const aside = (kind === 'objection' || kind === 'proposal') && !values.blocking;
+        const wait = number(values.wait, 'wait') ?? (aside && !values.check ? 0 : 60);
         if (!Number.isInteger(wait) || wait < 0 || wait > ASSIST_WAIT_MAX_SECONDS) throw new Error(`--wait must be 0-${ASSIST_WAIT_MAX_SECONDS} seconds`);
         let requestId = values.check?.trim();
         if (!requestId) {
           const text = positionals.join(' ').trim();
-          if (!text) throw new Error('usage: onni task ask-manager "<question>" [--run "<command>"] [--wait <seconds>]');
+          if (!text) throw new Error('usage: onni task ask-manager "<text>" [--kind question|objection|proposal] [--blocking] [--run "<command>"] [--wait <seconds>]');
           const made = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ text, ...(values.run?.trim() ? { command: values.run.trim() } : {}) }),
+            body: JSON.stringify({
+              text,
+              ...(values.run?.trim() ? { command: values.run.trim() } : {}),
+              ...(kind ? { kind } : {}),
+              ...(values.blocking ? { blocking: true } : {}),
+              ...(values.evidence?.length ? { evidence: values.evidence } : {}),
+              ...(options ? { options } : {}),
+              ...(values.recommend?.trim() ? { recommendation: values.recommend.trim() } : {}),
+            }),
           }, 'ask-manager refused —', { missingIsRefusal: true })) as AssistResponse;
           requestId = made.request.id;
           io.log(`asked the manager — request ${requestId}`);
+          if (wait === 0) {
+            io.log(`Keep working; the answer arrives as a message. To wait for it: onni task ask-manager --check ${requestId}`);
+            return 0;
+          }
         }
         const polled = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist/${encodeURIComponent(requestId)}?waitSeconds=${wait}`, {
           method: 'GET',
@@ -295,28 +335,31 @@ export async function runTaskCommand(
         } else {
           io.log(request.answer ?? `the manager marked the request ${request.state}`);
         }
-        return request.state === 'declined' || request.state === 'failed' ? 3 : 0;
+        return request.state === 'answered' || request.state === 'ran' ? 0 : 3;
       }
       case 'requests': {
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can list requests');
         const list = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist`, { method: 'GET' }, 'requests refused —', { missingIsRefusal: true })) as AssistListResponse;
         if (list.requests.length === 0) io.log('no open worker requests');
         for (const request of list.requests) {
-          io.log(`${request.id}  ${request.kind}  worker ${request.workerId.slice(0, 8)}  ${request.text}`);
+          io.log(`${request.id}  ${request.kind}${request.blocking ? ' (blocking)' : ''}  worker ${request.workerId.slice(0, 8)}  ${request.text}`);
           if (request.command) io.log(`    command: ${request.command}`);
+          for (const item of request.evidence ?? []) io.log(`    evidence: ${item}`);
+          for (const option of request.options ?? []) io.log(`    option ${option.id}${option.id === request.recommendation ? ' (recommended)' : ''}: ${option.title}`);
         }
         return 0;
       }
       case 'answer': {
-        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { decline: { type: 'boolean' } } });
+        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { decline: { type: 'boolean' }, option: { type: 'string' } } });
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can answer');
         const [requestId, ...words] = positionals;
         const text = words.join(' ').trim();
-        if (!requestId || (!text && !values.decline)) throw new Error('usage: onni task answer <request id> "<answer>" [--decline]');
+        const option = values.option?.trim();
+        if (!requestId || (!text && !values.decline && !option)) throw new Error('usage: onni task answer <request id> "<answer>" [--option <id>] [--decline]');
         const done = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist/${encodeURIComponent(requestId)}/answer`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...(text ? { text } : {}), ...(values.decline ? { decline: true } : {}) }),
+          body: JSON.stringify({ ...(text ? { text } : {}), ...(values.decline ? { decline: true } : {}), ...(option ? { option } : {}) }),
         }, 'answer refused —', { missingIsRefusal: true })) as AssistResponse;
         io.log(`request ${done.request.id} ${done.request.state}; the worker is told`);
         return 0;
@@ -690,13 +733,14 @@ export async function runTaskCommand(
         const { values, positionals } = parseArgs({
           args: rest,
           allowPositionals: true,
-          options: { note: { type: 'string' }, manual: { type: 'boolean' } },
+          options: { note: { type: 'string' }, manual: { type: 'boolean' }, criterion: { type: 'string', multiple: true } },
         });
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running task can decide on a worker');
         const [target, decision] = positionals.map((word) => word.trim());
         if (!target || positionals.length !== 2 || (decision !== 'accept' && decision !== 'leave-out')) {
-          throw new Error('usage: onni task decide <worker id> accept|leave-out --note "<what you checked>" [--manual]');
+          throw new Error('usage: onni task decide <worker id> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"]… [--manual]');
         }
+        const criteria = values.criterion?.map(parseCriterion);
         const note = values.note?.trim() ?? '';
         if (note.length < WORKER_DECISION_NOTE_MIN_CHARS || note.length > WORKER_DECISION_NOTE_MAX_CHARS) {
           throw new Error(`--note must be ${WORKER_DECISION_NOTE_MIN_CHARS}-${WORKER_DECISION_NOTE_MAX_CHARS} characters: say what you checked against the order`);
@@ -704,9 +748,10 @@ export async function runTaskCommand(
         const result = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/worker-decision`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ target, decision, note, ...(values.manual ? { manual: true } : {}) }),
+          body: JSON.stringify({ target, decision, note, ...(values.manual ? { manual: true } : {}), ...(criteria ? { criteria } : {}) }),
         }, 'decide refused —')) as WorkerDecisionResult;
         io.log(`${result.decision} recorded for worker ${result.targetId}${result.verified ? ` (${result.verified === 'passed' ? 'verify passed' : 'manual review'})` : ''}`);
+        if (result.advice) io.log(result.advice);
         return 0;
       }
       case 'conflicts': {
@@ -754,6 +799,8 @@ export async function runTaskCommand(
               part.worker ? `worker: ${sanitizeMemoryEntry(part.worker)}` : '',
               part.after?.length ? `after: ${part.after.map((ref) => sanitizeMemoryEntry(ref)).join(', ')}` : '',
               part.runId ? `run: ${part.runId.slice(0, 8)}` : '',
+              part.assumptions?.length ? `assumes: ${part.assumptions.map((item) => sanitizeMemoryEntry(item)).join('; ')}` : '',
+              part.risks?.length ? `risks: ${part.risks.map((item) => sanitizeMemoryEntry(item)).join('; ')}` : '',
             ].filter(Boolean).join(' · ');
             io.log(`- [${part.status}] ${sanitizeMemoryEntry(part.id)}: ${sanitizeMemoryEntry(part.title)}${flags ? ` — ${flags}` : ''}`);
           }

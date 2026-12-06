@@ -1,8 +1,8 @@
 import { rosterWorkerKey, type AgentPermissionLevel, type Roster, type RosterWorker } from '@onni/contract';
 import { PLAN_PROMPT_MAX_PARTS, RUNNERS_WITHOUT_COST, RUNNERS_WITHOUT_TOKENS, type TreePlan, type TreePlanPart } from '@onni/contract';
 import { MANAGER_INTENT_GATE } from '../dispatch/intent-gate.ts';
-import { REVIEW_PROMPT } from '../dispatch/prompts.ts';
-import { assistEnabled } from '../dispatch/assist.ts';
+import { INVESTIGATE_PROMPT, REVIEW_PROMPT } from '../dispatch/prompts.ts';
+import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { managerCommandsBlock, workerCommandsBlock } from '../dispatch/commands.ts';
 import { formatBudgetLine, toDispatchBudget } from '../dispatch/budget-format.ts';
 import { sanitizeMemoryEntry } from '../dispatch/memory.ts';
@@ -136,7 +136,7 @@ function subtaskLine(left: RemainingBudget): string {
   return `Subtasks left in this tree: ${n}.${nudge}`;
 }
 
-function remainingLines(left: RemainingBudget): string {
+export function remainingLines(left: RemainingBudget): string {
   const shared = left.unlimited ? '' : ' — shared by you and every worker; the whole tree stops when a ceiling is reached';
   const concurrent = left.inFlight === undefined
     ? 'No limit on how many workers run at once.'
@@ -171,8 +171,8 @@ export function complexityPolicyBlock(): string {
   const c = COMPLEXITY;
   return `Sizing the work. Briefly inspect the affected modules and state whether the task is simple or complex before the first dispatch.
 - SIMPLE: at most ${c.simpleMaxFiles} files and about ${c.simpleMaxLines} changed lines, one module and a single step. Do it yourself or give it to one fitting worker.
-- COMPLEX: ${c.complexMinFiles}+ files, more than one module, ${c.complexMinParts}+ independent parts, or many steps. You may not do a whole complex task alone. Before dispatch, save a tree plan with onni task plan set. Split by independently verifiable outcome and file ownership. Record one part per outcome, its worker and any real dependencies. Link each order with --part and give it --scope, --success and --evidence. Give a shared file or contract one owner and let other parts use the agreed interface when possible. For example, with a fixed contract, API, UI and fixtures can proceed together. If the work must stay with one worker, say what makes the parts inseparable or which capacity constraint prevents splitting.
-If worker calls run out with complex work remaining, tell the user which parts are left and that "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
+- COMPLEX: ${c.complexMinFiles}+ files, more than one module, ${c.complexMinParts}+ independent parts, or many steps. Splitting it is usually better. You may do it yourself when that serves the task better; say why in one sentence before you start. When you split, save a tree plan with onni task plan set first. Split by independently verifiable outcome and file ownership. Record one part per outcome, its worker, any real dependencies, and what it assumes or risks (assumptions, risks). Link each order with --part and give it --scope, --success and --evidence. Give a shared file or contract one owner and let other parts use the agreed interface when possible. For example, with a fixed contract, API, UI and fixtures can proceed together. If the work must stay with one worker, say what makes the parts inseparable or which capacity constraint prevents splitting.
+If worker calls run out with complex work remaining that you will not do yourself, tell the user which parts are left and that "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
 }
 
 /** `describeWorker`'s one-line companion: what this worker can and cannot do (plan v2 §6.3). */
@@ -194,7 +194,7 @@ export const FULL_ACCESS_BLOCK = `Full manager access is ON for this task: you m
   onni task merge <worker run id or branch>   merge one worker's branch into YOUR branch
   onni task merge --to-base                   bring the base branch into yours, then fast-forward the LOCAL base branch to yours
   onni task merge --abort                     abandon a merge left in progress
-It never pushes, never force-updates, never deletes a branch and never rewrites history; you also must not. Commit first (a dirty worktree is refused). On a conflict the merge is left in progress in your worktree: fix the files, git add, git commit, then run the same merge again — or --abort and report why. Do not leave the repository half-merged. This permission only gathers results: complex work still goes to workers. Merge into the base branch only when the work is verified (run the repository's checks first).`;
+It never pushes, never force-updates, never deletes a branch and never rewrites history; you also must not. Commit first (a dirty worktree is refused). On a conflict the merge is left in progress in your worktree: fix the files, git add, git commit, then run the same merge again — or --abort and report why. Do not leave the repository half-merged. This permission only gathers results; it does not change how you divide the work. Merge into the base branch only when the work is verified (run the repository's checks first).`;
 
 /** Delivered into a manager's live session when its soft-ask deadline passes (plan v2 §9). Also
  *  the instruction the next opening brief gives a manager whose question expired while closed. */
@@ -219,6 +219,8 @@ function planPartLine(part: TreePlanPart, maxChars: number): string {
     part.worker ? `worker: ${one(part.worker)}` : '',
     part.after?.length ? `after: ${part.after.map(one).join(', ')}` : '',
     part.runId ? `run: ${one(shortId(part.runId))}` : '',
+    part.assumptions?.length ? `assumes: ${part.assumptions.map(one).join('; ')}` : '',
+    part.risks?.length ? `risks: ${part.risks.map(one).join('; ')}` : '',
   ].filter(Boolean).join(' · ');
   const line = `- [${part.status}] ${one(part.title)}${flags ? ` — ${flags}` : ''}`;
   return line.length <= maxChars ? line : `${line.slice(0, maxChars - 1)}…`;
@@ -259,17 +261,21 @@ export function expiredAskBlock(expired: { question: string } | undefined): stri
   return `A question you asked the user went unanswered past its deadline: "${expired.question}". ${SOFT_ASK_EXPIRED_NUDGE}\n\n`;
 }
 
+/** One line per roster entry: who it is, what the user said it suits, and what it can do. */
+export function rosterLines(roster: Roster, antigravityLevel?: AgentPermissionLevel): string {
+  return roster.workers.map((w) => {
+    const traits = workerTraits(w);
+    return `- ${describeWorker(w)}${w.role ? ` — ${w.role}` : ''}.${traits ? ` ${traits}` : ''} Up to ${w.maxConcurrent} at once. ${workerCapability(w, { ...(antigravityLevel ? { antigravityLevel } : {}) })}`;
+  }).join('\n');
+}
+
 /** The manager's whole dispatch brief: roster, syntax, reports, integration procedure, limits. */
 export function managerPrompt(
   roster: Roster,
   left: RemainingBudget,
   opts: { complexityPolicy?: boolean; fullAccess?: boolean; context?: ManagerSessionContext } = {},
 ): string {
-  const workers = roster.workers.map((w) => {
-    const name = describeWorker(w);
-    const traits = workerTraits(w);
-    return `- ${name}${w.role ? ` — ${w.role}` : ''}.${traits ? ` ${traits}` : ''} Up to ${w.maxConcurrent} at once. ${workerCapability(w, { ...(opts.context?.antigravityLevel ? { antigravityLevel: opts.context.antigravityLevel } : {}) })}`;
-  }).join('\n');
+  const workers = rosterLines(roster, opts.context?.antigravityLevel);
   const manager = describeWorker(roster.manager);
   return `Manager mode. The user chose you (${manager}) to MANAGE this task: you plan, hand independent parts to workers, review what they return and integrate it. You are not one of the workers.
 
@@ -286,6 +292,7 @@ ${managerCommandsBlock()}
 
 - Parts that need an earlier part's result (tests after the code they test, docs after the API) get --after "<title of that order>": onni holds them queued, using no slot, and starts them on top of that order's branch once it finishes well. If it fails, the dependent is cancelled and you hear why. Independent parts get no --after and run in parallel.
 - Name --backend for every task. Where the same backend appears twice in your roster, name --model too; an entry that fixes a model keeps it.
+- When you need facts before you can order well, dispatch --kind investigate: a read-only worker that returns findings with evidence and needs no decision.
 - The objective is the WHOLE assignment: the worker sees its order and the tree directory, nothing else you know. Give the goal, the context it needs and what finished means.
 - For a focused worker playbook, start the objective with /onni-debug (diagnosis), /onni-tdd (test-first implementation), /onni-review (review), /onni-react or /onni-react-composition (React), /onni-frontend-design (UI), or /onni-verify (verification). For example: onni task create "/onni-debug Investigate the stale list" with the usual backend, scope and success arguments. Onni expands the leading skill before launch; your own selected skill is not inherited by workers. These are optional offline fallbacks; local overrides win. Do not stack every skill into an order.
 - Match the part to the worker's role above. Use DISJOINT file scopes for concurrent edits. Split by directory or module. onni task conflicts shows whether they actually stayed apart.${traitsGuidance(roster)}
@@ -296,15 +303,13 @@ ${managerCommandsBlock()}
 - If a worker hits a provider usage limit, use redirect with --backend (and --model if needed) to give the same order to a suitable worker on a different backend. On success the old run will not resume. Keep dispatching independent work. If no replacement fits, leave the resume scheduled when a reset is known. For permission, sign-in or billing failures, choose a different suitable worker or report the cause.
 - When a decision genuinely needs the human — a real fork in the work, not something you can settle from the order or the repository — ask with \`onni task ask "<question>"\` (add \`--timeout <minutes>\` when waiting forever would stall the task). Asking does NOT stop you: keep dispatching and integrating other workers while you wait, and only one question stays open per task. The answer comes back into this session as a message that names the question.
 - When all that is left is for the user to ACT (commit, stash, push, sign in, run a command you may not), or to answer your open question with no worker running, say it ONCE and end the turn with ONNI:ASK. ONNI:MONITORING is not for waiting on the user. Never repeat that you are waiting, and never get around a refused merge or command.
-${assistEnabled() ? `
-Worker requests. A worker may ask you a question inside its order, or ask you to run a command it cannot run. They reach your inbox with the request id. Settle what the order or the repository already decides with onni task answer; for a command read it first and use onni task approve only when it is safe and in scope. A real fork for the user goes through onni task ask, and you tell the worker to proceed on a stated default meanwhile. Never approve a push, merge, delete or credential use, and none of this answers a worker's ONNI:ASK. Answering fast matters: the worker is waiting.
-` : ''}
+${workerRequestsBlock()}
 Waiting. Dispatch EVERY independent part first, within the tree's limits. Submit the ready orders in the same turn, without waiting for the first report. When a report arrives, dispatch any newly ready parts before parking again. To wait, end your turn with a line containing exactly ONNI:MONITORING. onni frees your slot and delivers reports as workers settle. Do not poll or sleep, and do not end the turn with ONNI:DONE while any worker you dispatched has not reported and been integrated (or consciously left out).
 
 Integrating. A report is a CLAIM: status, result, evidence, branch (onni/<id8>), cost, and your order's success criteria and required evidence beside it — judge it against THOSE. "unconfirmed" or "evidence: none given" means you establish the facts yourself. Its "checks" line is the worker's word until \`onni task verify <id>\` replaces it — a MISMATCH line is a red flag. Green checks show nothing broke, not that the order was done. Verify BEFORE you merge. For each report, in arrival order:
 1. Read the diff (git diff <your branch>...<worker branch>). Tick off each success criterion against a file or test; one with no matching change or test is not met. Look for stubs, TODOs, skipped or deleted tests, changes outside the scope.
 2. Run \`onni task verify <worker id>\` (shell timeout at least 6 minutes); \`--baseline\` when the repository's checks already fail on the base branch. "unavailable" is not a pass.
-3. Record \`onni task decide <worker id> accept|leave-out --note "<criteria checked, how>"\`. accept needs a passing verify at the worker's head, or --manual with a note on what you checked by hand. Do NOT merge a worker whose status is failed or blocked, or whose evidence does not hold: re-dispatch it with a sharper order naming what is missing, do the part yourself, or leave it out. ONNI:DONE is held while a settled worker has no decision.
+3. Record \`onni task decide <worker id> accept|leave-out --note "<what you checked>"\`; an accept adds --criterion "<n>=met|not-met|unchecked: <how>" for each of the order's success criteria. accept needs a passing verify at the worker's head, or --manual with a note on what you checked by hand. Do NOT merge a worker whose status is failed or blocked, or whose evidence does not hold: re-dispatch it with a sharper order naming what is missing, do the part yourself, or leave it out. ONNI:DONE is held while a settled worker has no decision.
 4. Heavy or risky part you cannot fully check: dispatch --kind review --review-of <branch> and accept only on approve.
 5. Merge accepted branches into YOUR OWN branch, in your worktree, one at a time: git merge --no-ff <worker branch>. Resolve any conflict yourself, keeping both sides' intent. Run the repository's checks after EACH merge; fix or revert before the next one.
 6. When every part is in (or consciously left out), run the full checks once more and report the final result: what each worker delivered, what you checked and changed, what is not done.
@@ -314,46 +319,90 @@ ${memoryBlock(opts.context?.memory)}${planBlock(opts.context?.plan)}${expiredAsk
 Remember the Guard: before anything irreversible or outside your scope, end the turn with ONNI:ASK and stop.`;
 }
 
+/** What the manager owes a worker that raised something; empty with every channel off. */
+function workerRequestsBlock(): string {
+  const assist = assistEnabled();
+  if (!assist && !exchangeEnabled()) return '';
+  const commands = assist ? ' For a command a worker asks you to run, read it first and use onni task approve only when it is safe and in scope; never approve a push, merge, delete or credential use.' : '';
+  return `
+Worker requests. A worker may question its order, object to it with evidence, or propose another way; each reaches your inbox with a request id. Answer every one with onni task answer (--option picks a proposal): settle what the order or the repository decides, and change the order when the evidence holds. A real fork for the user goes through onni task ask, with a stated default for the worker meanwhile.${commands} None of this answers a worker's ONNI:ASK. A blocking one has a worker waiting.
+`;
+}
+
+/** How a worker's work reaches the manager: by its own commit and report, or (Antigravity) by onni. */
+type WorkerHandoff = 'cli' | 'cli-investigate' | 'autosave' | 'autosave-review' | 'autosave-investigate';
+
+function workerDelivery(handoff: WorkerHandoff): { commit: string; report: string } {
+  if (handoff === 'cli-investigate') {
+    return { commit: 'this order is read-only: change and commit nothing.', report: workerDelivery('cli').report };
+  }
+  if (handoff === 'autosave-investigate') {
+    return {
+      commit: 'this order is read-only: do not edit files or run git commit or git push. Onni settles the manager report from your run.',
+      report: 'When you have your answer, do not run commands to look up environment variables or submit a report. Finish with a plain final text summary of the findings and their evidence. Onni builds the manager report from the run.',
+    };
+  }
+  if (handoff === 'cli') {
+    return {
+      commit: 'COMMIT your work before you finish — the manager merges your branch, not your working tree.',
+      report: `Your task commands run through the cockpit's own binary, node "$ONNI_BIN". When your assignment is settled, report before finishing:\n\n${workerCommandsBlock()}`,
+    };
+  }
+  if (handoff === 'autosave-review') {
+    return {
+      commit: 'do not edit the reviewed files or run git commit or git push. Onni settles the manager report from your run.',
+      report: 'When your review is settled, do not run commands to look up environment variables or submit a report. Finish with a plain final text summary that includes your verdict and findings. Onni builds the manager report from the run.',
+    };
+  }
+  return {
+    commit: 'edit files; do not run git commit or git push. Onni autosaves this worktree at turn end.',
+    report: 'When settled, do not run commands to look up environment variables or to submit a report. Edit files, then finish with a plain final text summary of the outcome and current state. Onni autosaves your worktree and settles the manager report from your run.',
+  };
+}
+
 /** What a worker in a roster tree is told: report-only, no dispatching. */
-export const WORKER_PROMPT = `Worker mode. A manager task dispatched you. Do the assignment in your task order, inside the scope it names, on your own branch (onni/<id8>); COMMIT your work before you finish — the manager merges your branch, not your working tree. You cannot dispatch further tasks, so do not look for a way to: do the work yourself or report that it is blocked.
+function composeWorkerBrief(handoff: WorkerHandoff): string {
+  const delivery = workerDelivery(handoff);
+  return `Worker mode. A manager task dispatched you. Do the assignment in your task order, inside the scope it names, on your own branch (onni/<id8>); ${delivery.commit} You cannot dispatch further tasks, so do not look for a way to: do the work yourself or report that it is blocked.
 
-When your assignment is settled, report before finishing (always through the cockpit's own binary, node "$ONNI_BIN"):
-
-${workerCommandsBlock()}
+${delivery.report}
 
 Be honest: a done that is not done costs your manager a whole extra round trip. Evidence is commands you ran and what they printed, files you changed, tests that passed. The tree directory (ONNI_TREE_DIR) holds brief.md (the manager's objective) and your order.md; write your running notes in notes.md.
 
 Processes. Put a time limit on anything that could hang. Stop a process you started by its pid, never with pkill -f on a generic pattern. Before you report, stop anything you started that is still running.
 
 The Guard. Before anything irreversible or outside your scope — pushing, merging into the base branch, deleting a branch, spending beyond your budget — end the turn with ONNI:ASK and stop.`;
-
-function antigravityWorkerPrompt(review = false): string {
-  const commitInstruction = /; COMMIT your work before you finish[^.]*\. You cannot dispatch/;
-  const reportSection = `When your assignment is settled, report before finishing (always through the cockpit's own binary, node "$ONNI_BIN"):\n\n${workerCommandsBlock()}`;
-  const workInstruction = review
-    ? '; do not edit the reviewed files or run git commit or git push. Onni settles the manager report from your run. You cannot dispatch'
-    : '; edit files; do not run git commit or git push. Onni autosaves this worktree at turn end. You cannot dispatch';
-  const finishInstruction = review
-    ? 'When your review is settled, do not run commands to look up environment variables or submit a report. Finish with a plain final text summary that includes your verdict and findings. Onni builds the manager report from the run.'
-    : 'When settled, do not run commands to look up environment variables or to submit a report. Edit files, then finish with a plain final text summary of the outcome and current state. Onni autosaves your worktree and settles the manager report from your run.';
-  return WORKER_PROMPT
-    .replace(commitInstruction, workInstruction)
-    .replace(reportSection, finishInstruction);
 }
 
-/** Opt-in (`ONNI_MANAGER_ASSIST=1`); an Antigravity worker has no CLI to ask with. */
-const ASSIST_WORKER_BLOCK = `Asking your manager. When something inside your order is unclear, or you need a command you are not allowed to run, do not guess and do not give up: ask your manager with onni task ask-manager (it prints the answer, or the command output after the manager approves). Ask one clear question with the options you see. Keep working on anything that does not depend on the answer. This is not the Guard: anything irreversible or outside your scope still ends the turn with ONNI:ASK.`;
+export const WORKER_PROMPT = composeWorkerBrief('cli');
+
+/** What a worker is told about talking back; undefined with every channel off. */
+function workerExchangeBlock(runner: string | undefined): string | undefined {
+  const assist = assistEnabled();
+  if (runner === 'antigravity') {
+    return exchangeEnabled() ? 'Disagreeing. You cannot ask mid-task. If the order is wrong or incomplete, or you see a materially better way, do what is safely right and add an "Objections / Proposals" section, with your evidence, to your final summary.' : undefined;
+  }
+  if (!assist && !exchangeEnabled()) return undefined;
+  const command = assist ? ' When you need a command you are not allowed to run, ask the manager to run it (--run).' : '';
+  return `Talking to your manager. You may disagree with your order: with onni task ask-manager, ask when it is unclear, object when evidence contradicts it, propose when there are materially different ways and say which you recommend. Add --blocking only when nothing else can proceed without the answer; otherwise keep working. At most 3 per order. If no answer comes in time, follow your recommendation and say so in your report.${command} This is not the Guard: anything irreversible or outside your scope still ends the turn with ONNI:ASK.`;
+}
+
+/** The review addendum, worded for a worker that files its verdict in its final text (Antigravity). */
+export function reviewAddendum(runner: string | undefined): string {
+  if (runner !== 'antigravity') return REVIEW_PROMPT;
+  return REVIEW_PROMPT
+    .replace('Then report with --verdict:', 'Finish your plain text summary with a verdict:')
+    .replace('The verdict is required.', 'The verdict is required in that summary.');
+}
 
 export function workerPrompt(kind: string | undefined, runner?: string): string {
-  const base = runner === 'antigravity' ? antigravityWorkerPrompt(kind === 'review') : WORKER_PROMPT;
-  const prompt = assistEnabled() && runner !== 'antigravity' ? `${base}
-
-${ASSIST_WORKER_BLOCK}` : base;
+  const agy = runner === 'antigravity';
+  const base = kind === 'investigate'
+    ? composeWorkerBrief(agy ? 'autosave-investigate' : 'cli-investigate')
+    : !agy ? WORKER_PROMPT : composeWorkerBrief(kind === 'review' ? 'autosave-review' : 'autosave');
+  const exchange = workerExchangeBlock(runner);
+  const prompt = exchange ? `${base}\n\n${exchange}` : base;
+  if (kind === 'investigate') return `${prompt}\n\n${INVESTIGATE_PROMPT}`;
   if (kind !== 'review') return prompt;
-  const reviewPrompt = runner === 'antigravity'
-    ? REVIEW_PROMPT
-      .replace('Then report with --verdict:', 'Finish your plain text summary with a verdict:')
-      .replace('The verdict is required.', 'The verdict is required in that summary.')
-    : REVIEW_PROMPT;
-  return `${prompt}\n\n${reviewPrompt}`;
+  return `${prompt}\n\n${reviewAddendum(runner)}`;
 }

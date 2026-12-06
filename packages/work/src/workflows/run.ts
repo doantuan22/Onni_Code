@@ -246,6 +246,7 @@ import {
   approveAssistFor,
   createAssistFor,
   listAssistFor,
+  sweepAssist as sweepManagerAssist,
   noteDeniedFor,
   waitAssistFor,
   type AssistContext,
@@ -1259,7 +1260,7 @@ export class RunManager {
     this.offUsage = onUsage((snapshot) => void this.enforceMemoryLimit(snapshot));
     this.queueWatchdog = setInterval(() => void this.rescueStalledQueue(), QUEUE_WATCHDOG_MS);
     this.queueWatchdog.unref?.();
-    this.limitSweepTimer = setInterval(() => { this.sweepLimits(); this.reconcilePairs(); }, LIMIT_SWEEP_MS);
+    this.limitSweepTimer = setInterval(() => { this.sweepLimits(); this.reconcilePairs(); this.sweepAssist(); }, LIMIT_SWEEP_MS);
     this.limitSweepTimer.unref?.();
   }
 
@@ -2006,7 +2007,7 @@ export class RunManager {
     return assignManagerPlanPart(this.managerStateContext(), rootRunId, partId, childRunId, updateWorker);
   }
 
-  /** Manager assist (`ONNI_MANAGER_ASSIST=1`): a worker's questions and command requests to its manager. */
+  /** The worker–manager exchange and opt-in assist: what a worker raises with its manager. */
   private assistContext(): AssistContext {
     return {
       store: this.store,
@@ -2016,6 +2017,7 @@ export class RunManager {
       deliverToWorker: (runId, text) => this.deliverMessage(runId, [{ type: 'text', text }], false),
       waiting: this.assistWaiting,
       executing: this.assistExecuting,
+      isLive: (runId) => this.active.has(runId) || this.starting.has(runId),
     };
   }
 
@@ -2177,7 +2179,7 @@ export class RunManager {
     return dispatchTask(this.dispatchContext(), parentId, input, opts);
   }
 
-  recordReport(runId: string, report: DispatchReport): boolean {
+  recordReport(runId: string, report: DispatchReport): boolean | { denied: string } {
     return recordDispatchReport(this.dispatchContext(), runId, report);
   }
 
@@ -2555,6 +2557,13 @@ export class RunManager {
    */
   sweepLimits(now: number = Date.now()): void {
     return schedulingSweepLimits(this.schedulingContext(), now);
+  }
+
+  /** Expire or close worker requests nobody can answer any more. */
+  sweepAssist(now: number = Date.now()): void {
+    try {
+      sweepManagerAssist(this.assistContext(), now);
+    } catch { /* the sweep must never take the manager down */ }
   }
 
   private readonly pairReconcileMemory = createPairReconcileMemory();

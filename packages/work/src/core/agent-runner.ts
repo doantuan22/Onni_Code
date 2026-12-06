@@ -202,7 +202,8 @@ export type TurnEndReason = 'context-compaction';
 
 /** Normalized event stream — the GUI renders these, the store persists them. */
 export type AgentEvent =
-  | { type: 'text'; text: string }
+  /** `continuation`: a streamed piece that extends the previous text event, not a new block. */
+  | { type: 'text'; text: string; continuation?: true }
   | { type: 'tool-call'; id: string; tool: string; input: unknown }
   | { type: 'tool-result'; toolCallId: string; result: string; isError: boolean }
   /** An image inside a tool result (screenshot tools, Read on a PNG…) —

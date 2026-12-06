@@ -77,6 +77,15 @@ describe('appendTurnText', () => {
   });
 });
 
+describe('appendTurnText with streamed deltas', () => {
+  it('rejoins a marker an agent streamed in two pieces', () => {
+    const turnText = appendTurnText(appendTurnText('', 'checks passed.\n\nONNI:D'), 'ONE', true);
+
+    expect(turnText).toBe('checks passed.\n\nONNI:DONE');
+    expect(endsWithDoneMarker(appendTurnText(turnText, '\n', true))).toBe(true);
+  });
+});
+
 describe('turn-end markers tolerate trailing task references (#997)', () => {
   const ask =
     'ONNI:ASK {"questions":[{"header":"Scope","question":"Which scope?","options":[{"label":"Narrow"},{"label":"Wide"}]}]}';

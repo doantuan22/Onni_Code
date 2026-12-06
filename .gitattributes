@@ -9,3 +9,6 @@ packages/work/skills-curated/** text eol=lf
 
 # The RTK checksum manifest is hashed byte-for-byte (stage-rtk.mjs pins its SHA-256).
 packages/work/src/dispatch/__fixtures__/rtk/checksums.txt text eol=lf
+
+# Prompt fixtures are compared byte for byte.
+packages/work/src/orchestration/__fixtures__/** text eol=lf

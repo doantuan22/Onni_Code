@@ -121,6 +121,20 @@ describe('ClineAcpRunner — one turn over the mock', () => {
     expect(c.ui.at(-1)).toEqual({ type: 'session.ended', reason: 'end_turn' });
   });
 
+  it('marks the later chunks of one streamed message as continuations', async () => {
+    process.env.ONNI_DRY_RUN = '1';
+    const c = collect();
+    await new ClineAcpRunner().startSession({ userPrompt: 'mock:split-marker', cwd }, c.onEvent, {
+      autoEndAfterFirstTurn: true,
+      onUiEvent: c.onUiEvent,
+    }).result;
+
+    const texts = c.events.filter((e) => e.type === 'text');
+    const marker = texts.findIndex((e) => e.text === 'ONNI:D');
+    expect(texts[marker]).not.toHaveProperty('continuation');
+    expect(texts[marker + 1]).toEqual({ type: 'text', text: 'ONE', continuation: true });
+  });
+
   it('names a tool from its title prefix and follows pending → running → completed', async () => {
     process.env.ONNI_DRY_RUN = '1';
     const c = collect();

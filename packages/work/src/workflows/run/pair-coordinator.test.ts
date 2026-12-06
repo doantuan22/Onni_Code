@@ -655,8 +655,50 @@ describe('One & One coordinator', () => {
     const sendMessage = vi.fn(() => true);
     const context = managerContext(sendMessage);
     const state = context.active.get(MANAGER_ID)!;
-    const result = handleDispatchTurn(context, MANAGER_ID, 'All done.\nONNI:PAIR:FINISH\nONNI:DONE', { state, stepId: 'task', done: true });
-    expect(result.doneBlocked).toBe(true);
+    handleDispatchTurn(context, MANAGER_ID, 'All done.\nONNI:PAIR:FINISH\nONNI:DONE', { state, stepId: 'task', done: true });
+    const parked = await parkPairManager(pairContext(), MANAGER_ID, []);
+    expect(parked).toMatchObject({ ok: true, state: { phase: 'user_wait' } });
+  });
+
+  // E1: a question or "run the app" needs no order, so nothing waits for acceptance.
+  it('lets an order-less turn that changed nothing end, and parks it without an order', async () => {
+    await parkAcceptedOrder();
+    await preparePairContinuation(pairContext(), MANAGER_ID);
+    const sendMessage = vi.fn(() => true);
+    const context = managerContext(sendMessage);
+    const state = context.active.get(MANAGER_ID)!;
+    const head = git(root, 'rev-parse', 'HEAD');
+    const turn = handleDispatchTurn(context, MANAGER_ID, 'The app is running on :4321.\nONNI:DONE', { state, stepId: 'task', done: true });
+    expect(turn.doneBlocked).not.toBe(true);
+    expect(sendMessage).not.toHaveBeenCalled();
+    const parked = await parkPairManager(pairContext(), MANAGER_ID, []);
+    expect(parked).toMatchObject({ ok: true, state: { phase: 'user_wait' } });
+    expect(pairs.listOrders(MANAGER_ID)).toHaveLength(1);
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    // The parked pair takes the next message as usual.
+    expect((await preparePairContinuation(pairContext(), MANAGER_ID)).ok).toBe(true);
+  });
+
+  it('parks a first message that needed no order at all', async () => {
+    const initialized = await initializePair(root, store, pairs, MANAGER_ID);
+    if (!initialized.ok) throw new Error(initialized.error);
+    const parked = await parkPairManager(pairContext(), MANAGER_ID, []);
+    expect(parked).toMatchObject({ ok: true, state: { phase: 'user_wait' } });
+  });
+
+  it('still holds an order-less turn that changed files, and names them', async () => {
+    await parkAcceptedOrder();
+    await preparePairContinuation(pairContext(), MANAGER_ID);
+    writeFileSync(join(root, 'sneaky.txt'), 'manager edit\n', 'utf8');
+    const sendMessage = vi.fn((_content: PastedContent[]) => true);
+    const context = managerContext(sendMessage as unknown as () => boolean);
+    const state = context.active.get(MANAGER_ID)!;
+    const turn = handleDispatchTurn(context, MANAGER_ID, 'ONNI:DONE', { state, stepId: 'task', done: true });
+    expect(turn.doneBlocked).toBe(true);
+    expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('sneaky.txt');
+    const parked = await parkPairManager(pairContext(), MANAGER_ID, []);
+    expect(parked.ok).toBe(false);
+    expect(pairs.readState(MANAGER_ID)?.phase).toBe('planning');
   });
   });
 });
@@ -668,6 +710,17 @@ describe('isPairWorkerHandoffTurn', () => {
   });
   it('lets an Antigravity worker hand off after a normal non-empty turn without the marker', () => {
     expect(isPairWorkerHandoffTurn(member('antigravity'), 'summary of work', false)).toBe(true);
+  });
+  it('is not blocked by a marker the agent mentioned before the end of its turn', () => {
+    const turn = 'waiting for cargo test\nONNI:MONITORING\nall checks passed.\nONNI:D\nONE';
+    expect(isPairWorkerHandoffTurn(member('antigravity'), turn, false)).toBe(true);
+    expect(isPairWorkerHandoffTurn(member('antigravity'), 'I will not ONNI:ASK here.\nsummary of work', false)).toBe(true);
+  });
+  it('still holds a turn that ends on a structured ask or on monitoring before task references', () => {
+    const ask = 'q\nONNI:ASK {"questions":[{"question":"Which?","header":"Pick","options":[{"label":"a"},{"label":"b"}]}]}';
+    expect(isPairWorkerHandoffTurn(member('antigravity'), ask, false)).toBe(false);
+    expect(isPairWorkerHandoffTurn(member('antigravity'), 'ONNI:ASK {not json}', false)).toBe(false);
+    expect(isPairWorkerHandoffTurn(member('antigravity'), 'waiting\nONNI:MONITORING\nONNI:PR=12', false)).toBe(false);
   });
   it('keeps asks, monitoring, empty turns and other backends out of the fallback', () => {
     expect(isPairWorkerHandoffTurn(member('antigravity'), 'q\nONNI:ASK', false)).toBe(false);

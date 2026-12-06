@@ -649,7 +649,7 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       expect(text).toContain(child.id);
     }, 60_000);
 
-    it('forwards a settled child’s suggestions to the root’s inbox', async () => {
+    it('carries a root child’s suggestions inside its report, not as a second inbox message', async () => {
       const parent = await parkedRoot();
       const child = start('mock:pause mock:done take the right flank', childOf(parent.id));
       await waitFor(child.id, (r) => r?.status === 'running');
@@ -663,17 +663,17 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
         suggestions: ['split billing out of this order — it is a task of its own'],
       });
       await waitFor(child.id, settled, 40_000);
-      // The report (and the suggestion it carries) is written after the settle hook's read-only
-      // git capture, so wait for the file instead of assuming the settle poll observed it.
-      const inbox = join(treeDirOf(parent.id), 'inbox', 'root');
+      // The report is written after the settle hook's read-only git capture, so wait for the
+      // file instead of assuming the settle poll observed it.
+      const written = join(treeDirOf(parent.id), 'units', child.id.slice(0, 8), 'report.md');
       const deadline = Date.now() + 10_000;
-      while (!(existsSync(inbox) && readdirSync(inbox).some((name) => name.includes('suggestions'))) && Date.now() < deadline) {
+      while (!(existsSync(written) && readFileSync(written, 'utf8').includes('split billing')) && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      const files = readdirSync(inbox);
-      const suggestion = files.find((name) => name.includes('suggestions'));
-      expect(suggestion).toBeTruthy();
-      expect(readFileSync(join(treeDirOf(parent.id), 'inbox', 'root', suggestion!), 'utf8')).toContain('split billing out of this order');
+      expect(readFileSync(written, 'utf8')).toContain('split billing out of this order');
+      const inbox = join(treeDirOf(parent.id), 'inbox', 'root');
+      const files = existsSync(inbox) ? readdirSync(inbox) : [];
+      expect(files.filter((name) => name.includes('suggestions'))).toEqual([]);
     }, 60_000);
   });
 

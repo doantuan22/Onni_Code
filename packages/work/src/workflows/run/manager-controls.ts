@@ -15,7 +15,6 @@ import {
   PEEK_TAIL_MAX_CHARS_PER_LINE,
   PEEK_TAIL_MAX_LINES,
   REPORT_FILES_MAX,
-  isOneAndOneRoster,
   rosterWorkerKey,
   type DispatchBudget,
   type DispatchConflicts,
@@ -43,7 +42,6 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { effectiveAntigravityLevel } from '../../core/antigravity-permissions.ts';
 import { parseUsageLimit } from '../../core/usage-limit.ts';
-import { oneAndOneManagerPrompt, oneAndOneWorkerPrompt } from '../../dispatch/pair-prompts.ts';
 import { PairStore } from '../../dispatch/pair-store.ts';
 import { resolveCapabilities } from '../../server/capabilities.ts';
 import { composeDispatchPrompt, DISPATCH_POINTER } from '../../dispatch/prompts.ts';
@@ -53,7 +51,6 @@ import { capOverlaps, findOverlaps, outsideScope, parseScope, scopeOf } from '..
 import { readManagerMemory, clampMemoryToTail } from '../../dispatch/memory.ts';
 import { requireRootManager, requireSameTree, resolveRunRef } from '../../dispatch/access.ts';
 import { buildWorkerScorecard, formatWorkerScorecard } from '../../dispatch/scorecard.ts';
-import { MANAGER_SCORECARD_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../../dispatch/prompt-budget.ts';
 import { appendLedger, readPlan } from '../../dispatch/tree-fs.ts';
 import { isTerminalStatus } from '../../dispatch/engine.ts';
 import { RTK_WORKER_GUIDANCE, workerRepoMap, workerRtkAvailable } from '../../dispatch/worker-context.ts';
@@ -71,12 +68,11 @@ import { loadWorkspaceConfig } from '../../workspace/config.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import type { PastedContent } from './preparation.ts';
 import {
-  managerPrompt,
   resolveWorker,
-  workerPrompt,
   type ManagerSessionContext,
   type RemainingBudget,
 } from '../manager-worker.ts';
+import { renderManagerBrief, renderWorkerBrief } from '../../orchestration/render.ts';
 import type {
   ManagerControlContext,
   ManagerControlSessionState,
@@ -326,39 +322,41 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
           ? new PairStore(ctx.dataDir).readState(dispatch.pairMember.pairId)?.currentOrderId
           : undefined;
         const order = pairOrder ? new PairStore(ctx.dataDir).getOrder(dispatch.pairMember!.pairId, pairOrder) : null;
-        const brief = order ? oneAndOneWorkerPrompt(order) : workerPrompt(dispatch.kind, ctx.store.getRun(runId)?.runner);
+        const root = runs.find((r) => r.id === dispatch.rootRunId);
+        const budget = dispatchBudgetFor(ctx, runId);
+        const brief = renderWorkerBrief({
+          kind: dispatch.investigate ? 'investigate' : dispatch.kind,
+          runner: ctx.store.getRun(runId)?.runner,
+          pairOrder: order,
+          tree: dispatch.rootRunId.slice(0, 8),
+          userRequest: root ? ctx.store.redactRunText(root.id, root.task) : undefined,
+          left: budget ? formatBudgetLine(budget) : undefined,
+        });
         const workerRtk = context.workerRtk ?? workerRtkAvailable(ctx.managerEnv(), ctx.store.getRun(runId)?.runner);
         state.workerRtk = workerRtk;
         state.dispatchPrompt = workerRtk ? `${brief}\n\n${RTK_WORKER_GUIDANCE}` : brief;
         state.workerRepoMap = context.workerRepoMap;
-      } else if (isOneAndOneRoster(roster)) {
-        state.dispatchPrompt = oneAndOneManagerPrompt(roster.workers[0]!);
       } else {
         const scorecard = buildWorkerScorecard(runs);
         const hasHistory = roster.workers.some((worker) => {
           const scores = scorecard.byWorker.get(rosterWorkerKey(worker));
           return scores !== undefined && Object.values(scores).some((score) => score !== undefined && score.settledRuns >= 3);
         });
-        const formattedScorecard = hasHistory ? formatWorkerScorecard(roster.workers, scorecard) : '';
-        const scorecardBlock = formattedScorecard
-          ? `\n\n## Worker scorecard (settled work, last 30 days)\n${formattedScorecard}`
-          : '';
-        const managerBrief = managerPrompt(roster, remainingForManager(ctx, runs, dispatch.rootRunId), {
+        state.dispatchPrompt = renderManagerBrief({
+          roster,
+          left: remainingForManager(ctx, runs, dispatch.rootRunId),
           complexityPolicy: ctx.semaphore.safety().managerComplexityPolicy !== false,
           fullAccess: runs.find((r) => r.id === dispatch.rootRunId)?.managerFullAccess === true,
           context,
+          scorecard: hasHistory ? formatWorkerScorecard(roster.workers, scorecard) : '',
         });
-        state.dispatchPrompt = scorecardBlock.length <= MANAGER_SCORECARD_PROMPT_MAX_CHARS
-          && managerBrief.length + scorecardBlock.length <= PROMPT_MAX_CHARS
-          ? `${managerBrief}${scorecardBlock}`
-          : managerBrief;
       }
       return;
     }
     // The intent block belongs to the ROOT the user started; a child reads its order instead.
     // A task in no tree and without the Dispatch toggle gets the pointer, not the 6 KB brief.
     state.dispatchPrompt = dispatch
-      ? composeDispatchPrompt(dispatch.kind, dispatch.parentRunId ? undefined : dispatch.intent)
+      ? composeDispatchPrompt(dispatch.investigate ? 'investigate' : dispatch.kind, dispatch.parentRunId ? undefined : dispatch.intent)
       : DISPATCH_POINTER;
   }
 
@@ -926,7 +924,7 @@ export async function redirectFor(ctx: ManagerControlContext,
     if (!instruction || instruction.length > MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS) {
       return { denied: `redirect instruction must be 1-${MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS} characters after redaction`, status: 400 };
     }
-    const redirectInput = redirectDispatchInput(canonicalOrder, instruction, input.worker, target.branch);
+    const redirectInput = redirectDispatchInput(canonicalOrder, instruction, input.worker, target.branch, target.dispatch?.investigate);
     if (redirectInput.objective.length > 4_000) {
       return { denied: 'canonical objective plus redirect instruction exceeds the 4,000 character order limit', status: 400 };
     }
@@ -1045,7 +1043,7 @@ function dispatchQuotaReplacement(ctx: ManagerControlContext, source: RunRecord,
 }
 
 export function redirectDispatchInput(order: DispatchOrderSnapshot, instruction: string,
-    worker?: DispatchManagerRedirectInput['worker'], sourceBranch?: string): DispatchInput {
+    worker?: DispatchManagerRedirectInput['worker'], sourceBranch?: string, investigate?: boolean): DispatchInput {
     const reference = worker && sourceBranch
       ? `\n\nPrevious attempt stopped at a usage limit. Inspect the partial work on local branch ${sourceBranch} and reuse relevant changes within this order's scope.`
       : '';
@@ -1053,7 +1051,7 @@ export function redirectDispatchInput(order: DispatchOrderSnapshot, instruction:
     return {
       title: order.title,
       objective: `${order.objective}\n\nManager redirect instruction:\n${instruction}${reference}`,
-      kind: order.kind,
+      kind: investigate ? 'investigate' : order.kind,
       ...(order.reviewOf !== undefined ? { review_of: order.reviewOf } : {}),
       ...(order.scope !== undefined ? { scope: order.scope } : {}),
       ...(order.allowedTools !== undefined ? { allowed_tools: order.allowedTools } : {}),
@@ -1225,7 +1223,7 @@ export async function recoverRedirectOperations(ctx: ManagerControlContext): Pro
           failRedirectOperation(ctx, source.id, refusal ?? 'quota handoff source or manager is no longer available');
           continue;
         }
-        const input = redirectDispatchInput(order, instruction, operation.replacementWorker, source.branch);
+        const input = redirectDispatchInput(order, instruction, operation.replacementWorker, source.branch, source.dispatch.investigate);
         const result = dispatchQuotaReplacement(ctx, source, manager.id, input, { sourceRunId: source.id, canonicalOrder: order, instruction });
         if ('replacement' in result && order.partId) await ctx.assignPlanPart(manager.id, order.partId, result.replacement.id, true);
         continue;
@@ -1250,7 +1248,7 @@ export async function recoverRedirectOperations(ctx: ManagerControlContext): Pro
       const origin: RedirectDispatchOrigin = { sourceRunId: source.id, canonicalOrder: order, instruction };
       let outcome: { id: string; branch?: string } | { refused: string };
       try {
-        outcome = ctx.dispatch(operation.managerRunId, redirectDispatchInput(order, instruction), { redirectOrigin: origin });
+        outcome = ctx.dispatch(operation.managerRunId, redirectDispatchInput(order, instruction, undefined, undefined, source.dispatch.investigate), { redirectOrigin: origin });
       } catch (error) {
         const refusal = error instanceof Error ? error.message : String(error);
         failRedirectOperation(ctx, source.id, refusal);

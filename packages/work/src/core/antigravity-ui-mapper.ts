@@ -284,8 +284,8 @@ function foldAssistant(
   const delta = typeof step.text_delta === 'string' ? step.text_delta : '';
 
   if (delta !== '') {
-    agent.push({ type: 'text', text: delta });
     const open = texts.get(index);
+    agent.push({ type: 'text', text: delta, ...(open ? { continuation: true as const } : {}) });
     if (open) {
       texts.set(index, { id: open.id, text: open.text + delta });
       ui.push({ type: 'item.delta', itemId: open.id, field: 'text', delta });

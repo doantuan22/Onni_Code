@@ -147,7 +147,7 @@ still rendered by `onni run`. **Do not remove or rename a variant** — v1 event
 
 ```ts
 type AgentEvent =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; continuation?: true }      // optional, additive
   | { type: 'tool-call'; id: string; tool: string; input: unknown }
   | { type: 'tool-result'; toolCallId: string; result: string; isError: boolean }
   | { type: 'image'; mediaType: string; data: string }        // base64; run manager re-emits a URL
@@ -159,6 +159,10 @@ type AgentEvent =
   | { type: 'done' }
   | { type: 'error'; message: string };
 ```
+
+A runner that streams `text` in pieces MUST set `continuation: true` on every piece that extends
+the previous `text` event. The engine joins separate blocks with a newline and continuations without
+one; an unmarked piece cuts a turn-end marker (`ONNI:D` + `ONE`) in two.
 
 `turn-end.reason` is optional and additive (#955), in the same shape as `note.tone`
 (#936): a runner emits the bare event unless it knows something the turn's text

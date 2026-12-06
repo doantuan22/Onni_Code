@@ -527,7 +527,7 @@ export async function runContinuation(ctx: ContinuationContext,
         return;
       }
       if (event.type === 'text') {
-        turnText = ctx.helpers.appendTurnText(turnText, event.text);
+        turnText = ctx.helpers.appendTurnText(turnText, event.text, event.continuation);
         // `stripTaskMarkers` runs INNERMOST (#933): it deletes whole `ONNI:PR=`/`ONNI:ISSUE=`/
         // `ONNI:TITLE=` lines, so running it first lets the two trailing-marker strippers see a
         // `ONNI:MONITORING` / `ONNI:DONE` that an agent put ABOVE its task references. Outside-in

@@ -15,6 +15,8 @@ describe('classifyAgentFailure — the agent CLIs\' own words (telemetry fingerp
     ['Error running remote compact task: workspace routing discovery failed', 'transient'], // 5919c71a codex
     ['Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is usually transient; retry in a minute, and if it persists close other Claude Code processes or sign in again', 'transient'], // 204c5e03
     ['opencode: Provider is overloaded — retry at 2026-10-26T07:00:00.000Z', 'transient'],
+    ['upstream_error: Upstream request failed', 'transient'], // codex, One & One worker
+    ['Error running remote compact task: upstream_error: Upstream request failed', 'transient'],
     ['stream disconnected before completion: error sending request', 'transient'], // codex
     ['{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', 'transient'],
     ['API Error: 502 Bad Gateway', 'transient'],

@@ -175,6 +175,28 @@ describe('evaluateAntigravityResult — the three cases of ADR 0007 decision 2',
   });
 });
 
+describe('streamed text deltas', () => {
+  it('marks every delta after the first of one step as a continuation, and a new step as a new block', () => {
+    let state = createAntigravityState();
+    const agent: AgentEvent[] = [];
+    for (const [index, phase, text] of [[1, 'ACTIVE', 'ONNI:D'], [1, 'ACTIVE', 'ONE'], [1, 'DONE', '\n'], [2, 'ACTIVE', 'next']] as const) {
+      const folded = foldAntigravityFrame(
+        { event: 'step_update', step_update: { step_index: index, state: phase, step_type: 'agent_response', text_delta: text } },
+        state,
+      );
+      state = folded.state;
+      agent.push(...folded.agent);
+    }
+
+    expect(agent.filter((e) => e.type === 'text')).toEqual([
+      { type: 'text', text: 'ONNI:D' },
+      { type: 'text', text: 'ONE', continuation: true },
+      { type: 'text', text: '\n', continuation: true },
+      { type: 'text', text: 'next' },
+    ]);
+  });
+});
+
 describe('tolerance', () => {
   it('ignores unknown events, unknown step types, unknown fields, noise and a cut-off line (synthetic)', () => {
     const { agent } = replay('truncated-and-noise.synthetic');

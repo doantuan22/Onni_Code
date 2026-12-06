@@ -44,6 +44,7 @@ const TRANSIENT_RES = [
   /\bworkspace routing discovery failed\b/i, // codex remote compact (5919c71a)
   /\bantigravity sign-in broke off mid-turn\b/i, // agy's token refresh overrunning its own limit
   /\bstream disconnected before completion\b/i, // codex
+  /\bupstream_error: upstream request failed\b/i, // codex's relay lost the provider
   /\bapi error:\s*(?:500|502|503|504)\b(?!\s*auth_unavailable)/i, // claude's upstream 5xx
 ] as const;
 

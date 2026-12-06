@@ -24,13 +24,19 @@ import type { UiEventSink } from '../../runs/ui-event-sink.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import { appendLedger, findPlanCycle, inboxDigest, inboxName, listInbox, patchPlanPart, readPlan, taskPaths, writeInboxMessage, writePlan } from '../../dispatch/tree-fs.ts';
 import { requireRootManager, treeRootOf } from '../../dispatch/access.ts';
-import { childrenOf, pendingReportsBlock, workerStatusBoard } from '../../dispatch/engine.ts';
+import { listAssist } from '../../dispatch/assist.ts';
+import { childrenOf, isTerminalStatus, pendingReportsBlock, workerStatusBoard } from '../../dispatch/engine.ts';
+import { unansweredIds } from '../../orchestration/exchange.ts';
 import { appendManagerMemory, readManagerMemory as readMemory, sanitizeMemoryEntry, writeManagerMemory as writeMemory, type MemoryWriteResult } from '../../dispatch/memory.ts';
 import { managerDoingComplexAlone, SOFT_ASK_EXPIRED_NUDGE } from '../manager-worker.ts';
 import { PairStore } from '../../dispatch/pair-store.ts';
-import { mirrorPairState } from './pair-runtime.ts';
+import { mirrorPairState, pairChangedPathsSync } from './pair-runtime.ts';
+import { ownedCheckExclusions } from './check-steps.ts';
+import { acceptBasis, integrationDoneGate, integrationGaps, openCriteriaSummary, pairDoneGate, pairHasNoOrder, pairIdleGate } from '../../orchestration/gates.ts';
 import { runManagerMerge, type MergeOutcome } from '../manager-merge.ts';
-import { acceptBasis, integrationGaps, recordImpliedAccept } from './worker-decision.ts';
+import { recordImpliedAccept } from './worker-decision.ts';
+import { compactBriefEnabled } from '../../orchestration/mode.ts';
+import { mergePlaybook, reportPlaybook } from '../../orchestration/playbooks.ts';
 import type { PastedContent } from './preparation.ts';
 import type { DispatchTurnResult, ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
 
@@ -173,7 +179,16 @@ function normalizePlanParts(
     }
     const title = sanitizeMemoryEntry(part.title, (text) => context.store.redactRunText(root.id, text));
     if (!title) return { denied: `plan part "${part.id}" has an empty title after cleaning`, status: 400 };
-    normalized.push({ ...part, title, ...(runId !== undefined ? { runId } : {}) });
+    const notes = (list: string[] | undefined) => list?.map((item) => sanitizeMemoryEntry(item, (text) => context.store.redactRunText(root.id, text)).slice(0, 300)).filter(Boolean);
+    const assumptions = notes(part.assumptions);
+    const risks = notes(part.risks);
+    normalized.push({
+      ...part,
+      title,
+      ...(runId !== undefined ? { runId } : {}),
+      ...(assumptions ? { assumptions } : {}),
+      ...(risks ? { risks } : {}),
+    });
   }
   const cycle = findPlanCycle(normalized);
   if (cycle) return { denied: `the plan has a cycle: ${cycle.join(' → ')}`, status: 400 };
@@ -331,7 +346,9 @@ export function flushPendingReports(context: ManagerStateContext, runId: string)
   context.store.updateRun(runId, { dispatch: rest });
   const block = pendingReportsBlock(pending, (childId) => context.store.getRun(childId)?.dispatch?.order);
   const board = workerStatusBoard(context.store.listRuns(), dispatch.rootRunId);
-  return board && block ? `${block}\n\n${board}` : block;
+  if (!block) return block;
+  const playbook = reportPlaybook(dispatch.rootRunId === runId ? context.store.getRun(runId) : undefined);
+  return [block, board, playbook].filter(Boolean).join('\n\n');
 }
 
 export function ackPendingReport(context: ManagerStateContext, runId: string, fromRunId: string, at: string): void {
@@ -396,16 +413,13 @@ export function handleDispatchTurn(
     }
     const current = pairs.readState(pairId);
     const currentOrder = current?.currentOrderId ? pairs.getOrder(pairId, current.currentOrderId) : null;
-    const mayComplete = !dispatched && !acceptedNow && (
-      (currentOrder?.status === 'accepted'
-        && (current?.phase === 'final_check' || current?.phase === 'transitioning' || current?.phase === 'complete'))
-    );
-    if (ctx.done && !mayComplete) {
-      const message = acceptedNow
-        ? 'Order accepted. Run the final checks now, then emit ONNI:DONE in a later turn. Do not merge, push, or open a PR.'
-        : dispatched
-          ? 'You dispatched the One & One worker and cannot complete this turn. Wait for its report, review the diff, and accept or revise the order.'
-          : 'One & One cannot complete until the worker reports, you review the actual diff, and you accept the current order with ONNI:PAIR:ACCEPT.';
+    // Only read the checkout when it decides something: an order-less task asking to end.
+    const idle = ctx.done && !dispatched && !acceptedNow && current && pairHasNoOrder(current)
+      ? pairIdleGate(pairChangedPathsSync(current.workspace.repoRoot, ownedCheckExclusions(current.workspace.repoRoot, ctx.state.autosaveExcludedPaths)))
+      : undefined;
+    const verdict = pairDoneGate({ dispatched, acceptedNow, state: current, order: currentOrder, idle });
+    if (ctx.done && !verdict.allow) {
+      const message = verdict.message;
       const rePrompted = ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: message }]) === true;
       return { hasDispatch: true, dispatched, overBudget: false, rePrompted, doneBlocked: true };
     }
@@ -428,8 +442,7 @@ export function handleDispatchTurn(
   return { hasDispatch: true, dispatched, overBudget, rePrompted };
 }
 
-/** Refusals before an ONNI:DONE goes through anyway, noted as a danger — the gate must never trap a session. */
-export const DONE_GATE_MAX_BLOCKS = 2;
+export { DONE_GATE_MAX_BLOCKS } from '../../orchestration/gates.ts';
 
 /**
  * The roster manager's ONNI:DONE integration gate: refused while a worker is still running or a
@@ -441,26 +454,22 @@ function integrationGate(
   runId: string,
   ctx: ManagerStateTurnContext,
 ): { rePrompted: boolean } | undefined {
-  const { live, undecided } = integrationGaps(context.store.listRuns(), runId, (id) => context.active.has(id));
-  if (live.length === 0 && undecided.length === 0) return undefined;
-  const gaps = [
-    live.length ? `still running: ${live.join(', ')}` : '',
-    undecided.length ? `no decision yet: ${undecided.join(', ')}` : '',
-  ].filter(Boolean).join('; ');
+  const gaps = integrationGaps(context.store.listRuns(), runId, (id) => context.active.has(id));
   const blocks = ctx.state.doneGateBlocks ?? 0;
-  if (blocks >= DONE_GATE_MAX_BLOCKS) {
-    context.store.appendEvent(runId, {
-      type: 'note',
-      stepId: ctx.stepId,
-      message: `completed with workers not integrated — ${gaps}`,
-      tone: 'danger',
-    });
+  const unanswered = unansweredIds(listAssist(context.dataDir, runId), (id) => {
+    const worker = context.store.getRun(id);
+    return worker !== undefined && !isTerminalStatus(worker.status);
+  });
+  const verdict = integrationDoneGate({ ...gaps, unanswered, blocks });
+  if (verdict.allow) {
+    if (verdict.forced) context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: verdict.forced, tone: 'danger' });
+    const open = openCriteriaSummary(context.store.listRuns(), runId);
+    if (open) context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: open, tone: 'danger' });
     return undefined;
   }
   ctx.state.doneGateBlocks = blocks + 1;
-  context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: `ONNI:DONE held — ${gaps}` });
-  const message = `ONNI:DONE was not accepted yet — ${gaps}. For each settled worker: read its diff against your order's success criteria, run onni task verify <id>, then record onni task decide <id> accept|leave-out --note "<what you checked>" (--manual only when verify cannot give a pass). Wait for running workers with ONNI:MONITORING, or cancel them. Then end with ONNI:DONE again.`;
-  const rePrompted = ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: message }]) === true;
+  context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: `ONNI:DONE held — ${verdict.gaps}` });
+  const rePrompted = ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: verdict.message }]) === true;
   return { rePrompted };
 }
 
@@ -540,6 +549,7 @@ export async function mergeFromAgent(
     after: 'after' in result ? result.after ?? null : null,
   });
   if (result.outcome === 'refused') return { denied: result.message };
+  const mergeNext = compactBriefEnabled() ? mergePlaybook(input.into ?? 'task', result.outcome) : undefined;
   if (impliedAccept && (result.outcome === 'merged' || result.outcome === 'up-to-date')) {
     recordImpliedAccept({
       store: context.store,
@@ -548,7 +558,7 @@ export async function mergeFromAgent(
       updateDispatch: context.updateDispatch,
     }, run, impliedAccept.worker, impliedAccept.head);
   }
-  return result;
+  return mergeNext ? { ...result, message: `${result.message}\n${mergeNext}` } : result;
 }
 
 export async function checkManagerComplexity(
@@ -560,7 +570,8 @@ export async function checkManagerComplexity(
   if (!context.managerComplexityPolicyEnabled()) return false;
   const run = context.store.getRun(runId);
   if (!run?.roster || run.dispatch?.parentRunId || isOneAndOneRoster(run.roster)) return false;
-  if (childrenOf(context.store.listRuns(), runId).length > 0) return false;
+  // Asking a worker to look into something is not handing it the work.
+  if (childrenOf(context.store.listRuns(), runId).some((child) => !child.dispatch?.investigate)) return false;
   let stat = run.diffStat;
   if (run.worktreePath && existsSync(run.worktreePath)) {
     const fresh = await worktreeShortstat(run.worktreePath, run.baseBranch ?? 'HEAD', {
@@ -572,11 +583,11 @@ export async function checkManagerComplexity(
   if (!stat || !managerDoingComplexAlone(stat, 0)) return false;
   if (ctx.state.complexityWarned) return false;
   ctx.state.complexityWarned = true;
-  const message = `manager has changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker — by the complexity policy this size of work should be handed to workers, or split with them.`;
+  const message = `manager has changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker — by the complexity policy work of this size is usually better split with workers, unless the manager said why not.`;
   context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, tone: 'danger' });
   if (!ctx.state.autonomous || ctx.state.cancelled || !ctx.state.session?.open) return false;
   if ((ctx.state.autoContinues ?? 0) >= context.maxAutoContinues) return false;
-  const text = `Complexity policy reminder: you have changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker. This is complex work. Save the remaining independent parts in the tree plan. Assign each to a suitable worker and dispatch all ready parts before waiting for a report.`;
+  const text = `Complexity policy reminder: you have changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker. This is complex work. If you are doing it yourself on purpose, say why in one sentence and carry on. Otherwise save the remaining independent parts in the tree plan and dispatch every ready one before waiting for a report.`;
   if (!ctx.state.session.sendMessage([{ type: 'text', text }])) return false;
   ctx.state.autoContinues = (ctx.state.autoContinues ?? 0) + 1;
   return true;

@@ -290,6 +290,8 @@ export interface ManagerStateActive {
   autoContinues?: number;
   /** ONNI:DONE attempts the integration gate has refused in this session (bounded by DONE_GATE_MAX_BLOCKS). */
   doneGateBlocks?: number;
+  /** Check-step artifacts the pair's checkpoint skips (path → content hash). */
+  autosaveExcludedPaths?: Map<string, string>;
   session?: {
     open: boolean;
     sendMessage(content: ContentBlock[]): boolean;
@@ -765,7 +767,7 @@ export interface ContinuationHelpers {
   configuredModelProvider(backend: RunnerId, cwd: string): Promise<string | undefined>;
   endsWithMonitoringMarker(turnText: string): boolean;
   endsWithDoneMarker(turnText: string): boolean;
-  appendTurnText(current: string, next: string): string;
+  appendTurnText(current: string, next: string, continuation?: boolean): string;
   stripDoneMarker(text: string): string;
   stripMonitoringMarker(text: string): string;
   resolveAskTurn(turnText: string, enabled: boolean): {
@@ -1081,7 +1083,7 @@ export interface AgentStepContext {
   transientRetryPrompt: string;
 
   configuredModelProvider(backend: RunnerId, cwd: string): Promise<string | undefined>;
-  appendTurnText(current: string, next: string): string;
+  appendTurnText(current: string, next: string, continuation?: boolean): string;
   stripDoneMarker(text: string): string;
   stripMonitoringMarker(text: string): string;
   endsWithDoneMarker(turnText: string): boolean;

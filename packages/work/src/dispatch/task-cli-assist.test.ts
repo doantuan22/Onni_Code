@@ -85,3 +85,34 @@ describe('onni task manager assist', () => {
     expect(approve.calls[0]?.init?.method).toBe('POST');
   });
 });
+
+describe('onni task exchange and decision flags', () => {
+  const sent = (call: { init?: RequestInit } | undefined) => JSON.parse(String(call?.init?.body)) as Record<string, unknown>;
+
+  it('sends a proposal and returns at once when nothing is blocked', async () => {
+    const h = sequence([{ status: 200, body: { request: request({ kind: 'proposal' }) } }]);
+    expect(await runTaskCommand(['ask-manager', 'two ways', '--kind', 'proposal', '--option', 'a: one file', '--option', 'b: a folder', '--recommend', 'a'], env, h.io)).toBe(0);
+    expect(h.calls).toHaveLength(1);
+    expect(sent(h.calls[0])).toEqual({ text: 'two ways', kind: 'proposal', options: [{ id: 'a', title: 'one file' }, { id: 'b', title: 'a folder' }], recommendation: 'a' });
+    expect(h.out.join('\n')).toContain('Keep working');
+  });
+
+  it('exits non-zero when the item expired unanswered', async () => {
+    const h = sequence([
+      { status: 200, body: { request: request() } },
+      { status: 200, body: { request: request({ state: 'expired', answer: 'Your manager did not answer in time.' }) } },
+    ]);
+    expect(await runTaskCommand(['ask-manager', 'which db?', '--blocking'], env, h.io)).toBe(3);
+  });
+
+  it('answers a proposal by option and judges criteria on a decision', async () => {
+    const answered = sequence([{ status: 200, body: { request: request({ state: 'answered' }) } }]);
+    expect(await runTaskCommand(['answer', 'abcd1234', '--option', 'b'], env, answered.io)).toBe(0);
+    expect(sent(answered.calls[0])).toEqual({ option: 'b' });
+    const decided = sequence([{ status: 200, body: { targetId: 'w-1', decision: 'accept', at: 'x', advice: 'Consider an independent review' } }]);
+    expect(await runTaskCommand(['decide', 'w-1', 'accept', '--note', 'read the diff by hand', '--criterion', '1=met: ran the test', '--criterion', '2=unchecked'], env, decided.io)).toBe(0);
+    expect(sent(decided.calls[0]).criteria).toEqual([{ n: 1, state: 'met', how: 'ran the test' }, { n: 2, state: 'unchecked' }]);
+    expect(decided.out.join('\n')).toContain('independent review');
+    expect(await runTaskCommand(['decide', 'w-1', 'accept', '--note', 'read the diff by hand', '--criterion', 'done'], env, decided.io)).not.toBe(0);
+  });
+});

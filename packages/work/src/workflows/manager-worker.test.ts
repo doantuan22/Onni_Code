@@ -412,6 +412,32 @@ describe('manager–worker engine (dry-run)', () => {
       expect(notes.some((n) => n.startsWith('accept ') && n.includes('manual review'))).toBe(true);
     }, 120_000);
 
+    it('accepts an implement order criterion by criterion, and says at DONE what stayed open', async () => {
+      const m = await parked();
+      const w = await settled(m.id, 'route');
+      store.updateRun(w.id, { dispatch: { ...w.dispatch!, order: { objective: 'o', title: 'route', kind: 'implement', retryLimit: 0, backend: 'claude', after: [], successCriteria: 'route answers 200; tests pass' } } });
+      const accept = { target: w.id, decision: 'accept' as const, note: 'read the diff by hand', manual: true };
+      expect(await manager.decideWorkerFor(m.id, accept)).toMatchObject({ status: 409, denied: expect.stringContaining('2. tests pass') });
+      expect(await manager.decideWorkerFor(m.id, { ...accept, criteria: [{ n: 1, state: 'met', how: 'curl' }, { n: 2, state: 'unchecked' }] }))
+        .toMatchObject({ decision: 'accept' });
+      expect(store.getRun(w.id)!.dispatch?.decision?.criteria).toHaveLength(2);
+      expect(doneTurn(m.id, fakeState().state).doneBlocked).toBeFalsy();
+      const notes = store.readEvents(m.id).map((e) => String((e as { message?: string }).message ?? ''));
+      expect(notes.some((n) => n.startsWith('completed with success criteria not established') && n.includes('tests pass'))).toBe(true);
+    }, 120_000);
+
+    it('stores an investigation as a read-only order that reports with evidence and needs no decision', async () => {
+      const m = await parked();
+      const w = await ok(m.id, 'mock:monitoring find the cause', { backend: 'claude', model: 'haiku', title: 'why', kind: 'investigate' });
+      const record = store.getRun(w.id)!;
+      expect(record.dispatch).toMatchObject({ investigate: true, order: { kind: 'implement' } });
+      expect(record.dispatch?.kind).toBeUndefined();
+      expect(record.task).toContain('Kind: investigate');
+      const report = { status: 'done' as const, result: 'found it', evidence: [], side_effects: [], errors: [], checks: [], suggestions: [] };
+      expect(manager.recordReport(w.id, report)).toMatchObject({ denied: expect.stringContaining('--evidence') });
+      expect(manager.recordReport(w.id, { ...report, evidence: ['src/a.ts:4'] })).toBe(true);
+    }, 120_000);
+
     it('refuses a decision on a live worker or from a worker, and never traps the session', async () => {
       const m = await parked();
       const live = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'live' });
@@ -643,8 +669,9 @@ describe('manager complexity policy', () => {
     expect(prompt).toContain('onni task roster remove <backend[:model]>');
     expect(prompt).toContain('Sizing the work');
     expect(prompt).toContain(`at most ${COMPLEXITY.simpleMaxFiles} files`);
-    expect(prompt).toContain('You may not do a whole complex task alone');
-    expect(prompt).toContain('Before dispatch, save a tree plan');
+    // The manager may choose to do complex work itself, with a stated reason (orchestration-core §8.1).
+    expect(prompt).toContain('say why in one sentence before you start');
+    expect(prompt).toContain('save a tree plan with onni task plan set first');
     expect(prompt).toContain('If the work must stay with one worker');
     expect(prompt).toContain('Unlimited worker calls');
   });

@@ -30,7 +30,7 @@ resetting it.
 - Anything that widens exposure or cost (network, other processes) is opt-in behind a `ONNI_*`
   flag that is OFF by default — the safe default is also the zero-config default.
 - Owner-approved default-on exceptions, each with an off switch and brakes in the engine:
-  dispatch (`ONNI_DISPATCH=0`), automations (`ONNI_AUTOMATIONS=0`), the GitHub fork-parent lookup (`ONNI_DRY_RUN=1` skips it), and
+  the worker exchange (`ONNI_EXCHANGE=0`: 3 per order, expiry, no command runs), dispatch (`ONNI_DISPATCH=0`), automations (`ONNI_AUTOMATIONS=0`), the GitHub fork-parent lookup (`ONNI_DRY_RUN=1` skips it), and
   Design Mode (`ONNI_DESIGN_MODE=0`, always off on a hosted cockpit). Run limits are the reverse
   case: capped by default, and "Unlimited" is a Settings choice, never an env var.
 - A missing dependency, an absent peer or a read-only home degrades to a smaller cockpit — never
@@ -161,6 +161,11 @@ package; `desktop-check.yml` runs `cargo check` and `cargo test` on Linux and Wi
   is in the manager's branch and the worker was accepted or changed nothing (`runs/worker-branch-cleanup.ts`; owner-approved
   default-on, off switch `safety.managerBranchCleanup`, Settings → Manager–Worker). Unproven work is kept with a note; the
   tip is stored on the record and Continue recreates the branch from it.
+- **Orchestration rules live in one place.** Gates, role cards and the worker–manager exchange are pure
+  code in `packages/work/src/orchestration/` (`docs/design/orchestration-core.md`); a rule the engine
+  enforces is not restated at length in a prompt. The full briefs are pinned by snapshots there. Every
+  open worker item ends: answered, expired, or closed with its worker or manager; an accept of an
+  implement order judges each success criterion.
 - **Local-first.** No account, no database, no cloud, no upload. `gh` and the agent CLIs run as
   the user.
 - **The API is `/api/v1` only, described by zod.** Every request and response shape is a schema
@@ -338,6 +343,7 @@ The supported dev machine here is Windows 11 with Git Bash.
 | Runs, queue, review gate | `packages/contract/src/runs.ts`, `packages/work/src/runs/store.ts`, `packages/work/src/workflows/run.ts` |
 | Git, worktrees, diff base | `packages/work/src/git-worktree.ts`, `git-diff-base.ts`, `git-remotes.ts` |
 | Workspace registry, `~/.onni` | `packages/work/src/paths.ts`, `workspace/config.ts`, `workspace/projects.ts` |
+| Orchestration gates, briefs, worker exchange | `packages/work/src/orchestration/`, `docs/design/orchestration-core.md` |
 | Manager / worker roster | `packages/contract/src/roster.ts`, `packages/work/src/workflows/manager-worker.ts`, `run.ts` (`dispatch`, `dispatchFromAgent`) |
 | Antigravity (`agy`), its permission levels | `packages/work/src/core/antigravity-runner.ts`, `antigravity-permissions.ts`, `antigravity-ui-mapper.ts`, `__fixtures__/antigravity/` |
 | Run limits, unattended safety | `packages/contract/src/limits.ts`, `packages/work/src/workflows/limits.ts`, `push-guard.ts`, `unattended.ts` |

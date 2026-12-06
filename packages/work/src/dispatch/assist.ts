@@ -1,5 +1,5 @@
 /**
- * Manager assist storage and rules: a worker's questions and command requests to its manager,
+ * Worker–manager exchange and assist storage: what a worker raises with its manager,
  * kept as one small JSON file each under the tree directory (`assist/<id>.json`). Written state,
  * never required: a missing directory is "no requests". Nothing here answers a Guard (`ONNI:ASK`).
  */
@@ -12,7 +12,13 @@ import {
   type AssistKind,
   type AssistRequest,
 } from '@onni/contract';
+import { isExchangeKind } from '../orchestration/exchange.ts';
 import { treeDir } from './tree-fs.ts';
+
+/** On by default (owner-approved): a question, objection or proposal changes nothing by itself. */
+export function exchangeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.ONNI_EXCHANGE !== '0';
+}
 
 /** Off by default: it lets a manager act for a worker, which widens what an agent can do. */
 export function assistEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -29,7 +35,9 @@ function assistDir(dataDir: string, rootRunId: string): string {
   return join(treeDir(dataDir, rootRunId), 'assist');
 }
 
-export function newAssistRequest(input: { workerId: string; kind: AssistKind; text: string; command?: string }): AssistRequest {
+export type NewAssist = Pick<AssistRequest, 'workerId' | 'kind' | 'text' | 'command' | 'blocking' | 'evidence' | 'options' | 'recommendation' | 'expiresAt'>;
+
+export function newAssistRequest(input: NewAssist): AssistRequest {
   return assistRequestSchema.parse({
     id: randomUUID().replace(/-/g, '').slice(0, 8),
     workerId: input.workerId,
@@ -37,6 +45,11 @@ export function newAssistRequest(input: { workerId: string; kind: AssistKind; te
     state: 'open',
     text: input.text,
     ...(input.command ? { command: input.command } : {}),
+    ...(input.blocking !== undefined ? { blocking: input.blocking } : {}),
+    ...(input.evidence?.length ? { evidence: input.evidence } : {}),
+    ...(input.options ? { options: input.options } : {}),
+    ...(input.recommendation ? { recommendation: input.recommendation } : {}),
+    ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
     askedAt: new Date().toISOString(),
   });
 }
@@ -120,13 +133,21 @@ export function deniedCommandOf(item: { input?: unknown; title: string }): strin
 export function assistInboxBody(request: AssistRequest, workerTitle: string): string {
   const id = request.id;
   const head = `Worker "${workerTitle}" (${request.workerId.slice(0, 8)}) — request ${id}`;
-  if (request.kind === 'question') {
+  if (isExchangeKind(request.kind)) {
+    const what = request.kind === 'question' ? 'a QUESTION' : request.kind === 'objection' ? 'an OBJECTION to its order' : 'a PROPOSAL';
     return [
-      `${head}: a QUESTION it is waiting on.`,
+      `${head}: ${what}. ${request.blocking ? 'It is BLOCKED until you answer.' : 'It keeps working meanwhile.'}`,
       '',
       request.text,
+      ...(request.evidence?.length ? ['', 'Evidence:', ...request.evidence.map((item) => `- ${item}`)] : []),
+      ...(request.options
+        ? ['', 'Options:', ...request.options.map((option) => `- ${option.id}: ${option.title}${option.detail ? ` — ${option.detail}` : ''}`), `Its recommendation: ${request.recommendation}`]
+        : []),
       '',
-      `Answer it yourself if the order or the repository settles it: onni task answer ${id} "<answer>" (or --decline).`,
+      request.options
+        ? `Decide: onni task answer ${id} --option <option id> ["<why or what to change>"], or --decline "<why>".`
+        : `Answer it yourself if the order or the repository settles it: onni task answer ${id} "<answer>" (or --decline).`,
+      ...(request.kind === 'objection' ? ['If the evidence holds, change the order (answer with the new instruction); if not, say why it stands.'] : []),
       'If it is a real fork only the user can decide, raise it with onni task ask and tell the worker to proceed on a stated default.',
     ].join('\n');
   }
@@ -146,7 +167,9 @@ export function assistInboxBody(request: AssistRequest, workerTitle: string): st
 
 /** The text a worker is handed when it is no longer waiting on the CLI. */
 export function assistWorkerNotice(request: AssistRequest): string {
-  const lines = [`Your manager resolved request ${request.id} (${request.state}).`];
+  const lines = [request.state === 'expired' || request.state === 'closed'
+    ? `Request ${request.id} is ${request.state} without an answer.`
+    : `Your manager resolved request ${request.id} (${request.state}).`];
   if (request.answer) lines.push(request.answer);
   if (request.result) {
     lines.push(`Command: ${request.command ?? ''}`, `Exit code: ${request.result.exitCode ?? 'none'}${request.result.timedOut ? ' (timed out)' : ''}`, request.result.output);

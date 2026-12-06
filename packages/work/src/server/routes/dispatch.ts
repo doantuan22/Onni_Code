@@ -173,6 +173,7 @@ export function createDispatchRoutes(deps: {
       const { manager } = c.get('project');
       const recorded = manager.recordReport(c.req.param('id'), c.req.valid('json'));
       if (!recorded) return c.json({ error: 'run is not part of a dispatch tree' }, 404);
+      if (typeof recorded === 'object') return c.json({ error: recorded.denied }, 409);
       return c.json({ ok: true as const });
     })
 

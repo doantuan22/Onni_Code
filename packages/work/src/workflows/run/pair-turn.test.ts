@@ -10,6 +10,7 @@ import { repositoryLockfilePath } from '../../git-repository-lock.ts';
 import { removeTempDir } from '../../test-fixtures/remove-temp-dir.testkit.ts';
 import { runAgentStep } from './agent-step.ts';
 import { runContinuation } from './continuation.ts';
+import { appendTurnText } from './turn-markers.ts';
 import { preparePairContinuation } from './pair-coordinator.ts';
 import type { AgentStepActiveRun, AgentStepContext, ContinuationActiveRun, ContinuationContext } from './internal-types.ts';
 
@@ -27,6 +28,8 @@ function deferred<T>() {
 }
 
 function workerSession(getOnEvent: () => ((event: AgentEvent) => void) | undefined, report: string) {
+  // Streamed as agy and ACP do it: the turn-end marker arrives cut in two.
+  const cut = report.length - 3;
   let resolveResult!: (value: { tokensUsed: number }) => void;
   const result = new Promise<{ tokensUsed: number }>((resolve) => { resolveResult = resolve; });
   const rawSession = {
@@ -40,7 +43,8 @@ function workerSession(getOnEvent: () => ((event: AgentEvent) => void) | undefin
   const emitTurn = () => {
     const onEvent = getOnEvent();
     if (!onEvent) throw new Error('runner callback was not captured');
-    onEvent({ type: 'text', text: report });
+    onEvent({ type: 'text', text: report.slice(0, cut) });
+    onEvent({ type: 'text', text: report.slice(cut), continuation: true });
     onEvent({ type: 'turn-end' });
     resolveResult({ tokensUsed: 7 });
   };
@@ -143,7 +147,7 @@ describe('One & One worker turn handoff', () => {
     vi.mocked(createRunner).mockReturnValue({ startSession } as unknown as ReturnType<typeof createRunner>);
     const context = {
       ...common,
-      appendTurnText: (current: string, text: string) => current + text,
+      appendTurnText,
       stripDoneMarker: (text: string) => text,
       stripMonitoringMarker: (text: string) => text,
       endsWithDoneMarker: (text: string) => /ONNI:DONE\s*$/.test(text),
@@ -212,7 +216,7 @@ describe('One & One worker turn handoff', () => {
       starting: new Set<string>(),
       waiting: new Set<string>(),
       helpers: {
-        appendTurnText: (current: string, text: string) => current + text,
+        appendTurnText,
         stripDoneMarker: (text: string) => text,
         stripMonitoringMarker: (text: string) => text,
         endsWithDoneMarker: (text: string) => /ONNI:DONE\s*$/.test(text),

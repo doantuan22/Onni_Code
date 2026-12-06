@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MANAGER_MEMORY_MAX_BYTES, MANAGER_ASK_RECORD_QUESTION_MAX_CHARS, PLAN_PROMPT_MAX_PARTS, ROSTER_MAX_WORKERS, rosterSchema, WORKER_KINDS, WORKER_TIERS, type TreePlan } from '@onni/contract';
 import { managerCommandsBlock } from '../dispatch/commands.ts';
-import { MANAGER_COMMANDS_MAX_CHARS, MANAGER_PLAN_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
+import { MANAGER_COMMANDS_MAX_CHARS, MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS, MANAGER_PLAN_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { managerPrompt, memoryBlock, planBlock, WORKER_PROMPT, workerCapability, workerPrompt } from './manager-worker.ts';
@@ -70,7 +70,7 @@ describe('managerPrompt', () => {
   });
   it('includes manager message, cancel and redirect commands within the dedicated command budget', () => {
     const commands = managerCommandsBlock();
-    expect(commands.length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);
+    expect(commands.length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS + MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS);
     expect(commands).toContain('onni task message <worker> "<text>"');
     expect(commands).toContain('does not answer its Guard/ask');
     expect(commands).toContain('onni task cancel <worker> [--reason "..."]');

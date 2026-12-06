@@ -17,8 +17,11 @@ export const MANAGER_CAPABILITIES_MAX_CHARS = 1_200;
  *  with its brief (the roster entry alone is ~230 chars); at 2 100 the tail line `onni task tree`
  *  was silently dropped. */
 export const MANAGER_COMMANDS_MAX_CHARS = 2_600;
-/** Room the opt-in manager-assist commands (`ONNI_MANAGER_ASSIST=1`) add; zero cost while it is off. */
-export const MANAGER_ASSIST_COMMANDS_EXTRA_CHARS = 650;
+/** The default-on worker exchange: its two manager commands, and its paragraph in the brief. */
+export const MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS = 350;
+export const MANAGER_EXCHANGE_PROMPT_MAX_CHARS = 800;
+/** Room the opt-in command running (`ONNI_MANAGER_ASSIST=1`) adds; zero cost while it is off. */
+export const MANAGER_ASSIST_COMMANDS_EXTRA_CHARS = 300;
 /** Project memory: the file's own byte cap plus its two header/footer lines. */
 export const MANAGER_MEMORY_PROMPT_MAX_CHARS = MANAGER_MEMORY_MAX_BYTES + 100;
 /** The tree plan's block. */
@@ -32,6 +35,8 @@ export const PROMPT_MAX_CHARS =
   MANAGER_PROMPT_BASE_MAX_CHARS +
   MANAGER_CAPABILITIES_MAX_CHARS +
   MANAGER_COMMANDS_MAX_CHARS +
+  MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS +
+  MANAGER_EXCHANGE_PROMPT_MAX_CHARS +
   MANAGER_MEMORY_PROMPT_MAX_CHARS +
   MANAGER_PLAN_PROMPT_MAX_CHARS +
   MANAGER_SCORECARD_PROMPT_MAX_CHARS +

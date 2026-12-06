@@ -28,6 +28,13 @@ export const dispatchKindSchema = z.enum(DISPATCH_KINDS);
 export type DispatchKind = z.infer<typeof dispatchKindSchema>;
 
 /**
+ * What an ORDER may ask for. `investigate` (read-only, findings with evidence) is accepted as input
+ * only: records keep `implement` plus `dispatch.investigate`, so an older onni can still read them.
+ */
+export const orderKindSchema = z.enum([...DISPATCH_KINDS, 'investigate']);
+export type OrderKind = z.infer<typeof orderKindSchema>;
+
+/**
  * `POST /runs/:id/merge` — the manager's merge tool (`onni task merge`). Server-checked: the tree's
  * root must have been given "Full quyền manager" (`RunRecord.managerFullAccess`) or it is a 409.
  *  - `into: 'task'` merges one tree member's branch (`source`: run id, short id or its branch) into
@@ -365,6 +372,9 @@ export const PLAN_PART_STATUSES = ['planned', 'assigned', 'done', 'dropped'] as 
 export const planPartStatusSchema = z.enum(PLAN_PART_STATUSES);
 export type PlanPartStatus = z.infer<typeof planPartStatusSchema>;
 
+export const PLAN_NOTES_MAX = 6;
+export const PLAN_NOTE_MAX_CHARS = 300;
+
 export const treePlanPartSchema = z.object({
   id: z.string().trim().min(1).max(40),
   title: z.string().trim().min(1).max(300),
@@ -375,6 +385,9 @@ export const treePlanPartSchema = z.object({
   runId: z.string().optional(),
   /** Other part ids this one waits for. Cycles are refused by `findPlanCycle`, not by Zod. */
   after: z.array(z.string()).max(10).optional(),
+  /** What this part takes for granted, and what could sink it. */
+  assumptions: z.array(z.string().trim().min(1).max(PLAN_NOTE_MAX_CHARS)).max(PLAN_NOTES_MAX).optional(),
+  risks: z.array(z.string().trim().min(1).max(PLAN_NOTE_MAX_CHARS)).max(PLAN_NOTES_MAX).optional(),
 });
 export type TreePlanPart = z.infer<typeof treePlanPartSchema>;
 
@@ -549,11 +562,32 @@ export type DispatchManagerCancelInput = z.infer<typeof dispatchManagerCancelInp
 export const WORKER_DECISIONS = ['accept', 'leave-out'] as const;
 export const WORKER_DECISION_NOTE_MIN_CHARS = 10;
 export const WORKER_DECISION_NOTE_MAX_CHARS = 1_000;
+export const CRITERIA_MAX = 40;
+export const CRITERION_TEXT_MAX_CHARS = 300;
+export const criterionStateSchema = z.enum(['met', 'not-met', 'unchecked']);
+export type CriterionState = z.infer<typeof criterionStateSchema>;
+
+/** One `--criterion`: the n-th success criterion of the order (1-based), its state and how it was checked. */
+export const workerCriterionInputSchema = z.strictObject({
+  n: z.number().int().min(1).max(CRITERIA_MAX),
+  state: criterionStateSchema,
+  how: z.string().trim().min(1).max(CRITERION_TEXT_MAX_CHARS).optional(),
+});
+export type WorkerCriterionInput = z.infer<typeof workerCriterionInputSchema>;
+
+export const workerCriterionSchema = z.object({
+  text: z.string().max(CRITERION_TEXT_MAX_CHARS),
+  state: criterionStateSchema,
+  how: z.string().max(CRITERION_TEXT_MAX_CHARS).optional(),
+});
+export type WorkerCriterion = z.infer<typeof workerCriterionSchema>;
+
 export const workerDecisionInputSchema = z.strictObject({
   target: z.string().trim().min(1).max(200),
   decision: z.enum(WORKER_DECISIONS),
   note: z.string().trim().min(WORKER_DECISION_NOTE_MIN_CHARS).max(WORKER_DECISION_NOTE_MAX_CHARS),
   manual: z.boolean().optional(),
+  criteria: z.array(workerCriterionInputSchema).max(CRITERIA_MAX).optional(),
 });
 export type WorkerDecisionInput = z.infer<typeof workerDecisionInputSchema>;
 
@@ -564,6 +598,7 @@ export const workerDecisionRecordSchema = z.object({
   at: z.string(),
   verified: z.enum(['passed', 'manual']).optional(),
   headCommit: z.string().max(40).optional(),
+  criteria: z.array(workerCriterionSchema).max(CRITERIA_MAX).optional(),
 });
 export type WorkerDecisionRecord = z.infer<typeof workerDecisionRecordSchema>;
 
@@ -572,6 +607,8 @@ export const workerDecisionResultSchema = z.strictObject({
   decision: z.enum(WORKER_DECISIONS),
   at: z.string(),
   verified: z.enum(['passed', 'manual']).optional(),
+  /** A suggestion that changes nothing, e.g. an independent review for a large diff. */
+  advice: z.string().max(600).optional(),
 });
 export type WorkerDecisionResult = z.infer<typeof workerDecisionResultSchema>;
 
@@ -664,6 +701,8 @@ export const dispatchSchema = z.object({
   parentRunId: z.string().optional(),
   /** What this task is for. Absent = `implement`. */
   kind: dispatchKindSchema.optional(),
+  /** A read-only investigation order (stored beside `kind`, which older readers know). */
+  investigate: z.boolean().optional(),
   /** Sibling run ids that must settle successfully before this one starts (the order's `after`). */
   after: z.array(z.string().max(120)).max(8).optional(),
   /** For a `review` task: the run ids or branches it reviews. */
@@ -767,7 +806,7 @@ export const dispatchInputSchema = z
   .object({
     title: z.string().min(1).max(120).optional(),
     objective: z.string().min(1).max(4000),
-    kind: dispatchKindSchema.optional(),
+    kind: orderKindSchema.optional(),
     review_of: z.array(z.string().max(120)).max(8).optional(),
     scope: z.string().max(1000).optional(),
     allowed_tools: z.array(z.string().max(80)).max(16).optional(),

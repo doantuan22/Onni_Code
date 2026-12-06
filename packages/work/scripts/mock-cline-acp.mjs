@@ -112,6 +112,15 @@ async function handle(frame) {
       return;
     }
 
+    // One message streamed in two chunks that cut a turn-end marker in half.
+    if (text.includes('mock:split-marker')) {
+      for (const chunk of ['ONNI:D', 'ONE']) {
+        update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: chunk } });
+      }
+      answer(id, { stopReason: 'end_turn' });
+      return;
+    }
+
     const toolCallId = `toolu_mock_${turn}`;
     const call = {
       toolCallId,

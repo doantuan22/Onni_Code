@@ -109,6 +109,8 @@ export function childTaskEnvelope(
   const kind = child.kind ?? 'implement';
   if (kind === 'review') {
     lines.push('- Kind: review — you review the work named below and give a verdict; you do not implement it');
+  } else if (kind === 'investigate') {
+    lines.push('- Kind: investigate — read only: find out and report with evidence; you change nothing');
   }
   if (child.review_of?.length) lines.push(`- Review of: ${child.review_of.join(', ')}`);
   if (child.scope) lines.push(`- Scope: ${child.scope}`);
@@ -214,6 +216,10 @@ export interface SettleReportContext {
   checks?: readonly DispatchCheck[];
   /** #8's formatted remaining-budget line. */
   budgetLine?: string;
+  /** What the worker raised with its manager and nobody answered, or said in its final report. */
+  raised?: string;
+  /** The child's notes-file suggestions, already redacted; given only when the parent is the root (E2). */
+  noteSuggestions?: string;
 }
 
 /** `files: a.ts, b.ts (+12 more)`; an unreadable tree says so instead of reading as empty. */
@@ -333,13 +339,16 @@ export function childSettleReport(
       ? `${(context.changedFiles?.length ?? 0) + (context.filesOmitted ?? 0)} changed files observed; line counts unavailable`
       : 'unavailable';
   const salvage = `salvage: worker ${child.id}, branch ${child.branch ?? 'unavailable'}, base ${child.baseBranch ?? 'unknown'}, HEAD ${context.headCommit ?? 'unavailable'}, changed files ${salvageFiles}, diff ${diffSummary}`;
-  const report: DispatchReport = cancellation
+  const advised: DispatchReport = cancellation
     ? {
         ...settledReport,
         status: 'blocked',
         result: `${settledReport.result.slice(0, 1_300)}; cancelled by manager${cancellation.reason ? `: ${cancellation.reason}` : ''}; ${salvage}; partial/unverified, and uncommitted edits may remain (no final autosave is promised)`.slice(0, 4_000),
       }
     : quotaAdvice ? { ...settledReport, ...quotaAdvice, status: 'failed' } : settledReport;
+  const noted = context.noteSuggestions ? withNoteSuggestions(advised, context.noteSuggestions) : advised;
+  // At the head, so no clamp can cut what the manager still owes an answer to.
+  const report = context.raised ? { ...noted, result: `${context.raised}\n\n${noted.result}`.slice(0, 4_000) } : noted;
 
   const where = child.branch
     ? `${child.id}, branch ${child.branch}${child.baseBranch ? ` off ${child.baseBranch}` : ''}`
@@ -384,6 +393,23 @@ export function orderContractLine(order: Pick<DispatchOrderSnapshot, 'successCri
   ].filter(Boolean).join('; ');
 }
 
+/**
+ * A child's notes-file suggestions folded into its report's list, so a parent that is the root
+ * reads them with the report instead of as a second message (E2). Bounded by the report schema;
+ * what does not fit stays in the child's notes file, and the last item says so.
+ */
+export function withNoteSuggestions(report: DispatchReport, notes: string): DispatchReport {
+  const lines = notes.split('\n').map((line) => line.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean);
+  const all = [...new Set([...report.suggestions, ...lines.map((line) => line.slice(0, SUGGESTION_MAX_CHARS))])];
+  if (all.length <= SUGGESTIONS_MAX) return { ...report, suggestions: all };
+  const kept = all.slice(0, SUGGESTIONS_MAX - 1);
+  return { ...report, suggestions: [...kept, `${all.length - kept.length} more in this task's notes.md`] };
+}
+
+/** `dispatchReportSchema.suggestions` bounds. */
+const SUGGESTIONS_MAX = 8;
+const SUGGESTION_MAX_CHARS = 400;
+
 /** Append a report to a parent's pending list, keeping the newest `MAX_PENDING_REPORTS`. */
 export function withPendingReport(dispatch: RunDispatch, entry: DispatchPendingReport): RunDispatch {
   const pendingReports = [...(dispatch.pendingReports ?? []), entry].slice(-MAX_PENDING_REPORTS);
@@ -408,6 +434,7 @@ export function pendingReportsBlock(
     if (entry.report.errors.length) parts.push(`errors: ${entry.report.errors.join(' · ')}`);
     const checks = reconcileChecks(entry.report.checks, undefined, undefined);
     if (checks) parts.push(checks);
+    if (entry.report.suggestions.length) parts.push(`suggestions for the root: ${entry.report.suggestions.join(' · ')}`);
     return `- "${entry.title}" (${entry.fromRunId}, ${entry.at}): ${parts.join('; ')}`;
   });
   return `## Reports from your dispatched tasks\n${lines.join('\n')}`;

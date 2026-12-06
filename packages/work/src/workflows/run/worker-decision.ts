@@ -5,65 +5,17 @@ import {
   type WorkerDecisionResult,
 } from '@onni/contract';
 import { requireRootManager, requireSameTree, resolveRunRef } from '../../dispatch/access.ts';
-import { isTerminalStatus, sameHead, statusToReportStatus } from '../../dispatch/engine.ts';
+import { isTerminalStatus } from '../../dispatch/engine.ts';
 import { appendLedger, appendReportSection } from '../../dispatch/tree-fs.ts';
 import { worktreeHeadShort } from '../../git-worktree.ts';
+import { criterionLine, judgeCriteria, openCriteria, splitCriteria, uncheckedCriteria } from '../../orchestration/criteria.ts';
+import { acceptBasis, reviewAdvice, workerReportStatus } from '../../orchestration/gates.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import type { VerifyContext } from './internal-types.ts';
 
 type Denied = { denied: string; status: 403 | 404 | 409 };
 
-/** The report status a manager judges: the worker's own claim, else what its run status means. */
-export function workerReportStatus(run: Pick<RunRecord, 'status' | 'dispatch'>): string {
-  return run.dispatch?.report?.status ?? statusToReportStatus(run.status);
-}
-
-/**
- * What an accept rests on: a passing verify at the worker's CURRENT head, else the manager's own
- * `--manual` review. A failed or stale verify, or none at all, is refused without `--manual`.
- */
-export function acceptBasis(
-  worker: Pick<RunRecord, 'dispatch'>,
-  head: string | undefined,
-  manual: boolean,
-): { verified: 'passed' | 'manual' } | { refused: string } {
-  const last = worker.dispatch?.verify?.last;
-  if (last?.state === 'passed' && sameHead(last.headCommit, head)) return { verified: 'passed' };
-  if (manual) return { verified: 'manual' };
-  const why = !last
-    ? 'it has not been verified'
-    : last.state === 'failed' && sameHead(last.headCommit, head)
-      ? 'its last onni task verify FAILED'
-      : 'its last onni task verify is stale (the branch moved since)';
-  return {
-    refused: `cannot accept: ${why}. Run onni task verify <id> (add --baseline when the base already fails). If verify is unavailable or every failure pre-exists on the base, accept with --manual and say in --note what you checked against the order's success criteria.`,
-  };
-}
-
-/** Workers of a root that still need the manager: running ones, and settled ones nobody decided on. */
-export function integrationGaps(
-  runs: readonly Pick<RunRecord, 'id' | 'title' | 'status' | 'dispatch' | 'diffStat'>[],
-  rootId: string,
-  isLive: (runId: string) => boolean,
-): { live: string[]; undecided: string[] } {
-  const live: string[] = [];
-  const undecided: string[] = [];
-  for (const run of runs) {
-    if (run.id === rootId || run.dispatch?.rootRunId !== rootId) continue;
-    const label = `${run.id.slice(0, 8)} "${run.title}"`;
-    if (!isTerminalStatus(run.status) || isLive(run.id)) {
-      live.push(label);
-      continue;
-    }
-    // Review workers produce a verdict, not code; a redirected run was superseded by its successor.
-    if (run.dispatch.order?.kind === 'review' || run.dispatch.redirectedTo || run.dispatch.decision) continue;
-    // A recorded empty diff (a read-only investigation) has nothing to integrate.
-    if (run.diffStat && run.diffStat.files === 0) continue;
-    const status = workerReportStatus(run);
-    if (status === 'done' || status === 'partial') undecided.push(`${label} (${status})`);
-  }
-  return { live, undecided };
-}
+export { acceptBasis, integrationGaps, workerReportStatus } from '../../orchestration/gates.ts';
 
 /** `POST /runs/:id/worker-decision` — the root manager records accept / leave-out for one settled worker. */
 export async function decideWorkerFor(
@@ -105,12 +57,20 @@ export async function decideWorkerFor(
     const isReview = target.dispatch?.order?.kind === 'review';
     const basis = isReview ? { verified: 'manual' as const } : acceptBasis(target, head, input.manual === true);
     if ('refused' in basis) return { denied: basis.refused, status: 409 };
+    const criteria = orderCriteria(target);
+    let judged: WorkerDecisionRecord['criteria'];
+    if (criteria.length) {
+      const outcome = judgeCriteria(criteria, input.criteria ?? []);
+      if ('refused' in outcome) return { denied: outcome.refused, status: 409 };
+      judged = outcome.record.map((entry) => (entry.how ? { ...entry, how: context.store.redactRunText(target.id, entry.how).slice(0, 300) } : entry));
+    }
     record = {
       decision: 'accept',
       note: context.store.redactRunText(target.id, input.note),
       at,
       verified: basis.verified,
       ...(head ? { headCommit: head.slice(0, 40) } : {}),
+      ...(judged ? { criteria: judged } : {}),
     };
   } else {
     record = { decision: 'leave-out', note: context.store.redactRunText(target.id, input.note), at };
@@ -118,7 +78,16 @@ export async function decideWorkerFor(
 
   context.updateDispatch(target.id, (dispatch) => ({ ...dispatch, decision: record }));
   recordDecision(context, caller, target, record);
-  return { targetId: target.id, decision: record.decision, at, ...(record.verified ? { verified: record.verified } : {}) };
+  const advice = record.verified === 'manual' ? reviewAdvice(context.store.listRuns(), target) : undefined;
+  if (advice) context.store.appendEvent(caller.id, { type: 'note', stepId: context.currentStepId(caller.id), message: advice });
+  return { targetId: target.id, decision: record.decision, at, ...(record.verified ? { verified: record.verified } : {}), ...(advice ? { advice } : {}) };
+}
+
+/** The criteria an accept must judge: those of an implement order; a review or investigation has its own answer. */
+function orderCriteria(target: RunRecord): string[] {
+  const order = target.dispatch?.order;
+  if (!order || order.kind !== 'implement' || target.dispatch?.investigate) return [];
+  return splitCriteria(order.successCriteria);
 }
 
 /** Records an accept the merge tool implies (it already checked a passing verify at the same head). */
@@ -129,7 +98,9 @@ export function recordImpliedAccept(
   head: string | undefined,
 ): void {
   if (target.dispatch?.decision) return;
+  const criteria = uncheckedCriteria(orderCriteria(target));
   const record: WorkerDecisionRecord = {
+    ...(criteria.length ? { criteria } : {}),
     decision: 'accept',
     note: 'merged with onni task merge after a passing onni task verify',
     at: new Date().toISOString(),
@@ -161,5 +132,8 @@ function recordDecision(
     message: `${record.decision} ${id8} "${target.title}"${basis}: ${record.note}`,
   });
   context.store.appendEvent(target.id, { type: 'note', message: `manager decision: ${record.decision}${basis}` });
-  appendReportSection(context.dataDir, caller.id, target.id, 'Manager decision', `- ${record.decision}${basis}, ${record.at}\n- ${record.note}`);
+  const open = openCriteria(record.criteria);
+  if (open) context.store.appendEvent(caller.id, { type: 'note', stepId: context.currentStepId(caller.id), message: `accepted ${id8} with criteria left open — ${open}`, tone: 'danger' });
+  const criteria = (record.criteria ?? []).map((entry) => `\n- ${criterionLine(entry)}`).join('');
+  appendReportSection(context.dataDir, caller.id, target.id, 'Manager decision', `- ${record.decision}${basis}, ${record.at}\n- ${record.note}${criteria}`);
 }

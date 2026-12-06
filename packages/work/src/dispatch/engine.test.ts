@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPORT_FILES_MAX } from '@onni/contract';
+import { REPORT_FILES_MAX, dispatchReportSchema } from '@onni/contract';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,7 @@ import {
   isTerminalStatus,
   pendingReportsBlock,
   remainingBudgetUsd,
+  withNoteSuggestions,
   withPendingReport,
   workerStatusBoard,
 } from './engine.ts';
@@ -458,3 +459,30 @@ describe('manager–worker failure handling', () => {
     expect(workerStatusBoard(runs.slice(0, 1), 'root')).toBeUndefined()
   })
 })
+
+describe('worker suggestions travel with the report (E2)', () => {
+  const report = { status: 'done' as const, result: 'r', evidence: [], side_effects: [], errors: [], checks: [], suggestions: ['split billing'] };
+
+  it('folds notes lines into the list without repeating one', () => {
+    expect(withNoteSuggestions(report, '- split billing\n- add an index\n').suggestions).toEqual(['split billing', 'add an index']);
+  });
+
+  it('stays inside the report schema and says where the rest is', () => {
+    const notes = Array.from({ length: 12 }, (_, i) => `- idea ${i} ${'x'.repeat(500)}`).join('\n');
+    const merged = withNoteSuggestions(report, notes);
+    expect(dispatchReportSchema.safeParse(merged).success).toBe(true);
+    expect(merged.suggestions.at(-1)).toContain("more in this task's notes.md");
+  });
+
+  it('puts what the worker raised and nobody answered at the head of the report', () => {
+    const child = record({ status: 'done', dispatch: { rootRunId: 'r', report: { ...report, result: 'x'.repeat(4_000) } } } as Partial<RunRecord>);
+    const settled = childSettleReport(child, { raised: 'Raised by the worker and never answered' });
+    expect(settled.report.result.startsWith('Raised by the worker and never answered')).toBe(true);
+    expect(dispatchReportSchema.safeParse(settled.report).success).toBe(true);
+  });
+
+  it('keeps suggestions in a report that waited for the parent’s next session', () => {
+    const block = pendingReportsBlock([{ fromRunId: 'c1', title: 't', at: 'x', report }]);
+    expect(block).toContain('split billing');
+  });
+});

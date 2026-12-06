@@ -2,13 +2,16 @@ import type { PairState } from '@onni/contract';
 import { PairStore, PairStoreError } from '../../dispatch/pair-store.ts';
 import { isTransientLockError, retryTransientLock } from '../../git-repository-lock.ts';
 import { assertPairOrderVerified } from '../../dispatch/pair-verification.ts';
+import { pairHasNoOrder, pairIdleGate } from '../../orchestration/gates.ts';
 import type { RunStore } from '../../runs/store.ts';
 import type { PastedContent } from './preparation.ts';
 import type { PairWorkerTurnResult } from './internal-types.ts';
+import { endsWithAsk, endsWithMonitoringMarker } from './turn-markers.ts';
 import {
   checkpointPair,
   inspectPairDiff,
   isPairMember,
+  pairChangedPathsSync,
   isPairRoot,
   mirrorPairState,
   validatePairWorkspace,
@@ -33,8 +36,8 @@ function errorText(error: unknown): string {
 
 /**
  * A One & One worker owns one order per turn. `ONNI:DONE` is the handoff contract. Antigravity is
- * the exception: it ends with plain text and has no completion marker, so only its non-empty,
- * non-blocked final turn uses the fallback. Do not infer completion for other backends, whose
+ * the exception: it ends with plain text and often no completion marker, so only its non-empty turn
+ * that does not END on an ask or monitoring uses the fallback (a mid-turn mention does not block). Do not infer completion for other backends, whose
  * ordinary turn boundaries can be progress updates rather than a finished order.
  */
 export function isPairWorkerHandoffTurn(
@@ -46,7 +49,8 @@ export function isPairWorkerHandoffTurn(
   if (endsWithDone) return true;
   return run?.runner === 'antigravity'
     && turnText.trim() !== ''
-    && !/ONNI:(ASK|MONITORING)/.test(turnText);
+    && !endsWithMonitoringMarker(turnText)
+    && !endsWithAsk(turnText);
 }
 
 function canReportOrder(pairs: PairStore, pairId: string, workerRunId: string, orderId: string): boolean {
@@ -453,6 +457,8 @@ export async function parkPairManager(
   const state = pairs.readState(pairId);
   if (!state) return { ok: false, error: 'One & One pair state is missing' };
   if (state.phase === 'user_wait') return { ok: true, state };
+  // A task that never had an order and changed nothing has nothing to accept (E1).
+  if (pairHasNoOrder(state)) return parkIdlePair(context, pairs, pairId, excludedPaths);
   const order = state.currentOrderId ? pairs.getOrder(pairId, state.currentOrderId) : null;
   if (!order || order.status !== 'accepted' || !['final_check', 'transitioning'].includes(state.phase)) {
     return { ok: false, error: 'One & One cannot park until the manager accepts the reported order and finishes final checks' };
@@ -475,6 +481,26 @@ export async function parkPairManager(
     return { ok: true, state: mirrorPairState(context.store, parked) };
   } catch (error) {
     return { ok: false, error: error instanceof PairStoreError ? error.message : errorText(error) };
+  }
+}
+
+/** Park an order-less task: the checkout is validated and must be clean, so no checkpoint is taken. */
+async function parkIdlePair(
+  context: Pick<PairCoordinatorContext, 'store' | 'repoRoot'>,
+  pairs: PairStore,
+  pairId: string,
+  excludedPaths: readonly string[],
+): Promise<{ ok: true; state: PairState } | { ok: false; error: string }> {
+  const valid = await validatePairWorkspace(context.repoRoot, pairs, pairId);
+  if (!valid.ok) return valid;
+  const current = pairs.readState(pairId);
+  if (!current || !pairHasNoOrder(current)) return { ok: false, error: 'One & One state changed before parking' };
+  const verdict = pairIdleGate(pairChangedPathsSync(current.workspace.repoRoot, excludedPaths));
+  if (!verdict.allow) return { ok: false, error: verdict.message };
+  try {
+    return { ok: true, state: mirrorPairState(context.store, pairs.transition(pairId, 'user_wait', 'manager')) };
+  } catch (error) {
+    return { ok: false, error: errorText(error) };
   }
 }
 

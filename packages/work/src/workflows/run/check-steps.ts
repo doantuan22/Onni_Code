@@ -254,6 +254,11 @@ function fileSnapshot(dir: string, path: string): string {
   }
 }
 
+/** The read-only, synchronous view of `currentCheckExclusions` for the turn-end gate. */
+export function ownedCheckExclusions(dir: string, owned: ReadonlyMap<string, string> | undefined): string[] {
+  return [...(owned ?? [])].filter(([path, snapshot]) => fileSnapshot(dir, path) === snapshot).map(([path]) => path);
+}
+
 export async function currentCheckExclusions(dir: string, owned: Map<string, string>): Promise<string[]> {
   const exclusions: string[] = [];
   for (const [path, snapshot] of owned) {

@@ -8,7 +8,7 @@ import {
   taskUsage,
   workerCommandsBlock,
 } from './commands.ts';
-import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS } from './prompt-budget.ts';
+import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS, MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS } from './prompt-budget.ts';
 
 /** The subcommands `runTaskCommand` actually answers; a command missing from the table is invisible
  *  to both help and the briefs (plan v2 §5 H5). */
@@ -45,7 +45,7 @@ describe('the command table is the one source of help and briefs', () => {
   });
 
   it('keeps every brief block inside its own budget', () => {
-    expect(managerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);
+    expect(managerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS + MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS);
     expect(workerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);
     // The block clamps tail lines, so a new command must not silently cost the manager one that was there.
     expect(managerCommandsBlock()).toContain('onni task tree');
@@ -61,10 +61,22 @@ describe('the command table is the one source of help and briefs', () => {
   });
 });
 
-describe('manager assist commands are opt-in', () => {
+describe('worker exchange and assist commands', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
-  it('stay out of both briefs by default but remain in the help', () => {
+  it('briefs the exchange by default and keeps command running out', () => {
+    expect(workerCommandsBlock()).toContain('onni task ask-manager');
+    expect(workerCommandsBlock()).not.toContain('--run');
+    for (const name of ['requests', 'answer']) expect(managerCommandsBlock()).toContain(`onni task ${name}`);
+    expect(managerCommandsBlock()).not.toContain('onni task approve');
+    expect(taskUsage()).toContain('onni task approve');
+    for (const command of TASK_COMMANDS.filter((c) => c.role !== 'manager' && c.brief)) {
+      expect(workerCommandsBlock()).toContain(command.brief!);
+    }
+  });
+
+  it('drops all of it from both briefs with ONNI_EXCHANGE=0', () => {
+    vi.stubEnv('ONNI_EXCHANGE', '0');
     for (const name of ['ask-manager', 'requests', 'answer', 'approve']) {
       expect(managerCommandsBlock()).not.toContain(`onni task ${name}`);
       expect(workerCommandsBlock()).not.toContain(`onni task ${name}`);
@@ -72,14 +84,16 @@ describe('manager assist commands are opt-in', () => {
     }
   });
 
-  it('reach the role that may use them, inside the budget, when ONNI_MANAGER_ASSIST=1', () => {
+  it('adds command running, inside the budget, when ONNI_MANAGER_ASSIST=1', () => {
     vi.stubEnv('ONNI_MANAGER_ASSIST', '1');
-    expect(workerCommandsBlock()).toContain('onni task ask-manager');
+    expect(workerCommandsBlock()).toContain('--run');
     expect(workerCommandsBlock()).not.toContain('onni task approve');
     for (const name of ['requests', 'answer', 'approve']) expect(managerCommandsBlock()).toContain(`onni task ${name}`);
     expect(managerCommandsBlock()).toContain('onni task tree');
-    expect(managerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS + MANAGER_ASSIST_COMMANDS_EXTRA_CHARS);
-    expect(workerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS);
+    expect(managerCommandsBlock().length).toBeLessThanOrEqual(MANAGER_COMMANDS_MAX_CHARS + MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS + MANAGER_ASSIST_COMMANDS_EXTRA_CHARS);
+    for (const command of TASK_COMMANDS.filter((c) => c.role !== 'manager' && c.brief)) {
+      expect(workerCommandsBlock()).toContain(command.assistBrief ?? command.brief!);
+    }
   });
 });
 

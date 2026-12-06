@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -77,6 +77,22 @@ function reserved(path: string, excluded: readonly string[]): boolean {
 
 async function readStatus(root: string): Promise<StatusEntry[]> {
   return statusEntries(await git(root, ['status', '--porcelain=v1', '--untracked-files=all', '-z']));
+}
+
+/**
+ * Changed paths in the shared checkout, or `undefined` when git cannot say. Synchronous because
+ * the turn-end gate must answer inside the turn; `excluded` are check-step artifacts.
+ */
+export function pairChangedPathsSync(root: string, excluded: readonly string[] = []): string[] | undefined {
+  try {
+    const raw = execFileSync('git', ['--no-optional-locks', '-c', 'core.quotepath=off', 'status', '--porcelain=v1', '--untracked-files=all', '-z'], {
+      cwd: root, windowsHide: true, encoding: 'utf8', timeout: 5_000, maxBuffer: 8 * 1024 * 1024,
+    });
+    return [...new Set(statusEntries(raw).flatMap((entry) => entry.source ? [entry.source, entry.path] : [entry.path]))]
+      .filter((path) => !reserved(path, excluded));
+  } catch {
+    return undefined;
+  }
 }
 
 async function validateWorkspace(

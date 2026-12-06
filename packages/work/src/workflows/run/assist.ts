@@ -1,13 +1,14 @@
 /**
- * Manager assist — a worker asks its manager a question or for a command to be run, and gets the
- * answer back. Opt-in (`ONNI_MANAGER_ASSIST=1`). It never answers a Guard (`ONNI:ASK`): that stays
- * with the human. The worker's CLI long-polls; when it has stopped waiting the answer is steered
- * into the worker's session instead.
+ * The worker–manager exchange: a worker raises a question, objection or proposal (default on,
+ * `ONNI_EXCHANGE=0`), or with `ONNI_MANAGER_ASSIST=1` asks for a command to be run. It never answers
+ * a Guard (`ONNI:ASK`): that stays with the human. The worker's CLI long-polls; when it has stopped
+ * waiting the answer is steered into the worker's session instead.
  */
 import { existsSync } from 'node:fs';
 import {
   ASSIST_OPEN_PER_WORKER_MAX,
   ASSIST_WAIT_MAX_SECONDS,
+  isOneAndOneRoster,
   type AssistAnswerInput,
   type AssistCreateInput,
   type AssistKind,
@@ -22,12 +23,25 @@ import {
   assistWorkerNotice,
   clampOutput,
   deniedCommandOf,
+  exchangeEnabled,
   isAssistId,
   listAssist,
   newAssistRequest,
   readAssist,
   saveAssist,
+  type NewAssist,
 } from '../../dispatch/assist.ts';
+import { isTerminalStatus } from '../../dispatch/engine.ts';
+import {
+  endExchange,
+  exchangeCapRefusal,
+  exchangeDeadline,
+  exchangeLabel,
+  isExchangeKind,
+  isExpired,
+  unansweredBlock,
+  type ExchangeEnd,
+} from '../../orchestration/exchange.ts';
 import { appendLedger, inboxName, writeInboxMessage } from '../../dispatch/tree-fs.ts';
 import { buildVerifyEnv } from '../../dispatch/verify.ts';
 import type { RunRecord, RunStore } from '../../runs/store.ts';
@@ -52,6 +66,8 @@ export interface AssistContext {
   /** Request ids a CLI is currently waiting on, and ones whose command is executing. */
   waiting: Map<string, number>;
   executing: Set<string>;
+  /** The run still has a live session; its settle report has not been written yet. */
+  isLive: (runId: string) => boolean;
 }
 
 function treeOf(ctx: AssistContext, worker: RunRecord | undefined): { root: RunRecord } | Denied {
@@ -62,15 +78,23 @@ function treeOf(ctx: AssistContext, worker: RunRecord | undefined): { root: RunR
   return { root };
 }
 
+/** Something may be raised at all: the exchange (default) or the opt-in assist. */
+function channelOpen(env: NodeJS.ProcessEnv): boolean {
+  return exchangeEnabled(env) || assistEnabled(env);
+}
+
 function disabled(): Denied {
-  return { denied: 'manager assist is off (set ONNI_MANAGER_ASSIST=1 and restart the cockpit)', status: 409 };
+  return { denied: 'worker requests are off (ONNI_EXCHANGE=0)', status: 409 };
+}
+
+function commandsDisabled(): Denied {
+  return { denied: 'running a command for a worker is off (set ONNI_MANAGER_ASSIST=1 and restart the cockpit)', status: 409 };
 }
 
 function notifyManager(ctx: AssistContext, root: RunRecord, worker: RunRecord, request: AssistRequest): void {
   try {
-    const subject = request.kind === 'question'
-      ? `Question from ${worker.title ?? worker.id.slice(0, 8)}`
-      : `Command request from ${worker.title ?? worker.id.slice(0, 8)}`;
+    const label = isExchangeKind(request.kind) ? exchangeLabel(request.kind) : 'command request';
+    const subject = `${label[0]!.toUpperCase()}${label.slice(1)} from ${worker.title ?? worker.id.slice(0, 8)}`;
     writeInboxMessage(ctx.dataDir, root.id, inboxName(root.id, root.id), {
       from: worker.id,
       subject,
@@ -83,34 +107,105 @@ function notifyManager(ctx: AssistContext, root: RunRecord, worker: RunRecord, r
   }
 }
 
-function create(ctx: AssistContext, worker: RunRecord, root: RunRecord, kind: AssistKind, text: string, command?: string): AssistRequest | Denied {
-  const request = newAssistRequest({ workerId: worker.id, kind, text, ...(command ? { command } : {}) });
+function create(ctx: AssistContext, worker: RunRecord, root: RunRecord, input: Omit<NewAssist, 'workerId'>): AssistRequest | Denied {
+  const request = newAssistRequest({ workerId: worker.id, ...input });
   if (!saveAssist(ctx.dataDir, root.id, request)) return { denied: 'could not record the request (read-only data directory)', status: 409 };
-  ctx.store.appendEvent(root.id, {
-    type: 'note',
-    message: `worker ${worker.id.slice(0, 8)} ${kind === 'question' ? 'asked the manager a question' : kind === 'denied' ? 'was refused a command' : 'asked the manager to run a command'} (request ${request.id})`,
-  });
+  const did = request.kind === 'denied'
+    ? 'was refused a command'
+    : request.kind === 'run'
+      ? 'asked the manager to run a command'
+      : `${request.blocking ? 'is blocked on' : 'raised'} ${request.kind === 'objection' ? 'an' : 'a'} ${request.kind}`;
+  ctx.store.appendEvent(root.id, { type: 'note', message: `worker ${worker.id.slice(0, 8)} ${did} (request ${request.id})` });
   notifyManager(ctx, root, worker, request);
   return request;
 }
 
 /** `POST /runs/:id/assist` — the worker asks. */
 export function createAssistFor(ctx: AssistContext, workerId: string, input: AssistCreateInput, env: NodeJS.ProcessEnv): { request: AssistRequest } | Denied {
-  if (!assistEnabled(env)) return disabled();
+  if (!channelOpen(env)) return disabled();
+  if (input.command && !assistEnabled(env)) return commandsDisabled();
   const worker = ctx.store.getRun(workerId);
   const tree = treeOf(ctx, worker);
   if ('denied' in tree) return tree;
+  const kind: AssistKind = input.command ? 'run' : input.kind ?? 'question';
+  if (tree.root.roster && isOneAndOneRoster(tree.root.roster) && (!assistEnabled(env) || kind === 'objection' || kind === 'proposal')) {
+    return { denied: 'a One & One task talks through onni task pair message and onni task pair propose', status: 409 };
+  }
   if (worker!.status !== 'running') return { denied: `worker is ${worker!.status}; only a running worker can ask`, status: 409 };
+  sweepTreeAssist(ctx, tree.root.id);
   const mine = listAssist(ctx.dataDir, tree.root.id).filter((request) => request.workerId === workerId);
   if (mine.filter((request) => request.state === 'open' && request.kind !== 'denied').length >= ASSIST_OPEN_PER_WORKER_MAX) {
     return { denied: `${ASSIST_OPEN_PER_WORKER_MAX} requests are already open; wait for the manager to resolve one`, status: 409 };
+  }
+  if (isExchangeKind(kind)) {
+    const capped = exchangeCapRefusal(mine);
+    if (capped) return { denied: capped, status: 409 };
   }
   if (input.command) {
     const refusal = assistCommandRefusal(input.command);
     if (refusal) return { denied: refusal, status: 409 };
   }
-  const made = create(ctx, worker!, tree.root, input.command ? 'run' : 'question', input.text, input.command);
+  const safe = (text: string) => ctx.store.redactRunText(workerId, text);
+  const made = create(ctx, worker!, tree.root, {
+    kind,
+    text: safe(input.text),
+    ...(input.command ? { command: input.command } : {}),
+    ...(isExchangeKind(kind) ? { blocking: input.blocking === true, expiresAt: exchangeDeadline(Date.now(), input.blocking === true) } : {}),
+    ...(input.evidence ? { evidence: input.evidence.map(safe) } : {}),
+    ...(input.options ? { options: input.options } : {}),
+    ...(input.recommendation ? { recommendation: input.recommendation } : {}),
+  });
   return 'denied' in made ? made : { request: made };
+}
+
+function settled(worker: RunRecord | undefined): boolean {
+  if (!worker) return true;
+  // A run holding its own unanswered Guard question has not ended: the user may still resume it.
+  if (worker.awaitingAnswerSince !== undefined && worker.dispatch?.pendingAsk) return false;
+  return isTerminalStatus(worker.status);
+}
+
+function end(ctx: Pick<AssistContext, 'store' | 'dataDir'>, rootId: string, request: AssistRequest, why: ExchangeEnd, now: number): AssistRequest | undefined {
+  const ended = endExchange(request, why, now);
+  if (!saveAssist(ctx.dataDir, rootId, ended)) return undefined;
+  appendLedger(ctx.dataDir, rootId, { type: 'assist-resolved', runId: request.workerId, requestId: request.id, state: ended.state });
+  return ended;
+}
+
+/** Every way an open item stops waiting without an answer: its worker ended, its manager ended, or time ran out. */
+export function sweepTreeAssist(ctx: AssistContext, rootId: string, now: number = Date.now()): void {
+  const root = ctx.store.getRun(rootId);
+  for (const request of listAssist(ctx.dataDir, rootId)) {
+    if (request.state !== 'open') continue;
+    // A worker still in its slot reports from `dropActive`, which reads these items first.
+    const why: ExchangeEnd | undefined = settled(ctx.store.getRun(request.workerId)) && !ctx.isLive(request.workerId)
+      ? 'worker-ended'
+      : !root || isTerminalStatus(root.status)
+        ? 'manager-gone'
+        : isExpired(request, now) ? 'expired' : undefined;
+    if (!why) continue;
+    const ended = end(ctx, rootId, request, why, now);
+    if (!ended || why === 'worker-ended') continue;
+    ctx.store.appendEvent(rootId, { type: 'note', message: `request ${request.id} from worker ${request.workerId.slice(0, 8)} ${ended.state} without an answer` });
+    handBack(ctx, ended);
+  }
+}
+
+/** The periodic pass over every tree with a live worker; nothing else fires when a deadline passes. */
+export function sweepAssist(ctx: AssistContext, now: number = Date.now()): void {
+  const roots = new Set<string>();
+  for (const run of ctx.store.listRuns()) {
+    if (run.dispatch?.parentRunId && !isTerminalStatus(run.status)) roots.add(run.dispatch.rootRunId);
+  }
+  for (const rootId of roots) sweepTreeAssist(ctx, rootId, now);
+}
+
+/** A worker settled: what it raised and nobody answered goes into its report, and every open item closes. */
+export function settleAssist(ctx: Pick<AssistContext, 'store' | 'dataDir'>, rootId: string, workerId: string, now: number = Date.now()): string | undefined {
+  const open = listAssist(ctx.dataDir, rootId).filter((request) => request.workerId === workerId && request.state === 'open');
+  const raised = unansweredBlock(open);
+  for (const request of open) end(ctx, rootId, request, 'worker-ended', now);
+  return raised;
 }
 
 /** `GET /runs/:id/assist/:requestId` — the worker waits up to `waitSeconds` for the manager. */
@@ -122,7 +217,7 @@ export async function waitAssistFor(
   env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
 ): Promise<{ request: AssistRequest } | Denied> {
-  if (!assistEnabled(env)) return disabled();
+  if (!channelOpen(env)) return disabled();
   const worker = ctx.store.getRun(workerId);
   const tree = treeOf(ctx, worker);
   if ('denied' in tree) return tree;
@@ -131,6 +226,8 @@ export async function waitAssistFor(
   ctx.waiting.set(requestId, (ctx.waiting.get(requestId) ?? 0) + 1);
   try {
     for (;;) {
+      const current = readAssist(ctx.dataDir, tree.root.id, requestId);
+      if (current && isExpired(current, Date.now())) sweepTreeAssist(ctx, tree.root.id);
       const request = readAssist(ctx.dataDir, tree.root.id, requestId);
       if (!request || request.workerId !== workerId) return { denied: 'no such request', status: 404 };
       if (request.state !== 'open' || Date.now() >= deadline || signal?.aborted) return { request };
@@ -145,14 +242,15 @@ export async function waitAssistFor(
 
 /** `GET /runs/:id/assist` — the manager lists what is open. */
 export function listAssistFor(ctx: AssistContext, managerId: string, env: NodeJS.ProcessEnv): { requests: AssistRequest[] } | Denied {
-  if (!assistEnabled(env)) return disabled();
+  if (!channelOpen(env)) return disabled();
   const access = requireRootManager(ctx.store.getRun(managerId), 'read worker requests');
   if (!access.ok) return { denied: access.denied, status: access.status };
+  sweepTreeAssist(ctx, managerId);
   return { requests: listAssist(ctx.dataDir, managerId).filter((request) => request.state === 'open') };
 }
 
 function openOne(ctx: AssistContext, managerId: string, requestId: string, env: NodeJS.ProcessEnv): { request: AssistRequest; worker: RunRecord } | Denied {
-  if (!assistEnabled(env)) return disabled();
+  if (!channelOpen(env)) return disabled();
   const access = requireRootManager(ctx.store.getRun(managerId), 'resolve worker requests');
   if (!access.ok) return { denied: access.denied, status: access.status };
   const request = isAssistId(requestId) ? readAssist(ctx.dataDir, managerId, requestId) : undefined;
@@ -176,12 +274,21 @@ function handBack(ctx: AssistContext, request: AssistRequest): void {
 export function answerAssistFor(ctx: AssistContext, managerId: string, requestId: string, input: AssistAnswerInput, env: NodeJS.ProcessEnv): { request: AssistRequest } | Denied {
   const open = openOne(ctx, managerId, requestId, env);
   if ('denied' in open) return open;
-  const text = input.text ? ctx.store.redactRunText(open.worker.id, input.text).trim() : undefined;
+  const option = input.option ? open.request.options?.find((entry) => entry.id === input.option) : undefined;
+  if (input.option && !option) {
+    return { denied: open.request.options ? `no option "${input.option}"; choose one of ${open.request.options.map((entry) => entry.id).join(', ')}` : '--option answers a proposal only', status: 400 };
+  }
+  if (open.request.kind === 'proposal' && !input.decline && !option) {
+    return { denied: 'answer a proposal with --option <option id>, or --decline "<why>"', status: 400 };
+  }
+  const written = input.text ? ctx.store.redactRunText(open.worker.id, input.text).trim() : undefined;
+  const text = option ? [`Chosen: ${option.id} — ${option.title}`, written].filter(Boolean).join('\n') : written;
   const resolved: AssistRequest = {
     ...open.request,
     state: input.decline ? 'declined' : 'answered',
     resolvedAt: new Date().toISOString(),
     ...(text ? { answer: text } : input.decline ? { answer: 'The manager declined this request.' } : {}),
+    ...(option && !input.decline ? { chosen: option.id } : {}),
   };
   if (!saveAssist(ctx.dataDir, managerId, resolved)) return { denied: 'could not record the answer', status: 409 };
   appendLedger(ctx.dataDir, managerId, { type: 'assist-resolved', runId: open.worker.id, requestId, state: resolved.state });
@@ -191,6 +298,7 @@ export function answerAssistFor(ctx: AssistContext, managerId: string, requestId
 
 /** `POST /runs/:id/assist/:requestId/approve` — run the RECORDED command in the worker's worktree. */
 export async function approveAssistFor(ctx: AssistContext, managerId: string, requestId: string, env: NodeJS.ProcessEnv): Promise<{ request: AssistRequest } | Denied> {
+  if (!assistEnabled(env)) return commandsDisabled();
   const open = openOne(ctx, managerId, requestId, env);
   if ('denied' in open) return open;
   const { request, worker } = open;
@@ -244,7 +352,7 @@ export function noteDeniedFor(ctx: AssistContext, workerId: string, item: { inpu
     if (!command || assistCommandRefusal(command)) return;
     const mine = listAssist(ctx.dataDir, tree.root.id).filter((request) => request.workerId === workerId && request.kind === 'denied');
     if (mine.length >= DENIED_PER_WORKER_MAX || mine.some((request) => request.command === command)) return;
-    create(ctx, worker!, tree.root, 'denied', `The backend refused permission: ${item.title.slice(0, 200)}`, command);
+    create(ctx, worker!, tree.root, { kind: 'denied', text: `The backend refused permission: ${item.title.slice(0, 200)}`, command });
   } catch {
     // an observation, never a failure of the worker's turn
   }

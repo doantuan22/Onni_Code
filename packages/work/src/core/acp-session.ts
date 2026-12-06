@@ -87,6 +87,8 @@ export class AcpSession implements AgentSession {
   private replayDone: (() => void) | null = null;
 
   private readonly textChunks: string[] = [];
+  /** The message item the last v1 text delta belonged to. */
+  private textItemId: string | undefined;
   private readonly toolCalls: AgentToolCallRecord[] = [];
   private tokensUsed = 0;
   /** Items (text or tool calls) the current turn produced; zero at `end_turn` means it did nothing. */
@@ -384,7 +386,9 @@ export class AcpSession implements AgentSession {
         if (event.field === 'text') {
           this.turnOutputs += 1;
           this.textChunks.push(event.delta);
-          this.emit({ type: 'text', text: event.delta });
+          const continuation = event.itemId === this.textItemId;
+          this.textItemId = event.itemId;
+          this.emit({ type: 'text', text: event.delta, ...(continuation ? { continuation: true as const } : {}) });
         }
         return;
       case 'item.started':

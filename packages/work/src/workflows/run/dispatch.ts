@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { isOneAndOneRoster, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchInput, type DispatchReport, type PairDispatchResult } from '@onni/contract';
+import { isOneAndOneRoster, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchInput, type DispatchKind, type DispatchReport, type PairDispatchResult } from '@onni/contract';
 import { effectiveAntigravityLevel } from '../../core/antigravity-permissions.ts';
 import { autosaveCommit, worktreeChangedFilesReadOnly, worktreeHeadShort } from '../../git-worktree.ts';
 import { composeDispatchPrompt } from '../../dispatch/prompts.ts';
@@ -7,7 +7,12 @@ import { oneAndOneWorkerPrompt } from '../../dispatch/pair-prompts.ts';
 import { PairStore, PairStoreError } from '../../dispatch/pair-store.ts';
 import { formatBudgetLine } from '../../dispatch/budget-format.ts';
 import { requireRootManager } from '../../dispatch/access.ts';
+import { implementOrderGate } from '../../orchestration/gates.ts';
+import { compactBriefEnabled } from '../../orchestration/mode.ts';
+import { reportPlaybook } from '../../orchestration/playbooks.ts';
 import { appendLedger, notesSuggestions, readPlan, seedNotes, taskPaths, treeEnvelopeLines, writeBrief, writeInboxMessage, writeOrder, writeReport } from '../../dispatch/tree-fs.ts';
+import { objectionsSection } from '../../orchestration/exchange.ts';
+import { settleAssist } from './assist.ts';
 import { MAX_CHILDREN_IN_FLIGHT, childSettleReport, childTaskEnvelope, childrenOf, dispatchDepth, handoffSectionExcerpt, inFlightChildren, isTerminalStatus, IN_FLIGHT_STATUSES, remainingBudgetUsd, usd, withPendingReport } from '../../dispatch/engine.ts';
 import { resolveWorker, workersInFlight } from '../manager-worker.ts';
 import { carveChildLimits } from '../limits.ts';
@@ -104,7 +109,7 @@ export function refreshQueuedDependencyEnvelope(context: DispatchContext, run: R
   try {
     writeOrder(context.dataDir, dispatch.rootRunId, run.id, {
       title: run.title,
-      kind: dispatch.order?.kind ?? dispatch.kind ?? 'implement',
+      kind: dispatch.investigate ? 'investigate' : dispatch.order?.kind ?? dispatch.kind ?? 'implement',
       parentRunId: dispatch.parentRunId ?? dispatch.rootRunId,
       text: task,
     });
@@ -237,8 +242,17 @@ export function dispatch(
       return { refused: worker.refused };
     }
   }
+  // Only an agent's own order: a graph node's or a redirect's order was already admitted.
+  if (roster && !isOneAndOneRoster(roster) && compactBriefEnabled() && !opts.workflow && !opts.redirectOrigin) {
+    const verdict = implementOrderGate(input);
+    if (!verdict.allow) {
+      note(`dispatch refused — ${verdict.message}`, 'danger');
+      return { refused: verdict.message };
+    }
+  }
   if (roster && isOneAndOneRoster(roster)) {
     if (!worker || 'refused' in worker) return { refused: 'One & One could not resolve its worker' };
+    if (input.kind === 'investigate') return { refused: 'One & One orders are implement or review; look into it yourself, or ask your worker with onni task pair message' };
     return dispatchPairOrder(context, parent, input, worker, rootRunId0, runs, note, opts.preflightOnly === true);
   }
   // The user's limits, when the root was started with the composer's Dispatch toggle: they may
@@ -272,7 +286,7 @@ export function dispatch(
     const rootId = parent.dispatch?.rootRunId ?? parent.id;
     const total = runs.filter((r) => r.dispatch?.rootRunId === rootId && r.id !== rootId).length;
     if (total + 1 > subtaskCap) {
-      const refused = `this tree already has ${total} subtask${total === 1 ? '' : 's'}; ${intent?.maxSubtasks !== undefined ? `the user capped it at ${subtaskCap}` : `the cap is ${subtaskCap}`}. Finish with what exists and report. If complex work remains, do not do it yourself: tell the user the worker-call limit is spent and that "Unlimited worker calls" (Settings → Resources → Advanced) lifts it.`;
+      const refused = `this tree already has ${total} subtask${total === 1 ? '' : 's'}; ${intent?.maxSubtasks !== undefined ? `the user capped it at ${subtaskCap}` : `the cap is ${subtaskCap}`}. Finish with what exists and report. If complex work remains, either do it yourself and say so in your report, or tell the user which parts are left and that "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
       note(`dispatch refused — ${refused}`, 'danger');
       return { refused };
     }
@@ -349,6 +363,8 @@ export function dispatch(
     return { refused: budget.refused };
   }
 
+  const investigate = input.kind === 'investigate';
+  const storedKind: DispatchKind = input.kind === 'review' ? 'review' : 'implement';
   const title = input.title ?? input.objective.split('\n')[0]?.slice(0, 120) ?? 'dispatched task';
   const workflow: WorkflowDef = {
     name: '(planned)',
@@ -406,7 +422,8 @@ export function dispatch(
       rootRunId,
       parentRunId: parentId,
       ...(worker && 'ok' in worker ? { workerKey: worker.key } : {}),
-      ...(input.kind && input.kind !== 'implement' ? { kind: input.kind } : {}),
+      ...(storedKind !== 'implement' ? { kind: storedKind } : {}),
+      ...(investigate ? { investigate } : {}),
       ...(input.review_of?.length ? { reviewOf: input.review_of } : {}),
       ...(input.scope ? { scope: input.scope } : {}),
       ...(afterIds.length ? { after: afterIds } : {}),
@@ -416,7 +433,7 @@ export function dispatch(
         objective: opts.redirectOrigin?.canonicalOrder.objective ?? input.objective,
         ...(opts.redirectOrigin ? { redirectInstruction: opts.redirectOrigin.instruction } : {}),
         title,
-        kind: input.kind ?? 'implement',
+        kind: storedKind,
         ...(input.scope !== undefined ? { scope: input.scope } : {}),
         ...(input.allowed_tools !== undefined ? { allowedTools: input.allowed_tools } : {}),
         ...(input.max_cost !== undefined ? { maxCost: input.max_cost } : {}),
@@ -497,8 +514,12 @@ export function dispatch(
  * CLI). Last one wins. Delivered to the parent when the run SETTLES, not now: the run is still
  * working, and its parent hears from it once, with the branch and the cost attached.
  */
-export function recordReport(context: DispatchContext, runId: string, report: DispatchReport): boolean {
-  if (!context.dispatchOf(runId)) return false;
+export function recordReport(context: DispatchContext, runId: string, report: DispatchReport): boolean | { denied: string } {
+  const dispatch = context.dispatchOf(runId);
+  if (!dispatch) return false;
+  if (dispatch.investigate && report.status === 'done' && report.evidence.length === 0) {
+    return { denied: 'an investigation reports its findings with evidence: add --evidence "<file and line, or the command and its output>", or report partial or blocked' };
+  }
   context.updateDispatch(runId, (current) => ({ ...current, report }));
   context.store.appendEvent(runId, {
     type: 'note',
@@ -587,13 +608,13 @@ function dispatchPairOrder(
         parentRunId: parent.id,
         workerKey: worker.key,
         pairMember: { pairId: pair.pairId, role: 'worker', peerRunId: parent.id },
-        ...(input.kind && input.kind !== 'implement' ? { kind: input.kind } : {}),
+        ...(input.kind === 'review' ? { kind: 'review' as const } : {}),
         ...(input.scope ? { scope: input.scope } : {}),
         ...(budget.budgetUsd !== undefined ? { budgetUsd: budget.budgetUsd } : {}),
         order: {
           objective: order.objective,
           title,
-          kind: input.kind ?? 'implement',
+          kind: input.kind === 'review' ? 'review' : 'implement',
           ...(order.scope !== undefined ? { scope: order.scope } : {}),
           ...(input.allowed_tools !== undefined ? { allowedTools: input.allowed_tools } : {}),
           ...(input.max_cost !== undefined ? { maxCost: input.max_cost } : {}),
@@ -648,6 +669,16 @@ function carveChildBudget(parent: RunRecord, runs: readonly RunRecord[], maxCost
     return { refused: `the requested cap is ${usd(maxCost)} but only ${usd(remaining)} of the budget is left.` };
   }
   return { budgetUsd: maxCost ?? remaining };
+}
+
+/** The notes file's "Suggestions for the root" section, redacted and bounded; '' when unreadable. */
+function notesFor(context: DispatchContext, rootRunId: string, childId: string): string {
+  try {
+    const notes = notesSuggestions(context.dataDir, rootRunId, childId);
+    return notes ? context.store.redactRunText(childId, notes).slice(0, 3_000) : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Notify the parent after an explicit user action retires an unanswered child question. */
@@ -717,6 +748,18 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
       report: redactReport(settle.report),
       text: context.store.redactRunText(child.id, settle.text).slice(0, 6_000),
     });
+    const rootRunId = child.dispatch?.rootRunId ?? parent.dispatch.rootRunId;
+    // To a parent that is the root, suggestions travel inside the report: a second inbox message
+    // cost the manager a turn of its own just to say it had seen them (E2).
+    const toRoot = parentId === rootRunId;
+    const noteSuggestions = notesFor(context, rootRunId, child.id);
+    if (toRoot && noteSuggestions) Object.assign(settleContext, { noteSuggestions });
+    // Before the first await: the sweep must not close these items without the report seeing them.
+    const raised = [
+      parentId === rootRunId ? settleAssist(context, rootRunId, child.id) : undefined,
+      child.runner === 'antigravity' ? objectionsSection(finalAssistantText(context.store.readEventsTail(runId, 100))) : undefined,
+    ].filter(Boolean).join('\n\n');
+    if (raised) Object.assign(settleContext, { raised });
     const base = safeSettle(childSettleReport(child, settleContext));
     // PERSISTED before any await below: `dropActive` calls this before `releaseSlot`, and the
     // pump reads the hold off the records (see the ordering comment there). The parent must
@@ -725,7 +768,6 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     context.updateDispatch(parentId, (dispatch) =>
       withPendingReport(dispatch, { fromRunId: child.id, title: reportTitle, report: base.report, at }),
     );
-    const rootRunId = child.dispatch?.rootRunId ?? parent.dispatch.rootRunId;
     appendLedger(context.dataDir, rootRunId, {
       type: 'settle',
       runId: child.id,
@@ -774,10 +816,9 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     }));
     try {
       writeReport(context.dataDir, rootRunId, child.id, text, report);
-      const suggestions = [...report.suggestions];
-      const fromNotes = notesSuggestions(context.dataDir, rootRunId, child.id);
-      if (fromNotes) suggestions.push(context.store.redactRunText(child.id, fromNotes).slice(0, 3_000));
-      if (suggestions.length && child.id !== rootRunId) {
+      const suggestions = [...report.suggestions, ...(noteSuggestions ? [noteSuggestions] : [])];
+      // A nested child's parent is not the root, so the root still gets its own copy.
+      if (!toRoot && suggestions.length && child.id !== rootRunId) {
         writeInboxMessage(context.dataDir, rootRunId, 'root', {
           from: child.id,
           subject: `Suggestions from task "${reportTitle}"`,
@@ -801,7 +842,8 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     // parent is already cancelled — or about to be — and every live rung below would fight that.
     if (child.status === 'cancelled' && !managerCancelled) return;
 
-    const blocks: PastedContent[] = [{ type: 'text', text }];
+    const playbook = parentId === rootRunId ? reportPlaybook(parent) : undefined;
+    const blocks: PastedContent[] = [{ type: 'text', text }, ...(playbook ? [{ type: 'text' as const, text: playbook }] : [])];
     if (context.deliverMessage(parentId, blocks, false) || context.enqueueMessage(parentId, blocks)) {
       context.ackPendingReport(parentId, child.id, at);
       return;
@@ -810,7 +852,7 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     // `cancelled` is deliberately NOT continuable from a child's report: nothing a child says may
     // restart a task a human cancelled.
     if (['done', 'failed', 'review'].includes(parent.status)) {
-      context.continueRun(parentId, { text }, true);
+      context.continueRun(parentId, { text: playbook ? `${text}\n\n${playbook}` : text }, true);
       // This now runs after `dropActive` released the slot and its pump swept, so the queue
       // entry above would otherwise sit until an unrelated event — the ordering the settle
       // hook used to guarantee by running before `releaseSlot`.

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { parseAskMarkerResult, type AskMarkerParseResult, type AskRequest } from '../../core/ask.ts';
+import { ASK_MARKER_RE, parseAskMarkerResult, type AskMarkerParseResult, type AskRequest } from '../../core/ask.ts';
 import type { UiEventSink } from '../../runs/ui-event-sink.ts';
 
 // Turn-end marker and ask-card parsing, lifted out of `workflows/run.ts` unchanged. Pure functions
@@ -75,16 +75,24 @@ export function endsWithMonitoringMarker(turnText: string): boolean {
 export function endsWithDoneMarker(turnText: string): boolean {
   return DONE_MARKER_RE.test(turnEndMarkerText(turnText));
 }
+/** Did this turn end on a question: a bare `ONNI:ASK`, or one whose payload runs to the end? */
+export function endsWithAsk(turnText: string): boolean {
+  const markerText = turnEndMarkerText(turnText);
+  return /ONNI:ASK\s*$/.test(markerText)
+    || ASK_MARKER_RE.test(markerText)
+    || parseAskMarkerResult(markerText).kind === 'valid';
+}
 /**
  * Preserve boundaries between complete assistant text blocks while a turn is
  * accumulated for marker parsing. The runners join these same v1 blocks with
  * newlines in `AgentRunResult`; matching that contract here prevents a
  * trailing `ONNI:TITLE=` block from absorbing later commentary (#623).
+ * A streamed continuation gets no newline, or it cuts a marker such as `ONNI:D` + `ONE` in two.
  */
-export function appendTurnText(current: string, next: string): string {
+export function appendTurnText(current: string, next: string, continuation = false): string {
   if (!current) return next;
   if (!next) return current;
-  return `${current}\n${next}`;
+  return continuation ? `${current}${next}` : `${current}\n${next}`;
 }
 /** Strip a trailing marker from one text event so transcripts stay free of
  *  protocol noise. Delta backends may split the marker across events — then

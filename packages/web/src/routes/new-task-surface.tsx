@@ -813,7 +813,7 @@ export function NewTaskSurface({
   }
   // Trimmed on both sides: the composer submits the trimmed body, so the preview must match it.
   const taskBody = (text: string, submitted: AttachmentEntry[]) => {
-    const split = splitIntensity(text, roster !== null && roster !== undefined)
+    const split = splitIntensity(text, roster !== null && roster !== undefined, oneAndOne)
     return buildCreateRunBody({
         task: split.task.trim(),
         ...(split.intensity ? { intensity: split.intensity } : {}),
@@ -838,8 +838,10 @@ export function NewTaskSurface({
       })
   }
   // The mode token needs a manager–worker roster; without one it is dropped, never auto-enabled.
-  const intensitySplit = splitIntensity(draft.text, roster !== null && roster !== undefined)
-  const intensityHint = intensitySplit.needsRoster
+  const intensitySplit = splitIntensity(draft.text, roster !== null && roster !== undefined, oneAndOne)
+  const intensityHint = intensitySplit.pairUnsupported
+    ? t('@nhanh / @chuyensau do not apply to One & One yet; this task runs normally.')
+    : intensitySplit.needsRoster
     ? t('@nhanh / @chuyensau only work with Manager–Worker. Turn it on in Task settings, or this task runs normally.')
     : intensitySplit.intensity === 'fast'
       ? t('Fast mode: more workers in parallel burns tokens faster, and workers get asked less. Limits still apply.')

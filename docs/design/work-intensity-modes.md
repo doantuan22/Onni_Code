@@ -263,6 +263,10 @@ Lệch so với đề xuất, đã đọc lại code:
 - **§7 prompt:** `orchestration/intensity.ts` cho vài dòng theo chế độ; brief compact mang chúng trong thẻ vai
   trò (mục "Work mode"), brief dài thêm một đoạn cuối. Không có `intensity` thì render y hệt trước
   (`intensity.test.ts` pin cả hai đường). `fast` hạ ngưỡng chia việc ở thẻ compact.
-- **Còn mở:** One & One (§4.4/§6.5) và biến thể token có dấu.
+- **One & One (§4.4/§6.5):** chưa áp dụng. Server bỏ `intensity` của roster One & One, composer tách token nhưng
+  không gửi và báo "chưa áp dụng". Đã đọc `pair-coordinator`: kênh `pair message` đã hai chiều, đẩy ngay và
+  gần như không trần, nên phần nâng kênh của `deep` không có việc; còn lại là gate plan-note cho `fast` và
+  `--criterion` ở `pair accept` cho `deep`, chưa làm.
+- **Còn mở:** biến thể token có dấu.
 - **Đợt 5 (đo trước/sau)** cần chạy trên tác vụ thật, không làm được bằng dry-run.
 

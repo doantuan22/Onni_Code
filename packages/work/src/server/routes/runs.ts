@@ -19,6 +19,7 @@ import {
   rosterUpdateInputSchema,
   runLimitsRequestSchema,
   intensitySchema,
+  isOneAndOneRoster,
   type AttachmentEntry,
   type ClearProjectDataResult,
   type ContinueResponse,
@@ -128,7 +129,7 @@ const startRunSchema = z
     roster: rosterSchema.optional(),
     // "Full quyền manager": the manager may merge (needs a roster). Omitted = the workspace default (off).
     managerFullAccess: z.boolean().optional(),
-    // `@nhanh` / `@chuyensau` (docs/design/work-intensity-modes.md): ignored without a roster.
+    // `@nhanh` / `@chuyensau` (docs/design/work-intensity-modes.md): ignored without a roster and for One & One (its briefs do not read it yet).
     intensity: intensitySchema.optional(),
     // Per-run system-prompt override (R2 2.3) — programmatic callers only
     // (bookmarklets, scripts); deliberately NOT a composer-UI control. Wins
@@ -494,7 +495,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         ...(parsed.data.limits ? { limits: parsed.data.limits } : {}),
         ...(roster ? { roster } : {}),
         ...(roster && parsed.data.managerFullAccess !== undefined ? { managerFullAccess: parsed.data.managerFullAccess } : {}),
-        ...(roster && parsed.data.intensity ? { intensity: parsed.data.intensity } : {}),
+        ...(roster && !isOneAndOneRoster(roster) && parsed.data.intensity ? { intensity: parsed.data.intensity } : {}),
         ...(parsed.data.dispatch && capabilities().dispatch ? { dispatchIntent: parsed.data.dispatch } : {}),
       };
       const run = manager.startRun(workflow, input);

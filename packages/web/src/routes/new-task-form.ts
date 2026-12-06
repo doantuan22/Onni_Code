@@ -421,7 +421,7 @@ export function buildCreateRunBody(opts: {
     ...(limits && limits.mode !== 'default' ? { limits } : {}),
     ...(roster ? { roster } : {}),
     ...(roster && !oneAndOne && managerFullAccess !== undefined ? { managerFullAccess } : {}),
-    ...(roster && intensity ? { intensity } : {}),
+    ...(roster && !oneAndOne && intensity ? { intensity } : {}),
   }
 }
 
@@ -444,10 +444,16 @@ export function projectDefaultSource(
  * token never reaches the agent, and the field is sent only with a roster — without one the
  * composer says so instead of silently turning manager–worker on.
  */
-export function splitIntensity(text: string, hasRoster: boolean): { task: string; intensity?: Intensity; needsRoster: boolean } {
+export function splitIntensity(
+  text: string,
+  hasRoster: boolean,
+  oneAndOne = false,
+): { task: string; intensity?: Intensity; needsRoster: boolean; pairUnsupported: boolean } {
   const { task, intensity } = parseIntensityToken(text)
-  if (!intensity) return { task: text, needsRoster: false }
-  return hasRoster ? { task, intensity, needsRoster: false } : { task, needsRoster: true }
+  if (!intensity) return { task: text, needsRoster: false, pairUnsupported: false }
+  // One & One has its own two-way channel; the modes do not apply to it yet, so nothing is sent.
+  if (hasRoster && oneAndOne) return { task, needsRoster: false, pairUnsupported: true }
+  return hasRoster ? { task, intensity, needsRoster: false, pairUnsupported: false } : { task, needsRoster: true, pairUnsupported: false }
 }
 
 /** A trunk-based project asks by default when the message reads as a question. */

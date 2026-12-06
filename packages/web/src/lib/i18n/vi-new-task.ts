@@ -72,6 +72,7 @@ export const viNewTask: Record<string, string> = {
   '@nhanh / @chuyensau only work with Manager–Worker. Turn it on in Task settings, or this task runs normally.': '@nhanh / @chuyensau chỉ có tác dụng với Manager–Worker. Hãy bật trong Cài đặt nhiệm vụ, nếu không nhiệm vụ này chạy như bình thường.',
   'Fast mode: more workers in parallel burns tokens faster, and workers get asked less. Limits still apply.': 'Chế độ nhanh: nhiều worker chạy song song đốt token nhanh hơn và worker ít được hỏi lại. Giới hạn vẫn áp dụng.',
   'Deep mode: more manager–worker exchanges, so more manager turns and tokens. Limits still apply.': 'Chế độ chuyên sâu: manager và worker trao đổi nhiều hơn nên tốn thêm lượt manager và token. Giới hạn vẫn áp dụng.',
+  '@nhanh / @chuyensau do not apply to One & One yet; this task runs normally.': '@nhanh / @chuyensau chưa áp dụng cho One & One; nhiệm vụ này chạy như bình thường.',
   'Scheduling is disabled on this server.': 'Tính năng lên lịch bị tắt trên server này.',
   'Kept your draft in {departing}; {destination} already has an unsent draft.': 'Đã giữ bản nháp ở {departing}; {destination} đã có bản nháp chưa gửi.',
   'Configure providers': 'Cấu hình nhà cung cấp',

@@ -543,15 +543,20 @@ describe('trunk-based projects (spec 2026-10-20-trunk-based-projects)', () => {
 
 describe('splitIntensity (@nhanh / @chuyensau, docs/design/work-intensity-modes.md §4)', () => {
   it('strips the token from the first line and reports the mode when a roster exists', () => {
-    expect(splitIntensity('@nhanh fix the bug', true)).toEqual({ task: 'fix the bug', intensity: 'fast', needsRoster: false })
-    expect(splitIntensity('  @ChuyenSau\nlook at auth', true)).toEqual({ task: 'look at auth', intensity: 'deep', needsRoster: false })
+    expect(splitIntensity('@nhanh fix the bug', true)).toEqual({ task: 'fix the bug', intensity: 'fast', needsRoster: false, pairUnsupported: false })
+    expect(splitIntensity('  @ChuyenSau\nlook at auth', true)).toEqual({ task: 'look at auth', intensity: 'deep', needsRoster: false, pairUnsupported: false })
   })
   it('drops the token but sends no mode without a roster, and says so', () => {
-    expect(splitIntensity('@nhanh fix it', false)).toEqual({ task: 'fix it', needsRoster: true })
+    expect(splitIntensity('@nhanh fix it', false)).toEqual({ task: 'fix it', needsRoster: true, pairUnsupported: false })
+  })
+  it('sends nothing for One & One, strips the token and says it does not apply', () => {
+    expect(splitIntensity('@chuyensau fix it', true, true)).toEqual({ task: 'fix it', needsRoster: false, pairUnsupported: true })
+    const pair = { manager: { runner: 'claude' }, mode: 'one-and-one', workers: [{ runner: 'codex' }] } as never
+    expect('intensity' in buildCreateRunBody({ task: 't', source: null, model: '', runner: 'claude' as const, images: [], intensity: 'deep' as const, roster: pair })).toBe(false)
   })
   it('leaves everything else untouched', () => {
     for (const text of ['fix it', 'do @nhanh later', '@nhanhhh x', '@chuyensau_x', '@nghiencuu x']) {
-      expect(splitIntensity(text, true)).toEqual({ task: text, needsRoster: false })
+      expect(splitIntensity(text, true)).toEqual({ task: text, needsRoster: false, pairUnsupported: false })
     }
   })
   it('sends intensity only with a roster and never writes the key otherwise', () => {

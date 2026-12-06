@@ -3,6 +3,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import https from 'node:https';
 
 const VERSION = '1.2.0';
 const RELEASE = `https://github.com/rtk-ai/rtk/releases/download/v${VERSION}`;
@@ -16,13 +17,43 @@ const TARGETS = {
   'linux-arm64': { asset: 'rtk-oss-aarch64-unknown-linux-musl.tar.gz', archive: 'tar', executable: 'rtk' },
 };
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
+// Node's built-in fetch gives up connecting after 10 s and cannot be told otherwise without
+// another dependency; a slow route to github.com then fails the whole installer build.
+const CONNECT_TIMEOUT_MS = 60_000;
+const DOWNLOAD_TIMEOUT_MS = 180_000;
+
+/** A `fetch` for https URLs only, with a longer connect/idle timeout; follows redirects, keeps the size limit. */
+function patientFetch(url, init = {}, redirects = 5) {
+  return new Promise((resolve, reject) => {
+    const request = https.get(url, { timeout: CONNECT_TIMEOUT_MS, headers: { 'user-agent': 'onni-desktop-build' } }, (res) => {
+      const status = res.statusCode ?? 0;
+      if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
+        res.resume();
+        if (redirects <= 0) return reject(new Error('RTK download redirected too many times'));
+        return resolve(patientFetch(new URL(res.headers.location, url).href, init, redirects - 1));
+      }
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > MAX_ASSET_BYTES) request.destroy(new Error('RTK release asset exceeded its size limit'));
+        else chunks.push(chunk);
+      });
+      res.on('end', () => resolve(new Response(status === 204 || status === 304 ? null : Buffer.concat(chunks), { status })));
+      res.on('error', reject);
+    });
+    request.on('timeout', () => request.destroy(new Error(`RTK download timed out after ${CONNECT_TIMEOUT_MS / 1000}s without data`)));
+    request.on('error', reject);
+    init.signal?.addEventListener('abort', () => request.destroy(new Error('RTK download timed out')), { once: true });
+  });
+}
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
 async function download(url, fetchImpl, maximum) {
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(30_000), redirect: 'follow' });
+  const response = await fetchImpl(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS), redirect: 'follow' });
   if (!response.ok) throw new Error(`RTK download failed (${response.status})`);
   const declaredLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(declaredLength) && declaredLength > maximum) throw new Error('RTK release asset exceeded its size limit');
@@ -61,7 +92,7 @@ export async function stageRtkBinary(workPackageDir, options = {}) {
   const arch = options.arch ?? process.arch;
   const target = TARGETS[`${platform}-${arch}`];
   if (!target) throw new Error(`No RTK OSS binary is published for ${platform}-${arch}`);
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? patientFetch;
   const checksums = await download(`${RELEASE}/checksums.txt`, fetchImpl, 64 * 1024);
   if (sha256(checksums) !== CHECKSUMS_SHA256) throw new Error('The RTK release checksum manifest did not match its pinned digest');
   const row = checksums.toString('utf8').split(/\r?\n/)

@@ -12,7 +12,7 @@ import { useNavigationType, useParams } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { lazyRoute } from '@/lib/lazy-route'
-import { useHealth, useMarkRunSeen, useRun, useRuns } from '@/api/queries'
+import { useHealth, useRun, useRuns } from '@/api/queries'
 import { useRunHistory } from '@/api/run-history'
 import type { ApiRun } from '@onni/api-client'
 import { CenteredState } from '@/components/centered-state'
@@ -32,7 +32,7 @@ import { IconTooltip } from '@/components/ui/icon-tooltip'
 import { useI18n } from '@/lib/i18n'
 import { useIsDesktop } from '@/lib/use-desktop'
 import { Link, useActiveProjectId, useNavigate } from '@/lib/project-router'
-import { isUnread } from '@/lib/read-state'
+import { useAutoMarkRead } from '../task-thread/use-auto-mark-read'
 import { recordTaskVisit } from '@/lib/recent-tasks'
 import { publishTaskWorkspace, takeQueuedFileOpen, withdrawTaskWorkspace, type TaskWorkspaceBridge } from '@/lib/task-workspace-bridge'
 import { isEditableTarget } from '@/lib/use-command-shortcut'
@@ -134,20 +134,7 @@ export function TaskWorkspaceRoute({ view, runId }: { view?: ViewId; runId?: str
   const suppressAutoReadFor = useCallback((runId: string) => {
     suppressAutoRead.current = runId
   }, [])
-  const { mutate: markRunSeen } = useMarkRunSeen()
-  useEffect(() => {
-    if (!run.data) return
-    if (suppressAutoRead.current === run.data.id) return
-    if (isUnread(run.data)) markRunSeen(run.data.id)
-  }, [
-    markRunSeen,
-    run.data?.id,
-    run.data?.status,
-    run.data?.finishedAt,
-    run.data?.seenAt,
-    run.data?.archived,
-    id,
-  ])
+  useAutoMarkRead(run.data, id, suppressAutoRead)
 
   if (run.isPending) return <DeepLinkLoading view={view} />
 

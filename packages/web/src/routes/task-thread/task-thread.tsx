@@ -8,7 +8,6 @@ import { Link } from '@/lib/project-router'
 import { ApiError } from '@/api/client'
 import {
   useEditQueuedMessage,
-  useMarkRunSeen,
   usePatchRun,
   useRemoveQueuedMessage,
   useRun,
@@ -25,7 +24,7 @@ import { toast } from '@/components/ui/toaster'
 import { useKeyboardInsetVar } from '@/lib/keyboard-inset'
 import { useI18n } from '@/lib/i18n'
 import { budgetStop, isAwaitingAnswer } from '@/lib/attention'
-import { isUnread } from '@/lib/read-state'
+import { useAutoMarkRead } from './use-auto-mark-read'
 import { taskIssueUrl, taskPrUrl } from '@/lib/tasks-table'
 import { cn, isHttpUrl } from '@/lib/utils'
 
@@ -132,24 +131,7 @@ export function TaskThreadRoute() {
   const suppressAutoReadFor = useCallback((runId: string) => {
     suppressAutoRead.current = runId
   }, [])
-  const { mutate: markRunSeen } = useMarkRunSeen()
-  useEffect(() => {
-    if (!run.data) return
-    if (suppressAutoRead.current === run.data.id) return
-    if (isUnread(run.data)) markRunSeen(run.data.id)
-  }, [
-    markRunSeen,
-    run.data?.id,
-    run.data?.status,
-    run.data?.finishedAt,
-    run.data?.seenAt,
-    // `isUnread` reads `archived` too, so it belongs here: un-archiving an open thread makes the
-    // run unread again, and without this dep the effect would never fire to clear it.
-    run.data?.archived,
-    // The route's id, not just the record's: coming back to a run whose cached record is
-    // unchanged must still re-run the receipt once the suppression above has been lifted.
-    id,
-  ])
+  useAutoMarkRead(run.data, id, suppressAutoRead)
   // The two feeds can drift: a record update lost on the workspace stream leaves the thread
   // showing Working… over a "run finished" transcript. The transcript is live here, so it
   // arbitrates — a session end with no session after it refetches a record still claiming one.

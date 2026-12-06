@@ -3,7 +3,7 @@
  * raise, how often, how long it waits and what it is told when nobody answers. Pure — the engine
  * keeps the files and delivers the text.
  */
-import { EXCHANGE_PER_ORDER_MAX, type AssistKind, type AssistRequest, type AssistState } from '@onni/contract';
+import { ASSIST_OPEN_PER_WORKER_MAX, EXCHANGE_PER_ORDER_MAX, type AssistKind, type AssistRequest, type AssistState, type Intensity } from '@onni/contract';
 
 export type ExchangeKind = 'question' | 'objection' | 'proposal';
 
@@ -23,17 +23,45 @@ export function exchangeLabel(kind: AssistKind): string {
   return KIND_LABEL[kind];
 }
 
-/** The cap counts every item, answered or not: it bounds back-and-forth, not the backlog. */
-export function exchangeCapRefusal(mine: readonly Pick<AssistRequest, 'kind'>[]): string | undefined {
-  if (mine.filter((request) => isExchangeKind(request.kind)).length < EXCHANGE_PER_ORDER_MAX) return undefined;
-  return `this order already raised ${EXCHANGE_PER_ORDER_MAX} questions, objections or proposals; decide yourself and say so in your report`;
-}
-
 export const EXCHANGE_BLOCKING_TTL_MS = 30 * 60_000;
 export const EXCHANGE_OPEN_TTL_MS = 20 * 60_000;
 
-export function exchangeDeadline(now: number, blocking: boolean): string {
-  return new Date(now + (blocking ? EXCHANGE_BLOCKING_TTL_MS : EXCHANGE_OPEN_TTL_MS)).toISOString();
+/**
+ * What a root's work intensity changes about the exchange (docs/design/work-intensity-modes.md
+ * §5.4, §6.2). Every number is a hard constant: a mode moves a ceiling, never removes one, and
+ * the count still includes answered items (it bounds back-and-forth, not the backlog).
+ */
+export interface ExchangeRules {
+  perOrderMax: number;
+  openPerWorkerMax: number;
+  blockingTtlMs: number;
+  openTtlMs: number;
+  /** `fast`: nothing a worker raises holds it up; it decides and says so in its report. */
+  forceNonBlocking: boolean;
+}
+
+const DEFAULT_RULES: ExchangeRules = {
+  perOrderMax: EXCHANGE_PER_ORDER_MAX,
+  openPerWorkerMax: ASSIST_OPEN_PER_WORKER_MAX,
+  blockingTtlMs: EXCHANGE_BLOCKING_TTL_MS,
+  openTtlMs: EXCHANGE_OPEN_TTL_MS,
+  forceNonBlocking: false,
+};
+const FAST_RULES: ExchangeRules = { ...DEFAULT_RULES, blockingTtlMs: 5 * 60_000, openTtlMs: 5 * 60_000, forceNonBlocking: true };
+const DEEP_RULES: ExchangeRules = { ...DEFAULT_RULES, perOrderMax: 8, openPerWorkerMax: 5, blockingTtlMs: 15 * 60_000, openTtlMs: 10 * 60_000 };
+
+export function exchangeRules(intensity?: Intensity): ExchangeRules {
+  return intensity === 'fast' ? FAST_RULES : intensity === 'deep' ? DEEP_RULES : DEFAULT_RULES;
+}
+
+/** The cap counts every item, answered or not: it bounds back-and-forth, not the backlog. */
+export function exchangeCapRefusal(mine: readonly Pick<AssistRequest, 'kind'>[], rules: ExchangeRules = DEFAULT_RULES): string | undefined {
+  if (mine.filter((request) => isExchangeKind(request.kind)).length < rules.perOrderMax) return undefined;
+  return `this order already raised ${rules.perOrderMax} questions, objections or proposals; decide yourself and say so in your report`;
+}
+
+export function exchangeDeadline(now: number, blocking: boolean, rules: ExchangeRules = DEFAULT_RULES): string {
+  return new Date(now + (blocking ? rules.blockingTtlMs : rules.openTtlMs)).toISOString();
 }
 
 export function isExpired(request: Pick<AssistRequest, 'state' | 'expiresAt'>, now: number): boolean {

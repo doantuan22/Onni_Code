@@ -346,6 +346,7 @@ export function startRun(ctx: StartContext,
     // validated roster update routes may change it after this initial write.
     ctx.store.updateRun(run.id, {
       roster: input.roster,
+      ...(input.intensity ? { intensity: input.intensity } : {}),
       ...(!oneAndOne && (input.managerFullAccess ?? ctx.semaphore.safety().managerFullAccess) ? { managerFullAccess: true } : {}),
       dispatch: { ...(ctx.store.getRun(run.id)?.dispatch ?? { rootRunId: run.id }), rootRunId: run.id },
     });

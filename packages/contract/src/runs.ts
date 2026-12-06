@@ -21,7 +21,7 @@ export type RunsListQuery = z.infer<typeof runsListQuerySchema>;
 // one. `src/runs/store.ts` imports the SAME value for its persistence twin, so the two halves of
 // `contract-parity.runs.test.ts` cannot drift apart by construction.
 import { dispatchIntentSchema, dispatchSchema } from './dispatch.ts';
-import { rosterSchema } from './roster.ts';
+import { intensitySchema, rosterSchema } from './roster.ts';
 import { limitHitSchema, limitUsageSchema, runLimitsRequestSchema, runLimitsSchema } from './limits.ts';
 import { trackerAssociationSchema, trackerAutomationEventSchema } from './tracker.ts';
 
@@ -215,6 +215,8 @@ export const runRecordSchema = z.object({
   roster: rosterSchema.optional(),
   /** The manager may merge ("Full quyền manager"): snapshotted at start on the root, absent = off. */
   managerFullAccess: z.boolean().optional(),
+  /** Work intensity chosen with `@nhanh` / `@chuyensau` at start; on the root only, absent = default. */
+  intensity: intensitySchema.optional(),
   /** Set when a manager finished without handing any task to a worker. */
   managerDidNotDelegate: z.boolean().optional(),
   /** `--version` of the agent CLI that last ran this task (antigravity updates itself between runs). */
@@ -1224,6 +1226,8 @@ export const createRunInputBaseSchema = z
     roster: rosterSchema.optional(),
     /** Give the manager the merge permission for this task; absent = the workspace default (off). */
     managerFullAccess: z.boolean().optional(),
+    /** `@nhanh` / `@chuyensau`: only meaningful with a roster; the server drops it otherwise. */
+    intensity: intensitySchema.optional(),
   });
 
 /** A task may be attachments alone (a pasted screenshot is a brief), but never nothing at all. */

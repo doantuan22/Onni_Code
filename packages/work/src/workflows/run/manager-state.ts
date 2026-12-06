@@ -171,6 +171,12 @@ function normalizePlanParts(
     if (part.worker !== undefined && !workers.some((worker) => rosterWorkerKey(worker) === part.worker || worker.runner === part.worker)) {
       return { denied: `worker "${part.worker}" is not in this task's roster — allowed workers: ${allowed}`, status: 400 };
     }
+    // `@chuyensau` (docs/design/work-intensity-modes.md §6.4): an open part states what it takes
+    // for granted and what could sink it; a finished or dropped one is history, not a plan.
+    if (root.intensity === 'deep' && part.status !== 'done' && part.status !== 'dropped' && (!part.assumptions?.length || !part.risks?.length)) {
+      const missing = [part.assumptions?.length ? '' : '"assumptions"', part.risks?.length ? '' : '"risks"'].filter(Boolean).join(' and ');
+      return { denied: `deep mode: plan part "${part.id}" needs ${missing} (one line each at least) — what it takes for granted, and what could sink it`, status: 400 };
+    }
     let runId = part.runId;
     if (runId) {
       const target = treeMember(context, root, runId);
@@ -580,7 +586,7 @@ export async function checkManagerComplexity(
     }).catch(() => undefined);
     if (fresh) stat = fresh;
   }
-  if (!stat || !managerDoingComplexAlone(stat, 0)) return false;
+  if (!stat || !managerDoingComplexAlone(stat, 0, run.intensity)) return false;
   if (ctx.state.complexityWarned) return false;
   ctx.state.complexityWarned = true;
   const message = `manager has changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker — by the complexity policy work of this size is usually better split with workers, unless the manager said why not.`;

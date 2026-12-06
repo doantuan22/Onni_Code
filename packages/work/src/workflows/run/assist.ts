@@ -6,11 +6,12 @@
  */
 import { existsSync } from 'node:fs';
 import {
-  ASSIST_OPEN_PER_WORKER_MAX,
+  ASSIST_EXTENSIONS_MAX,
   ASSIST_WAIT_MAX_SECONDS,
   isOneAndOneRoster,
   type AssistAnswerInput,
   type AssistCreateInput,
+  type AssistExtendInput,
   type AssistKind,
   type AssistRequest,
 } from '@onni/contract';
@@ -29,6 +30,7 @@ import {
   newAssistRequest,
   readAssist,
   saveAssist,
+  waitForAssistChange,
   type NewAssist,
 } from '../../dispatch/assist.ts';
 import { isTerminalStatus } from '../../dispatch/engine.ts';
@@ -37,6 +39,7 @@ import {
   exchangeCapRefusal,
   exchangeDeadline,
   exchangeLabel,
+  exchangeRules,
   isExchangeKind,
   isExpired,
   unansweredBlock,
@@ -54,7 +57,6 @@ type Denied = { denied: string; status: 400 | 403 | 404 | 409 };
 export const ASSIST_RUN_TIMEOUT_MS = 5 * 60_000;
 /** Denied-command notices per worker, so a looping agent cannot flood the manager's inbox. */
 const DENIED_PER_WORKER_MAX = 12;
-const POLL_MS = 400;
 
 export interface AssistContext {
   store: RunStore;
@@ -91,17 +93,32 @@ function commandsDisabled(): Denied {
   return { denied: 'running a command for a worker is off (set ONNI_MANAGER_ASSIST=1 and restart the cockpit)', status: 409 };
 }
 
+/** `@chuyensau`: requests that arrive within this window reach the manager as ONE inbox delivery. */
+export const DEEP_BATCH_WINDOW_MS = 1_500;
+const pendingBatches = new Map<string, NodeJS.Timeout>();
+
 function notifyManager(ctx: AssistContext, root: RunRecord, worker: RunRecord, request: AssistRequest): void {
   try {
     const label = isExchangeKind(request.kind) ? exchangeLabel(request.kind) : 'command request';
-    const subject = `${label[0]!.toUpperCase()}${label.slice(1)} from ${worker.title ?? worker.id.slice(0, 8)}`;
+    const deep = root.intensity === 'deep';
+    // The marker lets the digest put what holds a worker up first (§6.2.3); only a deep root writes it.
+    const subject = `${deep && request.blocking ? 'Blocking ' : ''}${label[0]!.toUpperCase()}${label.slice(1)} from ${worker.title ?? worker.id.slice(0, 8)}`;
     writeInboxMessage(ctx.dataDir, root.id, inboxName(root.id, root.id), {
       from: worker.id,
       subject,
       body: assistInboxBody(request, worker.title ?? worker.id.slice(0, 8)),
     });
     appendLedger(ctx.dataDir, root.id, { type: 'assist-request', runId: worker.id, requestId: request.id, kind: request.kind });
-    notifyTreeInboxes(ctx.managerState, root.id, worker.id);
+    if (!deep) {
+      notifyTreeInboxes(ctx.managerState, root.id, worker.id);
+    } else if (!pendingBatches.has(root.id)) {
+      const timer = setTimeout(() => {
+        pendingBatches.delete(root.id);
+        try { notifyTreeInboxes(ctx.managerState, root.id, worker.id); } catch { /* the inbox files are the source of truth */ }
+      }, DEEP_BATCH_WINDOW_MS);
+      timer.unref?.();
+      pendingBatches.set(root.id, timer);
+    }
   } catch {
     // best effort: the request file is the source of truth
   }
@@ -134,23 +151,25 @@ export function createAssistFor(ctx: AssistContext, workerId: string, input: Ass
   if (worker!.status !== 'running') return { denied: `worker is ${worker!.status}; only a running worker can ask`, status: 409 };
   sweepTreeAssist(ctx, tree.root.id);
   const mine = listAssist(ctx.dataDir, tree.root.id).filter((request) => request.workerId === workerId);
-  if (mine.filter((request) => request.state === 'open' && request.kind !== 'denied').length >= ASSIST_OPEN_PER_WORKER_MAX) {
-    return { denied: `${ASSIST_OPEN_PER_WORKER_MAX} requests are already open; wait for the manager to resolve one`, status: 409 };
+  const rules = exchangeRules(tree.root.intensity);
+  if (mine.filter((request) => request.state === 'open' && request.kind !== 'denied').length >= rules.openPerWorkerMax) {
+    return { denied: `${rules.openPerWorkerMax} requests are already open; wait for the manager to resolve one`, status: 409 };
   }
   if (isExchangeKind(kind)) {
-    const capped = exchangeCapRefusal(mine);
+    const capped = exchangeCapRefusal(mine, rules);
     if (capped) return { denied: capped, status: 409 };
   }
   if (input.command) {
     const refusal = assistCommandRefusal(input.command);
     if (refusal) return { denied: refusal, status: 409 };
   }
+  const blocking = () => input.blocking === true && !rules.forceNonBlocking;
   const safe = (text: string) => ctx.store.redactRunText(workerId, text);
   const made = create(ctx, worker!, tree.root, {
     kind,
     text: safe(input.text),
     ...(input.command ? { command: input.command } : {}),
-    ...(isExchangeKind(kind) ? { blocking: input.blocking === true, expiresAt: exchangeDeadline(Date.now(), input.blocking === true) } : {}),
+    ...(isExchangeKind(kind) ? { blocking: blocking(), expiresAt: exchangeDeadline(Date.now(), blocking(), rules) } : {}),
     ...(input.evidence ? { evidence: input.evidence.map(safe) } : {}),
     ...(input.options ? { options: input.options } : {}),
     ...(input.recommendation ? { recommendation: input.recommendation } : {}),
@@ -231,7 +250,10 @@ export async function waitAssistFor(
       const request = readAssist(ctx.dataDir, tree.root.id, requestId);
       if (!request || request.workerId !== workerId) return { denied: 'no such request', status: 404 };
       if (request.state !== 'open' || Date.now() >= deadline || signal?.aborted) return { request };
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      // Registered in the same tick as the read above, so a write cannot slip between them. The
+      // timer is the safety net: the wait's own deadline, or the item's expiry, whichever is first.
+      const expires = request.expiresAt ? Date.parse(request.expiresAt) : Number.POSITIVE_INFINITY;
+      await waitForAssistChange(requestId, Math.min(deadline, expires) - Date.now() + 5, signal);
     }
   } finally {
     const left = (ctx.waiting.get(requestId) ?? 1) - 1;
@@ -259,6 +281,30 @@ function openOne(ctx: AssistContext, managerId: string, requestId: string, env: 
   const worker = ctx.store.getRun(request.workerId);
   if (!worker) return { denied: 'the worker is gone', status: 404 };
   return { request, worker };
+}
+
+/**
+ * `POST /runs/:id/assist/:requestId/extend` — `@chuyensau` only (docs/design/work-intensity-modes.md
+ * §6.2.4). The deadline moves, nothing is answered; the cap on extensions keeps every open item ending.
+ */
+export function extendAssistFor(ctx: AssistContext, managerId: string, requestId: string, input: AssistExtendInput, env: NodeJS.ProcessEnv): { request: AssistRequest } | Denied {
+  const open = openOne(ctx, managerId, requestId, env);
+  if ('denied' in open) return open;
+  if (ctx.store.getRun(managerId)?.intensity !== 'deep') return { denied: 'extending a wait is part of deep mode (@chuyensau)', status: 409 };
+  const { request } = open;
+  if (!isExchangeKind(request.kind) || !request.expiresAt) return { denied: 'only a question, objection or proposal has a wait to extend', status: 409 };
+  const used = request.extensions ?? 0;
+  if (used >= ASSIST_EXTENSIONS_MAX) return { denied: `request ${requestId} was already extended ${used} times; answer it or decline it`, status: 409 };
+  const now = Date.now();
+  const extended: AssistRequest = {
+    ...request,
+    extensions: used + 1,
+    expiresAt: new Date(Math.max(Date.parse(request.expiresAt), now) + input.minutes * 60_000).toISOString(),
+  };
+  if (!saveAssist(ctx.dataDir, managerId, extended)) return { denied: 'could not record the extension', status: 409 };
+  appendLedger(ctx.dataDir, managerId, { type: 'assist-extended', runId: request.workerId, requestId, minutes: input.minutes });
+  ctx.store.appendEvent(managerId, { type: 'note', message: `request ${requestId} extended by ${input.minutes} min (${used + 1}/${ASSIST_EXTENSIONS_MAX})` });
+  return { request: extended };
 }
 
 /** Tell the worker when no CLI is waiting for the outcome; a settled worker is just left. */

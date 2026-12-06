@@ -7,7 +7,7 @@ import { oneAndOneWorkerPrompt } from '../../dispatch/pair-prompts.ts';
 import { PairStore, PairStoreError } from '../../dispatch/pair-store.ts';
 import { formatBudgetLine } from '../../dispatch/budget-format.ts';
 import { requireRootManager } from '../../dispatch/access.ts';
-import { implementOrderGate } from '../../orchestration/gates.ts';
+import { deepInvestigateGate, fastPlanGate, fastScopeAdvice, implementOrderGate, unplannedAfterAdvice } from '../../orchestration/gates.ts';
 import { compactBriefEnabled } from '../../orchestration/mode.ts';
 import { reportPlaybook } from '../../orchestration/playbooks.ts';
 import { appendLedger, notesSuggestions, readPlan, seedNotes, taskPaths, treeEnvelopeLines, writeBrief, writeInboxMessage, writeOrder, writeReport } from '../../dispatch/tree-fs.ts';
@@ -156,6 +156,43 @@ export async function dispatchFromAgent(context: DispatchContext, parentId: stri
     if (refused) {
       context.store.appendEvent(parentId, { type: 'note', stepId: context.active.get(parentId)?.currentStepId, message: `dispatch refused — ${refused}`, tone: 'danger' });
       return { refused };
+    }
+  }
+  // `@chuyensau` (§6.4): an implement order for a part that rests on assumptions follows an investigation of it.
+  if (parent && parent.intensity === 'deep' && parent.roster && !isOneAndOneRoster(parent.roster) && !parent.dispatch?.parentRunId && input.partId !== undefined) {
+    const read = await readPlan(context.dataDir, parent.id);
+    const verdict = deepInvestigateGate({
+      intensity: parent.intensity,
+      kind: input.kind,
+      partId: input.partId,
+      part: read.plan.parts.find((candidate) => candidate.id === input.partId),
+      investigations: childrenOf(context.store.listRuns(), parentId)
+        .filter((child) => child.dispatch?.investigate === true && child.dispatch.order?.partId === input.partId)
+        .map((child) => ({ settled: isTerminalStatus(child.status) })),
+    });
+    if (!verdict.allow) {
+      context.store.appendEvent(parentId, { type: 'note', stepId: context.active.get(parentId)?.currentStepId, message: `dispatch refused — ${verdict.message}`, tone: 'danger' });
+      return { refused: verdict.message };
+    }
+  }
+  // `@nhanh` (docs/design/work-intensity-modes.md §5): the root manager plans before it hands out
+  // implement work. Only this agent path — a graph node's or a redirect's order was already admitted.
+  if (parent && parent.intensity === 'fast' && parent.roster && !isOneAndOneRoster(parent.roster) && !parent.dispatch?.parentRunId) {
+    const read = await readPlan(context.dataDir, parent.id);
+    const verdict = fastPlanGate({ intensity: parent.intensity, kind: input.kind, parts: read.plan.parts });
+    if (!verdict.allow) {
+      context.store.appendEvent(parentId, { type: 'note', stepId: context.active.get(parentId)?.currentStepId, message: `dispatch refused — ${verdict.message}`, tone: 'danger' });
+      return { refused: verdict.message };
+    }
+    // The real bound on "fast" is the workspace slot count, not the dispatch cap (already at its
+    // ceiling): say so once, when the first worker is about to queue behind it (§5.3).
+    const slots = context.semaphore.maxParallel?.();
+    if (slots !== undefined && slots < 3 && childrenOf(context.store.listRuns(), parentId).length === 0) {
+      context.store.appendEvent(parentId, { type: 'note', stepId: context.active.get(parentId)?.currentStepId, message: `fast mode: only ${slots} task${slots === 1 ? '' : 's'} run at once (Settings → Resources → parallel tasks); extra workers queue, so raise it for a faster run.` });
+    }
+    const running = inFlightChildren(context.store.listRuns(), parentId).map((run) => ({ id: run.id, scope: run.dispatch?.order?.scope }));
+    for (const advice of [fastScopeAdvice(input.scope, running), unplannedAfterAdvice(input.partId, input.after, read.plan.parts)]) {
+      if (advice) context.store.appendEvent(parentId, { type: 'note', stepId: context.active.get(parentId)?.currentStepId, message: `fast mode: ${advice}`, tone: 'danger' });
     }
   }
   if (parent?.dispatch?.pair && parent.dispatch.rootRunId === parent.id && context.dispatchEnabled()) {

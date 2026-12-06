@@ -2,6 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import {
   ASSIST_WAIT_MAX_SECONDS,
   assistAnswerInputSchema,
+  assistExtendInputSchema,
   assistCreateInputSchema,
   dispatchInputSchema,
   dispatchManagerCancelInputSchema,
@@ -149,6 +150,12 @@ export function createDispatchRoutes(deps: {
     .post('/runs/:id/assist/:requestId/answer', jsonZodValidator(assistAnswerInputSchema), (c) => {
       const { manager } = c.get('project');
       const outcome = manager.assistAnswerFor(c.req.param('id'), c.req.param('requestId'), c.req.valid('json'));
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+    .post('/runs/:id/assist/:requestId/extend', jsonZodValidator(assistExtendInputSchema), (c) => {
+      const { manager } = c.get('project');
+      const outcome = manager.assistExtendFor(c.req.param('id'), c.req.param('requestId'), c.req.valid('json'));
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);
     })

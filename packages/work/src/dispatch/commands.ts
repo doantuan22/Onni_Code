@@ -76,7 +76,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     name: 'answer',
     role: 'manager',
     optIn: 'exchange',
-    usage: 'onni task answer <request id> "<answer>" [--option <id>] [--decline]   answer, choose or decline what a worker raised',
+    usage: 'onni task answer <request id> "<answer>" [--option <id>] [--decline] | --extend <minutes>   answer, choose or decline what a worker raised; --extend (deep mode) only waits longer',
     brief: 'onni task answer <request id> "<answer>" [--option <id>] [--decline]   --option picks a proposal; never answers a worker ONNI:ASK',
     oneLine: 'answer or decline what a worker raised',
     compact: 'answer <request id> "<answer>" [--option <id>] [--decline]',

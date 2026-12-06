@@ -308,6 +308,11 @@ describe('manager–worker engine (dry-run)', () => {
       await run('git', [...GIT_ID, 'commit', '-q', '-m', `add ${file}`], { cwd: wt });
     };
 
+    it('snapshots the work intensity on the root run only when a roster is present', () => {
+      expect(store.getRun(startManager('mock:monitoring manage', ROSTER, { intensity: 'fast' }).id)!.intensity).toBe('fast');
+      expect(store.getRun(startManager('mock:monitoring manage').id)!.intensity).toBeUndefined();
+    }, 30_000);
+
     it('refuses with a clear message while the permission is off, and logs the refusal', async () => {
       const m = await parked();
       const out = await manager.mergeFromAgent(m.id, { into: 'task', source: 'whatever' });

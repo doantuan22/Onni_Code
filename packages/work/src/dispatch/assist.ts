@@ -54,6 +54,36 @@ export function newAssistRequest(input: NewAssist): AssistRequest {
   });
 }
 
+/**
+ * Waiters of a request, woken by every write to it (docs/design/work-intensity-modes.md §6.2.2):
+ * the worker's long-poll sleeps until something changes, a deadline passes or it is aborted — not
+ * on a timer loop. A process-local signal: the waiter and the writer are the same server.
+ */
+const assistWaiters = new Map<string, Set<() => void>>();
+
+function wakeAssistWaiters(requestId: string): void {
+  for (const wake of [...(assistWaiters.get(requestId) ?? [])]) wake();
+}
+
+/** Resolve on the next write to `requestId`, after `ms`, or on abort — whichever comes first. */
+export function waitForAssistChange(requestId: string, ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const waiters = assistWaiters.get(requestId) ?? new Set<() => void>();
+    assistWaiters.set(requestId, waiters);
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      waiters.delete(finish);
+      if (waiters.size === 0 && assistWaiters.get(requestId) === waiters) assistWaiters.delete(requestId);
+      resolve();
+    };
+    const timer = setTimeout(finish, Math.max(0, ms));
+    waiters.add(finish);
+    if (signal?.aborted) finish();
+    else signal?.addEventListener('abort', finish, { once: true });
+  });
+}
+
 /** Atomic (tmp + rename, mode 0600). Returns false when the home is read-only. */
 export function saveAssist(dataDir: string, rootRunId: string, request: AssistRequest): boolean {
   try {
@@ -63,6 +93,7 @@ export function saveAssist(dataDir: string, rootRunId: string, request: AssistRe
     const tmp = `${path}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(request), { encoding: 'utf8', mode: 0o600 });
     renameSync(tmp, path);
+    wakeAssistWaiters(request.id);
     return true;
   } catch {
     return false;

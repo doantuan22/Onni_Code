@@ -737,6 +737,25 @@ a preset saved under Settings → Manager–Worker), or from a shell with a cock
 onni run "migrate the API to v2" --manager claude:opus --workers codex:gpt-5,opencode
 ```
 
+**Work intensity.** Start the first chat of a manager–worker task with `@nhanh` or `@chuyensau` to
+change how hard the manager and its workers lean on each other; the token is removed before the agent
+sees the task, and without a roster it is dropped with a note (Manager–Worker is never turned on for
+you). No token means today's behaviour. Limits, roster, and unattended fences are the same in both.
+
+- `@nhanh` (fast): the manager must save a plan with 2+ parts (or one part whose assumptions say why it
+  cannot be split) before its first implement order; overlapping scopes and unexplained `--after` get a
+  warning; the "manager is doing complex work alone" warning fires earlier; worker questions never block
+  and expire in 5 minutes. Real parallelism is still bounded by Settings → Resources → parallel tasks.
+- `@chuyensau` (deep): up to 8 questions, objections or proposals per order (5 open per worker, waits of
+  10–15 minutes); the worker's wait wakes on the answer instead of polling; requests arriving together
+  reach the manager as one inbox delivery with blocking ones first; every open plan part needs
+  `assumptions` and `risks`; an implement order for a part with assumptions follows an
+  `--kind investigate --part <id>` order; `onni task message` becomes a numbered directive (12 per
+  worker) the worker acknowledges in its final report. Antigravity workers cannot receive directives
+  mid-task. `onni task answer <id> --extend <minutes>` waits longer for a worker's open item without
+  answering it (twice at most, 15 minutes each). A large diff the manager accepts with `--manual` gets an
+  independent `--kind review` order automatically, once per branch.
+
 Each worker is a backend, an optional model (the same backend may appear twice on different models), a
 free-text role the manager reads, an optional **tier** (`light`, `standard` or `heavy`: how hard a part it can carry),
 the **kinds** of part it suits (any of `implement`, `test`, `explore`, `review`), and how many of its tasks run at once.

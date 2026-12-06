@@ -18,6 +18,7 @@ import {
   rosterSchema,
   rosterUpdateInputSchema,
   runLimitsRequestSchema,
+  intensitySchema,
   type AttachmentEntry,
   type ClearProjectDataResult,
   type ContinueResponse,
@@ -127,6 +128,8 @@ const startRunSchema = z
     roster: rosterSchema.optional(),
     // "Full quyền manager": the manager may merge (needs a roster). Omitted = the workspace default (off).
     managerFullAccess: z.boolean().optional(),
+    // `@nhanh` / `@chuyensau` (docs/design/work-intensity-modes.md): ignored without a roster.
+    intensity: intensitySchema.optional(),
     // Per-run system-prompt override (R2 2.3) — programmatic callers only
     // (bookmarklets, scripts); deliberately NOT a composer-UI control. Wins
     // over the config.json default; whitespace-only degrades to absent.
@@ -491,6 +494,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         ...(parsed.data.limits ? { limits: parsed.data.limits } : {}),
         ...(roster ? { roster } : {}),
         ...(roster && parsed.data.managerFullAccess !== undefined ? { managerFullAccess: parsed.data.managerFullAccess } : {}),
+        ...(roster && parsed.data.intensity ? { intensity: parsed.data.intensity } : {}),
         ...(parsed.data.dispatch && capabilities().dispatch ? { dispatchIntent: parsed.data.dispatch } : {}),
       };
       const run = manager.startRun(workflow, input);

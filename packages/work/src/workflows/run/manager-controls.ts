@@ -331,6 +331,7 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
           tree: dispatch.rootRunId.slice(0, 8),
           userRequest: root ? ctx.store.redactRunText(root.id, root.task) : undefined,
           left: budget ? formatBudgetLine(budget) : undefined,
+          intensity: root?.intensity,
         });
         const workerRtk = context.workerRtk ?? workerRtkAvailable(ctx.managerEnv(), ctx.store.getRun(runId)?.runner);
         state.workerRtk = workerRtk;
@@ -349,6 +350,7 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
           fullAccess: runs.find((r) => r.id === dispatch.rootRunId)?.managerFullAccess === true,
           context,
           scorecard: hasHistory ? formatWorkerScorecard(roster.workers, scorecard) : '',
+          intensity: runs.find((r) => r.id === dispatch.rootRunId)?.intensity,
         });
       }
       return;
@@ -699,6 +701,9 @@ export async function conflictsFor(ctx: ManagerControlContext,
   }
 
   /** `POST /runs/:id/message` — send one bounded instruction to a live or queued direct worker. */
+/** Directives a deep root may send one worker; below `MANAGER_DELIVERIES_MAX_RETAINED`, so the count is exact. */
+export const DEEP_DIRECTIVES_PER_WORKER_MAX = 12;
+
 export function messageFor(ctx: ManagerControlContext,
     callerId: string,
     input: DispatchManagerMessageInput,
@@ -732,8 +737,8 @@ export function messageFor(ctx: ManagerControlContext,
     if (!rawText || rawText.length > MANAGER_MESSAGE_MAX_CHARS) {
       return { denied: `message text must be 1-${MANAGER_MESSAGE_MAX_CHARS} characters`, status: 400 };
     }
-    const text = ctx.store.redactRunText(target.id, rawText).trim();
-    if (!text || text.length > MANAGER_MESSAGE_MAX_CHARS) {
+    const plain = ctx.store.redactRunText(target.id, rawText).trim();
+    if (!plain || plain.length > MANAGER_MESSAGE_MAX_CHARS) {
       return { denied: `message text must be 1-${MANAGER_MESSAGE_MAX_CHARS} characters after redaction`, status: 400 };
     }
     const backend = target.runner ?? 'claude';
@@ -751,6 +756,17 @@ export function messageFor(ctx: ManagerControlContext,
       return { denied: `worker already has ${outstanding} outstanding manager deliveries (cap ${MANAGER_DELIVERIES_MAX_OUTSTANDING})`, status: 409 };
     }
 
+    // `@chuyensau` (docs/design/work-intensity-modes.md §6.3): a manager message is a numbered
+    // directive the worker must acknowledge in its report, capped per worker so it cannot become
+    // a running commentary. Any other root sends the text as it always did.
+    const deep = caller.intensity === 'deep';
+    if (deep && prior.length >= DEEP_DIRECTIVES_PER_WORKER_MAX) {
+      return { denied: `worker ${target.id.slice(0, 8)} already received ${prior.length} directives (cap ${DEEP_DIRECTIVES_PER_WORKER_MAX}); redirect it with onni task redirect, or cancel it`, status: 409 };
+    }
+    const text = deep
+      ? `Manager directive ${prior.length + 1}: ${plain}
+Acknowledge it in your final report: received, applied or not, and why.`
+      : plain;
     const now = new Date().toISOString();
     const deliveryId = randomUUID();
     const state: DispatchManagerDeliveryState = capability === 'unsupported' ? 'rejected' : 'queued';

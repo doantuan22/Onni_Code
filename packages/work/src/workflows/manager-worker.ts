@@ -1,4 +1,4 @@
-import { rosterWorkerKey, type AgentPermissionLevel, type Roster, type RosterWorker } from '@onni/contract';
+import { rosterWorkerKey, type AgentPermissionLevel, type Intensity, type Roster, type RosterWorker } from '@onni/contract';
 import { PLAN_PROMPT_MAX_PARTS, RUNNERS_WITHOUT_COST, RUNNERS_WITHOUT_TOKENS, type TreePlan, type TreePlanPart } from '@onni/contract';
 import { MANAGER_INTENT_GATE } from '../dispatch/intent-gate.ts';
 import { INVESTIGATE_PROMPT, REVIEW_PROMPT } from '../dispatch/prompts.ts';
@@ -161,10 +161,27 @@ export const COMPLEXITY = {
   warnLines: 150,
 } as const;
 
+/** `@nhanh` (docs/design/work-intensity-modes.md §5.2): the same table, lower thresholds. */
+export const FAST_COMPLEXITY: { readonly [K in keyof typeof COMPLEXITY]: number } = {
+  ...COMPLEXITY,
+  complexMinFiles: 2,
+  warnFiles: 3,
+  warnLines: 100,
+};
+
+export function complexityFor(intensity: Intensity | undefined): { readonly [K in keyof typeof COMPLEXITY]: number } {
+  return intensity === 'fast' ? FAST_COMPLEXITY : COMPLEXITY;
+}
+
 /** True when an unaided manager (no worker dispatched) has changed enough to count as complex work. */
-export function managerDoingComplexAlone(stat: { files: number; adds: number; dels: number } | undefined, childCount: number): boolean {
+export function managerDoingComplexAlone(
+  stat: { files: number; adds: number; dels: number } | undefined,
+  childCount: number,
+  intensity?: Intensity,
+): boolean {
   if (!stat || childCount > 0) return false;
-  return stat.files >= COMPLEXITY.warnFiles || stat.adds + stat.dels >= COMPLEXITY.warnLines;
+  const c = complexityFor(intensity);
+  return stat.files >= c.warnFiles || stat.adds + stat.dels >= c.warnLines;
 }
 
 export function complexityPolicyBlock(): string {

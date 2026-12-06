@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunRecord } from '../runs/store.ts';
-import { implementOrderGate, integrationGaps, openCriteriaSummary, reviewAdvice } from './gates.ts';
+import { fastPlanGate, fastScopeAdvice, implementOrderGate, integrationGaps, openCriteriaSummary, reviewAdvice, scopesOverlap, unplannedAfterAdvice } from './gates.ts';
 import { mergePlaybook, reportPlaybook } from './playbooks.ts';
 
 const order = (kind: 'implement' | 'review', reviewOf?: string[]) => ({ objective: 'o', title: 't', kind, retryLimit: 0, backend: 'codex' as const, after: [], ...(reviewOf ? { reviewOf } : {}) });
@@ -50,5 +50,40 @@ describe('event playbooks', () => {
     expect(reportPlaybook(root, { ONNI_COMPACT_BRIEF: '1' })).toContain('onni task verify');
     expect(reportPlaybook({ ...root, roster: { ...root.roster!, mode: 'one-and-one' } } as RunRecord, { ONNI_COMPACT_BRIEF: '1' })).toBeUndefined();
     expect(mergePlaybook('task', 'merged')).toBeTruthy();
+  });
+});
+
+describe('fast mode gates (docs/design/work-intensity-modes.md §5)', () => {
+  const part = (assumptions?: string[], status: 'planned' | 'dropped' = 'planned') => ({ status, ...(assumptions ? { assumptions } : {}) });
+
+  it('refuses an implement order from a fast root with fewer than two live parts and names the next command', () => {
+    expect(fastPlanGate({ intensity: 'fast', kind: undefined, parts: [] })).toMatchObject({ allow: false, message: expect.stringContaining('onni task plan set') });
+    expect(fastPlanGate({ intensity: 'fast', kind: 'implement', parts: [part(), part(undefined, 'dropped')] })).toMatchObject({ allow: false });
+  });
+
+  it('lets through two parts, one part that explains itself, other kinds and every other mode', () => {
+    expect(fastPlanGate({ intensity: 'fast', kind: 'implement', parts: [part(), part()] })).toEqual({ allow: true });
+    expect(fastPlanGate({ intensity: 'fast', kind: 'implement', parts: [part(['one file, inseparable'])] })).toEqual({ allow: true });
+    expect(fastPlanGate({ intensity: 'fast', kind: 'investigate', parts: [] })).toEqual({ allow: true });
+    expect(fastPlanGate({ intensity: 'fast', kind: 'review', parts: [] })).toEqual({ allow: true });
+    expect(fastPlanGate({ intensity: 'deep', kind: 'implement', parts: [] })).toEqual({ allow: true });
+    expect(fastPlanGate({ intensity: undefined, kind: 'implement', parts: [] })).toEqual({ allow: true });
+  });
+
+  it('sees overlapping path scopes, directories against files, and ignores free text', () => {
+    expect(scopesOverlap('src/api', 'src/api/routes.ts')).toBe(true);
+    expect(scopesOverlap('src/api/**', 'src/api/x.ts, docs/')).toBe(true);
+    expect(scopesOverlap('src/api', 'src/web')).toBe(false);
+    expect(scopesOverlap('src/api', 'src/apix/a.ts')).toBe(false);
+    expect(scopesOverlap('the whole auth flow', 'src/api')).toBe(false);
+    expect(scopesOverlap(undefined, 'src/api')).toBe(false);
+  });
+
+  it('advises on a clash with a running worker and on an unexplained --after', () => {
+    expect(fastScopeAdvice('src/api', [{ id: 'abcdef123', scope: 'src/api/x.ts' }])).toContain('abcdef12');
+    expect(fastScopeAdvice('src/web', [{ id: 'abcdef123', scope: 'src/api' }])).toBeUndefined();
+    expect(unplannedAfterAdvice('p2', ['first'], [{ id: 'p2' }])).toContain('no dependency');
+    expect(unplannedAfterAdvice('p2', ['first'], [{ id: 'p2', after: ['p1'] }])).toBeUndefined();
+    expect(unplannedAfterAdvice(undefined, undefined, [])).toBeUndefined();
   });
 });

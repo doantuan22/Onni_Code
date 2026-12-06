@@ -16,6 +16,9 @@ export const ASSIST_WAIT_MAX_SECONDS = 100;
 export const ASSIST_OPEN_PER_WORKER_MAX = 3;
 /** Questions, objections and proposals one worker may raise on one order, answered or not. */
 export const EXCHANGE_PER_ORDER_MAX = 3;
+/** A deep manager may push one open item's deadline back this many times, by at most this many minutes each. */
+export const ASSIST_EXTENSIONS_MAX = 2;
+export const ASSIST_EXTEND_MAX_MINUTES = 15;
 export const EXCHANGE_EVIDENCE_MAX_ITEMS = 6;
 export const EXCHANGE_EVIDENCE_MAX_CHARS = 400;
 
@@ -50,6 +53,8 @@ export const assistRequestSchema = z.strictObject({
   options: z.array(pairProposalOptionSchema).min(2).max(4).optional(),
   recommendation: z.string().max(200).optional(),
   expiresAt: z.string().optional(),
+  /** How many times the manager extended `expiresAt` (`@chuyensau` only). */
+  extensions: z.number().int().min(0).max(ASSIST_EXTENSIONS_MAX).optional(),
   /** The proposal option the manager picked. */
   chosen: z.string().max(200).optional(),
 });
@@ -89,6 +94,12 @@ export const assistAnswerInputSchema = z.strictObject({
   option: z.string().trim().min(1).max(200).optional(),
 }).refine((input) => input.decline === true || input.text !== undefined || input.option !== undefined, { message: 'give an answer, pick an option, or decline' });
 export type AssistAnswerInput = z.infer<typeof assistAnswerInputSchema>;
+
+/** `POST /runs/:id/assist/:requestId/extend` — `:id` is the manager; it answers nothing, it only waits longer. */
+export const assistExtendInputSchema = z.strictObject({
+  minutes: z.number().int().min(1).max(ASSIST_EXTEND_MAX_MINUTES),
+});
+export type AssistExtendInput = z.infer<typeof assistExtendInputSchema>;
 
 export const assistResponseSchema = z.strictObject({ request: assistRequestSchema });
 export type AssistResponse = z.infer<typeof assistResponseSchema>;

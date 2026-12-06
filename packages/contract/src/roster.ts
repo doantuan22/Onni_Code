@@ -54,6 +54,30 @@ export type RosterManager = z.infer<typeof rosterManagerSchema>;
 
 export const ROSTER_MAX_WORKERS = 6;
 export const ROSTER_MAX_CONCURRENT = 50;
+/**
+ * Work intensity (docs/design/work-intensity-modes.md): an axis independent of the roster's
+ * structure. `fast` pushes planning and parallel fan-out; `deep` upgrades the manager/worker
+ * channel. Absent = today's behaviour, byte for byte. Chosen only by an `@` token in the first
+ * chat of `/new`, stored on the root run, never set on a child.
+ */
+export const INTENSITIES = ['fast', 'deep'] as const;
+export const intensitySchema = z.enum(INTENSITIES);
+export type Intensity = z.infer<typeof intensitySchema>;
+
+const INTENSITY_TOKENS: Record<string, Intensity> = { nhanh: 'fast', chuyensau: 'deep' };
+const INTENSITY_TOKEN_RE = /^\s*@(nhanh|chuyensau)(?![\p{L}\p{N}_])[ \t]*/iu;
+
+/**
+ * Split the `@nhanh` / `@chuyensau` token off the FIRST line of a task. The agent never sees the
+ * token, so `task` comes back without it; no token returns the input untouched.
+ */
+export function parseIntensityToken(task: string): { task: string; intensity?: Intensity } {
+  const m = INTENSITY_TOKEN_RE.exec(task);
+  const intensity = m ? INTENSITY_TOKENS[m[1]!.toLowerCase()] : undefined;
+  if (!m || !intensity) return { task };
+  return { task: task.slice(m[0].length).replace(/^\r?\n/, ''), intensity };
+}
+
 export const ROSTER_MODES = ['fanout', 'one-and-one'] as const;
 export const rosterModeSchema = z.enum(ROSTER_MODES);
 export type RosterMode = z.infer<typeof rosterModeSchema>;

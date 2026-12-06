@@ -9,7 +9,7 @@ import { isTerminalStatus } from '../../dispatch/engine.ts';
 import { appendLedger, appendReportSection } from '../../dispatch/tree-fs.ts';
 import { worktreeHeadShort } from '../../git-worktree.ts';
 import { criterionLine, judgeCriteria, openCriteria, splitCriteria, uncheckedCriteria } from '../../orchestration/criteria.ts';
-import { acceptBasis, reviewAdvice, workerReportStatus } from '../../orchestration/gates.ts';
+import { acceptBasis, autoReviewOrder, reviewAdvice, workerReportStatus } from '../../orchestration/gates.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import type { VerifyContext } from './internal-types.ts';
 
@@ -78,7 +78,15 @@ export async function decideWorkerFor(
 
   context.updateDispatch(target.id, (dispatch) => ({ ...dispatch, decision: record }));
   recordDecision(context, caller, target, record);
-  const advice = record.verified === 'manual' ? reviewAdvice(context.store.listRuns(), target) : undefined;
+  // `@nhanh` drops the independent-review suggestion (docs/design/work-intensity-modes.md §5.4); verify stays first.
+  let advice = record.verified === 'manual' && caller.intensity !== 'fast' ? reviewAdvice(context.store.listRuns(), target) : undefined;
+  // `@chuyensau`: a large diff accepted on the manager's own reading gets an independent review, once
+  // (`reviewAdvice` is silent as soon as a review of the branch exists). A refusal leaves the advice.
+  const order = advice && caller.intensity === 'deep' && caller.roster && context.dispatchReview ? autoReviewOrder(target, caller.roster) : undefined;
+  if (order && context.dispatchReview) {
+    const started = await context.dispatchReview(caller.id, order);
+    if ('id' in started) advice = `An independent review was started automatically (${started.id.slice(0, 8)}) because this large diff was accepted on your own reading. Read its report before you merge.`;
+  }
   if (advice) context.store.appendEvent(caller.id, { type: 'note', stepId: context.currentStepId(caller.id), message: advice });
   return { targetId: target.id, decision: record.decision, at, ...(record.verified ? { verified: record.verified } : {}), ...(advice ? { advice } : {}) };
 }

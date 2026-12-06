@@ -190,6 +190,21 @@ describe('manager message and cancellation controls', () => {
     expect(saved.dispatch?.managerDeliveries?.[0]).not.toHaveProperty('text');
   });
 
+  it('@chuyensau: sends the message as a numbered directive that asks for an acknowledgement', () => {
+    store.updateRun(managerRunId, { intensity: 'deep' });
+    const worker = queuedWorker('codex');
+    expect(manager.messageFor(managerRunId, { target: worker.id, text: 'stay inside src/api' })).toMatchObject({ state: 'queued' });
+    const text = store.getRun(worker.id)!.queuedMessages![0]!.text;
+    expect(text).toContain('Manager directive 1: stay inside src/api');
+    expect(text).toContain('Acknowledge it in your final report');
+  });
+
+  it('without an intensity the message text is untouched', () => {
+    const worker = queuedWorker('codex');
+    manager.messageFor(managerRunId, { target: worker.id, text: 'plain' });
+    expect(store.getRun(worker.id)!.queuedMessages![0]!.text).toBe('plain');
+  });
+
   it('counts delivered messages only while correlated receipts can still arrive', () => {
     const liveWorker = (runner: 'claude' | 'codex', receiptAware: boolean) => {
       const worker = queuedWorker(runner);

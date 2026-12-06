@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   answerAssistFor,
+  extendAssistFor,
   approveAssistFor,
   createAssistFor,
   listAssistFor,
@@ -100,6 +101,76 @@ describe('manager assist', () => {
     const result = await waiting;
     expect('request' in result && result.request.state).toBe('declined');
     expect(delivered).toHaveLength(0);
+  });
+
+  it('wakes on the answer rather than on a poll, and wakes on abort and on expiry', async () => {
+    const { ctx, runs } = setup();
+    const made = createAssistFor(ctx, WORKER, { text: 'which db?' }, ON);
+    if (!('request' in made)) throw new Error('create failed');
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const started = Date.now();
+    const waiting = waitAssistFor(ctx, WORKER, made.request.id, 30, ON);
+    await new Promise((resolve) => setImmediate(resolve));
+    answerAssistFor(ctx, ROOT, made.request.id, { text: 'sqlite' }, ON);
+    const result = await waiting;
+    expect('request' in result && result.request.state).toBe('answered');
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // One safety-net timer for the wait, never a loop of short ones.
+    expect(timers.mock.calls.filter(([, ms]) => typeof ms === 'number' && ms === 400)).toHaveLength(0);
+    timers.mockRestore();
+
+    const second = createAssistFor(ctx, WORKER, { text: 'and the cache?' }, ON);
+    if (!('request' in second)) throw new Error('create failed');
+    const controller = new AbortController();
+    const aborted = waitAssistFor(ctx, WORKER, second.request.id, 30, ON, controller.signal);
+    controller.abort();
+    expect('request' in (await aborted) && (await aborted)).toMatchObject({ request: { state: 'open' } });
+    expect(runs[WORKER]).toBeDefined();
+  });
+
+  it('applies the root intensity: fast never blocks, deep allows eight exchanges per order', () => {
+    const fast = setup();
+    fast.runs[ROOT]!.intensity = 'fast';
+    const asked = createAssistFor(fast.ctx, WORKER, { text: 'blocked?', blocking: true }, ON);
+    if (!('request' in asked)) throw new Error('create failed');
+    expect(asked.request.blocking).toBe(false);
+    expect(Date.parse(asked.request.expiresAt!) - Date.parse(asked.request.askedAt)).toBeLessThanOrEqual(5 * 60_000 + 50);
+
+    const deep = setup();
+    deep.runs[ROOT]!.intensity = 'deep';
+    for (let i = 0; i < 8; i += 1) {
+      const made = createAssistFor(deep.ctx, WORKER, { text: `q${i}` }, ON);
+      if (!('request' in made)) throw new Error(`create ${i} failed: ${JSON.stringify(made)}`);
+      answerAssistFor(deep.ctx, ROOT, made.request.id, { text: 'ok' }, ON);
+    }
+    expect(createAssistFor(deep.ctx, WORKER, { text: 'q9' }, ON)).toMatchObject({ status: 409, denied: expect.stringContaining('8 questions') });
+  });
+
+  it('@chuyensau: the manager can push a deadline back twice without answering, and a waiting worker re-reads it', async () => {
+    const { ctx, runs } = setup();
+    expect(extendAssistFor(ctx, ROOT, 'abcdef12', { minutes: 5 }, ON)).toMatchObject({ status: 404 });
+    runs[ROOT]!.intensity = 'deep';
+    const made = createAssistFor(ctx, WORKER, { text: 'which db?' }, ON);
+    if (!('request' in made)) throw new Error('create failed');
+    const before = Date.parse(made.request.expiresAt!);
+    const first = extendAssistFor(ctx, ROOT, made.request.id, { minutes: 10 }, ON);
+    expect('request' in first && first.request).toMatchObject({ state: 'open', extensions: 1 });
+    expect('request' in first && Date.parse(first.request.expiresAt!) - before).toBeGreaterThanOrEqual(10 * 60_000 - 50);
+    expect(extendAssistFor(ctx, ROOT, made.request.id, { minutes: 1 }, ON)).toMatchObject({ request: { extensions: 2 } });
+    expect(extendAssistFor(ctx, ROOT, made.request.id, { minutes: 1 }, ON)).toMatchObject({ status: 409, denied: expect.stringContaining('already extended') });
+    expect(answerAssistFor(ctx, ROOT, made.request.id, { text: 'sqlite' }, ON)).toMatchObject({ request: { state: 'answered' } });
+    expect(extendAssistFor(ctx, ROOT, made.request.id, { minutes: 1 }, ON)).toMatchObject({ status: 409 });
+  });
+
+  it('refuses to extend outside deep mode and for a command request', () => {
+    const { ctx, runs } = setup();
+    const made = createAssistFor(ctx, WORKER, { text: 'which db?' }, ON);
+    if (!('request' in made)) throw new Error('create failed');
+    expect(extendAssistFor(ctx, ROOT, made.request.id, { minutes: 5 }, ON)).toMatchObject({ status: 409, denied: expect.stringContaining('deep mode') });
+    runs[ROOT]!.intensity = 'deep';
+    const run = createAssistFor(ctx, WORKER, { text: 'x', command: 'git status' }, ON);
+    if (!('request' in run)) throw new Error('create failed');
+    expect(extendAssistFor(ctx, ROOT, run.request.id, { minutes: 5 }, ON)).toMatchObject({ status: 409 });
   });
 
   it('approve runs the recorded command in the worker worktree and records the result', async () => {

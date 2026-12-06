@@ -1,7 +1,7 @@
 // A contract VALUE, not a type: which runners onni can interrogate for a live catalog is decided
 // once, by the schema `GET /api/v1/models` validates with, so the picker and the route cannot
 // disagree about who has discovery. It narrows `Runner` to `ModelDiscoveryRunner`.
-import { isOneAndOneRoster, runnerDiscoversModels } from '@onni/api-client'
+import { isOneAndOneRoster, parseIntensityToken, runnerDiscoversModels } from '@onni/api-client'
 import type {
   BackendCheck,
   CreateRunInput,
@@ -10,6 +10,7 @@ import type {
   CreateRunResponse,
   AttachmentEntry,
   DispatchIntent,
+  Intensity,
   ModelDiscoveryRunner,
   Runner,
   RunnerModelCatalogResponse,
@@ -360,6 +361,8 @@ export function buildCreateRunBody(opts: {
   roster?: Roster | null
   /** The manager may merge; sent only when the user chose it for this task. */
   managerFullAccess?: boolean
+  /** `@nhanh` / `@chuyensau`, already split off `task`; sent only with a manager–worker roster. */
+  intensity?: Intensity
   /** Per-run ceilings; `default` (or absent) stays off the wire so the workspace default applies. */
   limits?: RunLimitsRequest
   /** The project defaults to in-place, so an isolated worktree must be asked for explicitly. */
@@ -383,6 +386,7 @@ export function buildCreateRunBody(opts: {
     limits,
     roster,
     managerFullAccess,
+    intensity,
     readOnly,
     inPlaceByDefault,
   } = opts
@@ -417,6 +421,7 @@ export function buildCreateRunBody(opts: {
     ...(limits && limits.mode !== 'default' ? { limits } : {}),
     ...(roster ? { roster } : {}),
     ...(roster && !oneAndOne && managerFullAccess !== undefined ? { managerFullAccess } : {}),
+    ...(roster && intensity ? { intensity } : {}),
   }
 }
 
@@ -432,6 +437,17 @@ export function projectDefaultSource(
 ): TaskSource | null {
   const name = (readOnly ? config?.askSkill : config?.defaultSkill) ?? null
   return name && (skills === null || skills.some((skill) => skill.name === name)) ? { source: 'skill', ref: name } : null
+}
+
+/**
+ * The first chat's `@nhanh` / `@chuyensau` token (docs/design/work-intensity-modes.md §4): the
+ * token never reaches the agent, and the field is sent only with a roster — without one the
+ * composer says so instead of silently turning manager–worker on.
+ */
+export function splitIntensity(text: string, hasRoster: boolean): { task: string; intensity?: Intensity; needsRoster: boolean } {
+  const { task, intensity } = parseIntensityToken(text)
+  if (!intensity) return { task: text, needsRoster: false }
+  return hasRoster ? { task, intensity, needsRoster: false } : { task, needsRoster: true }
 }
 
 /** A trunk-based project asks by default when the message reads as a question. */

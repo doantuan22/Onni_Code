@@ -137,6 +137,7 @@ import {
   resolveModel,
   resolveRunner,
   looksLikeQuestion,
+  splitIntensity,
   projectDefaultSource,
   resolveSource,
   type TaskSource,
@@ -812,8 +813,10 @@ export function NewTaskSurface({
   }
   // Trimmed on both sides: the composer submits the trimmed body, so the preview must match it.
   const taskBody = (text: string, submitted: AttachmentEntry[]) => {
+    const split = splitIntensity(text, roster !== null && roster !== undefined)
     return buildCreateRunBody({
-        task: text.trim(),
+        task: split.task.trim(),
+        ...(split.intensity ? { intensity: split.intensity } : {}),
         source,
         model,
         modelsLocked,
@@ -834,6 +837,15 @@ export function NewTaskSurface({
         inPlaceByDefault,
       })
   }
+  // The mode token needs a manager–worker roster; without one it is dropped, never auto-enabled.
+  const intensitySplit = splitIntensity(draft.text, roster !== null && roster !== undefined)
+  const intensityHint = intensitySplit.needsRoster
+    ? t('@nhanh / @chuyensau only work with Manager–Worker. Turn it on in Task settings, or this task runs normally.')
+    : intensitySplit.intensity === 'fast'
+      ? t('Fast mode: more workers in parallel burns tokens faster, and workers get asked less. Limits still apply.')
+      : intensitySplit.intensity === 'deep'
+        ? t('Deep mode: more manager–worker exchanges, so more manager turns and tokens. Limits still apply.')
+        : null
   const schedulingDisabledReason = images.length ? t('Remove attachments to schedule this task.') : health.data?.capabilities?.automations !== true ? t('Scheduling is disabled on this server.') : undefined
   const previewTask = taskBody(draft.text, images)
   const scheduleReady = !schedulingDisabledReason && !!startChoice?.preview && Date.parse(startChoice.preview.notBefore) > Date.now() && startChoice.settingsKey === previewSettingsKey(previewTask)
@@ -1098,6 +1110,15 @@ export function NewTaskSurface({
             >
               <strong className="font-semibold text-foreground">{t('Dispatch is on.')}</strong>{' '}
               {t('Splits this task into subtasks it runs as separate tasks. Worktree stays on. Its own limits are in Advanced.')}
+            </p>
+          ) : null}
+
+          {intensityHint ? (
+            <p
+              data-slot="intensity-hint"
+              className="mt-2 rounded-sm border border-primary/25 bg-primary/[0.05] px-3 py-1.5 text-[11.5px] leading-relaxed text-muted-foreground"
+            >
+              {intensityHint}
             </p>
           ) : null}
 

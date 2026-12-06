@@ -14,6 +14,7 @@ import {
   modelCatalogStatus,
   modelConflictsWithRunner,
   pushRecentSource,
+  splitIntensity,
   resolveModel,
   resolveRunner,
   resolveSource,
@@ -537,5 +538,26 @@ describe('trunk-based projects (spec 2026-10-20-trunk-based-projects)', () => {
   it('reads a trailing question mark as a question', () => {
     expect(looksLikeQuestion("what's open with Daniel? ")).toBe(true)
     expect(looksLikeQuestion('1on1 with Bjorn — I owe him the deck by Friday')).toBe(false)
+  })
+})
+
+describe('splitIntensity (@nhanh / @chuyensau, docs/design/work-intensity-modes.md §4)', () => {
+  it('strips the token from the first line and reports the mode when a roster exists', () => {
+    expect(splitIntensity('@nhanh fix the bug', true)).toEqual({ task: 'fix the bug', intensity: 'fast', needsRoster: false })
+    expect(splitIntensity('  @ChuyenSau\nlook at auth', true)).toEqual({ task: 'look at auth', intensity: 'deep', needsRoster: false })
+  })
+  it('drops the token but sends no mode without a roster, and says so', () => {
+    expect(splitIntensity('@nhanh fix it', false)).toEqual({ task: 'fix it', needsRoster: true })
+  })
+  it('leaves everything else untouched', () => {
+    for (const text of ['fix it', 'do @nhanh later', '@nhanhhh x', '@chuyensau_x', '@nghiencuu x']) {
+      expect(splitIntensity(text, true)).toEqual({ task: text, needsRoster: false })
+    }
+  })
+  it('sends intensity only with a roster and never writes the key otherwise', () => {
+    const roster = { manager: { runner: 'claude' }, workers: [{ runner: 'codex' }] } as never
+    const base = { task: 't', source: null, model: '', runner: 'claude' as const, images: [], intensity: 'fast' as const }
+    expect(buildCreateRunBody({ ...base, roster })).toMatchObject({ intensity: 'fast' })
+    expect('intensity' in buildCreateRunBody(base)).toBe(false)
   })
 })

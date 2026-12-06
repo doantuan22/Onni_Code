@@ -127,6 +127,46 @@ describe('the tree plan through RunManager (#6A)', () => {
     });
   });
 
+  it('@nhanh: refuses an implement order until the plan has two parts (or one that says why), and never refuses a look', async () => {
+    const root = rootRecord();
+    store.updateRun(root.id, { intensity: 'fast' });
+    const order = { objective: 'x', backend: 'codex' as const, title: 'X', scope: 'src/a', success_criteria: 's', required_evidence: 'e' };
+    expect(await manager.dispatchFromAgent(root.id, order)).toMatchObject({ refused: expect.stringContaining('onni task plan set') });
+    expect(notes(root.id).some((note) => note.includes('dispatch refused — fast mode'))).toBe(true);
+    expect(await manager.dispatchFromAgent(root.id, { ...order, kind: 'investigate', title: 'Look' })).not.toHaveProperty('refused');
+    const written = await put(root.id, [part('p1')]);
+    expect(await manager.dispatchFromAgent(root.id, order)).toHaveProperty('refused');
+    await put(root.id, [part('p1'), part('p2')], written.revision);
+    expect(await manager.dispatchFromAgent(root.id, order)).not.toHaveProperty('refused');
+  });
+
+  it('@chuyensau: an open part needs assumptions and risks, and a part built on assumptions follows an investigation of it', async () => {
+    const root = rootRecord();
+    store.updateRun(root.id, { intensity: 'deep' });
+    expect(await manager.writeTreePlan(root.id, { parts: [part('p1')], revision: '0' })).toMatchObject({ status: 400, denied: expect.stringContaining('"assumptions" and "risks"') });
+    const written = await put(root.id, [part('p1', { assumptions: ['the cache is process-local'], risks: ['a second server'] })]);
+    expect(written.parts[0]!.risks).toEqual(['a second server']);
+    // A finished part is history: it needs neither.
+    await put(root.id, [part('p1', { status: 'done' })], written.revision);
+
+    const again = await get(root.id);
+    await put(root.id, [part('p1', { assumptions: ['the cache is process-local'], risks: ['a second server'] })], again.revision);
+    const build = { objective: 'x', backend: 'codex' as const, title: 'Build', partId: 'p1', scope: 'src/a', success_criteria: 's', required_evidence: 'e' };
+    expect(await manager.dispatchFromAgent(root.id, build)).toMatchObject({ refused: expect.stringContaining('--kind investigate --part p1') });
+    expect(await manager.dispatchFromAgent(root.id, { ...build, kind: 'investigate', title: 'Check' })).not.toHaveProperty('refused');
+    // The investigation exists but has not settled: still held.
+    expect(await manager.dispatchFromAgent(root.id, build)).toMatchObject({ refused: expect.stringContaining('still running') });
+    // An order for a part with no assumptions is not held.
+    const free = await get(root.id);
+    await put(root.id, [...free.parts, part('p2', { assumptions: ['x'], risks: ['y'] })], free.revision);
+    expect(await manager.dispatchFromAgent(root.id, { ...build, partId: 'p2', title: 'Other' })).toMatchObject({ refused: expect.stringContaining('--part p2') });
+  });
+
+  it('a root without an intensity is never gated by the plan', async () => {
+    const root = rootRecord();
+    expect(await manager.dispatchFromAgent(root.id, { objective: 'x', backend: 'codex', title: 'X', scope: 'src/a', success_criteria: 's', required_evidence: 'e' })).not.toHaveProperty('refused');
+  });
+
   it('treats a corrupt file as an empty plan, notes it, and refuses --part until it is rewritten', async () => {
     const root = rootRecord();
     mkdirSync(dirname(planPath(dataDir, root.id)), { recursive: true });

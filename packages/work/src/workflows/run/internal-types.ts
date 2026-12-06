@@ -192,6 +192,8 @@ export interface VerifyContext {
   currentStepId(runId: string): string | undefined;
   updateDispatch(runId: string, patch: (dispatch: RunDispatch) => RunDispatch): void;
   isDisposed(): boolean;
+  /** Hand the root manager's own review order to the dispatcher (`@chuyensau` auto review). */
+  dispatchReview?(rootRunId: string, input: DispatchInput): Promise<{ id: string } | { refused: string }>;
 }
 
 /** Internal provenance passed from a redirect operation into ordinary dispatch admission. */
@@ -439,7 +441,7 @@ export interface DispatchContext {
   pendingJobs: ReadonlyMap<string, { input: { task: string } }>;
   starting: ReadonlySet<string>;
   redirecting: ReadonlySet<string>;
-  semaphore: Pick<WorkspaceSemaphore, 'safety'>;
+  semaphore: Pick<WorkspaceSemaphore, 'safety'> & Partial<Pick<WorkspaceSemaphore, 'maxParallel'>>;
 
   dispatchEnabled(): boolean;
   dispatchOf(runId: string): RunDispatch | undefined;

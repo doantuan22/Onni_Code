@@ -92,7 +92,7 @@ import { MAX_REF } from './task-refs.ts';
 import { workflowDefSchema } from '../workflows/types.ts';
 // A contract VALUE, like `workspaceUiStateSchema` in `workspace/migrations.ts`: the persisted
 // `dispatch` object and its wire half are literally the same schema, so they cannot drift.
-import { isOneAndOneRoster, limitHitSchema, limitUsageSchema, rosterMode, rosterSchema, rosterWorkerKey, runLimitsSchema, type Roster } from '@onni/contract';
+import { intensitySchema, isOneAndOneRoster, limitHitSchema, limitUsageSchema, rosterMode, rosterSchema, rosterWorkerKey, runLimitsSchema, type Roster } from '@onni/contract';
 import { dispatchSchema, trackerAssociationSchema, trackerAutomationEventSchema, attentionRequestSchema, worktreeLifecycleProjectionSchema } from '@onni/contract';
 
 import { RUNNER_IDS } from '../core/agent-runner.ts';
@@ -279,6 +279,7 @@ const storedRunSchema = z.object({
   managerDidNotDelegate: z.boolean().optional(),
   /** The manager may merge ("Full quyền manager"), snapshotted at start on the root. */
   managerFullAccess: z.boolean().optional(),
+  intensity: intensitySchema.optional().catch(undefined),
   agentVersion: z.string().optional().catch(undefined),
   deniedActions: z.array(z.string()).max(50).optional().catch(undefined),
   failureClass: z.enum(['transient', 'auth', 'billing', 'usage_limit', 'context_too_large', 'disk_full']).optional().catch(undefined),

@@ -16,6 +16,8 @@ export interface RoleCard {
   returns: string[];
   /** What is left of the ceilings; empty when nothing is known. */
   left: string[];
+  /** The work-intensity lines (`intensity.ts`); absent or empty without an `@` token. */
+  mode?: string[];
 }
 
 export const USER_REQUEST_MAX_CHARS = 1_500;
@@ -34,6 +36,7 @@ export interface ManagerCardFacts {
   /** The sizing thresholds, or undefined when the user switched the policy off. */
   sizing: { files: number; parts: number } | undefined;
   left: string[];
+  mode?: string[];
 }
 
 export function managerCard(facts: ManagerCardFacts): RoleCard {
@@ -61,6 +64,7 @@ export function managerCard(facts: ManagerCardFacts): RoleCard {
     ],
     returns: ['What each worker delivered, what you checked and changed, and what is not done.'],
     left: facts.left,
+    ...(facts.mode?.length ? { mode: facts.mode } : {}),
   };
 }
 
@@ -74,6 +78,7 @@ export interface WorkerCardFacts {
   /** How this worker puts a question to its manager; undefined when it has no way to. */
   askManager: string | undefined;
   left: string[];
+  mode?: string[];
 }
 
 export function workerCard(facts: WorkerCardFacts): RoleCard {
@@ -113,5 +118,6 @@ export function workerCard(facts: WorkerCardFacts): RoleCard {
       'Time-limit anything that could hang, and stop processes you started (by pid) before you report.',
     ],
     left: facts.left,
+    ...(facts.mode?.length ? { mode: facts.mode } : {}),
   };
 }

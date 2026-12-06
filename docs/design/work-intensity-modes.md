@@ -1,6 +1,6 @@
-# Chế độ làm việc `@nhanh` và `@nghiencuu` cho manager–worker
+# Chế độ làm việc `@nhanh` và `@chuyensau` cho manager–worker
 
-Ngày: 2026-12-06. Trạng thái: **đề xuất, chưa triển khai**. Mọi điểm bám trong code bên dưới đã được
+Ngày: 2026-12-06. Trạng thái: **đợt 1–4 đã triển khai (xem §12); đợt 5 chưa làm**. Mọi điểm bám trong code bên dưới đã được
 đọc trong repo; chưa có phép đo chất lượng hay chi phí nào.
 
 ## 1. Mục tiêu
@@ -10,7 +10,7 @@ Thêm hai chế độ làm việc, kích hoạt bằng cách gõ vào chat đầ
 | Chế độ | Ý định |
 | --- | --- |
 | `@nhanh` | Manager dồn công sức vào **lập plan và chia việc**, đẩy nhiều worker chạy song song để xong sớm. |
-| `@nghiencuu` | Làm **chuyên sâu**: manager và worker trao đổi thường xuyên, kênh giao tiếp được nâng cấp để không nghẽn, manager can thiệp sâu hơn. |
+| `@chuyensau` | Làm **chuyên sâu**: manager và worker trao đổi thường xuyên, kênh giao tiếp được nâng cấp để không nghẽn, manager can thiệp sâu hơn. |
 
 Không gõ gì thì làm việc **đúng như hiện tại**, cho cả manager–worker (fan-out) lẫn One & One.
 
@@ -52,11 +52,11 @@ Hai nhận xét nền:
 
 ### 4.1 Cú pháp
 
-- Chỉ xét ở **chat đầu của `/new`**. Dòng đầu của `task` khớp `^\s*@(nhanh|nghiencuu)\b`
+- Chỉ xét ở **chat đầu của `/new`**. Dòng đầu của `task` khớp `^\s*@(nhanh|chuyensau)\b`
   (không phân biệt hoa thường).
 - Composer **tách token** khỏi `task`: agent không thấy `@nhanh` trong đề bài.
 - Giá trị gửi lên là `intensity: 'fast' | 'deep'`.
-- Câu hỏi mở: có chấp nhận biến thể có dấu (`@nghiêncứu`) không. Xem §9.
+- Câu hỏi mở: có chấp nhận biến thể có dấu (`@chuyênsâu`) không. Xem §9.
 
 ### 4.2 Hợp đồng
 
@@ -68,7 +68,7 @@ Hai nhận xét nền:
 
 ### 4.3 Khi không có roster
 
-`@nhanh`/`@nghiencuu` chỉ có nghĩa với manager–worker. Nếu `/new` không có roster, composer hiện một
+`@nhanh`/`@chuyensau` chỉ có nghĩa với manager–worker. Nếu `/new` không có roster, composer hiện một
 dòng báo chế độ này cần manager–worker và **không** tự bật roster (tự bật là đổi chi phí âm thầm).
 Server bỏ qua `intensity` khi không có roster; không trả lỗi để client cũ/script không vỡ.
 
@@ -115,7 +115,7 @@ manager nêu lý do trong plan thay vì bị kẹt). Làm trong `orchestration/g
 Worker ít được hỏi lại thì dễ tự quyết sai hơn; nhiều worker song song đốt token nhanh hơn. Trần chi
 phí và trần subtask vẫn áp dụng.
 
-## 6. `@nghiencuu` (deep)
+## 6. `@chuyensau` (deep)
 
 ### 6.1 Điểm nghẽn của kênh hiện tại
 
@@ -192,9 +192,9 @@ nên chỉ lấy §5.1. Chi tiết phụ thuộc `pair-coordinator.ts` và `pair
 
 ## 9. Câu hỏi cần chốt
 
-1. **Tên token:** `@nhanh` và `@nghiencuu` (không dấu) làm chuẩn? Có thêm biến thể có dấu không?
+1. **Tên token:** `@nhanh` và `@chuyensau` (không dấu) làm chuẩn? Có thêm biến thể có dấu không?
 2. **Không có roster:** báo nhẹ (đề xuất) hay gợi ý bật manager–worker?
-3. **One & One:** áp dụng cả hai chế độ hay chỉ `@nghiencuu`?
+3. **One & One:** áp dụng cả hai chế độ hay chỉ `@chuyensau`?
 4. **Trần của deep:** 8 mục mỗi order là hợp lý? Chấp nhận mức tăng token tương ứng?
 5. **N tối thiểu của plan fast:** 2 part có đủ, hay cho manager tự khai báo "không chia được"?
 
@@ -229,3 +229,40 @@ Dry-run (`ONNI_DRY_RUN=1`) kiểm được gate và giao thức, **không** đo 
 - Exchange: trần theo chế độ, hết hạn, gộp tin, `blocking` ưu tiên, mục mở luôn kết thúc.
 - `directive`: worker sống nhận được, worker agy chỉ qua báo cáo, trần số lượng.
 - Render golden: run không gõ `@` giống hệt snapshot hiện tại.
+
+## 12. Đã triển khai và chỗ lệch so với đề xuất
+
+Quyết định mặc định dùng cho §9: token không dấu; không roster thì báo nhẹ; One & One chưa áp dụng
+(§4.4 và §6.5 để mở); `deep` 8 mục mỗi order; `fast` cần 2 part hoặc 1 part có `assumptions`.
+
+| Đợt | Làm | Chỗ nằm |
+| --- | --- | --- |
+| 1 | `parseIntensityToken`, `intensity` trong `startRunSchema`/`RunRecord`/store, composer tách token, báo thiếu roster | `contract/src/roster.ts`, `runs.ts`, `server/routes/runs.ts`, `workflows/run/start.ts`, `web/src/routes/new-task-form.ts` |
+| 2 | gate plan-trước-khi-giao (`fastPlanGate`), cảnh báo scope chồng và `--after` không có trong plan, `FAST_COMPLEXITY`, bỏ gợi ý review, hạn chờ exchange 5 phút không chặn | `orchestration/gates.ts`, `workflows/manager-worker.ts`, `workflows/run/dispatch.ts`, `orchestration/exchange.ts` |
+| 3 | `exchangeRules` theo chế độ (deep: 8 mục/order, 5 mở/worker, 15/10 phút), chờ theo sự kiện, gộp tin trong cửa sổ 1,5 s với `blocking` lên trước | `orchestration/exchange.ts`, `dispatch/assist.ts`, `workflows/run/assist.ts`, `dispatch/tree-fs.ts` |
+| 4 | plan deep bắt buộc `assumptions` và `risks`, gate investigate-trước (`deepInvestigateGate`), `directive` | `workflows/run/manager-state.ts`, `orchestration/gates.ts`, `workflows/run/manager-controls.ts` |
+
+Lệch so với đề xuất, đã đọc lại code:
+
+- **N2 sai một nửa.** `onni task message <worker> "<text>"` đã là đường manager → worker đang chạy
+  (kể cả hàng đợi theo backend; cursor và antigravity trả `backend-unsupported`). `directive` vì vậy
+  không phải loại tin mới: ở root `deep`, tin được đánh số, yêu cầu worker xác nhận trong báo cáo cuối
+  và bị trần 12 mỗi worker. Root khác gửi nguyên văn như cũ.
+- **§5.3:** `dispatch.intent.inFlight` mặc định đã là 50 (`DISPATCH_MAX_IN_FLIGHT`), nên không có gì để
+  nâng. Chặn thật là `maxParallel` của workspace (mặc định 2); root `fast` ghi một note khi giá trị đó
+  dưới 3 và worker đầu tiên sắp xếp hàng.
+- **§6.2.2:** người chờ là long-poll phía server, nên dùng tín hiệu trong tiến trình
+  (`waitForAssistChange`, đánh thức ở mỗi lần `saveAssist`) thay vì topic WebSocket; hạn chờ của chính
+  mục và `sweepAssist` vẫn là lưới an toàn. Không còn vòng `setTimeout` 400 ms.
+- **§6.2.4 gia hạn:** `onni task answer <id> --extend <phút>` (route `POST /runs/:id/assist/:requestId/extend`)
+  dời hạn của một mục đang mở tối đa 2 lần, mỗi lần ≤ 15 phút, chỉ ở root `deep`; không trả lời gì.
+  Chỉ dòng `usage` của lệnh đổi, `brief` và `compact` mặc định giữ nguyên.
+- **§6.4 review tự động:** khi root `deep` accept `--manual` một diff lớn (đúng điều kiện `reviewAdvice`),
+  engine dispatch một order `--kind review --review-of <nhánh>` cho một worker khác tác giả nếu roster có.
+  Chạy một lần mỗi nhánh (có review rồi thì `reviewAdvice` im), bị từ chối thì giữ lời gợi ý cũ.
+- **§7 prompt:** `orchestration/intensity.ts` cho vài dòng theo chế độ; brief compact mang chúng trong thẻ vai
+  trò (mục "Work mode"), brief dài thêm một đoạn cuối. Không có `intensity` thì render y hệt trước
+  (`intensity.test.ts` pin cả hai đường). `fast` hạ ngưỡng chia việc ở thẻ compact.
+- **Còn mở:** One & One (§4.4/§6.5) và biến thể token có dấu.
+- **Đợt 5 (đo trước/sau)** cần chạy trên tác vụ thật, không làm được bằng dry-run.
+

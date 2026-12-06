@@ -3,14 +3,14 @@
  * (docs/design/orchestration-core.md §4). Pure: no store, no git, no clock. The seat decides the
  * brief; every variation by backend or by ability lives behind this one function.
  */
-import { isOneAndOneRoster, type OrderKind, type PairOrder, type Roster } from '@onni/contract';
+import { isOneAndOneRoster, type Intensity, type OrderKind, type PairOrder, type Roster } from '@onni/contract';
 import { oneAndOneManagerPrompt, oneAndOneWorkerPrompt } from '../dispatch/pair-prompts.ts';
 import { MANAGER_SCORECARD_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import { compactManagerCommands, workerCommandsBlock } from '../dispatch/commands.ts';
 import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { INVESTIGATE_PROMPT } from '../dispatch/prompts.ts';
 import {
-  COMPLEXITY,
+  complexityFor,
   describeWorker,
   expiredAskBlock,
   managerPrompt,
@@ -24,6 +24,7 @@ import {
   type RemainingBudget,
 } from '../workflows/manager-worker.ts';
 import { managerCard, workerCard, type RoleCard } from './contract.ts';
+import { intensityLines, intensitySection } from './intensity.ts';
 import { compactBriefEnabled } from './mode.ts';
 
 export interface WorkerSeat {
@@ -35,6 +36,8 @@ export interface WorkerSeat {
   tree?: string | undefined;
   userRequest?: string | undefined;
   left?: string | undefined;
+  /** The root's `@nhanh` / `@chuyensau`; absent renders the brief exactly as before. */
+  intensity?: Intensity | undefined;
 }
 
 export interface ManagerSeat {
@@ -45,11 +48,16 @@ export interface ManagerSeat {
   context: ManagerSessionContext;
   /** The formatted worker history, '' when no worker has enough of it. */
   scorecard: string;
+  intensity?: Intensity | undefined;
 }
 
 export function renderWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv = process.env): string {
   if (seat.pairOrder) return oneAndOneWorkerPrompt(seat.pairOrder);
-  return compactBriefEnabled(env) ? compactWorkerBrief(seat) : workerPrompt(seat.kind, seat.runner);
+  if (compactBriefEnabled(env)) return compactWorkerBrief(seat);
+  const section = intensitySection('worker', seat.intensity);
+  return section ? `${workerPrompt(seat.kind, seat.runner)}
+
+${section}` : workerPrompt(seat.kind, seat.runner);
 }
 
 export function renderManagerBrief(seat: ManagerSeat, env: NodeJS.ProcessEnv = process.env): string {
@@ -59,7 +67,10 @@ export function renderManagerBrief(seat: ManagerSeat, env: NodeJS.ProcessEnv = p
     fullAccess: seat.fullAccess,
     context: seat.context,
   });
-  return withScorecard(brief, seat.scorecard);
+  const section = compactBriefEnabled(env) ? '' : intensitySection('manager', seat.intensity);
+  return withScorecard(section ? `${brief}
+
+${section}` : brief, seat.scorecard);
 }
 
 export function renderCard(card: RoleCard): string {
@@ -72,17 +83,20 @@ export function renderCard(card: RoleCard): string {
     section('You must ask', card.ask),
     section('Onni refuses', card.blocked),
     section('You hand back', card.returns),
+    section('Work mode', card.mode ?? []),
     card.left.length ? `### What is left\n${card.left.join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }
 
 function compactManagerBrief(seat: ManagerSeat): string {
   const { roster, context } = seat;
+  const sizing = complexityFor(seat.intensity);
   const card = managerCard({
     manager: describeWorker(roster.manager),
     fullAccess: seat.fullAccess,
-    sizing: seat.complexityPolicy ? { files: COMPLEXITY.complexMinFiles, parts: COMPLEXITY.complexMinParts } : undefined,
+    sizing: seat.complexityPolicy ? { files: sizing.complexMinFiles, parts: sizing.complexMinParts } : undefined,
     left: [remainingLines(seat.left)],
+    mode: intensityLines('manager', seat.intensity),
   });
   const traits = roster.workers.some((w) => w.tier || w.kinds?.length)
     ? '\nMatch a part to tier (heavy = hard or multi-file, light = mechanical) and to what the worker suits.'
@@ -115,6 +129,7 @@ function compactWorkerBrief(seat: WorkerSeat): string {
     userRequest: seat.userRequest,
     askManager: askManagerLine(seat.runner),
     left: seat.left ? [`${seat.left}; you cannot dispatch.`] : [],
+    mode: intensityLines('worker', seat.intensity),
   });
   const report = seat.runner === 'antigravity'
     ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : seat.kind === 'investigate' ? ' of your findings and their evidence' : ''}. Onni builds the manager's report from the run.`

@@ -275,7 +275,10 @@ export function listInbox(dataDir: string, rootRunId: string, recipient: string,
  *  40-file prompt. */
 export function inboxDigest(items: readonly InboxItem[], inbox: string): string | undefined {
   if (items.length === 0) return undefined;
-  const lines = items.map((item) => `- ${item.path}`);
+  // A deep root marks what holds a worker up in the file name; those come first, order kept otherwise.
+  const holdsWorker = (item: InboxItem): boolean => /-blocking-(question|objection|proposal)-from-/.test(item.name);
+  const ordered = [...items.filter(holdsWorker), ...items.filter((item) => !holdsWorker(item))];
+  const lines = ordered.map((item) => `- ${item.path}`);
   return `## Tree inbox — ${items.length} new message${items.length === 1 ? '' : 's'} in ${inbox}\nRead each file before deciding your next step.\n${lines.join('\n')}`;
 }
 

@@ -350,9 +350,21 @@ export async function runTaskCommand(
         return 0;
       }
       case 'answer': {
-        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { decline: { type: 'boolean' }, option: { type: 'string' } } });
+        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { decline: { type: 'boolean' }, option: { type: 'string' }, extend: { type: 'string' } } });
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can answer');
         const [requestId, ...words] = positionals;
+        if (values.extend !== undefined) {
+          // Deep mode: wait longer for the worker's item without answering it (docs/design/work-intensity-modes.md §6.2.4).
+          const minutes = Number(values.extend);
+          if (!requestId || words.length > 0 || values.decline || values.option || !Number.isInteger(minutes) || minutes < 1) throw new Error('usage: onni task answer <request id> --extend <minutes>');
+          const extended = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/assist/${encodeURIComponent(requestId)}/extend`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ minutes }),
+          }, 'extend refused —', { missingIsRefusal: true })) as AssistResponse;
+          io.log(`request ${extended.request.id} still open until ${extended.request.expiresAt}; answer it before then`);
+          return 0;
+        }
         const text = words.join(' ').trim();
         const option = values.option?.trim();
         if (!requestId || (!text && !values.decline && !option)) throw new Error('usage: onni task answer <request id> "<answer>" [--option <id>] [--decline]');

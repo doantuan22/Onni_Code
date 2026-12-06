@@ -3,10 +3,11 @@
  * "refused, and here is the next step" out. Pure — the engine gathers the facts and delivers the
  * message. A gate fires on what happened (an order, changed files), never on guessed intent.
  */
-import type { DispatchInput, PairOrder, PairState } from '@onni/contract';
+import type { DispatchInput, Intensity, PairOrder, PairState, TreePlanPart } from '@onni/contract';
 import { isTerminalStatus, sameHead, statusToReportStatus } from '../dispatch/engine.ts';
 import type { RunRecord } from '../runs/store.ts';
 import { managerDoingComplexAlone } from '../workflows/manager-worker.ts';
+import { parseScope } from '../dispatch/conflicts.ts';
 import { openCriteria } from './criteria.ts';
 
 export type GateVerdict = { allow: true } | { allow: false; message: string };
@@ -186,4 +187,109 @@ export function implementOrderGate(input: Pick<DispatchInput, 'kind' | 'scope' |
   ].filter(Boolean);
   if (missing.length === 0) return ALLOW;
   return { allow: false, message: `an implement order needs its contract; add ${missing.join(', ')}. For example: onni task create "Add the export route" --backend codex --scope "src/server" --success "GET /export answers 200 with CSV" --evidence "the route test output".` };
+}
+
+/** Parts a `fast` root's plan needs before its first implement order (docs/design/work-intensity-modes.md §5.1). */
+export const FAST_PLAN_MIN_PARTS = 2;
+
+/**
+ * `@nhanh`: the manager spends its effort on the plan, so an implement order from a fast root is
+ * refused until the plan has {@link FAST_PLAN_MIN_PARTS} parts. One part is enough when it says why
+ * the work cannot be split (an assumption) — the gate must never trap a task that is one piece.
+ * Investigate and review orders are how a manager learns enough to plan, so they pass.
+ */
+export function fastPlanGate(facts: {
+  intensity: Intensity | undefined;
+  kind: DispatchInput['kind'];
+  parts: readonly Pick<TreePlanPart, 'status' | 'assumptions'>[];
+}): GateVerdict {
+  if (facts.intensity !== 'fast' || (facts.kind ?? 'implement') !== 'implement') return ALLOW;
+  const live = facts.parts.filter((part) => part.status !== 'dropped');
+  if (live.length >= FAST_PLAN_MIN_PARTS) return ALLOW;
+  if (live.length === 1 && (live[0]!.assumptions?.length ?? 0) > 0) return ALLOW;
+  return {
+    allow: false,
+    message: `fast mode: save the plan before the first implement order. Split the work into ${FAST_PLAN_MIN_PARTS}+ independently verifiable parts with onni task plan set, then dispatch every ready part at once with --part. If the work really is one piece, record one part whose assumptions say what makes it inseparable.`,
+  };
+}
+
+/** The literal directory or file a scope token names, wildcards cut off ("src/a/**" → "src/a"). */
+function scopeRoot(token: string): string {
+  const path = token.replace(/\\/g, '/').replace(/^\.\//, '');
+  const cut = path.search(/[*?]/);
+  return (cut === -1 ? path : path.slice(0, cut)).replace(/\/+$/, '');
+}
+
+/** True when two path-like scopes can touch the same file. Free-text or missing scopes never overlap. */
+export function scopesOverlap(a: string | undefined, b: string | undefined): boolean {
+  const left = parseScope(a);
+  const right = parseScope(b);
+  if (left.state !== 'checked' || right.state !== 'checked') return false;
+  return left.tokens.some((x) => right.tokens.some((y) => {
+    const p = scopeRoot(x);
+    const q = scopeRoot(y);
+    return p === q || p === '' || q === '' || p.startsWith(`${q}/`) || q.startsWith(`${p}/`);
+  }));
+}
+
+/** Advice for a fast root: the new order's scope against workers that are running now. Never refuses. */
+export function fastScopeAdvice(newScope: string | undefined, running: readonly { id: string; scope?: string }[]): string | undefined {
+  const clash = running.filter((run) => scopesOverlap(newScope, run.scope));
+  if (clash.length === 0) return undefined;
+  return `scope overlaps worker${clash.length === 1 ? '' : 's'} ${clash.map((run) => run.id.slice(0, 8)).join(', ')} running now; parallel parts should own different files. Narrow --scope, or order this part --after the other.`;
+}
+
+/** `--after` with no matching dependency in the plan: an ordering nobody can explain later. */
+export function unplannedAfterAdvice(partId: string | undefined, after: readonly string[] | undefined, parts: readonly Pick<TreePlanPart, 'id' | 'after'>[]): string | undefined {
+  if (!after?.length) return undefined;
+  const part = partId === undefined ? undefined : parts.find((candidate) => candidate.id === partId);
+  if (part?.after?.length) return undefined;
+  return `--after serializes this order but the plan records no dependency for it${part ? ` (part "${part.id}" has no after)` : ' (the order has no --part)'}. If the dependency is real, add it to the plan; otherwise drop --after so it runs in parallel.`;
+}
+
+/**
+ * `@chuyensau`: a part that rests on assumptions is investigated before it is built. The first
+ * implement order for such a part waits for a settled `--kind investigate` order on the same part.
+ * A failed or cancelled investigation still counts as settled — the gate must never trap a task.
+ */
+export function deepInvestigateGate(facts: {
+  intensity: Intensity | undefined;
+  kind: DispatchInput['kind'];
+  partId: string | undefined;
+  part: Pick<TreePlanPart, 'id' | 'assumptions'> | undefined;
+  investigations: readonly { settled: boolean }[];
+}): GateVerdict {
+  if (facts.intensity !== 'deep' || (facts.kind ?? 'implement') !== 'implement') return ALLOW;
+  if (facts.partId === undefined || !facts.part?.assumptions?.length) return ALLOW;
+  if (facts.investigations.some((investigation) => investigation.settled)) return ALLOW;
+  if (facts.investigations.length > 0) {
+    return { allow: false, message: `deep mode: part "${facts.partId}" rests on assumptions and its investigation is still running. Wait for its report, then dispatch the implement order.` };
+  }
+  return {
+    allow: false,
+    message: `deep mode: part "${facts.partId}" rests on assumptions (${facts.part.assumptions.slice(0, 2).join('; ')}). Check them first: onni task create "Check the assumptions of ${facts.partId}" --kind investigate --part ${facts.partId} --backend <worker>, then build on what it reports.`,
+  };
+}
+
+/**
+ * `@chuyensau` (docs/design/work-intensity-modes.md §6.4): the order that has an independent
+ * reviewer read a large diff the manager accepted on its own reading. The reviewer is a roster
+ * worker other than the author when the roster has one; reviewing is read-only, so no scope applies.
+ */
+export function autoReviewOrder(
+  target: Pick<RunRecord, 'id' | 'branch' | 'runner' | 'title' | 'dispatch'>,
+  roster: { workers: readonly { runner: string; model?: string | undefined }[] },
+): DispatchInput | undefined {
+  const reviewer = roster.workers.find((worker) => worker.runner !== target.runner) ?? roster.workers[0];
+  if (!reviewer) return undefined;
+  const ref = target.branch ?? target.id.slice(0, 8);
+  const criteria = target.dispatch?.order?.successCriteria;
+  return {
+    title: `Review ${ref}`.slice(0, 120),
+    objective: `Independently review the work on ${ref} ("${target.title}"). Read its diff against the order${criteria ? ` and its success criteria: ${criteria}` : ''}. Report real defects, missing cases and anything unchecked with evidence; change nothing.`.slice(0, 4000),
+    kind: 'review',
+    review_of: [ref],
+    backend: reviewer.runner as NonNullable<DispatchInput['backend']>,
+    ...(reviewer.model ? { model: reviewer.model } : {}),
+  };
 }

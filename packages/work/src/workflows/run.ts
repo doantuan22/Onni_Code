@@ -243,6 +243,7 @@ import {
 } from './run/manager-state.ts';
 import {
   answerAssistFor,
+  extendAssistFor,
   approveAssistFor,
   createAssistFor,
   listAssistFor,
@@ -251,7 +252,8 @@ import {
   waitAssistFor,
   type AssistContext,
 } from './run/assist.ts';
-import type { AssistAnswerInput, AssistCreateInput } from '@onni/contract';
+import type { Intensity } from '@onni/contract';
+import type { AssistAnswerInput, AssistCreateInput, AssistExtendInput } from '@onni/contract';
 import {
   autoNameRun as autoNameRunTask,
   awaitGeneratedBranch as awaitGeneratedBranchTask,
@@ -1003,6 +1005,8 @@ export interface StartRunInput {
   roster?: Roster;
   /** The manager may merge ("Full quyền manager"); snapshotted on the root. */
   managerFullAccess?: boolean;
+  /** `@nhanh` / `@chuyensau`; snapshotted on the root with the roster. */
+  intensity?: Intensity;
 }
 
 /** Internal-only provenance passed from `redirectFor` into the ordinary dispatcher. */
@@ -1925,6 +1929,7 @@ export class RunManager {
       currentStepId: (runId) => this.active.get(runId)?.currentStepId,
       updateDispatch: (runId, patch) => this.updateDispatch(runId, patch),
       isDisposed: () => this.disposed,
+      dispatchReview: (rootRunId, input) => this.dispatchFromAgent(rootRunId, input),
     };
   }
 
@@ -2035,6 +2040,10 @@ export class RunManager {
 
   assistAnswerFor(managerId: string, requestId: string, input: AssistAnswerInput) {
     return answerAssistFor(this.assistContext(), managerId, requestId, input, this.managerEnv());
+  }
+
+  assistExtendFor(managerId: string, requestId: string, input: AssistExtendInput) {
+    return extendAssistFor(this.assistContext(), managerId, requestId, input, this.managerEnv());
   }
 
   assistApproveFor(managerId: string, requestId: string) {

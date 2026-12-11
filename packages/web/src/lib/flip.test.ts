@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { createElement, useRef } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { computeFlip } from './flip'
+import { computeFlip, flipElement, useFlipGroup, type FlipRect } from './flip'
+
+afterEach(() => {
+  cleanup()
+})
 
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height })
 
@@ -51,5 +57,92 @@ describe('computeFlip', () => {
       sy: 1,
     })
     expect(computeFlip(rect(0, 0, 100, 50), rect(0, 0, 0, 0))).toBeNull()
+  })
+})
+
+describe('useFlipGroup', () => {
+  /** Simulates Chromium WAAPI where an active el.animate() transform overrides getBoundingClientRect(). */
+  function mountFlipBox(initial: FlipRect) {
+    let layoutRect = initial
+    let animatedRect: FlipRect | null = null
+    const animateCalls: Array<{ keyframes: Keyframe[]; options?: number | KeyframeAnimationOptions }> = []
+    const cancelSpy = vi.fn()
+
+    function Harness({ tick }: { tick: number }) {
+      const containerRef = useRef<HTMLDivElement>(null)
+      useFlipGroup(containerRef, { selector: '[data-slot="pane"]', keyAttribute: 'data-pane-id' })
+      return createElement(
+        'div',
+        { ref: containerRef, 'data-tick': tick },
+        createElement('div', {
+          'data-slot': 'pane',
+          'data-pane-id': 'p1',
+          ref: (el: HTMLDivElement | null) => {
+            if (!el) return
+            el.getBoundingClientRect = () => (animatedRect ?? layoutRect) as DOMRect
+            el.animate = ((keyframes: Keyframe[], options?: number | KeyframeAnimationOptions) => {
+              animateCalls.push({ keyframes, options })
+              // At t=0 the browser applies the inverted transform, so getBoundingClientRect reads `first`.
+              animatedRect = { ...initial }
+              return {
+                cancel: () => {
+                  cancelSpy()
+                  animatedRect = null
+                },
+                addEventListener: () => {},
+              } as unknown as Animation
+            }) as typeof el.animate
+          },
+        }),
+      )
+    }
+
+    const view = render(createElement(Harness, { tick: 0 }))
+    return {
+      rerender: (tick: number, nextRect?: FlipRect) => {
+        if (nextRect) layoutRect = nextRect
+        view.rerender(createElement(Harness, { tick }))
+      },
+      finishAnimation: () => {
+        animatedRect = null
+      },
+      animateCalls,
+      cancelSpy,
+    }
+  }
+
+  it('does not replay FLIP animations on subsequent renders when WAAPI transforms getBoundingClientRect', () => {
+    const harness = mountFlipBox(rect(264, 0, 1000, 800))
+
+    // Pane resizes once (e.g., sidebar collapses) -> plays one FLIP animation.
+    harness.rerender(1, rect(48, 0, 1216, 800))
+    expect(harness.animateCalls).toHaveLength(1)
+
+    // Animation finishes and layout stays at the new rect; subsequent SSE-driven re-renders must not animate.
+    harness.finishAnimation()
+    harness.rerender(2)
+    harness.rerender(3)
+    expect(harness.animateCalls).toHaveLength(1)
+  })
+
+  it('cancels an in-flight FLIP animation before measuring so mid-flight renders do not stack loops', () => {
+    const harness = mountFlipBox(rect(264, 0, 1000, 800))
+
+    harness.rerender(1, rect(48, 0, 1216, 800))
+    expect(harness.animateCalls).toHaveLength(1)
+
+    // Re-render while animation is still active (animatedRect !== null): cancels active FLIP, measures true layoutRect.
+    harness.rerender(2)
+    expect(harness.cancelSpy).toHaveBeenCalledTimes(1)
+    expect(harness.animateCalls).toHaveLength(1)
+  })
+
+  it('ignores subpixel noise below 0.5px', () => {
+    const el = document.createElement('div')
+    const animate = vi.fn()
+    el.animate = animate as typeof el.animate
+
+    flipElement(el, rect(10, 20, 800, 600), rect(10.2, 20.3, 800.1, 599.8))
+    expect(animate).not.toHaveBeenCalled()
   })
 })

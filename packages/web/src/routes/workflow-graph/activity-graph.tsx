@@ -349,20 +349,40 @@ export function ActivityGraph({ run }: { run: ApiRun }) {
   )
 }
 
+const ACTIVITY_FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1.1 } as const
+const REPORT_FLOW_WINDOW_MS = 12_000
+
 function ActivityGraphView({ run }: { run: ApiRun }) {
   const { t } = useI18n()
   const { resolvedTheme } = useTheme()
   const runs = useRuns()
   const rf = useReactFlow()
+  const rfRef = useRef(rf)
+  rfRef.current = rf
   const rootId = rootOf(run)
   const [collapse, setCollapse] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const userMoved = useRef(false)
 
-  const now = useNow(5000)
+  const latestFinishAt = useMemo(() => {
+    let latest = 0
+    for (const entry of runs.data ?? [run]) {
+      if (rootOf(entry) !== rootId || !entry.finishedAt) continue
+      const ts = Date.parse(entry.finishedAt)
+      if (Number.isFinite(ts) && ts > latest) latest = ts
+    }
+    return latest
+  }, [runs.data, run, rootId])
+  const hasRecentFinish = latestFinishAt > 0 && Date.now() - latestFinishAt < REPORT_FLOW_WINDOW_MS
+  const now = useNow(5000, hasRecentFinish)
+
   const graph = useMemo(
-    () => buildActivityGraph(runs.data ?? [run], rootId, { collapseDone: collapse, now }),
-    [runs.data, run, rootId, collapse, now],
+    () =>
+      buildActivityGraph(runs.data ?? [run], rootId, {
+        collapseDone: collapse,
+        now: hasRecentFinish ? now : latestFinishAt + REPORT_FLOW_WINDOW_MS,
+      }),
+    [runs.data, run, rootId, collapse, hasRecentFinish, now, latestFinishAt],
   )
   const expand = useMemo(() => () => setCollapse(false), [])
   const nodes = useStableNodes(graph.nodes, expand)
@@ -371,13 +391,21 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
   const selected = graph.nodes.find((n) => n.id === selectedId && n.kind === 'agent')
   const selectedRun = (runs.data ?? []).find((r) => r.id === selectedId)
 
-  // Fit when the set of nodes changes, until the user takes the camera.
+  // Fit when the set of nodes changes after mount, until the user takes the camera.
   const signature = nodes.map((n) => n.id).join('|')
+  const fittedSignatureRef = useRef<string | null>(null)
   useEffect(() => {
-    if (userMoved.current || nodes.length === 0) return
-    const frame = requestAnimationFrame(() => void rf.fitView({ padding: 0.2, maxZoom: 1.1, duration: 280 }))
+    if (nodes.length === 0) return
+    if (fittedSignatureRef.current === null) {
+      fittedSignatureRef.current = signature
+      return
+    }
+    if (fittedSignatureRef.current === signature) return
+    fittedSignatureRef.current = signature
+    if (userMoved.current) return
+    const frame = requestAnimationFrame(() => void rfRef.current.fitView({ ...ACTIVITY_FIT_VIEW_OPTIONS, duration: 280 }))
     return () => cancelAnimationFrame(frame)
-  }, [signature, rf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [signature, nodes.length])
 
   if (runs.isPending) return <CenteredState icon={<Loader2Icon className="motion-safe:animate-spin" />} tone="neutral" title={t('Loading the activity map…')} subtitle="" heading="h2" />
   if (runs.isError) return <CenteredState icon={<XCircleIcon />} tone="danger" title={t('The activity map did not load')} subtitle={runs.error.message} heading="h2" />
@@ -402,7 +430,7 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
           if (event) userMoved.current = true
         }}
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
+        fitViewOptions={ACTIVITY_FIT_VIEW_OPTIONS}
         minZoom={0.15}
         maxZoom={1.6}
         colorMode={resolvedTheme === 'light' ? 'light' : 'dark'}

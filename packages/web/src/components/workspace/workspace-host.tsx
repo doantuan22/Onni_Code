@@ -152,6 +152,31 @@ function WorkspaceHostPane({
   })
 
   const [scrollAnchors, setScrollAnchors] = useState<Record<string, number>>({})
+  const scrollAnchorsRef = useRef(scrollAnchors)
+  scrollAnchorsRef.current = scrollAnchors
+  const paneElsRef = useRef(new Map<string, HTMLElement>())
+  const paneRefCallbacks = useRef(new Map<string, (el: HTMLElement | null) => void>())
+  const getPaneRef = useCallback((paneId: string) => {
+    let cb = paneRefCallbacks.current.get(paneId)
+    if (!cb) {
+      cb = (el: HTMLElement | null) => {
+        const previous = paneElsRef.current.get(paneId)
+        if (!el) {
+          paneElsRef.current.delete(paneId)
+          return
+        }
+        paneElsRef.current.set(paneId, el)
+        if (previous !== el) {
+          const saved = scrollAnchorsRef.current[paneId]
+          if (saved !== undefined && el.scrollTop !== saved) {
+            el.scrollTop = saved
+          }
+        }
+      }
+      paneRefCallbacks.current.set(paneId, cb)
+    }
+    return cb
+  }, [])
   const pendingUrlPaneRef = useRef<string | null>(null)
   const mobileTabRefs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -284,14 +309,7 @@ function WorkspaceHostPane({
       <section
         key={pane.paneId}
         id={pane.paneId}
-        ref={(el) => {
-          if (el) {
-            const saved = scrollAnchors[pane.paneId]
-            if (saved !== undefined && el.scrollTop !== saved) {
-              el.scrollTop = saved
-            }
-          }
-        }}
+        ref={getPaneRef(pane.paneId)}
         aria-label={pane.kind === 'run' ? t('Task workspace pane') : t('New task pane')}
         aria-selected={isActive}
         className={cn(

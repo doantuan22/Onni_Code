@@ -25,6 +25,32 @@ export function computeFlip(
   return { dx, dy, sx, sy }
 }
 
+const SUBPIXEL_EPSILON = 0.5
+
+interface ActiveFlip {
+  animation: Animation
+  prevOrigin: string
+}
+
+const activeFlips = new WeakMap<HTMLElement, ActiveFlip>()
+
+function cancelFlip(el: HTMLElement): void {
+  const active = activeFlips.get(el)
+  if (!active) return
+  activeFlips.delete(el)
+  active.animation.cancel?.()
+  el.style.transformOrigin = active.prevOrigin
+}
+
+function rectsNearlyEqual(first: FlipRect, last: FlipRect): boolean {
+  return (
+    Math.abs(first.left - last.left) < SUBPIXEL_EPSILON &&
+    Math.abs(first.top - last.top) < SUBPIXEL_EPSILON &&
+    Math.abs(first.width - last.width) < SUBPIXEL_EPSILON &&
+    Math.abs(first.height - last.height) < SUBPIXEL_EPSILON
+  )
+}
+
 /**
  * Play a FLIP on one element: animate from the inverted (First) transform to identity (Last).
  * Transform-only — the compositor does the work, no layout thrash. `transform-origin` is pinned
@@ -39,6 +65,8 @@ export function flipElement(
   duration = 260,
   easing = 'cubic-bezier(0.16, 1, 0.3, 1)',
 ): void {
+  cancelFlip(el)
+  if (rectsNearlyEqual(first, last)) return
   const delta = computeFlip(first, last)
   if (!delta || typeof el.animate !== 'function') return
   const { dx, dy, sx, sy } = delta
@@ -51,14 +79,19 @@ export function flipElement(
     ],
     { duration, easing },
   )
-  animation.addEventListener(
-    'finish',
-    () => {
-      el.style.transformOrigin = prevOrigin
-      animation.cancel()
-    },
-    { once: true },
-  )
+  if (!animation) {
+    el.style.transformOrigin = prevOrigin
+    return
+  }
+  activeFlips.set(el, { animation, prevOrigin })
+  const cleanup = () => {
+    if (activeFlips.get(el)?.animation !== animation) return
+    activeFlips.delete(el)
+    el.style.transformOrigin = prevOrigin
+    animation.cancel?.()
+  }
+  animation.addEventListener?.('finish', cleanup, { once: true })
+  animation.addEventListener?.('cancel', cleanup, { once: true })
 }
 
 export interface FlipGroupOptions {
@@ -103,14 +136,18 @@ export function useFlipGroup(
       if (key !== null) els.set(key, el)
     }
     const previous = prevRects.current
-    if (enabled && previous) {
-      for (const [key, el] of els) {
+    const next = new Map<string, FlipRect>()
+    for (const [key, el] of els) {
+      // Cancel any in-flight FLIP animation before measuring so getBoundingClientRect()
+      // reads the true layout box rather than an animated transform.
+      cancelFlip(el)
+      const last = rectOf(el)
+      next.set(key, last)
+      if (enabled && previous) {
         const first = previous.get(key)
-        if (first) flipElement(el, first, rectOf(el), duration, easing)
+        if (first) flipElement(el, first, last, duration, easing)
       }
     }
-    const next = new Map<string, FlipRect>()
-    for (const [key, el] of els) next.set(key, rectOf(el))
     prevRects.current = next
   })
 }

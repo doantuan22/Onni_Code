@@ -90,4 +90,16 @@ describe('TaskGraphView — Activity mode', () => {
     )
     await waitFor(() => expect(screen.getByText('The activity map did not load')).toBeTruthy(), { timeout: 15_000 })
   })
+
+  it('does not arm a 5s refresh timer when all runs are already settled beyond the flow window', async () => {
+    const done = run({ id: 'd', title: 'finished task', status: 'done', finishedAt: '2026-01-01T00:00:00Z' })
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      mount([done], done)
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      expect(intervalSpy.mock.calls.filter(([, ms]) => ms === 5000)).toHaveLength(0)
+    } finally {
+      intervalSpy.mockRestore()
+    }
+  })
 })

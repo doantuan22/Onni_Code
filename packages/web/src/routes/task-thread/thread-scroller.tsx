@@ -114,6 +114,8 @@ export function useThreadScroll(
   const arrivedForRef = useRef<string | null>(null)
   /** virtua's handle while virtualized (VirtualRows fills it), null in flat mode. */
   const virtualizerRef = useRef<VirtualizerHandle | null>(null)
+  const liveRef = useRef(live)
+  liveRef.current = live
 
   // EVERY programmatic scroll goes through virtua's handle when virtualized. A raw
   // `scrollTop` write races virtua's own jump compensation (it also writes scrollTop, from
@@ -122,6 +124,7 @@ export function useThreadScroll(
   const setOffset = useCallback((top: number) => {
     const scroller = scrollElRef.current
     if (!scroller) return
+    if (Math.abs(scroller.scrollTop - top) < 1) return
     const handle = virtualizerRef.current
     if (handle) handle.scrollTo(top)
     else scroller.scrollTop = top
@@ -129,7 +132,14 @@ export function useThreadScroll(
 
   const toBottom = useCallback(() => {
     const scroller = scrollElRef.current
-    if (scroller) setOffset(scroller.scrollHeight - scroller.clientHeight)
+    if (!scroller) return
+    const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    if (Math.abs(scroller.scrollTop - target) < 1) return
+    // During live streaming in virtual mode, virtua's handle.scrollTo() starts a 150ms
+    // ResizeObserver retry loop holding the stale scalar target and pulls scrollTop back up
+    // whenever a streaming row resizes before our own ResizeObserver updates target.
+    if (virtualizerRef.current && liveRef.current) scroller.scrollTop = target
+    else setOffset(target)
   }, [setOffset])
 
   const applyArrival = useCallback(() => {
@@ -180,8 +190,6 @@ export function useThreadScroll(
   const rowKeysRef = useRef(rowKeys)
   rowKeysRef.current = rowKeys
 
-  const liveRef = useRef(live)
-  liveRef.current = live
   const heightFloorRef = useRef(0)
   const heldWidthRef = useRef(0)
   // The blank is a bottom margin: it adds no node, and the observed content box stays natural.

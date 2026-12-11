@@ -87,6 +87,7 @@ function SubtaskNodeCard({ node, state, childRunId }: { node: WorkflowGraphNode;
 }
 
 const nodeTypes = { live: LiveNodeCard }
+const TASK_GRAPH_FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1.2 } as const
 
 export function TaskGraphRoute() {
   const { id } = useParams<{ id: string }>()
@@ -225,7 +226,7 @@ export function TaskGraphView({ run, embedded = false }: { run: ApiRun; embedded
             onNodeClick={(_, n) => setSelectedId(n.id)}
             onPaneClick={() => setSelectedId(null)}
             fitView
-            fitViewOptions={{ padding: 0.2, maxZoom: 1.2 }}
+            fitViewOptions={TASK_GRAPH_FIT_VIEW_OPTIONS}
             minZoom={0.2}
             colorMode={resolvedTheme === 'light' ? 'light' : 'dark'}
             proOptions={{ hideAttribution: true }}

@@ -229,6 +229,45 @@ describe('useThreadScroll — growth must not scroll under a finger', () => {
     expect(scroller.scrollTop).toBe(900)
   })
 
+  it('keeps virtual live-tail pinned directly on growth without arming virtua scrollTo retry loop', () => {
+    const grow = stubGrowthObserver()
+    let scrollHeight = 20_000
+    let top = 19_500
+    let latestControls: ReturnType<typeof useThreadScroll> | undefined
+    const attachScroller = (element: HTMLElement | null) => {
+      if (!element) return
+      Object.defineProperties(element, {
+        scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+        clientHeight: { configurable: true, value: 500 },
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+      })
+    }
+    function LiveVirtualHarness() {
+      const controls = useThreadScroll('virtual-live:main', { live: true })
+      latestControls = controls
+      return (
+        <main ref={attachScroller} data-slot="main">
+          <ThreadRows runId="virtual-live" rows={rows(400)} mode="virtual" controls={controls} />
+        </main>
+      )
+    }
+
+    render(<LiveVirtualHarness />)
+    const scroller = document.querySelector<HTMLElement>('[data-slot="main"]')!
+    const scrollTo = vi.spyOn(latestControls!.virtualizerRef.current!, 'scrollTo')
+    scrollTo.mockClear()
+
+    // Growth with no actual distance change (< 1px) is a no-op.
+    grow()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    // Streaming appends content while pinned: updates scrollTop directly without virtua's scalar-offset retry loop.
+    scrollHeight = 20_120
+    grow()
+    expect(scroller.scrollTop).toBe(19_620)
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
   /** A ResizeObserver whose callback this test can fire — jsdom lays nothing out on its own. */
   function stubGrowthObserver(): () => void {
     let grow: (() => void) | undefined

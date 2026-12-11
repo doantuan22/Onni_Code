@@ -82,6 +82,23 @@ describe('Meetings audit regressions', () => {
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 
+  it('pins the desktop details aside independently from the chat scroller', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const { container } = mount()
+    const aside = await screen.findByRole('complementary')
+    const room = container.querySelector('[data-route="meeting-room"]')
+    const chatScroll = screen.getByTestId('meeting-chat-scroll')
+    expect(room?.className).toContain('h-full')
+    expect(room?.className).toContain('min-h-0')
+    expect(room?.className).toContain('overflow-hidden')
+    expect(room?.className).not.toContain('min-h-full')
+    expect(chatScroll.className).toContain('min-h-0')
+    expect(chatScroll.className).toContain('overflow-y-auto')
+    expect(chatScroll.contains(aside)).toBe(false)
+    expect(aside.className).toContain('min-h-0')
+    expect(aside.className).toContain('overflow-y-auto')
+  })
+
   it('shows an ended meeting as closed and disables the controls and composer', async () => {
     vi.mocked(api.getMeeting).mockResolvedValue({ ...detail, meeting: { ...detail.meeting, status: 'concluded' } })
     mount()

@@ -20,9 +20,9 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
   const participantById = useMemo(() => new Map(participants.map((participant) => [participant.id, participant])), [participants])
   const liveMessages = Object.entries(liveDeltas).filter(([, text]) => text)
   return (
-    <div data-testid="meeting-timeline" className="flex flex-col gap-5 p-4 md:p-6">
+    <div data-testid="meeting-timeline" className="mx-auto flex w-full max-w-[var(--chat-measure)] flex-col gap-5 px-4 py-5 md:px-6 md:py-6">
       {messages.length === 0 && liveMessages.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">{t('No messages yet. Start the discussion.')}</div>
+        <div className="mx-auto my-8 w-full max-w-md rounded-2xl border border-dashed border-border/70 p-8 text-center text-sm text-muted-foreground">{t('No messages yet. Start the discussion.')}</div>
       ) : null}
       {messages.map((message) => {
         const participant = message.participantId ? participantById.get(message.participantId) : undefined
@@ -32,11 +32,11 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
       {liveMessages.map(([participantId, content]) => {
         const participant = participantById.get(participantId)
         return (
-          <div key={`live-${participantId}`} data-testid="live-turn" className="flex gap-3">
+          <div key={`live-${participantId}`} data-testid="live-turn" className="flex max-w-[92%] items-start gap-3 md:max-w-[85%]">
             <Avatar name={participant?.displayName ?? t('Agent')} color={colors[Math.max(0, participants.findIndex((item) => item.id === participantId)) % colors.length] ?? colors[0]!} />
-            <div className="min-w-0 flex-1 rounded-lg border border-primary/30 bg-primary/5 p-3">
+            <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-primary/25 bg-primary/5 px-4 py-3">
               <div className="mb-1 flex items-center gap-2 text-xs font-semibold"><span>{participant?.displayName ?? t('Agent')}</span><span className="text-muted-foreground">{t('thinking…')}</span></div>
-              <div className="thread-markdown text-sm"><Streamdown>{content}</Streamdown></div>
+              <div className="thread-markdown text-sm leading-relaxed"><Streamdown>{content}</Streamdown></div>
             </div>
           </div>
         )
@@ -47,20 +47,21 @@ export function MeetingTimeline({ messages, participants, liveDeltas = {} }: Mee
 
 function TimelineMessage({ message, participant, participants, color }: { message: MeetingMessage; participant?: MeetingParticipant; participants: readonly MeetingParticipant[]; color: string }) {
   const { t, tn, language } = useI18n()
+  const isUser = message.authorType === 'user'
   const addressed = (message.mentions ?? []).map((id) => participants.find((item) => item.id === id)?.displayName).filter((name): name is string => Boolean(name))
   const tools = message.toolSummary ?? []
   return (
-    <div data-testid="timeline-message" className="flex gap-3">
+    <div data-testid="timeline-message" data-author-type={message.authorType} className={cn('flex items-start gap-3', isUser ? 'ml-auto max-w-[85%] flex-row-reverse md:max-w-[75%]' : 'max-w-[92%] md:max-w-[85%]')}>
       <Avatar name={message.displayName} color={color} type={message.authorType} />
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
+      <div className={cn('min-w-0', isUser ? 'flex flex-col items-end' : 'flex-1')}>
+        <div className={cn('mb-1.5 flex flex-wrap items-center gap-2 text-xs', isUser && 'justify-end')}>
           <span className="font-semibold">{message.displayName}</span>
           {participant?.role ? <Badge variant="outline" className="h-5 text-[10px]">{participant.role}</Badge> : null}
           {addressed.length ? <span data-testid="message-addressees" className="text-muted-foreground">{t('To: {names}', { names: addressed.map((name) => `@${name}`).join(', ') })}</span> : null}
           <span className="text-muted-foreground">{new Date(message.createdAt).toLocaleTimeString(language, { hour: 'numeric', minute: '2-digit' })}</span>
         </div>
-        <div className={cn('rounded-lg border p-3', message.authorType === 'user' ? 'bg-muted/50' : 'bg-card')}>
-          <div className="thread-markdown text-sm"><Streamdown>{message.content}</Streamdown></div>
+        <div className={cn('w-fit max-w-full rounded-2xl border px-4 py-3 text-left', isUser ? 'rounded-tr-sm border-border/50 bg-muted/60 py-2.5' : 'rounded-tl-sm border-border/70 bg-card/90')}>
+          <div className="thread-markdown text-sm leading-relaxed"><Streamdown>{message.content}</Streamdown></div>
           {tools.length ? (
             <Collapsible className="mt-3 border-t pt-2">
               <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground"><ChevronDownIcon className="size-3" /> <WrenchIcon className="size-3" /> {tn(tools.length, '{count} tool call', '{count} tool calls')}</CollapsibleTrigger>

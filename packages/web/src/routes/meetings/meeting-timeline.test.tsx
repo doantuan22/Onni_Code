@@ -31,4 +31,19 @@ describe('MeetingTimeline', () => {
     expect(screen.getByText('Still thinking')).toBeTruthy()
     expect(format).toHaveBeenCalledWith('vi', { hour: 'numeric', minute: '2-digit' })
   })
+
+  it('aligns user messages on the right and agent messages on the left within a centered chat measure', () => {
+    const userMessage: MeetingMessage = { seq: 2, id: 'm2', authorType: 'user', displayName: 'You', content: 'Please review this.', createdAt: '2026-11-27T09:01:00.000Z' }
+    render(<MeetingTimeline messages={[message, userMessage]} participants={[participant]} />)
+    const timeline = screen.getByTestId('meeting-timeline')
+    expect(timeline.className).toContain('mx-auto')
+    expect(timeline.className).toContain('max-w-[var(--chat-measure)]')
+    const [agentRow, userRow] = screen.getAllByTestId('timeline-message')
+    expect(agentRow?.getAttribute('data-author-type')).toBe('agent')
+    expect(agentRow?.className).not.toContain('flex-row-reverse')
+    expect(agentRow?.className).not.toContain('ml-auto')
+    expect(userRow?.getAttribute('data-author-type')).toBe('user')
+    expect(userRow?.className).toContain('flex-row-reverse')
+    expect(userRow?.className).toContain('ml-auto')
+  })
 })

@@ -2,7 +2,21 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createLaunchScript, openInTerminal, refuseSpawnUnderTest, wslTerminalLaunchers } from './open-in-terminal.ts';
+import { createLaunchScript, createWindowsLaunchScript, openInTerminal, refuseSpawnUnderTest, wslTerminalLaunchers } from './open-in-terminal.ts';
+
+describe('createWindowsLaunchScript', () => {
+  it('writes the quoted login command verbatim into a .cmd, so no argv quoting can mangle it', () => {
+    const script = createWindowsLaunchScript(String.raw`C:\Program Files\proj`, '"codex" login', 60_000);
+    try {
+      expect(script).toMatch(/launch\.cmd$/);
+      expect(readFileSync(script, 'utf8')).toBe(
+        '@echo off\r\ncd /d "C:\\Program Files\\proj"\r\n"codex" login\r\n',
+      );
+    } finally {
+      rmSync(dirname(script), { recursive: true, force: true });
+    }
+  });
+});
 
 describe('wslTerminalLaunchers (#361 WSL support)', () => {
   it('tries Windows Terminal first, re-entering the distro through wsl.exe', () => {

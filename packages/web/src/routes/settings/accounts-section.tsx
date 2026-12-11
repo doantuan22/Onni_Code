@@ -117,11 +117,23 @@ const PROVIDER_INSTALL: Record<ProviderId, string> = {
   antigravity: 'Install the Antigravity CLI (agy), then run agy once and sign in',
 }
 
-/** Same vocabulary the Providers card uses — one wording for "is this logged in?". */
-/** True when the provider is enabled and signed in — the dot beside each agent in the list. */
-function providerConnected(status: ProviderStatusResponse | undefined, provider: ProviderId): boolean {
+/**
+ * The dot beside each agent in the list. Two sources answer two different questions — the Tools
+ * menu's `health.checks` says the CLI RUNS, `providerStatus` says it is signed in — so a CLI that
+ * is found but signed out used to show the same grey as one that is not installed, next to a Tools
+ * row that said "found". Green = ready, amber = installed and needs a sign-in (or could not be
+ * verified), grey = not installed or switched off.
+ */
+export function providerDotTone(
+  status: ProviderStatusResponse | undefined,
+  provider: ProviderId,
+  check: BackendCheck | undefined,
+): StatusDotTone {
   const entry = providerStatusFor(status, provider)
-  return entry?.enabled === true && entry.status === 'connected'
+  if (entry?.enabled === true && entry.status === 'connected') return 'success'
+  if (entry?.enabled === false) return 'neutral'
+  const installed = check?.available === true && entry?.status !== 'not-installed'
+  return installed && (entry?.status === 'disconnected' || entry?.status === 'unknown') ? 'pending' : 'neutral'
 }
 
 const STATUS_PRESENTATION = {
@@ -212,7 +224,7 @@ function AccountsPane({ data }: { data: AgentProfilesResponse }) {
         >
           {providers.map((provider) => (
             <TabsTrigger key={provider} value={provider} data-provider={provider} className="h-8 w-full flex-none justify-start">
-              <StatusDot tone={providerConnected(providerStatus.data, provider) ? 'success' : 'neutral'} />
+              <StatusDot tone={providerDotTone(providerStatus.data, provider, health.data?.checks?.find((c) => c.name === provider))} />
               {PROVIDER_LABEL[provider]}
             </TabsTrigger>
           ))}

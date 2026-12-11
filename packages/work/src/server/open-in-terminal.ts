@@ -51,12 +51,17 @@ export async function openInTerminal(
     // cmd tokenizes. Refuse rather than escape — cmd's quoting has no reliable escape — and the
     // caller falls back to the copy-the-command dialog, the same as for an unembeddable env.
     if (WIN32_CMD_METACHARS_RE.test(cwd)) return false;
-    const inner = `cd /d "${cwd}" && ${prefixed}`;
+    // Checked before the script is written, so a test that reaches here leaves no temp file.
+    refuseSpawnUnderTest('cmd', ['/c', 'start', '', 'wt']);
+    // The command goes through a script, never through `cmd /K <command>`: libuv escapes the
+    // quotes of `"codex" login` as `\"codex\"`, which cmd does not understand, so the window
+    // opened and answered "'\"codex\"' is not recognized" — Connect looked dead for every agent.
+    const script = createWindowsLaunchScript(cwd, prefixed);
     // Windows Terminal first, classic cmd window as fallback.
-    if (await runDetached('cmd', ['/c', 'start', '', 'wt', '-d', cwd, 'cmd', '/K', prefixed])) {
+    if (await runDetached('cmd', ['/c', 'start', '', 'wt', '-d', cwd, 'cmd', '/K', script])) {
       return true;
     }
-    return runDetached('cmd', ['/c', 'start', '', 'cmd', '/K', inner]);
+    return runDetached('cmd', ['/c', 'start', '', 'cmd', '/K', script]);
   }
 
   // Linux/other: a temp script avoids each emulator's own quoting rules. It reaps
@@ -145,6 +150,34 @@ export function createLaunchScript(
       rmSync(dir, { recursive: true, force: true });
     } catch {
       // best-effort: a launch script we cannot remove is litter, not a failure.
+    }
+  }, ttlMs);
+  timer.unref?.();
+  return scriptPath;
+}
+
+/** Longer than the Linux script's: cmd re-reads a batch file after each command, and an
+ *  interactive `codex login` can outlive 60 s — a deleted script ends the window with an error. */
+const WINDOWS_LAUNCH_SCRIPT_TTL_MS = 30 * 60_000;
+
+/**
+ * The Windows twin of {@link createLaunchScript}: a `.cmd` that `cd`s to `cwd` and runs `command`,
+ * so no quoting has to survive libuv and two `cmd` parses. `cwd` is already free of cmd
+ * metacharacters (checked by the caller); the script path itself never contains a quote.
+ */
+export function createWindowsLaunchScript(
+  cwd: string,
+  command: string,
+  ttlMs: number = WINDOWS_LAUNCH_SCRIPT_TTL_MS,
+): string {
+  const dir = mkdtempSync(join(tmpdir(), 'onni-term-'));
+  const scriptPath = join(dir, 'launch.cmd');
+  writeFileSync(scriptPath, `@echo off\r\ncd /d "${cwd}"\r\n${command}\r\n`, 'utf8');
+  const timer = setTimeout(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // best-effort, as for the POSIX script.
     }
   }, ttlMs);
   timer.unref?.();

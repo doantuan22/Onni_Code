@@ -9,6 +9,7 @@ import { createQueryClient } from '@/api/query-client'
 import type { AgentProfile, AgentProfilesResponse } from '@onni/api-client'
 import { Toaster, onDangerToast, resetToasts } from '@/components/ui/toaster'
 import { AppRoutes } from '@/routes'
+import { providerDotTone } from '@/routes/settings/accounts-section'
 import { ThemeProvider } from '@/components/theme-provider'
 import { optionValues, pickOption, selectValue } from '@/test-utils/app-select'
 
@@ -241,6 +242,29 @@ const openDetails = async (id: string) => {
   await waitFor(() => expect(row.querySelector('[data-slot="account-details"]')).not.toBeNull())
   return row
 }
+
+describe('providerDotTone', () => {
+  const check = (available: boolean) => ({ name: 'codex' as const, available })
+  const rows = (status: 'connected' | 'disconnected' | 'unknown' | 'not-installed', enabled = true) => ({
+    providers: [{ provider: 'codex' as const, status, enabled }],
+  })
+
+  it('is green only for an enabled, signed-in agent', () => {
+    expect(providerDotTone(rows('connected'), 'codex', check(true))).toBe('success')
+  })
+
+  it('is amber for an agent Tools finds but that is signed out or unverifiable', () => {
+    expect(providerDotTone(rows('disconnected'), 'codex', check(true))).toBe('pending')
+    expect(providerDotTone(rows('unknown'), 'codex', check(true))).toBe('pending')
+  })
+
+  it('stays grey when the CLI is missing, switched off, or nothing is known yet', () => {
+    expect(providerDotTone(rows('not-installed'), 'codex', check(false))).toBe('neutral')
+    expect(providerDotTone(rows('disconnected'), 'codex', check(false))).toBe('neutral')
+    expect(providerDotTone(rows('connected', false), 'codex', check(true))).toBe('neutral')
+    expect(providerDotTone(undefined, 'codex', undefined)).toBe('neutral')
+  })
+})
 
 describe('the agent accounts section', () => {
   it('opens on the agent named by ?agent= — the Tools menu\'s "Set up" deep link', async () => {

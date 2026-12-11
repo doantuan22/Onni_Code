@@ -849,6 +849,9 @@ export function useRecheckAgentAccount() {
     onSuccess: (answer, routeId) => {
       queryClient.setQueryData(workspaceQueryKeys.agentAccountStatus(routeId), answer)
       void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.agentProfiles })
+      // The agent list's dot reads this cache, not the per-account one: without it "Check again"
+      // updated the row and left the dot (and its 5-minute staleTime) saying the old thing.
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.providerStatus })
     },
   })
 }

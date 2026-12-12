@@ -507,7 +507,11 @@ function AccountRow({ account, onRemove }: { account: AgentProfile; onRemove: ()
   // cache that has aged out. Either way the row renders immediately.
   const probed = useAgentAccountStatus(routeId, account.status === undefined)
   const status = account.status ?? probed.data?.status
-  const presentation = status ? STATUS_PRESENTATION[status.status] : undefined
+  const presentation = status
+    ? status.withoutSignIn
+      ? { label: 'Usable without sign-in' as const, tone: 'success' as const }
+      : STATUS_PRESENTATION[status.status]
+    : undefined
 
   return (
     <li
@@ -561,7 +565,7 @@ function AccountRow({ account, onRemove }: { account: AgentProfile; onRemove: ()
         <div className="flex shrink-0 items-center gap-2">
           {/* No Connect for a CLI that is not installed: the login it opens cannot run, and the
               server only answers its install hint (telemetry 23976d8d) — the row shows that. */}
-          {status?.status !== 'connected' && status?.status !== 'not-installed' ? (
+          {(status?.status !== 'connected' || status.withoutSignIn) && status?.status !== 'not-installed' ? (
             <Button
               type="button"
               size="sm"

@@ -204,6 +204,20 @@ describe('ProviderSettings', () => {
     expect(within(card('copilot')).getByText('Copilot authentication check failed: invalid credentials.')).toBeTruthy()
   })
 
+  it('says a signed-out but usable agent is usable and still offers Connect', async () => {
+    serve({
+      status: {
+        providers: ALL_STATUSES.providers.map((row) =>
+          row.provider === 'codex' ? { ...row, status: 'connected', withoutSignIn: true } : row,
+        ),
+      },
+    })
+    renderSettings()
+
+    await within(card('codex')).findByText('Usable without sign-in')
+    expect(within(card('codex')).getByRole('button', { name: 'Connect' })).toBeTruthy()
+  })
+
   it('connects with only the provider id, then explains the terminal flow and refreshes status', async () => {
     serve()
     renderSettings()

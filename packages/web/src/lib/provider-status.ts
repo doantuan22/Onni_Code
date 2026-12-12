@@ -18,7 +18,7 @@ function parseProviderStatusRow(
   requireEnabled: boolean,
 ): ProviderStatusEventRow | null {
   if (!isRecord(value)) return null
-  const { provider, status, enabled, hint, authFailureId } = value
+  const { provider, status, enabled, hint, authFailureId, withoutSignIn } = value
   if (
     typeof provider !== 'string'
     || !RUNNER_ORDER.includes(provider as Runner)
@@ -27,6 +27,7 @@ function parseProviderStatusRow(
     || (requireEnabled && typeof enabled !== 'boolean')
     || (!requireEnabled && enabled !== undefined && typeof enabled !== 'boolean')
     || (hint !== undefined && typeof hint !== 'string')
+    || (withoutSignIn !== undefined && typeof withoutSignIn !== 'boolean')
     || (
       authFailureId !== undefined
       && (
@@ -43,6 +44,7 @@ function parseProviderStatusRow(
     ...(typeof enabled === 'boolean' ? { enabled } : {}),
     ...(hint === undefined ? {} : { hint }),
     ...(authFailureId === undefined ? {} : { authFailureId }),
+    ...(withoutSignIn === true ? { withoutSignIn } : {}),
   }
 }
 
@@ -99,6 +101,7 @@ export function applyProviderStatusRow(
         enabled: row.enabled ?? candidate.enabled,
         ...(row.hint === undefined ? {} : { hint: row.hint }),
         ...(row.authFailureId === undefined ? {} : { authFailureId: row.authFailureId }),
+        ...(row.withoutSignIn ? { withoutSignIn: true } : {}),
       }
     }),
   }
@@ -151,6 +154,7 @@ function sameProviderStatusRow(left: ProviderStatus, right: ProviderStatus): boo
     && left.enabled === right.enabled
     && left.hint === right.hint
     && left.authFailureId === right.authFailureId
+    && left.withoutSignIn === right.withoutSignIn
 }
 
 export function usableRunners(status: ProviderStatusResponse | undefined): Runner[] {

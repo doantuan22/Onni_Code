@@ -9,6 +9,7 @@ import { profileEnv } from './agent-profiles.ts';
 import { isSignalTerminationExit } from './agent-runner.ts';
 import { resolveClaudeBin } from './claude-bin.ts';
 import { isForeignCursorAgent, resolveCursorAgentBin } from './cursor-bin.ts';
+import { parseOpencodeModels } from './opencode-model-catalog.ts';
 import { quoteExecutable, withEnvPrefix } from './shell-env.ts';
 import { spawnableCommand } from './windows-shim.ts';
 
@@ -26,6 +27,9 @@ export interface ProviderStatus {
   enabled?: boolean;
   hint?: string;
   authFailureId?: string;
+  /** `connected` with no account signed in: the second check ({@link ProviderDescriptor.withoutSignIn})
+   *  found another way in. The cockpit keeps offering Connect on such a row. */
+  withoutSignIn?: boolean;
   /** Which agent account this row describes (spec 2026-07-29-agent-profiles). Absent on the rows
    *  `status()` builds — that route answers for the discovered default only, and stays exactly
    *  as wide as it has always been. Stamped in by `profileStatus()`. */
@@ -120,6 +124,17 @@ interface ProviderDescriptor {
    * answer is unreadable; `true` reports `not-installed` (telemetry 8d304c50, f67df9d2).
    */
   foreign?: (executable: string, version: ProviderCommandResult) => boolean;
+  /**
+   * The second check, asked only when the status command answered `disconnected`: can the CLI
+   * work anyway (an API key, a custom provider, free models)? Only for a CLI whose answer depends
+   * on that — Claude's and Codex's model lists are complete with no credential at all, so a model
+   * list proves nothing there.
+   */
+  withoutSignIn?: {
+    args: readonly string[];
+    stdin?: () => ProviderStdin;
+    usable: (result: ProviderCommandResult) => boolean;
+  };
   /** The `ONNI_*_BIN` override `executable` honours — only so a report can say the binary came from it. */
   overrideEnv: string;
 }
@@ -393,6 +408,49 @@ function copilotUnrecognizedHint(result: ProviderCommandResult): string | undefi
     + 'program named `copilot` comes first on PATH.';
 }
 
+/** Asks the app-server which credential it would use; `account/read` sends no model request. */
+function codexAccountProbeStdin(): ProviderStdin {
+  const messages = [
+    { id: 0, method: 'initialize', params: { clientInfo: { name: 'onni', version: '0.1.0' } } },
+    { method: 'initialized', params: {} },
+    { id: 1, method: 'account/read', params: {} },
+  ];
+  return {
+    payload: messages.map((message) => `${JSON.stringify(message)}\n`).join(''),
+    closeWhen: (stdout) => codexAccountAnswer(stdout) !== null,
+  };
+}
+
+function codexAccountAnswer(stdout: string): { account?: unknown; requiresOpenaiAuth?: unknown } | null {
+  for (const line of stdout.split('\n')) {
+    try {
+      const message = JSON.parse(line) as { id?: unknown; result?: unknown };
+      if (message.id === 1 && typeof message.result === 'object') return message.result as object | null;
+    } catch {
+      /* not a frame, or a partial one */
+    }
+  }
+  return null;
+}
+
+/** A custom `model_provider` (its key in the environment or in config) needs no OpenAI login, and
+ *  `login status` still says "Not logged in". */
+function codexUsableWithoutSignIn(result: ProviderCommandResult): boolean {
+  const answer = codexAccountAnswer(result.stdout);
+  return answer !== null && (answer.requiresOpenaiAuth === false || Boolean(answer.account));
+}
+
+/** `opencode models` lists only what this install can route to: env-var keys, config providers and
+ *  the free models, none of which show up in `auth list`. */
+function openCodeUsableWithoutSignIn(result: ProviderCommandResult): boolean {
+  if (result.exitCode !== 0) return false;
+  try {
+    return parseOpencodeModels(result.stdout).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Cline CLI answers the same question the same way (verified on 3.0.74 with an empty `--config` /
  * `--data-dir`): `session/new` returns the JSON-RPC error `-32000 "Authentication required: Call
@@ -426,6 +484,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     loginArgs: ['login'],
     installHint: 'Install the Codex CLI, then run `codex login`.',
     parse: parseCodexStatus,
+    withoutSignIn: { args: ['app-server'], stdin: codexAccountProbeStdin, usable: codexUsableWithoutSignIn },
   },
   {
     id: 'opencode',
@@ -437,6 +496,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     updateArgs: ['upgrade'],
     installHint: 'Install OpenCode, then run `opencode auth login`.',
     parse: parseOpenCodeStatus,
+    withoutSignIn: { args: ['models'], usable: openCodeUsableWithoutSignIn },
   },
   {
     id: 'cursor',
@@ -1245,6 +1305,9 @@ export class ProviderAuthService {
       };
     }
     const status = descriptor.parse(result);
+    if (status === 'disconnected' && (await this.usableWithoutSignIn(descriptor, executable, env))) {
+      return { provider: descriptor.id, status: 'connected', withoutSignIn: true };
+    }
     if (status !== null) return { provider: descriptor.id, status };
     // Still interrupted: unknown, but unreported — there is no CLI defect to group on.
     if (wasInterrupted(result)) return { provider: descriptor.id, status: 'unknown', hint: INTERRUPTED_HINT };
@@ -1286,4 +1349,24 @@ export class ProviderAuthService {
     return { provider: descriptor.id, status: 'unknown', hint };
   }
 
+  /** A failed or hung second check proves nothing, so the first answer stands. */
+  private async usableWithoutSignIn(
+    descriptor: ProviderDescriptor,
+    executable: string,
+    env: Record<string, string> | undefined,
+  ): Promise<boolean> {
+    const check = descriptor.withoutSignIn;
+    if (!check) return false;
+    const stdin = check.stdin?.();
+    try {
+      const result = await (stdin
+        ? this.runCommand(executable, check.args, COMMAND_TIMEOUT_MS, env, stdin)
+        : env === undefined
+          ? this.runCommand(executable, check.args, COMMAND_TIMEOUT_MS)
+          : this.runCommand(executable, check.args, COMMAND_TIMEOUT_MS, env));
+      return !result.timedOut && !result.errorCode && check.usable(result);
+    } catch {
+      return false;
+    }
+  }
 }

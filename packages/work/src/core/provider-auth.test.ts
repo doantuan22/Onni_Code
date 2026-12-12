@@ -508,7 +508,9 @@ describe('provider auth parsers', () => {
     const service = new ProviderAuthService({ runCommand: run });
 
     await expect(statuses(service)).resolves.toMatchObject({ opencode: { status } });
-    expect(vi.mocked(run).mock.calls.filter(([executable]) => executable === 'opencode')).toHaveLength(1);
+    // A signed-out answer is followed by the second check (`models`); a connected one is not.
+    expect(vi.mocked(run).mock.calls.filter(([executable]) => executable === 'opencode').map(([, args]) => args[0]))
+      .toEqual(status === 'connected' ? ['auth'] : ['auth', 'models']);
   });
 
   // Telemetry 107e44a9: OpenCode 2.x answers `auth list` through its background service; one that
@@ -2076,4 +2078,44 @@ describe('inconclusive probe reports', () => {
     expect(cliVersionFrom('no version here')).toBeNull();
   });
 
+});
+
+describe('second check for a signed-out CLI', () => {
+  const answer = (stdout: string, exitCode = 0) => ({ stdout, stderr: '', exitCode });
+  const account = (result: object) => answer(`{"id":0,"result":{}}\n${JSON.stringify({ id: 1, result })}\n`);
+  const rowFor = async (provider: string, replies: Record<string, ReturnType<typeof answer>>) => {
+    const service = new ProviderAuthService({
+      runCommand: async (executable, args) => (executable.includes(provider) ? replies[args.join(' ')] : undefined)
+        ?? { stdout: '', stderr: '', exitCode: null, errorCode: 'ENOENT' },
+    });
+    return (await service.status()).providers.find((row) => row.provider === provider);
+  };
+
+  it('counts OpenCode as usable when it lists models with no credential', async () => {
+    await expect(rowFor('opencode', {
+      'auth list': answer('No authenticated integrations\n'),
+      models: answer('opencode/big-pickle\n'),
+    })).resolves.toEqual({ provider: 'opencode', status: 'connected', withoutSignIn: true });
+  });
+
+  it('keeps OpenCode signed out when it lists no models', async () => {
+    await expect(rowFor('opencode', {
+      'auth list': answer('No authenticated integrations\n'),
+      models: answer(''),
+    })).resolves.toEqual({ provider: 'opencode', status: 'disconnected' });
+  });
+
+  it('counts Codex as usable on a custom provider that needs no OpenAI login', async () => {
+    await expect(rowFor('codex', {
+      'login status': answer('Not logged in\n', 1),
+      'app-server': account({ account: null, requiresOpenaiAuth: false }),
+    })).resolves.toEqual({ provider: 'codex', status: 'connected', withoutSignIn: true });
+  });
+
+  it('keeps Codex signed out when it still requires OpenAI auth', async () => {
+    await expect(rowFor('codex', {
+      'login status': answer('Not logged in\n', 1),
+      'app-server': account({ account: null, requiresOpenaiAuth: true }),
+    })).resolves.toEqual({ provider: 'codex', status: 'disconnected' });
+  });
 });

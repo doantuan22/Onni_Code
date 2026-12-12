@@ -148,7 +148,8 @@ export function providersRoutes(deps: ProviderRouteDeps) {
         return c.json({ error: 'Authentication could not be verified. Try again.' }, 500);
       }
 
-      if (row.status === 'connected') {
+      // `withoutSignIn` still opens the login: the user asked to sign in, and no account is.
+      if (row.status === 'connected' && !row.withoutSignIn) {
         return c.json({ opened: false, connected: true, command });
       }
       if (row.status === 'not-installed') {

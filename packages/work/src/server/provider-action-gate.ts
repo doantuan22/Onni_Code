@@ -110,6 +110,8 @@ export async function withSelectedAccounts(
     const answered: ProviderStatus = { ...row, status: account.status, profileId: profile.id };
     if (account.hint !== undefined) answered.hint = account.hint;
     else delete answered.hint;
+    if (account.withoutSignIn) answered.withoutSignIn = true;
+    else delete answered.withoutSignIn;
     accountLabels[row.provider] = profile.label || profile.id;
     return answered;
   }));

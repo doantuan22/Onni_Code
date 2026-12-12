@@ -79,7 +79,8 @@ export function ProviderSettings() {
   const lastConfirmed = useRef<ProviderStatusResponse | undefined>(status.data)
 
   useEffect(() => {
-    if (manual && providerStatusFor(status.data, manual.provider)?.status === 'connected') {
+    const row = manual && providerStatusFor(status.data, manual.provider)
+    if (row?.status === 'connected' && !row.withoutSignIn) {
       setManual(null)
     }
   }, [manual, status.data])
@@ -220,13 +221,16 @@ export function ProviderSettings() {
         {PROVIDERS.map((provider) => {
           const current = providerStatusFor(status.data, provider.id)
           const state = current?.status
+          const withoutSignIn = current?.withoutSignIn === true
           const presentation = state
-            ? STATUS_PRESENTATION[state]
+            ? withoutSignIn
+              ? { label: 'Usable without sign-in', tone: 'success' as const }
+              : STATUS_PRESENTATION[state]
             : status.isPending
               ? { label: 'Checking…', tone: 'neutral' as const }
               : STATUS_PRESENTATION.unknown
           const isConnecting = connect.isPending && connect.variables === provider.id
-          const canRefresh = state === 'disconnected' || state === 'unknown'
+          const canRefresh = state === 'disconnected' || state === 'unknown' || withoutSignIn
           const incidentId = current?.authFailureId
 
           return (
@@ -280,7 +284,7 @@ export function ProviderSettings() {
                         {t('Check again')}
                       </Button>
                     ) : null}
-                    {state === 'disconnected' ? (
+                    {state === 'disconnected' || withoutSignIn ? (
                       <Button
                         type="button"
                         variant="outline"

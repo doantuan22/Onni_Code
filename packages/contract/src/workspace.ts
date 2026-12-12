@@ -577,6 +577,9 @@ export const providerStatusSchema = z.object({
   enabled: z.boolean().optional(),
   hint: z.string().optional(),
   authFailureId: z.string().optional(),
+  /** `connected` with no account signed in (API key, custom provider, free models); absent
+   *  otherwise. Connect is still offered on such a row. */
+  withoutSignIn: z.boolean().optional(),
   /** Which agent account this row describes (spec 2026-07-29-agent-profiles). ABSENT on
    *  `GET /api/v1/providers/status`, which deliberately keeps answering exactly one row per
    *  provider — the discovered default — so an older client sees no change at all. Per-account

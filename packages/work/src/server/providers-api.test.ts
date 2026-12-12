@@ -627,6 +627,18 @@ describe('workspace provider API', () => {
     expect(openTerminal).not.toHaveBeenCalled();
   });
 
+  it('POST still opens the login for a row that is usable without a sign-in', async () => {
+    const providerAuth = service();
+    vi.spyOn(providerAuth, 'status').mockResolvedValue({
+      providers: [{ provider: 'codex', status: 'connected', withoutSignIn: true }],
+    });
+    const openTerminal = vi.fn(async () => true);
+    const response = await connect(app({ providerAuth, openTerminal }), 'codex');
+
+    expect(await response.json()).toEqual({ opened: true, command: "'codex' login" });
+    expect(openTerminal).toHaveBeenCalledOnce();
+  });
+
   it('POST returns 409 plus install guidance when not installed', async () => {
     const openTerminal = vi.fn(async () => true);
     const response = await connect(app({

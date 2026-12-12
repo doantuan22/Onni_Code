@@ -24,6 +24,7 @@ export const viPolish: Record<string, string> = {
 
   // Provider status
   'Credentials found': 'Đã có thông tin xác thực',
+  'Usable without sign-in': 'Dùng được, chưa đăng nhập',
   'Not connected': 'Chưa kết nối',
 
   // Task settings panel

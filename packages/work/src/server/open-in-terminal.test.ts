@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createLaunchScript, createWindowsLaunchScript, openInTerminal, refuseSpawnUnderTest, wslTerminalLaunchers } from './open-in-terminal.ts';
+import { createLaunchScript, createWindowsLaunchScript, hasWindowsTerminal, openInTerminal, refuseSpawnUnderTest, wslTerminalLaunchers } from './open-in-terminal.ts';
 
 describe('createWindowsLaunchScript', () => {
   it('writes the quoted login command verbatim into a .cmd, so no argv quoting can mangle it', () => {
@@ -132,6 +133,19 @@ describe('openInTerminal on win32 (BatBadBut, alert #18)', () => {
   it('still launches for an ordinary path, spaces and parentheses included', async () => {
     onWindows();
     await expect(openInTerminal(String.raw`C:\Program Files (x86)\dev\proj`, ':')).rejects.toThrow(/refusing to spawn/);
+  });
+});
+
+describe('hasWindowsTerminal', () => {
+  it('is false when no PATH folder holds wt.exe, true once one does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'onni-wt-test-'));
+    try {
+      expect(hasWindowsTerminal(dir)).toBe(false);
+      writeFileSync(join(dir, 'wt.exe'), '');
+      expect(hasWindowsTerminal(dir)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

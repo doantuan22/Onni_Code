@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import { shellQuote, withEnvPrefix } from '../core/shell-env.ts';
 import { isWsl, wslDistroName } from './wsl.ts';
@@ -57,8 +57,9 @@ export async function openInTerminal(
     // quotes of `"codex" login` as `\"codex\"`, which cmd does not understand, so the window
     // opened and answered "'\"codex\"' is not recognized" — Connect looked dead for every agent.
     const script = createWindowsLaunchScript(cwd, prefixed);
-    // Windows Terminal first, classic cmd window as fallback.
-    if (await runDetached('cmd', ['/c', 'start', '', 'wt', '-d', cwd, 'cmd', '/K', script])) {
+    // Windows Terminal first, classic cmd window as fallback. Asked before launching: `start` of a
+    // missing `wt` still spawns `cmd` cleanly and then shows "Windows cannot find 'wt'".
+    if (hasWindowsTerminal() && await runDetached('cmd', ['/c', 'start', '', 'wt', '-d', cwd, 'cmd', '/K', script])) {
       return true;
     }
     return runDetached('cmd', ['/c', 'start', '', 'cmd', '/K', script]);
@@ -91,6 +92,19 @@ export async function openInTerminal(
     if (await runDetached(bin, args)) return true;
   }
   return false;
+}
+
+/** Whether `wt.exe` is on PATH. `lstat`, not `exists`: the Store install is an app execution
+ *  alias, a reparse point that `stat` cannot follow. */
+export function hasWindowsTerminal(path: string = process.env.PATH ?? ''): boolean {
+  return path.split(delimiter).filter(Boolean).some((dir) => {
+    try {
+      lstatSync(join(dir, 'wt.exe'));
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** Characters cmd.exe acts on in an unquoted argument (`&|<>^`), expands before parsing (`%!`), or

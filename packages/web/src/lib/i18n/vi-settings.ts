@@ -129,8 +129,12 @@ export const viSettings: Record<string, string> = {
   'Antigravity is set to skip all confirmations for watched tasks. Choose another level to turn it off.':
     'Antigravity đang được đặt bỏ qua mọi xác nhận cho các nhiệm vụ được theo dõi. Chọn mức khác để tắt.',
   'Antigravity permission level': 'Mức quyền của Antigravity',
-  'Antigravity will run shell commands, drive a browser and fetch web pages without asking, as you, in the task worktree and beyond it. Onni’s push guard is a barrier, not a sandbox. This applies to tasks you start yourself; unattended tasks keep the narrow allow-rules.':
-    'Antigravity sẽ chạy lệnh shell, điều khiển trình duyệt và tải trang web mà không hỏi, với quyền của bạn, trong worktree của nhiệm vụ và cả bên ngoài. Hàng rào push của Onni là rào chắn, không phải sandbox. Điều này áp dụng cho nhiệm vụ bạn tự khởi động; nhiệm vụ không giám sát vẫn giữ allow-rules hẹp.',
+  'Antigravity will run shell commands, drive a browser and fetch web pages without asking, as you, in the task worktree and beyond it. Onni’s push guard is a barrier, not a sandbox. This applies to tasks you start yourself; unattended tasks keep the narrow allow-rules until you tick their box.': 'Antigravity sẽ chạy lệnh shell, điều khiển trình duyệt và tải trang web mà không hỏi, với quyền của bạn, trong worktree của nhiệm vụ và cả bên ngoài. Hàng rào push của Onni là rào chắn, không phải sandbox. Điều này áp dụng cho nhiệm vụ bạn tự khởi động; nhiệm vụ không giám sát vẫn giữ allow-rules hẹp cho đến khi bạn tích ô riêng.',
+  'Also apply to workers and autonomous tasks': 'Áp dụng cho cả worker và tác vụ tự động',
+  'Nobody watches these runs. With this on they can read, write and delete anything your account can, and reach the network. When ONNI_ANTIGRAVITY_UNATTENDED_BYPASS is set, it overrides this box.': 'Không ai theo dõi các phiên này. Khi bật, chúng có thể đọc, ghi và xoá mọi thứ tài khoản của bạn chạm tới, và truy cập mạng. Nếu biến ONNI_ANTIGRAVITY_UNATTENDED_BYPASS được đặt thì biến đó được ưu tiên hơn ô này.',
+  'Skip confirmations for unattended tasks too?': 'Bỏ qua xác nhận cả với tác vụ không giám sát?',
+  'Workers in a manager–worker tree and autonomous tasks will run with no confirmations and without agy’s own sandbox, while nobody is watching. They can read, write and delete files outside the worktree, including tokens, and send data over the network.': 'Worker trong cây quản lý–worker và tác vụ autonomous sẽ chạy không cần xác nhận và không có sandbox của agy, khi không ai theo dõi. Chúng có thể đọc, ghi, xoá file ngoài worktree, kể cả token, và gửi dữ liệu qua mạng.',
+  'Allow unattended tasks': 'Cho phép tác vụ không giám sát',
   'API key': 'API key',
   'Applied consistently to Claude, Codex and OpenCode.':
     'Áp dụng nhất quán cho Claude, Codex và OpenCode.',

@@ -208,3 +208,23 @@ Vẫn chưa bắt được thông điệp thật. Runner: đóng stdin ngay khi 
 
 11. §4 và ADR: allow-rule là **khớp nguyên dòng**, không phải tiền tố; bộ mặc định thành sáu dòng đọc-git và bỏ `git commit` (thông điệp luôn khác; Onni tự autosave commit cuối lượt) và `onni task report` (không có đối số thì vô nghĩa). Mức Narrow được gắn **"experimental"** trong UI và docs.
 12. `$ONNI_BIN` (dạng trong prompt dispatch) **không chạy** trên shell PowerShell của agy; dạng `$env:ONNI_BIN` chạy. Điều kiện cho `canManage` ghi ở ADR.
+
+## Phụ lục D — mức quyền thật sự chặn gì (agy 1.5.30, Windows 11, headless)
+
+Đo bằng prompt thật trong repo vứt đi (worktree + bare repo cục bộ), mỗi prompt một lệnh; bằng chứng là tác dụng trên đĩa, không phải trạng thái tool. Kết quả này **thay** kết luận "mặc định là từ chối" của 1.4.12 ở Phụ lục B và C.
+
+| Lệnh (ngoài danh sách cấp) | `allow-rules`, ổ C (dưới `%TEMP%`) | `allow-rules`, ổ D | `toolPermission: "strict"`, ổ D |
+|---|---|---|---|
+| `node -e` ghi file, `npm run`, redirect, chuỗi `;` | chạy | chạy | bị từ chối (`node -e`, `npm run`, redirect, chuỗi) |
+| `Remove-Item` trong worktree | chạy | chạy | bị từ chối |
+| `New-Item` ngoài worktree | chạy (thư mục temp ghi được) | `Access denied` | bị từ chối |
+| `Get-Content` ngoài worktree | chưa đo | `Access denied` | chưa đo |
+| `curl.exe https://…` | thất bại | thất bại | chưa đo |
+| `git push` sang bare repo cục bộ | thất bại (`sh.exe` không khởi động được) | thất bại | chưa đo |
+
+- `files-only` (ổ C) và **không truyền `--settings`** (ổ D): `node -e`, `Remove-Item` vẫn chạy.
+- Thư mục home trống (không `settings.json`, không `userSettings`): lệnh ngoài danh sách vẫn chạy, nên preset "Turbo" trong `~/.gemini/config/config.json` của người dùng không phải nguyên nhân. Đăng nhập vẫn lấy từ keyring, nên chưa loại trừ được cài đặt phía máy chủ.
+- `trustedWorkspaces: []` và `enableTerminalSandbox: false` truyền theo phiên không đổi kết quả.
+- `strict` không dùng được: từ chối cả `git status --short` **đã cấp**, cả đọc, tạo và sửa file trong worktree.
+- `bypass` (`--dangerously-skip-permissions`, ổ D, gọi agy trực tiếp) gỡ cả sandbox: `New-Item` và `Get-Content` ngoài worktree, `curl.exe` ra mạng, `git push` sang bare repo cục bộ đều thành công. Phép đo này **không** có hàng rào pre-push của Onni.
+- Chưa đo: macOS/Linux, `--sandbox`, hàng rào pre-push dưới agy.

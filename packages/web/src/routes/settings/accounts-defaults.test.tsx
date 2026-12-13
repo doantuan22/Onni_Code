@@ -86,7 +86,7 @@ function serve({
     safety: { waitExpiryMinutes: 30, dispatchMaxDepth: 1, dispatchMaxSubtasks: 12, dispatchUnlimitedSubtasks: false, dispatchRetryLimit: 1 },
     managerWorker: { presets: [], defaultPresetId: null },
     taskPresets: [],
-    agentPermissions: { antigravity: 'files-only' },
+    agentPermissions: { antigravity: 'files-only', antigravityUnattendedBypass: false },
     composerDefaults: {
       autonomous: null,
       worktree: null,

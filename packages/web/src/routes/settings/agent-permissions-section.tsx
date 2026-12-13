@@ -16,17 +16,17 @@ export const PERMISSION_LEVELS: readonly { id: AgentPermissionLevel; label: stri
   {
     id: 'files-only',
     label: 'Files only (default)',
-    hint: 'No shell commands: tests, builds and git are denied, and a task that needed one stops and says what it was denied. Antigravity’s own file and web tools are not limited by this level — they can read and write outside the task worktree and search the web.',
+    hint: 'Onni grants no commands, but this does NOT stop them: on agy 1.5.30 (Windows) shell commands still run, including delete. Only agy’s own sandbox limited them — network access and writes outside the task worktree were refused (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.',
   },
   {
     id: 'allow-rules',
     label: 'Narrow allow-rules — experimental',
-    hint: 'Allows only these exact commands: git status, git status --short, git diff, git diff --stat, git log --oneline, git add -A, the step’s own test/build commands and the repo’s own checks (npm test, npm run build/lint/typecheck, cargo check/test), each as the whole line. Anything added — an argument, a redirect, a pipe, a chain, a substitution — is denied, and so are git push, network tools and delete. Antigravity’s own file and web tools are NOT limited by this level. Experimental: a few forms are still untested.',
+    hint: 'Grants these exact commands: git status, git status --short, git diff, git diff --stat, git log --oneline, git show, git ls-files, git rev-parse --show-toplevel, the step’s own test/build commands and the repo’s own checks. On agy 1.5.30 (Windows) the list is NOT enforced: other commands run too, including delete. Only agy’s own sandbox limited them — network access and writes outside the task worktree were refused (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.',
   },
   {
     id: 'bypass',
     label: 'Skip all confirmations',
-    hint: 'Antigravity approves everything it asks for — shell, browser and web tools included. Never applied to an unattended task (autonomous, or a worker in a manager–worker tree): those use the narrow allow-rules instead.',
+    hint: 'Antigravity approves everything it asks for — shell, browser and web tools included. Unattended tasks (autonomous, or a worker in a manager–worker tree) use the narrow allow-rules instead, unless you tick the box below.',
   },
 ]
 
@@ -51,8 +51,10 @@ function AgentPermissionsForm({ config }: { config: WorkspaceConfigResponse }) {
   // `?.`: an older server answers /workspace/config without `agentPermissions` (version skew).
   const current = config.agentPermissions?.antigravity ?? 'files-only'
   const [confirming, setConfirming] = useState(false)
+  const [confirmingUnattended, setConfirmingUnattended] = useState(false)
+  const unattended = current === 'bypass' && config.agentPermissions?.antigravityUnattendedBypass === true
   const save = useMutation({
-    mutationFn: (patch: { antigravity: AgentPermissionLevel; confirmBypass?: true }) => putWorkspaceConfig({ agentPermissions: patch }),
+    mutationFn: (patch: { antigravity?: AgentPermissionLevel; antigravityUnattendedBypass?: boolean; confirmBypass?: true }) => putWorkspaceConfig({ agentPermissions: patch }),
     onSuccess: (result) => queryClient.setQueryData(workspaceQueryKeys.config, result),
     onError: (error: Error) => toast(error.message, { tone: 'danger' }),
   })
@@ -92,6 +94,19 @@ function AgentPermissionsForm({ config }: { config: WorkspaceConfigResponse }) {
             </label>
           ))}
         </div>
+        <label data-slot="agent-permission-unattended" className="flex items-start gap-2.5 rounded-md border border-border p-3">
+          <input
+            type="checkbox"
+            checked={unattended}
+            disabled={current !== 'bypass' || save.isPending}
+            onChange={() => (unattended ? save.mutate({ antigravityUnattendedBypass: false }) : setConfirmingUnattended(true))}
+            className="mt-1"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[12.5px] font-medium text-foreground">{t('Also apply to workers and autonomous tasks')}</span>
+            <span className="text-[12px] text-danger">{t('Nobody watches these runs. With this on they can read, write and delete anything your account can, and reach the network. When ONNI_ANTIGRAVITY_UNATTENDED_BYPASS is set, it overrides this box.')}</span>
+          </span>
+        </label>
         {current === 'bypass' ? (
           <p data-slot="agent-permission-bypass-active" role="alert" className="text-[12px] text-danger">
             {t('Antigravity is set to skip all confirmations for watched tasks. Choose another level to turn it off.')}
@@ -103,11 +118,23 @@ function AgentPermissionsForm({ config }: { config: WorkspaceConfigResponse }) {
         onOpenChange={setConfirming}
         danger
         title={t('Skip all Antigravity confirmations?')}
-        description={t('Antigravity will run shell commands, drive a browser and fetch web pages without asking, as you, in the task worktree and beyond it. Onni’s push guard is a barrier, not a sandbox. This applies to tasks you start yourself; unattended tasks keep the narrow allow-rules.')}
+        description={t('Antigravity will run shell commands, drive a browser and fetch web pages without asking, as you, in the task worktree and beyond it. Onni’s push guard is a barrier, not a sandbox. This applies to tasks you start yourself; unattended tasks keep the narrow allow-rules until you tick their box.')}
         confirmLabel={t('Skip confirmations')}
         onConfirm={() => {
           setConfirming(false)
           save.mutate({ antigravity: 'bypass', confirmBypass: true })
+        }}
+      />
+      <ConfirmDialog
+        open={confirmingUnattended}
+        onOpenChange={setConfirmingUnattended}
+        danger
+        title={t('Skip confirmations for unattended tasks too?')}
+        description={t('Workers in a manager–worker tree and autonomous tasks will run with no confirmations and without agy’s own sandbox, while nobody is watching. They can read, write and delete files outside the worktree, including tokens, and send data over the network.')}
+        confirmLabel={t('Allow unattended tasks')}
+        onConfirm={() => {
+          setConfirmingUnattended(false)
+          save.mutate({ antigravityUnattendedBypass: true, confirmBypass: true })
         }}
       />
     </div>

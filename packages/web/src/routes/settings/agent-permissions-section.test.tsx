@@ -26,7 +26,7 @@ function serve(level: 'files-only' | 'allow-rules' | 'bypass' = 'files-only') {
     limits: { mode: 'capped', maxCostUsd: 10, maxTokens: 10000000, maxWallClockMinutes: 240, maxStepIterations: 30 },
     safety: { waitExpiryMinutes: 30, dispatchMaxDepth: 1, dispatchMaxSubtasks: 12, dispatchRetryLimit: 1 },
     managerWorker: { presets: [], defaultPresetId: null },
-    agentPermissions: { antigravity: level },
+    agentPermissions: { antigravity: level, antigravityUnattendedBypass: false },
     composerDefaults: { autonomous: null, worktree: null, inheritedAutonomous: 'source-dependent', inheritedWorktree: true },
     resources: { maxParallel: 1, maxParallelUnlimited: false, maxMonitoringSessions: 2, idleTimeoutMinutes: 15, monitoringWakeIntervalMinutes: null, autoResumeOnUsageLimit: true, memoryLimitMb: null, worktreeRetentionDefault: 10 },
   } as unknown as WorkspaceConfigResponse
@@ -41,8 +41,9 @@ function serve(level: 'files-only' | 'allow-rules' | 'bypass' = 'files-only') {
       requests.push({ method, url, body })
       if (url === '/api/v1/workspace/config' && method === 'GET') return json(state)
       if (url === '/api/v1/workspace/config' && method === 'PUT') {
-        const patch = body?.agentPermissions as { antigravity?: 'files-only' | 'allow-rules' | 'bypass' } | undefined
-        if (patch?.antigravity) state.agentPermissions = { antigravity: patch.antigravity }
+        const patch = body?.agentPermissions as { antigravity?: 'files-only' | 'allow-rules' | 'bypass'; antigravityUnattendedBypass?: boolean } | undefined
+        if (patch?.antigravity) state.agentPermissions = { ...state.agentPermissions, antigravity: patch.antigravity }
+        if (patch?.antigravityUnattendedBypass !== undefined) state.agentPermissions = { ...state.agentPermissions, antigravityUnattendedBypass: patch.antigravityUnattendedBypass }
         return json(state)
       }
       return new Promise<never>(() => {})
@@ -83,15 +84,15 @@ describe('Settings → Agent permissions', () => {
     expect(radio('allow-rules').checked).toBe(false)
     expect(radio('bypass').checked).toBe(false)
     const text = document.querySelector('[data-slot="agent-permissions-section"]')!.textContent!
-    expect(text).toContain('No shell commands')
-    expect(text).toContain('Never applied to an unattended task')
+    expect(text).toContain('does NOT stop them')
+    expect(text).toContain('unless you tick the box below')
     // The narrow level is labelled experimental, and says what it does NOT cover (measured, ADR 0007).
     const narrow = document.querySelector('[data-level="allow-rules"]')!.textContent!
     expect(narrow).toContain('experimental')
-    expect(narrow).toContain('each as the whole line')
-    expect(narrow).toContain('are NOT limited by this level')
-    expect(narrow).toContain('git push, network tools and delete')
-    expect(document.querySelector('[data-level="files-only"]')!.textContent).toContain('can read and write outside the task worktree')
+    expect(narrow).toContain('the list is NOT enforced')
+    expect(narrow).toContain('are not limited by this level')
+    expect(narrow).toContain('including delete')
+    expect(document.querySelector('[data-level="files-only"]')!.textContent).toContain('shell commands still run')
     expect(document.querySelector('[data-slot="agent-permission-bypass-active"]')).toBeNull()
   })
 
@@ -135,5 +136,32 @@ describe('Settings → Agent permissions', () => {
     fireEvent.click(radio('files-only'))
     await waitFor(() => expect(puts()).toHaveLength(1))
     expect(puts()[0]!.body).toEqual({ agentPermissions: { antigravity: 'files-only' } })
+  })
+})
+
+describe('Settings → Agent permissions: unattended bypass', () => {
+  const box = () => document.querySelector<HTMLInputElement>('[data-slot="agent-permission-unattended"] input')!
+
+  it('is off and unavailable until the widest level is chosen', async () => {
+    serve('allow-rules')
+    renderSection()
+    await waitFor(() => expect(box()).not.toBeNull())
+    expect(box().checked).toBe(false)
+    expect(box().disabled).toBe(true)
+  })
+
+  it('is saved only after its own confirmation, and unticks without one', async () => {
+    serve('bypass')
+    renderSection()
+    await waitFor(() => expect(box()).not.toBeNull())
+    fireEvent.click(box())
+    expect(puts()).toHaveLength(0)
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow unattended tasks' }))
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(puts()[0]!.body).toEqual({ agentPermissions: { antigravityUnattendedBypass: true, confirmBypass: true } })
+    await waitFor(() => expect(box().checked).toBe(true))
+    fireEvent.click(box())
+    await waitFor(() => expect(puts()).toHaveLength(2))
+    expect(puts()[1]!.body).toEqual({ agentPermissions: { antigravityUnattendedBypass: false } })
   })
 })

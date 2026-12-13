@@ -234,7 +234,7 @@ export async function loadManagerSessionContext(ctx: ManagerControlContext, runI
     if (config) {
       const savedLevel = config.agentPermissions.antigravity;
       // This context describes dispatched children; their stored files-only value means "not chosen".
-      context.antigravityLevel = effectiveAntigravityLevel(savedLevel, true, true).level;
+      context.antigravityLevel = effectiveAntigravityLevel(savedLevel, true, true, config.agentPermissions.antigravityUnattendedBypass).level;
     }
     // #9: only the roster ROOT reads memory — the brief it lands in exists nowhere else. A file
     // hand-edited past its cap is read from its newest lines; the note says what happened rather

@@ -222,7 +222,7 @@ export async function dispatchFromAgent(context: DispatchContext, parentId: stri
   const config = await loadWorkspaceConfig().catch(() => null);
   const savedLevel = config?.agentPermissions.antigravity;
   // Here the level is for the child: its stored files-only default means "not chosen".
-  const outcome = dispatch(context, parentId, input, { antigravityLevel: effectiveAntigravityLevel(savedLevel, true, true).level });
+  const outcome = dispatch(context, parentId, input, { antigravityLevel: effectiveAntigravityLevel(savedLevel, true, true, config?.agentPermissions.antigravityUnattendedBypass).level });
   if (!('refused' in outcome) && parent && input.partId !== undefined) {
     await context.assignPlanPart(parent.id, input.partId, outcome.id);
   }

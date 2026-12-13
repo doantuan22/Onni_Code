@@ -274,6 +274,9 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
           if (managerWorkerPatch !== undefined) config.managerWorker = managerWorkerPatch;
           if (taskPresetsPatch !== undefined) config.taskPresets = taskPresetsPatch;
           if (permissionsPatch?.antigravity !== undefined) config.agentPermissions = { ...config.agentPermissions, antigravity: permissionsPatch.antigravity };
+          if (permissionsPatch?.antigravityUnattendedBypass !== undefined) config.agentPermissions = { ...config.agentPermissions, antigravityUnattendedBypass: permissionsPatch.antigravityUnattendedBypass };
+          // Leaving `bypass` drops the extension, so choosing it again never re-widens workers unasked.
+          if (config.agentPermissions.antigravity !== 'bypass') config.agentPermissions = { ...config.agentPermissions, antigravityUnattendedBypass: false };
           if (safetyPatch !== undefined) config.safety = { ...config.safety, ...safetyPatch };
           if (composerDefaults?.autonomous === null) delete config.composerDefaults.autonomous;
           else if (composerDefaults?.autonomous !== undefined) {

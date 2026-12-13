@@ -105,6 +105,7 @@ const agentPermissionsConfigSchema = z
   .object({
     // A value this build does not know falls back to the safe default, never to something wider.
     antigravity: agentPermissionLevelSchema.default(DEFAULT_AGENT_PERMISSION_LEVEL).catch(DEFAULT_AGENT_PERMISSION_LEVEL),
+    antigravityUnattendedBypass: z.boolean().default(false).catch(false),
   })
   .prefault(() => ({}));
 

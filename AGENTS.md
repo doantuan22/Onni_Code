@@ -186,16 +186,22 @@ package; `desktop-check.yml` runs `cargo check` and `cargo test` on Linux and Wi
 - **Degradation is a value, not a throw.** Git helpers, GitHub integration and `gh` failures
   return `{ available: false, reason }` or a one-line error.
 
-- **Antigravity fails closed.** `agy` cannot ask for approval headless, so ordinary runs start on `files-only`
-  (no commands). A dispatched child defaults to `allow-rules`; its stored `files-only` value means
+- **Antigravity's command rules are not a fence.** On agy 1.5.30 (Windows) shell commands run at `files-only` and
+  `allow-rules` whether listed or not; only agy's own sandbox limited them (network and writes outside the worktree
+  refused, system temp writable; `docs/design/antigravity-spike.md`, Appendix D). Do not describe either level as
+  blocking commands, and do not switch on `toolPermission: "strict"`: it also refused listed commands and file edits.
+  `agy` cannot ask for approval headless, so ordinary runs start on `files-only` (no grants). A dispatched child defaults to `allow-rules`; its stored `files-only` value means
   "not chosen" even if that value was explicitly selected, so it cannot opt a dispatched child out.
   Other configured levels win, and watched/top-level runs keep the configured level untouched. `bypass` needs
-  `confirmBypass: true` and is never applied to an unattended run unless `ONNI_ANTIGRAVITY_UNATTENDED_BYPASS=1`
-  (`effectiveAntigravityLevel`; off by default). The unattended Git pre-push fence still applies. A turn
+  `confirmBypass: true` and is never applied to an unattended run unless the owner ticks the separately confirmed
+  `agentPermissions.antigravityUnattendedBypass` box (`ONNI_ANTIGRAVITY_UNATTENDED_BYPASS` overrides it: `1` on,
+  `0` off; `effectiveAntigravityLevel`; off by default, and dropped when the level leaves `bypass`). The unattended Git pre-push fence still applies. A turn
   that was blocked and answered nothing **fails** — `agy` itself reports it as success. It is a
   worker only (`RUNNER_CAPABILITIES.canManage`, enforced by `rosterSchema`); turning that on is more than a
   flag flip (the manager's commands carry free arguments a whole-line grant cannot hold). It reports tokens, never USD. Do not
   add `--add-dir` or `agy-acp-bridge`.
+  Every level below `bypass` also grants `read_file` (never write) on the worktree's `.git` and the repository's
+  git directory (`gitReadPaths`): without it agy's own `git` failed in a linked worktree (measured, 1.5.30, Windows).
   Onni autosaves and commits a finished worker's worktree at turn end; an agy worker must not commit or push.
   A dispatched agy worker must not look up environment variables or submit a CLI report: it finishes with
   a plain text summary, and Onni builds the manager report from the run (`childSettleReport`). Its default
@@ -205,7 +211,7 @@ package; `desktop-check.yml` runs `cargo check` and `cargo test` on Linux and Wi
   An agy `command(<line>)` grant matches the **whole command line** (measured, 10 real prompts): it is never a
   prefix and never a pattern, so a step's `bashAllowlist` entry becomes one exact line for this backend. A
   dispatched child gets the fixed worker commands plus discovered repository verification commands.
-  The `allow-rules` level is **experimental**. Those rules gate shell commands only — agy's own file and web tools
+  The `allow-rules` level is **experimental**. Those rules concern shell commands only — agy's own file and web tools
   are not limited by them. stdin is closed at spawn so a login is never waited for. A turn that asked for a sign-in is
   "not signed in", an `auth` failure (`RunRecord.failureClass`), only when `agy models` fails too; with a
   working login it is started once more if no conversation had opened, else it is `transient`. Windows runs agy's commands in PowerShell: `$env:ONNI_BIN`,

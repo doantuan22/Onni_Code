@@ -346,6 +346,9 @@ Worker requests. A worker may question its order, object to it with evidence, or
 `;
 }
 
+/** agy ends the whole turn on one denied tool, so a worker must not go digging after a git failure. */
+export const ANTIGRAVITY_DENIAL_RULE = 'One denied tool call ends your whole turn: if git or another command fails, do not open .git or other repository internals to diagnose it. Carry on without it and say so in your summary.';
+
 /** How a worker's work reaches the manager: by its own commit and report, or (Antigravity) by onni. */
 type WorkerHandoff = 'cli' | 'cli-investigate' | 'autosave' | 'autosave-review' | 'autosave-investigate';
 
@@ -382,7 +385,7 @@ function composeWorkerBrief(handoff: WorkerHandoff): string {
   const delivery = workerDelivery(handoff);
   return `Worker mode. A manager task dispatched you. Do the assignment in your task order, inside the scope it names, on your own branch (onni/<id8>); ${delivery.commit} You cannot dispatch further tasks, so do not look for a way to: do the work yourself or report that it is blocked.
 
-${delivery.report}
+${delivery.report}${handoff.startsWith('autosave') ? `\n\n${ANTIGRAVITY_DENIAL_RULE}` : ''}
 
 Be honest: a done that is not done costs your manager a whole extra round trip. Evidence is commands you ran and what they printed, files you changed, tests that passed. The tree directory (ONNI_TREE_DIR) holds brief.md (the manager's objective) and your order.md; write your running notes in notes.md.
 

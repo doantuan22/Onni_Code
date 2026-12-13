@@ -71,16 +71,17 @@ export function isHeadlessPermissionDenial(text: string): boolean {
 }
 
 /**
- * One line saying WHO blocked a command and how to unblock it. At "Files only" Onni passes agy no
- * grants, so agy auto-denies shell commands (file edits still work); at "Allow-rules" only the
- * listed exact lines pass. Replaces agy's own two-sentence hint, which names flags Onni owns.
+ * One line saying WHO blocked WHAT and how to unblock it. A denial is not always a command (a file
+ * read ends the turn the same way), so the tools refused are named. Replaces agy's own two-sentence
+ * hint, which names flags Onni owns.
  */
-export function permissionDenialHelp(level: string): string {
+export function permissionDenialHelp(level: string, denied: readonly string[] = []): string {
+  const what = [...new Set(denied)].join('; ');
   if (level === 'bypass') {
-    return 'agy still denied a tool at "Skip all confirmations" — an unattended run never skips checks; use Allow-rules or run the task attended.';
+    return `agy still denied ${what || 'a tool'} at "Skip all confirmations" — agy refused it itself; run the task attended or give it to another worker.`;
   }
-  const where = level === 'allow-rules' ? 'this command is not in the "Allow-rules" list' : 'shell commands are off at the "Files only" level';
-  return `blocked by Onni's permission level (agy cannot ask headless): ${where}. To allow commands, raise the level in Settings → Agents; file edits in the worktree are unaffected.`;
+  const label = level === 'allow-rules' ? 'Allow-rules' : 'Files only';
+  return `blocked by Onni's permission level (agy cannot ask headless): denied ${what || 'a tool it needed'} at the "${label}" level. To allow more, raise the level in Settings → Agents; a worker or autonomous task stays on Allow-rules unless the unattended box there is ticked.`;
 }
 
 /**

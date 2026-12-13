@@ -75,6 +75,9 @@ describe('permission denial help', () => {
     const { permissionDenialHelp } = await import('./antigravity-errors.ts');
     expect(permissionDenialHelp('files-only')).toContain('"Files only"');
     expect(permissionDenialHelp('allow-rules')).toContain('"Allow-rules"');
-    expect(permissionDenialHelp('bypass')).toContain('unattended');
+    expect(permissionDenialHelp('bypass')).toContain('Skip all confirmations');
+    const read = permissionDenialHelp('allow-rules', ['read_file `D:\\repo\\.git`', 'read_file `D:\\repo\\.git`']);
+    expect(read).toContain('denied read_file `D:\\repo\\.git` at the "Allow-rules" level');
+    expect(read).not.toContain('this command');
   });
 });

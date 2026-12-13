@@ -132,7 +132,7 @@ describe('the workspace settings API (step 2.7)', () => {
       limits: { mode: 'capped', maxCostUsd: 10, maxTokens: 10_000_000, maxWallClockMinutes: 240, maxStepIterations: 30 },
       safety: { waitExpiryMinutes: 30, dispatchMaxDepth: 1, dispatchMaxSubtasks: 12, dispatchMaxConcurrent: 50, dispatchUnlimitedSubtasks: false, dispatchUnlimitedConcurrent: false, dispatchRetryLimit: 1, managerComplexityPolicy: true, managerFullAccess: false, managerBranchCleanup: true },
       managerWorker: { presets: [], defaultPresetId: null },
-      agentPermissions: { antigravity: 'files-only' },
+      agentPermissions: { antigravity: 'files-only', antigravityUnattendedBypass: false },
     });
     // Absolute project roots belong on /api/v1/projects; schemaVersion is a
     // migration cursor, not a setting.
@@ -333,7 +333,7 @@ describe('the workspace settings API (step 2.7)', () => {
       limits: { mode: 'capped', maxCostUsd: 10, maxTokens: 10_000_000, maxWallClockMinutes: 240, maxStepIterations: 30 },
       safety: { waitExpiryMinutes: 30, dispatchMaxDepth: 1, dispatchMaxSubtasks: 12, dispatchMaxConcurrent: 50, dispatchUnlimitedSubtasks: false, dispatchUnlimitedConcurrent: false, dispatchRetryLimit: 1, managerComplexityPolicy: true, managerFullAccess: false, managerBranchCleanup: true },
       managerWorker: { presets: [], defaultPresetId: null },
-      agentPermissions: { antigravity: 'files-only' },
+      agentPermissions: { antigravity: 'files-only', antigravityUnattendedBypass: false },
     });
     // Round-trip through GET and the raw file.
     expect(((await (await getConfig()).json()) as WorkspaceConfigResponse).resources.maxParallel).toBe(5);

@@ -11,11 +11,55 @@ import {
   discoverVerifyCommands,
   discoverTaskTestCommands,
   effectiveAntigravityLevel,
+  gitReadPaths,
 } from './antigravity-permissions.ts';
 import { workerPrompt } from '../workflows/manager-worker.ts';
 import { finalAssistantText } from '../workflows/run/dispatch.ts';
 import { childSettleReport } from '../dispatch/engine.ts';
 import type { RunRecord } from '../runs/store.ts';
+
+describe('git read grants', () => {
+  const temp = () => mkdtempSync(join(tmpdir(), 'agy-git-'));
+  const gitDir = (dir: string) => {
+    mkdirSync(join(dir, 'objects'), { recursive: true });
+    writeFileSync(join(dir, 'HEAD'), 'ref: refs/heads/main\n');
+  };
+
+  it('names the .git file and the repository git directory of a linked worktree', () => {
+    const root = temp();
+    try {
+      const common = join(root, 'repo', '.git');
+      const linked = join(common, 'worktrees', 'wt');
+      const wt = join(root, 'wt');
+      gitDir(common);
+      mkdirSync(linked, { recursive: true });
+      mkdirSync(wt);
+      writeFileSync(join(linked, 'commondir'), '../..\n');
+      writeFileSync(join(wt, '.git'), `gitdir: ${linked}\n`);
+      expect(gitReadPaths(wt)).toEqual([join(wt, '.git'), common]);
+      expect(gitReadPaths(join(root, 'repo'))).toEqual([common]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('never follows a .git file to a directory that is not a git directory', () => {
+    const root = temp();
+    try {
+      writeFileSync(join(root, '.git'), `gitdir: ${tmpdir()}\n`);
+      expect(gitReadPaths(root)).toEqual([join(root, '.git')]);
+      expect(gitReadPaths(join(root, 'missing'))).toEqual([]);
+      expect(gitReadPaths(undefined)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('grants those paths for reading only', () => {
+    const settings = antigravitySettings('files-only', { readOnlyPaths: ['C:\\repo\\.git'] })!;
+    expect((JSON.parse(settings) as { permissions: { allow: string[] } }).permissions.allow).toEqual(['read_file(C:/repo/.git)']);
+  });
+});
 
 describe('antigravity permission levels', () => {
   it('files-only is the empty set: no flag, no settings', () => {
@@ -39,6 +83,7 @@ describe('antigravity permission levels', () => {
     expect(prompt).toContain('do not run git commit or git push');
     expect(prompt).toContain('do not run commands to look up environment variables or to submit a report');
     expect(prompt).toContain('finish with a plain final text summary');
+    expect(prompt).toContain('do not open .git');
     expect(prompt).not.toContain('onni task report');
     expect(prompt).not.toContain('ONNI_BIN');
     expect(prompt).not.toContain('Get-ChildItem env:ONNI');
@@ -148,6 +193,16 @@ describe('effectiveAntigravityLevel — unattended bypass opt-in', () => {
       expect(effectiveAntigravityLevel('bypass', true)).toEqual({ level: 'bypass' });
       process.env.ONNI_ANTIGRAVITY_UNATTENDED_BYPASS = 'true';
       expect(effectiveAntigravityLevel('bypass', true).level).toBe('allow-rules');
+    });
+  });
+
+  it('the Settings box opts an unattended run in, and the flag overrides it either way', () => {
+    withUnattendedBypassFlag(undefined, () => {
+      expect(effectiveAntigravityLevel('bypass', true, true, true)).toEqual({ level: 'bypass' });
+      expect(effectiveAntigravityLevel('allow-rules', true, true, true)).toEqual({ level: 'allow-rules' });
+    });
+    withUnattendedBypassFlag('0', () => {
+      expect(effectiveAntigravityLevel('bypass', true, true, true).level).toBe('allow-rules');
     });
   });
 

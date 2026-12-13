@@ -32,7 +32,7 @@ import { spawnTaskProcess } from './task-process-spawn.ts';
 import { antigravityLaunch, resolveAntigravityExecutable } from './antigravity-bin.ts';
 import { probeAntigravityModels, probeAntigravityVersion } from './antigravity-cli.ts';
 import { AGY_ERROR_EXIT_CODE, isHeadlessPermissionDenial, needsSignIn, parseAgyError, permissionDenialHelp, signInBrokeOffMessage, signInMessage } from './antigravity-errors.ts';
-import { antigravityPermissionArgs, discoverVerifyCommands } from './antigravity-permissions.ts';
+import { antigravityPermissionArgs, discoverVerifyCommands, gitReadPaths } from './antigravity-permissions.ts';
 import { createAntigravityState, foldAntigravityFrame } from './antigravity-ui-mapper.ts';
 import { armInactivityDeadline, inactivityTimeoutMessage } from './inactivity-deadline.ts';
 import { utf8Collector } from './utf8-chunks.ts';
@@ -67,6 +67,7 @@ export interface BuildAntigravityArgsInput {
   permissionLevel: NonNullable<AgentRunSpec['permissionLevel']>;
   bashAllowlist?: readonly string[];
   directories?: readonly string[];
+  readOnlyPaths?: readonly string[];
 }
 
 /**
@@ -81,6 +82,7 @@ export function buildAntigravityArgs(input: BuildAntigravityArgsInput): string[]
     ...antigravityPermissionArgs(input.permissionLevel, {
       ...(input.bashAllowlist ? { bashAllowlist: input.bashAllowlist } : {}),
       ...(input.directories ? { directories: input.directories } : {}),
+      ...(input.readOnlyPaths ? { readOnlyPaths: input.readOnlyPaths } : {}),
     }),
   );
   return args;
@@ -359,6 +361,7 @@ export class AntigravityRunner implements AgentRunner {
       permissionLevel: level,
       bashAllowlist: [...(spec.bashAllowlist ?? []), ...(level === 'allow-rules' ? discoverVerifyCommands(spec.cwd) : [])],
       ...(spec.additionalDirectories ? { directories: spec.additionalDirectories } : {}),
+      readOnlyPaths: gitReadPaths(spec.cwd),
     });
     const promptChars = (args[1] ?? '').length;
     if (promptChars > ANTIGRAVITY_MAX_PROMPT_CHARS) {
@@ -421,6 +424,8 @@ export class AntigravityRunner implements AgentRunner {
       return signInBrokeOffMessage(initSeen);
     };
     let mapped = createAntigravityState({ ...(spec.model ? { model: spec.model } : {}), level });
+    /** What was refused, kept past the result frame (which clears it) for the failure text. */
+    let denied: readonly string[] = [];
 
     const emit = (event: AgentEvent) => {
       if (event.type === 'text') textChunks.push(event.text);
@@ -489,6 +494,7 @@ export class AntigravityRunner implements AgentRunner {
           }
           const folded = foldAntigravityFrame(parsed, mapped);
           mapped = folded.state;
+          if (mapped.denied.length > 0) denied = mapped.denied;
           if (opts.onUiEvent) {
             for (const event of folded.ui) {
               try {
@@ -560,7 +566,7 @@ export class AntigravityRunner implements AgentRunner {
         const message = needsSignIn(saidOutside())
           ? await signInFailure(structured?.text ?? lastLine)
           : isHeadlessPermissionDenial(stderr)
-          ? `antigravity ${permissionDenialHelp(level)}`
+          ? `antigravity ${permissionDenialHelp(level, denied)}`
           : `antigravity exited with code ${exitCode}${exitCode === AGY_ERROR_EXIT_CODE ? ' (the turn ended on an agent or model error)' : ''}${detail}`;
         onEvent?.({ type: 'error', message });
         throw new Error(message);

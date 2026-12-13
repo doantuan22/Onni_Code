@@ -182,6 +182,18 @@ describe('antigravity through the API (dry-run)', () => {
       expect(await level()).toBe('bypass');
     });
 
+    it('extends bypass to unattended runs only when confirmed, and drops it on leaving bypass', async () => {
+      const box = async () => ((await (await call('/workspace/config')).json()) as { agentPermissions: { antigravityUnattendedBypass: boolean } }).agentPermissions.antigravityUnattendedBypass;
+      const put = async (agentPermissions: Record<string, unknown>) => (await call('/workspace/config', { agentPermissions }, 'PUT')).status;
+      expect(await put({ antigravity: 'bypass', confirmBypass: true })).toBe(200);
+      expect(await box()).toBe(false);
+      expect(await put({ antigravityUnattendedBypass: true })).toBe(400);
+      expect(await put({ antigravityUnattendedBypass: true, confirmBypass: true })).toBe(200);
+      expect(await box()).toBe(true);
+      expect(await put({ antigravity: 'files-only' })).toBe(200);
+      expect(await box()).toBe(false);
+    });
+
     it('a preset cannot carry a permission level: the roster schema is closed', async () => {
       const preset = { id: 'p', name: 'x', roster: { manager: { runner: 'claude' }, workers: [{ runner: 'antigravity', permissionLevel: 'bypass' }] } };
       const res = await call('/workspace/config', { managerWorker: { presets: [preset], defaultPresetId: null } }, 'PUT');

@@ -22,7 +22,7 @@ function serve(overrides: Partial<WorkspaceConfigResponse> = {}) {
     limits: { mode: 'capped', maxCostUsd: 10, maxTokens: 10000000, maxWallClockMinutes: 240, maxStepIterations: 30 },
     safety: { waitExpiryMinutes: 30, dispatchMaxDepth: 1, dispatchMaxSubtasks: 12, dispatchUnlimitedSubtasks: false, dispatchRetryLimit: 1 },
     managerWorker: { presets: [], defaultPresetId: null },
-    agentPermissions: { antigravity: 'files-only' },
+    agentPermissions: { antigravity: 'files-only', antigravityUnattendedBypass: false },
     composerDefaults: {
       autonomous: null,
       worktree: null,

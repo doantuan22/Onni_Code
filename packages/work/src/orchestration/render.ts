@@ -10,6 +10,7 @@ import { compactManagerCommands, workerCommandsBlock } from '../dispatch/command
 import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { INVESTIGATE_PROMPT } from '../dispatch/prompts.ts';
 import {
+  ANTIGRAVITY_DENIAL_RULE,
   complexityFor,
   describeWorker,
   expiredAskBlock,
@@ -132,7 +133,7 @@ function compactWorkerBrief(seat: WorkerSeat): string {
     mode: intensityLines('worker', seat.intensity),
   });
   const report = seat.runner === 'antigravity'
-    ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : seat.kind === 'investigate' ? ' of your findings and their evidence' : ''}. Onni builds the manager's report from the run.`
+    ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : seat.kind === 'investigate' ? ' of your findings and their evidence' : ''}. Onni builds the manager's report from the run.\n${ANTIGRAVITY_DENIAL_RULE}`
     : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}`;
   const review = seat.kind === 'review' ? reviewAddendum(seat.runner) : seat.kind === 'investigate' ? INVESTIGATE_PROMPT : '';
   return [renderCard(card), report, review].filter(Boolean).join('\n\n');

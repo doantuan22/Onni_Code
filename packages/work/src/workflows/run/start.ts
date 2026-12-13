@@ -126,6 +126,7 @@ export async function agentPermissionSpec(ctx: StartContext,
     savedLevel,
     isUnattended(run),
     dispatchedChild,
+    config?.agentPermissions.antigravityUnattendedBypass,
   );
   if (downgradedBecause) onEvent({ type: 'note', message: `antigravity: ${downgradedBecause}` });
   if (dispatchedChild && level === 'allow-rules') {

@@ -3,7 +3,11 @@
  *
  * agy cannot ask for approval when stdout is a pipe: a tool that needs a permission is auto-denied,
  * and the denial ends the turn. Three levels decide what the runner passes: none, a `--settings`
- * allowlist, or `--dangerously-skip-permissions`. Anything not allowed stays denied.
+ * allowlist, or `--dangerously-skip-permissions`.
+ *
+ * NOT A FENCE FOR COMMANDS: on agy 1.5.30 (Windows) `run_command` runs at every level, listed or
+ * not, with or without `--settings`; only agy's own sandbox limits it (spike, Appendix D). File
+ * tools are still refused. The command grants below are kept for versions that do enforce them.
  *
  * MEASURED (docs/design/antigravity-spike.md, Appendix C): `command(<line>)` matches the WHOLE
  * command line, not a prefix. `command(git add -A)` ran `git add -A`; `command(git add)` did not;
@@ -11,9 +15,13 @@
  * `node --version > f` (redirect), `… && …`, `… $(…)` and `… \`…\``. So a grant cannot be widened by an
  * argument, a redirect, a chain, a pipe or a substitution — and it cannot be a pattern either:
  * `command(git add *)` matched nothing. Every grant below is therefore one exact line.
+ *
+ * MEASURED (agy 1.5.30, Windows): in a linked worktree on D:, `git status` run by agy failed with
+ * "gitfile does not point to a valid repository" until `read_file` was granted on the worktree's
+ * `.git` and the repository's git directory; reading `.git` unasked also ended the turn.
  */
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { AgentPermissionLevel } from '@onni/contract';
 export { discoverVerifyCommands } from './verify-commands.ts';
 
@@ -40,6 +48,28 @@ export function discoverTaskTestCommands(cwd: string | undefined, task: string):
     if (candidates.size >= TASK_TEST_COMMAND_LIMIT) break;
   }
   return [...candidates].slice(0, TASK_TEST_COMMAND_LIMIT).map((file) => `npm test -- ${file}`);
+}
+
+/**
+ * What git must read to work in `cwd`: its `.git`, and for a linked worktree the repository's git
+ * directory. Only a directory that looks like one is named, because the `.git` file sits in the
+ * agent-writable worktree and must not be able to point a grant anywhere else.
+ */
+export function gitReadPaths(cwd: string | undefined): string[] {
+  if (!cwd) return [];
+  const dotGit = join(cwd, '.git');
+  try {
+    if (statSync(dotGit).isDirectory()) return [dotGit];
+    const target = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, 'utf8'))?.[1];
+    if (!target) return [dotGit];
+    const gitDir = resolve(cwd, target);
+    const commonFile = join(gitDir, 'commondir');
+    const common = existsSync(commonFile) ? resolve(gitDir, readFileSync(commonFile, 'utf8').trim()) : gitDir;
+    const isGitDir = existsSync(join(common, 'HEAD')) && existsSync(join(common, 'objects'));
+    return isGitDir ? [dotGit, common] : [dotGit];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -71,6 +101,8 @@ export interface AntigravitySettingsInput {
   bashAllowlist?: readonly string[];
   /** Extra directories the run must read/write besides the worktree (the handoff file lives in one). */
   directories?: readonly string[];
+  /** Paths the run may read but never write (`gitReadPaths`). */
+  readOnlyPaths?: readonly string[];
 }
 
 /** Forward slashes keep one grant spelling across Windows and POSIX. */
@@ -105,7 +137,10 @@ export function directoryGrants(dirs: readonly string[]): string[] {
 /** The `--settings` JSON for a level, or undefined when the level passes none. */
 export function antigravitySettings(level: AgentPermissionLevel, input: AntigravitySettingsInput = {}): string | undefined {
   if (level === 'bypass') return undefined;
-  const allow = [...directoryGrants(input.directories ?? [])];
+  const allow = [
+    ...directoryGrants(input.directories ?? []),
+    ...(input.readOnlyPaths ?? []).map((path) => `read_file(${grantPath(path)})`),
+  ];
   if (level === 'allow-rules') {
     allow.unshift(...commandGrants([...ANTIGRAVITY_WORKER_COMMANDS, ...(input.bashAllowlist ?? [])]));
   }
@@ -127,7 +162,8 @@ export interface EffectiveLevel {
 
 /**
  * `bypass` is for a task a person is watching. An unattended run (autonomous or dispatched) falls
- * back to `allow-rules` unless the owner opts in through `ONNI_ANTIGRAVITY_UNATTENDED_BYPASS=1`.
+ * back to `allow-rules` unless the owner opts in: the Settings box (`unattendedBypass`), which
+ * `ONNI_ANTIGRAVITY_UNATTENDED_BYPASS` overrides when it is `1` (on) or `0` (off).
  * An unconfigured dispatched child also defaults to allow-rules. A dispatched child treats stored
  * `files-only` as unchosen even if selected; watched and top-level runs keep that setting untouched.
  * Read the flag here so environment changes apply at the next decision.
@@ -136,14 +172,17 @@ export function effectiveAntigravityLevel(
   configured: AgentPermissionLevel | undefined,
   unattended: boolean,
   dispatchedChild = false,
+  unattendedBypass = false,
 ): EffectiveLevel {
   const level = dispatchedChild && configured === 'files-only'
     ? 'allow-rules'
     : configured ?? (dispatchedChild ? 'allow-rules' : 'files-only');
-  if (level === 'bypass' && unattended && process.env.ONNI_ANTIGRAVITY_UNATTENDED_BYPASS !== '1') {
+  const flag = process.env.ONNI_ANTIGRAVITY_UNATTENDED_BYPASS;
+  const optedIn = flag === '1' || (flag !== '0' && unattendedBypass);
+  if (level === 'bypass' && unattended && !optedIn) {
     return {
       level: 'allow-rules',
-      downgradedBecause: 'unattended runs never skip permission checks — using the allow-rules level instead of "Skip all confirmations"',
+      downgradedBecause: 'unattended runs never skip permission checks unless you turn that on in Settings → Agent permissions — using the allow-rules level instead of "Skip all confirmations"',
     };
   }
   return { level };

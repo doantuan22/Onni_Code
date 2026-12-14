@@ -30,7 +30,10 @@ resetting it.
 - Anything that widens exposure or cost (network, other processes) is opt-in behind a `ONNI_*`
   flag that is OFF by default — the safe default is also the zero-config default.
 - Owner-approved default-on exceptions, each with an off switch and brakes in the engine:
-  the worker exchange (`ONNI_EXCHANGE=0`: 3 per order, expiry, no command runs), dispatch (`ONNI_DISPATCH=0`), automations (`ONNI_AUTOMATIONS=0`), the GitHub fork-parent lookup (`ONNI_DRY_RUN=1` skips it), and
+  the worker exchange (`ONNI_EXCHANGE=0`: 3 per order, expiry, no command runs), dispatch (`ONNI_DISPATCH=0`), automations (`ONNI_AUTOMATIONS=0`), the GitHub fork-parent lookup (`ONNI_DRY_RUN=1` skips it),
+  Codex's native context compaction (`ONNI_CODEX_AUTO_COMPACT=0`: only on the provider's
+  model-turn-limit error, at most 3 per session, and the original failure is reported when the
+  app-server cannot compact), and
   Design Mode (`ONNI_DESIGN_MODE=0`, always off on a hosted cockpit). Run limits are the reverse
   case: capped by default, and "Unlimited" is a Settings choice, never an env var.
 - A missing dependency, an absent peer or a read-only home degrades to a smaller cockpit — never

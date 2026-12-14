@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from './agent-runner.js';
+import type { UiEvent } from './ui-events.js';
 import { KILL_GRACE_MS } from './claude-cli-runner.js';
-import { CodexAppServerRunner, userInputAnswers } from './codex-app-server-runner.js';
+import { CodexAppServerRunner, codexAutoCompactionEnabled, userInputAnswers } from './codex-app-server-runner.js';
 import { RunStore } from '../runs/store.ts';
 
 /** Only the escalation tests below swap the child out; every other test in this
@@ -309,6 +310,93 @@ describe('a turn that ended at a context-compaction boundary (#955)', () => {
     // the parent's boundary — the parent ended on its own message, so no reason at all.
     expect(events.filter((e) => e.type === 'turn-end')).toEqual([{ type: 'turn-end' }]);
     expect(events.some((e) => e.type === 'text' && e.text.includes('after the sub-agent compacted'))).toBe(true);
+  }, 15_000);
+});
+
+/**
+ * A provider API-key conversation has a hard model-turn ceiling. Codex answers it with
+ * "run /compact"; onni sends that command over the app-server protocol (`thread/compact/start`)
+ * and continues on the same thread, so the run never fails (and the manager never re-dispatches
+ * the work to a fresh worker) for a limit that has a native remedy.
+ */
+describe('a conversation that reached its model-turn ceiling', () => {
+  const mockBin = fileURLToPath(
+    new URL('./__fixtures__/codex/mock-codex-app-server.mjs', import.meta.url),
+  );
+  const saved = process.env.ONNI_CODEX_AUTO_COMPACT;
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env.ONNI_CODEX_AUTO_COMPACT;
+    else process.env.ONNI_CODEX_AUTO_COMPACT = saved;
+  });
+
+  it('is on by default, and only an exact 0 switches it off', () => {
+    expect(codexAutoCompactionEnabled({})).toBe(true);
+    expect(codexAutoCompactionEnabled({ ONNI_CODEX_AUTO_COMPACT: '1' })).toBe(true);
+    expect(codexAutoCompactionEnabled({ ONNI_CODEX_AUTO_COMPACT: 'false' })).toBe(true);
+    expect(codexAutoCompactionEnabled({ ONNI_CODEX_AUTO_COMPACT: '0' })).toBe(false);
+  });
+
+  async function collect(userPrompt: string, env?: Record<string, string>): Promise<AgentEvent[]> {
+    const runner = new CodexAppServerRunner({ bin: mockBin, timeoutMs: 0 });
+    const events: AgentEvent[] = [];
+    const session = runner.startSession({ userPrompt, cwd: process.cwd(), env }, (event) => events.push(event), {
+      autoEndAfterFirstTurn: true,
+    });
+    await session.result;
+    return events;
+  }
+
+  it('compacts natively and continues on the same thread instead of failing', async () => {
+    delete process.env.ONNI_CODEX_AUTO_COMPACT;
+    const events = await collect('mock:turn-limit finish the refactor');
+
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(events.some((event) => event.type === 'text' && event.text.includes('ONNI:DONE'))).toBe(true);
+    // The repair is processing-layer only: no note, no tool row, nothing the cockpit can paint.
+    expect(events.some((event) => event.type === 'note')).toBe(false);
+    expect(events.some((event) => event.type === 'tool-call' && event.tool === 'contextCompaction')).toBe(false);
+    // The failed turn and the compaction turn carry no boundary: only the continuation ends it.
+    expect(events.filter((event) => event.type === 'turn-end')).toEqual([{ type: 'turn-end' }]);
+  }, 15_000);
+
+  it('paints nothing in the protocol-v2 stream either', async () => {
+    delete process.env.ONNI_CODEX_AUTO_COMPACT;
+    const uiEvents: UiEvent[] = [];
+    const session = new CodexAppServerRunner({ bin: mockBin, timeoutMs: 0 }).startSession(
+      { userPrompt: 'mock:turn-limit finish the refactor', cwd: process.cwd() },
+      () => undefined,
+      { autoEndAfterFirstTurn: true, onUiEvent: (event) => uiEvents.push(event) },
+    );
+    await session.result;
+
+    expect(
+      uiEvents.some(
+        (event) =>
+          (event.type === 'item.started' || event.type === 'item.completed')
+          && event.item.kind === 'tool'
+          && event.item.name === 'contextCompaction',
+      ),
+    ).toBe(false);
+  }, 15_000);
+
+  it('still surfaces the failure when the off switch is set', async () => {
+    process.env.ONNI_CODEX_AUTO_COMPACT = '0';
+    const events = await collect('mock:turn-limit finish the refactor');
+
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'error', message: expect.stringContaining('has reached 100 model turns') }),
+    );
+    expect(events.filter((event) => event.type === 'turn-end')).toEqual([{ type: 'turn-end' }]);
+  }, 15_000);
+
+  it('hands back the original failure when the app-server cannot compact', async () => {
+    delete process.env.ONNI_CODEX_AUTO_COMPACT;
+    const events = await collect('mock:turn-limit finish the refactor', { MOCK_CODEX_COMPACT_ERROR: '1' });
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'error', message: expect.stringContaining('has reached 100 model turns') }),
+    );
+    expect(events.filter((event) => event.type === 'turn-end')).toEqual([{ type: 'turn-end' }]);
   }, 15_000);
 });
 

@@ -33,6 +33,10 @@ const CONTEXT_TOO_LARGE_RES = [
   /\bprompt is too long\b/i, // claude
   /\bcontext_length_exceeded\b/i, // OpenAI-backed codex/opencode
   /\bexceeds the context window\b/i,
+  // Codex's per-conversation model-turn ceiling for an API-key login: it asks the user for
+  // `/compact`, which onni sends natively when the runner cannot (agent-failure-class).
+  /\b(?:this )?conversation has reached \d+ (?:model )?turns\b/i,
+  /当前会话模型已回复\s*\d+\s*轮/,
 ] as const;
 
 const TRANSIENT_RES = [

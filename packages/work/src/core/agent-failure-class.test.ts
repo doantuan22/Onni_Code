@@ -32,6 +32,8 @@ describe('classifyAgentFailure — the agent CLIs\' own words (telemetry fingerp
     // conversation state
     ['Request too large (max 32MB). Accumulated images and attachments in the conversation pushed the request over the limit. Remove older images or compact the conversation.', 'context_too_large'], // 13023969
     ['Prompt is too long', 'context_too_large'],
+    ['invalid_request_error: This conversation has reached 100 model turns. Run /compact to continue with a summarized context, or /new to start a new conversation.', 'context_too_large'],
+    ['step "task" failed: invalid_request_error: 当前会话模型已回复 100 轮，达到上限。Codex 请输入 /compact 压缩上下文后继续，或输入 /new 新开会话', 'context_too_large'],
     ['codex: ENOSPC: no space left on device, write', 'disk_full'], // 9cdcedc3
     ['Your input exceeds the context window of this model. (context_length_exceeded)', 'context_too_large'],
     // everything else

@@ -53,6 +53,43 @@ export interface CodexRunnerOptions {
 /** ~16s: outlasts a previous session's own EOF→TERM→KILL teardown (12s) before forking. */
 const RESUME_LOCK_RETRY_MS: readonly number[] = [250, 500, 1_000, 2_000, 4_000, 4_000, 4_000];
 
+/** Bounded like every automatic recovery: a session that keeps hitting the turn limit hands the
+ *  run back to the engine instead of compacting forever. */
+export const MAX_AUTO_COMPACT_ATTEMPTS = 3;
+
+/**
+ * The provider's model-turn ceiling for an API-key conversation. Codex itself tells the user to
+ * run `/compact`; onni does it for them on the same thread, so the task can carry on instead of
+ * failing and being re-dispatched as a fresh worker. English (Codex) and the relay's Chinese
+ * wording are both matched — the rest of the sentence differs per provider.
+ */
+const CODEX_TURN_LIMIT_RES = [
+  /\b(?:this )?conversation has reached \d+ (?:model )?turns\b/i,
+  /当前会话模型已回复\s*\d+\s*轮/,
+] as const;
+
+export function isCodexTurnLimitError(message: string | undefined): boolean {
+  return message !== undefined && CODEX_TURN_LIMIT_RES.some((re) => re.test(message));
+}
+
+/**
+ * Native Codex compaction is ON by default, unlike the engine's post-failure fresh-session
+ * retry. It runs only after the provider has already refused the next turn — the alternative
+ * is a failed run (and often a re-dispatched worker that costs more) — and it is bounded to
+ * `MAX_AUTO_COMPACT_ATTEMPTS` per session. Only the exact value `0` turns it off.
+ */
+export function codexAutoCompactionEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.ONNI_CODEX_AUTO_COMPACT !== '0';
+}
+
+/** The turn Codex gets after compacting: the same instruction the engine's #955 continuation
+ *  sends, kept backend-local because the compaction happens below the run engine's turn boundary. */
+const AUTO_COMPACT_CONTINUE_PROMPT =
+  'Your context was automatically compacted because the conversation hit its model-turn limit, '
+  + 'which is now cleared. Re-read your handoff file and notes for where you got to, then carry '
+  + 'on with the task — end the turn with ONNI:DONE, ONNI:ASK or ONNI:MONITORING when you '
+  + 'genuinely need to stop.';
+
 /**
  * `AgentRunner` over `codex app-server` — the same JSONL transport the VS Code
  * extension and desktop app use (JSON-RPC 2.0, newline-delimited, over
@@ -152,6 +189,13 @@ class CodexSession implements AgentSession {
    * whether the model stopped to hand over or the session merely paused to tidy itself up.
    */
   private compactionEndedTurn = false;
+  /** We are between a failed model-turn-limit turn and the continuation turn after a native
+   *  `thread/compact/start`. The failed turn and the compaction turn deliberately emit NO
+   *  `turn-end`: the engine must see one continuous turn, not a stop it would park or fail. */
+  private autoCompacting = false;
+  private autoCompactAttempts = 0;
+  private autoCompactTurnId: string | undefined;
+  private autoCompactOriginalError: string | undefined;
   private ready!: Promise<void>;
   private autoEndTimer: NodeJS.Timeout | undefined;
   private eofTermTimer: NodeJS.Timeout | undefined;
@@ -233,7 +277,7 @@ class CodexSession implements AgentSession {
             // plan/reasoning state and resetting the current turn id. Child ITEM events still
             // flow, so nested sub-agent activity keeps rendering.
             if (this.isForeignTurnLifecycle(msg)) continue;
-            this.emitUi((state) => mapCodexNotification(msg, state));
+            if (!this.hideAutoCompactUi(msg)) this.emitUi((state) => mapCodexNotification(msg, state));
             this.dispatch(msg);
           }
           // stdout is closed, so no JSON-RPC response can ever arrive again. Without this, a
@@ -605,6 +649,11 @@ class CodexSession implements AgentSession {
       case 'item/started': {
         const item = (params.item as Record<string, unknown>) ?? {};
         const type = stringField(item, 'type');
+        if (type === 'contextCompaction' && !this.isForeignThreadTurn(params)) {
+          this.noteAutoCompactTurn(params);
+          // The repair is background maintenance: it must not add a row to the transcript.
+          if (this.autoCompacting) break;
+        }
         // Only tool-like items become tool events; message/reasoning stream as text.
         if (type && !NON_TOOL_ITEMS.has(type)) {
           const id = stringField(item, 'id') ?? `item-${this.rpc.allocateId()}`;
@@ -625,6 +674,9 @@ class CodexSession implements AgentSession {
         const ownThread = !this.isForeignThreadTurn(params);
         if (ownThread && type === 'contextCompaction') {
           this.compactionEndedTurn = true;
+          this.noteAutoCompactTurn(params);
+          // Same silence as item/started: no tool result, no v2 item.
+          if (this.autoCompacting) break;
         } else if (ownThread && type === 'agentMessage') {
           // The model spoke AFTER compacting — that is a real handoff, not maintenance.
           this.compactionEndedTurn = false;
@@ -651,6 +703,11 @@ class CodexSession implements AgentSession {
         }
         break;
       }
+      case 'thread/compacted': {
+        // Deprecated upstream in favour of the item, but it names the compaction turn directly.
+        if (!this.isForeignThreadTurn(params)) this.noteAutoCompactTurn(params);
+        break;
+      }
       case 'turn/completed':
       case 'turn/failed': {
         if (this.isForeignThreadTurn(params)) break; // don't end the parent turn on a child turn (#600)
@@ -659,6 +716,16 @@ class CodexSession implements AgentSession {
         // An interrupted/failed item never sees item/completed — surface its
         // partial prose before the turn boundary (run.ts reads markers there).
         this.textCoalescer.flush();
+        // The compaction turn WE asked for. Its turn-end belongs to the same logical turn as the
+        // model-turn-limit failure it repairs, so neither boundary reaches the run engine.
+        if (this.autoCompacting && this.autoCompactTurnId !== undefined && turnIdOf(params) === this.autoCompactTurnId) {
+          this.compactionEndedTurn = false;
+          const turn = (params.turn as Record<string, unknown>) ?? {};
+          const turnError = codexTurnError(method, params);
+          if (turnError !== undefined || turn.status === 'interrupted') this.failAutoCompact();
+          else this.continueAfterAutoCompact();
+          break;
+        }
         // A turn that ended on nothing but a context compaction (#955). Only a CLEAN
         // boundary carries it: a failed turn already emits an authoritative error, and
         // stacking a "keep going" reason on top of it would be two verdicts for one turn.
@@ -666,20 +733,97 @@ class CodexSession implements AgentSession {
         const compacted = turnError === undefined && this.compactionEndedTurn;
         this.compactionEndedTurn = false;
         if (turnError !== undefined && !this.terminatedByOnni) {
+          // A provider's model-turn ceiling is recoverable in place: Codex itself asks for
+          // `/compact`, and `thread/compact/start` IS that command over the app-server protocol.
+          if (this.tryAutoCompact(turnError)) break;
           this.emit({ type: 'error', message: explainCodexModelError(turnError, this.spec.model) });
         }
         // The bare event when there is nothing extra to say, so every existing consumer
         // and every golden recording sees the exact frame it saw before (§7 additive).
         this.emit(compacted ? { type: 'turn-end', reason: 'context-compaction' } : { type: 'turn-end' });
-        if (this.opts.autoEndAfterFirstTurn && this.stdinOpen && !this.autoEndTimer) {
-          this.autoEndTimer = setTimeout(() => this.end(), AUTO_END_DELAY_MS);
-          this.autoEndTimer.unref?.();
-        }
+        this.armAutoEnd();
         break;
       }
       default:
         break;
     }
+  }
+
+  /** Suppress the protocol-v2 half of the auto-compaction's `contextCompaction` item. The v1
+   *  half is suppressed in `handleNotification`; both must agree or the cockpit still paints it. */
+  private hideAutoCompactUi(msg: CodexAppServerMessage): boolean {
+    if (!this.autoCompacting) return false;
+    if (msg.method !== 'item/started' && msg.method !== 'item/completed') return false;
+    const params = msg.params ?? {};
+    if (this.isForeignThreadTurn(params)) return false;
+    const item = (params.item as Record<string, unknown>) ?? {};
+    return item.type === 'contextCompaction';
+  }
+
+  /** A one-shot `run()` closes after its first turn boundary, however that boundary was produced. */
+  private armAutoEnd(): void {
+    if (!this.opts.autoEndAfterFirstTurn || !this.stdinOpen || this.autoEndTimer) return;
+    this.autoEndTimer = setTimeout(() => this.end(), AUTO_END_DELAY_MS);
+    this.autoEndTimer.unref?.();
+  }
+
+  /** The compaction turn is identified by its `contextCompaction` item (or the deprecated
+   *  `thread/compacted` notification), never by whichever `turn/started` arrives first: Codex can
+   *  resume an unrelated goal turn in the same window. */
+  private noteAutoCompactTurn(params: Record<string, unknown>): void {
+    if (!this.autoCompacting) return;
+    this.autoCompactTurnId ??= stringField(params, 'turnId');
+  }
+
+  /**
+   * Run Codex's own `/compact` over the app-server protocol and keep the logical turn alive:
+   * the failed turn and the compaction turn emit no boundary, and the continuation turn below
+   * carries the single `turn-end` the run engine sees. False when this is not a limit error we
+   * can recover from, so the caller can surface the ordinary failure.
+   */
+  private tryAutoCompact(turnError: string): boolean {
+    if (!isCodexTurnLimitError(turnError)) return false;
+    if (!codexAutoCompactionEnabled()) return false;
+    if (!this.threadId || !this.stdinOpen || this.terminatedByOnni) return false;
+    if (this.autoCompacting || this.autoCompactAttempts >= MAX_AUTO_COMPACT_ATTEMPTS) return false;
+    this.autoCompactAttempts += 1;
+    this.autoCompacting = true;
+    this.autoCompactTurnId = undefined;
+    this.autoCompactOriginalError = turnError;
+    void this.rpc.request('thread/compact/start', { threadId: this.threadId }).catch(() => {
+      if (this.terminatedByOnni || this.timedOut) return;
+      this.failAutoCompact();
+    });
+    return true;
+  }
+
+  private continueAfterAutoCompact(): void {
+    this.autoCompacting = false;
+    this.autoCompactTurnId = undefined;
+    if (!this.stdinOpen || this.terminatedByOnni || this.timedOut || !this.threadId) return;
+    this.autoCompactOriginalError = undefined;
+    void this.startOrSteerTurn(AUTO_COMPACT_CONTINUE_PROMPT).catch((err: unknown) => {
+      if (this.terminatedByOnni || this.timedOut) return;
+      this.emit({
+        type: 'error',
+        message: `codex: could not continue after compacting the context: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      this.emit({ type: 'turn-end' });
+      this.armAutoEnd();
+    });
+  }
+
+  /** Hand the run back the failure it would have had without the compaction attempt. */
+  private failAutoCompact(): void {
+    if (!this.autoCompacting) return;
+    const original = this.autoCompactOriginalError ?? 'codex turn failed';
+    this.autoCompacting = false;
+    this.autoCompactTurnId = undefined;
+    this.autoCompactOriginalError = undefined;
+    if (this.terminatedByOnni || this.timedOut) return;
+    this.emit({ type: 'error', message: explainCodexModelError(original, this.spec.model) });
+    this.emit({ type: 'turn-end' });
+    this.armAutoEnd();
   }
 
   private privateMcpConfig(): Record<string, unknown> | undefined {

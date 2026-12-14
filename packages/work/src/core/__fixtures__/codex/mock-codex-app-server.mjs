@@ -45,6 +45,7 @@ const rl = createInterface({ input: process.stdin });
 const COMPACTION_SCENARIOS = ['hold', 'repeat', 'reject', 'done', 'monitor-ref', 'monitor', 'badask'];
 let scenario = '';
 let turnSeq = 0;
+let compactionSeq = 0;
 
 /** The prose (if any) this scenario emits BEFORE the compaction item. */
 function compactionPrelude(kind) {
@@ -142,6 +143,21 @@ rl.on('line', (line) => {
     } else {
       emit({ id: msg.id, result: { thread: { id: msg.params?.threadId } } });
     }
+  } else if (msg.method === 'thread/compact/start') {
+    if (process.env.MOCK_CODEX_COMPACT_ERROR === '1') {
+      emit({ id: msg.id, error: { code: -32601, message: 'method not found: thread/compact/start' } });
+      return;
+    }
+    // #955's native `/compact`: accepted immediately, then a compaction TURN carries the
+    // `contextCompaction` item the runner uses to identify it (and its turn id).
+    emit({ id: msg.id, result: {} });
+    compactionSeq += 1;
+    const turnId = `turn_compact_${compactionSeq}`;
+    emit({ method: 'turn/started', params: { threadId: 'th_mock_1', turn: { id: turnId, status: 'inProgress', items: [] } } });
+    const itemId = `item_cc_auto_${compactionSeq}`;
+    emit({ method: 'item/started', params: { threadId: 'th_mock_1', turnId, item: { type: 'contextCompaction', id: itemId, status: 'inProgress' } } });
+    emit({ method: 'item/completed', params: { threadId: 'th_mock_1', turnId, item: { type: 'contextCompaction', id: itemId, status: 'completed' } } });
+    emit({ method: 'turn/completed', params: { threadId: 'th_mock_1', turn: { id: turnId, status: 'completed' } } });
   } else if (msg.method === 'turn/steer') {
     // A follow-up delivered INTO a live turn. `mock:steer-reject` refuses it after stdin
     // already accepted the message — the second half of #955's silent-zombie shape.
@@ -159,6 +175,7 @@ rl.on('line', (line) => {
     if (turnSeq === 1) {
       if (turnText.includes('mock:steer-reject')) scenario = 'steer-reject';
       else if (turnText.includes('mock:steer-silent')) scenario = 'steer-silent';
+      else if (turnText.includes('mock:turn-limit')) scenario = 'turn-limit';
       else if (turnText.includes('mock:compaction')) {
         scenario = COMPACTION_SCENARIOS.find((kind) => turnText.includes(`mock:compaction-${kind}`)) ?? 'once';
       }
@@ -179,6 +196,25 @@ rl.on('line', (line) => {
       emit({ method: 'item/started', params: { threadId: 'th_mock_1', turnId, item: { type: 'agentMessage', id: 'item_sr', text: '' } } });
       emit({ method: 'item/agentMessage/delta', params: { threadId: 'th_mock_1', turnId, itemId: 'item_sr', delta: 'Working on it.' } });
       emit({ method: 'item/completed', params: { threadId: 'th_mock_1', turnId, item: { type: 'agentMessage', id: 'item_sr', text: 'Working on it.' } } });
+      return;
+    }
+    if (scenario === 'turn-limit') {
+      // Turn 1 is the API-key conversation ceiling; after `thread/compact/start` the
+      // continuation turn works normally and ends on ONNI:DONE.
+      if (turnSeq === 1) {
+        emit({ method: 'turn/completed', params: {
+          threadId: 'th_mock_1',
+          turn: {
+            id: turnId,
+            status: 'failed',
+            error: {
+              message: 'invalid_request_error: This conversation has reached 100 model turns. Run /compact to continue with a summarized context, or /new to start a new conversation.',
+            },
+          },
+        } });
+      } else {
+        emitRecoveredTurn(turnId);
+      }
       return;
     }
     if (scenario) {

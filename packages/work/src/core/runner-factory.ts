@@ -5,6 +5,7 @@ import { ClaudeCliRunner } from './claude-cli-runner.ts';
 import { CodexAppServerRunner } from './codex-app-server-runner.ts';
 import { CopilotAcpRunner } from './copilot-acp-runner.ts';
 import { ClineAcpRunner } from './cline-acp-runner.ts';
+import { CommandCodeAcpRunner } from './commandcode-acp-runner.ts';
 import { OpencodeAcpRunner } from './opencode-acp-runner.ts';
 import { CursorAgentRunner } from './cursor-agent-runner.ts';
 import { diskFloorRefusal } from '../disk-space.ts';
@@ -33,6 +34,8 @@ function createBareRunner(backend: AgentBackend | RunnerId | undefined): AgentRu
       return new ClineAcpRunner();
     case 'antigravity':
       return new AntigravityRunner();
+    case 'commandcode':
+      return new CommandCodeAcpRunner();
     case 'claude':
     case 'claude-cli':
     default:

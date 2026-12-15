@@ -56,6 +56,10 @@ export const PROFILE_ENV_VAR: Record<ProviderId, string | null> = {
   // authenticated (spike step 0, e), so the login does not live under its config dir and no
   // documented variable moves it. `null`, like OpenCode, rather than bill the wrong account.
   antigravity: null,
+  // Command Code stores its login in `~/.commandcode/auth.json` and documents no variable that
+  // relocates the whole home (its CLI's own env vars are API key, local-only and test hooks), so
+  // a config-dir profile would swap settings while still billing the default login. `null`.
+  commandcode: null,
 };
 
 /** Providers that can carry more than one account — what the UI offers "Add account" for. */
@@ -113,4 +117,6 @@ const PROFILE_DIR_MARKERS: Record<ProviderId, readonly string[]> = {
   cline: [],
   // And antigravity (`PROFILE_ENV_VAR.antigravity === null`).
   antigravity: [],
+  // And commandcode (`PROFILE_ENV_VAR.commandcode === null`).
+  commandcode: [],
 };

@@ -12,7 +12,8 @@
  *  - `cursor`   — Cursor Agent CLI, headless print mode (`stream-json`);
  *  - `copilot`  — GitHub Copilot CLI, ACP over `copilot --acp` on stdio;
  *  - `cline`    — Cline CLI, ACP over `cline --acp` on stdio, models as `provider/model`;
- *  - `antigravity` — Google Antigravity CLI (`agy -p`), headless print mode, stream-json over a pipe.
+ *  - `antigravity` — Google Antigravity CLI (`agy -p`), headless print mode, stream-json over a pipe;
+ *  - `commandcode` — Command Code CLI (`command-code acp`), ACP over stdio.
  */
 
 import type { AgentPermissionLevel, UsageWindowsObservation } from '@onni/contract';
@@ -25,7 +26,7 @@ import type { PrivateMcpServer } from './private-mcp.ts';
  * the CLI-handoff registry) rather than repeating
  * the literals, so adding runner #7 is a one-line change here and typecheck finds the rest.
  */
-export const RUNNER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'] as const;
+export const RUNNER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity', 'commandcode'] as const;
 
 /** The user-selectable runners (what config/GUI expose). */
 export type RunnerId = (typeof RUNNER_IDS)[number];

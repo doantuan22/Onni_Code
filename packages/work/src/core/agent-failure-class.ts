@@ -82,7 +82,7 @@ export function transientRetryDelayMs(attempt: number, error: string | undefined
 }
 
 const BACKEND_NAMES: Record<string, string> = {
-  claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', cursor: 'Cursor', copilot: 'Copilot', cline: 'Cline', antigravity: 'Antigravity',
+  claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', cursor: 'Cursor', copilot: 'Copilot', cline: 'Cline', antigravity: 'Antigravity', commandcode: 'Command Code',
 };
 
 /**

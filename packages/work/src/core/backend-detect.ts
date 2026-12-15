@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { resolveCursorAgentBin } from './cursor-agent-runner.ts';
 import { isForeignCursorAgent } from './cursor-bin.ts';
 import { resolveAntigravityBin } from './antigravity-bin.ts';
+import { resolveCommandCodeBin } from './commandcode-bin.ts';
 import { cliVersionFrom } from './provider-auth.ts';
 import { resolveClaudeBin } from './claude-bin.ts';
 import { ghEnv } from './gh-env.ts';
@@ -14,7 +15,7 @@ const exec = (bin: string, args: readonly string[], opts: { timeout: number; env
   execAsync(...spawnableCommand(bin, args), { ...opts, windowsHide: true });
 
 export interface BackendCheck {
-  name: 'claude' | 'codex' | 'opencode' | 'cursor' | 'copilot' | 'cline' | 'antigravity' | 'gh' | 'git';
+  name: 'claude' | 'codex' | 'opencode' | 'cursor' | 'copilot' | 'cline' | 'antigravity' | 'commandcode' | 'gh' | 'git';
   available: boolean;
   version?: string;
   hint?: string;
@@ -36,6 +37,7 @@ export async function detectEnvironment(): Promise<BackendCheck[]> {
     probeCopilot(),
     probeCline(),
     probeAntigravity(),
+    probeCommandCode(),
     probeGh(),
     probeGit(),
   ]);
@@ -222,6 +224,30 @@ async function probeAntigravity(): Promise<BackendCheck> {
       name: 'antigravity',
       available: false,
       hint: 'optional: install the Antigravity CLI (`agy`) and sign in to use the antigravity runner',
+    };
+  }
+}
+
+async function probeCommandCode(): Promise<BackendCheck> {
+  // Dry-run stands the runner up on the shared mock, so report it present.
+  if (process.env.ONNI_DRY_RUN === '1') {
+    return { name: 'commandcode', available: true, version: 'mock (ONNI_DRY_RUN=1)' };
+  }
+  const bin = resolveCommandCodeBin();
+  try {
+    // `--no-auto-update` keeps the probe on the installed binary instead of downloading a new one.
+    const { stdout } = await exec(bin, ['--version', '--no-auto-update'], { timeout: 10_000 });
+    return {
+      name: 'commandcode',
+      available: true,
+      version: stdout.trim().split(/\r?\n/)[0]?.trim() ?? '',
+      hint: 'if not authenticated, run `command-code login` (or set COMMAND_CODE_API_KEY)',
+    };
+  } catch {
+    return {
+      name: 'commandcode',
+      available: false,
+      hint: 'optional: install Command Code (`npm i -g command-code`) and run `command-code login` to use the commandcode runner',
     };
   }
 }

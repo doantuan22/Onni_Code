@@ -42,6 +42,8 @@ export interface AgentHomePaths {
   cline: string;
   /** `~/.gemini` — Antigravity's state; its login is not here (see `PROFILE_ENV_VAR.antigravity`) */
   antigravity: string;
+  /** `~/.commandcode` — Command Code's settings, memory and login (verified on CLI 1.96.2) */
+  commandcode: string;
 }
 
 export interface ConfigFileDef {
@@ -91,6 +93,7 @@ const COPILOT_MCP_DOCS = 'https://docs.github.com/en/copilot/how-tos/copilot-cli
 const PRIVATE_MCP_DOCS = 'https://github.com/doantuan22/Onni_Work/blob/main/.ai/specs/2026-10-07-private-project-mcp.md';
 const COPILOT_INSTRUCTIONS_DOCS =
   'https://docs.github.com/en/copilot/customizing-copilot/adding-repository-custom-instructions-for-github-copilot';
+const COMMANDCODE_DOCS = 'https://commandcode.ai/docs';
 
 /**
  * The table. Order is presentation order: per runner, then user → project →
@@ -440,6 +443,63 @@ export const CONFIG_FILES: ConfigFileDef[] = [
     docsUrl: CURSOR_CLI_CONFIG_DOCS,
   },
 
+  // ---- Command Code ----
+  // Paths verified against command-code 1.96.2 on 2026-12-15: configLayerPaths() reads the user
+  // settings from ~/.commandcode/settings.json, then the project's .commandcode/settings.json
+  // (shared, tracked) and .commandcode/settings.local.json (personal, gitignored); memory lives
+  // in ~/.commandcode/AGENTS.md and project AGENTS.md (see the shared entry below).
+  {
+    id: 'commandcode.user.settings',
+    runners: ['commandcode'],
+    kind: 'settings',
+    scope: 'user',
+    resolve: (_repo, home) => join(home.commandcode, 'settings.json'),
+    label: '~/.commandcode/settings.json',
+    format: 'json',
+    tracked: 'outside-repo',
+    precedence:
+      'Lowest priority. The project .commandcode/settings.json and .commandcode/settings.local.json override it layer by layer.',
+    docsUrl: COMMANDCODE_DOCS,
+  },
+  {
+    id: 'commandcode.project.settings',
+    runners: ['commandcode'],
+    kind: 'settings',
+    scope: 'project',
+    resolve: (repo) => join(repo, '.commandcode', 'settings.json'),
+    label: '.commandcode/settings.json',
+    format: 'json',
+    tracked: 'tracked',
+    precedence:
+      'Shared, checked in. Overrides the user settings; .commandcode/settings.local.json overrides this.',
+    docsUrl: COMMANDCODE_DOCS,
+  },
+  {
+    id: 'commandcode.local.settings',
+    runners: ['commandcode'],
+    kind: 'settings',
+    scope: 'local',
+    resolve: (repo) => join(repo, '.commandcode', 'settings.local.json'),
+    label: '.commandcode/settings.local.json',
+    format: 'json',
+    tracked: 'gitignored',
+    precedence: 'Highest priority. Personal and gitignored, so a run only sees it if the file is in the worktree.',
+    docsUrl: COMMANDCODE_DOCS,
+  },
+  {
+    id: 'commandcode.user.memory',
+    runners: ['commandcode'],
+    kind: 'memory',
+    scope: 'user',
+    resolve: (_repo, home) => join(home.commandcode, 'AGENTS.md'),
+    label: '~/.commandcode/AGENTS.md',
+    format: 'markdown',
+    tracked: 'outside-repo',
+    precedence:
+      'Loaded first for every project. Project and subdirectory AGENTS.md blocks are concatenated after it, each headed by its source path.',
+    docsUrl: COMMANDCODE_DOCS,
+  },
+
   // ---- Shared: onni's private, per-project MCP servers (spec 2026-10-07-private-project-mcp) ----
   {
     id: 'onni.private.mcp',
@@ -457,10 +517,10 @@ export const CONFIG_FILES: ConfigFileDef[] = [
     docsUrl: PRIVATE_MCP_DOCS,
   },
 
-  // ---- Shared: <repo>/AGENTS.md is read by Codex, OpenCode AND Copilot ----
+  // ---- Shared: <repo>/AGENTS.md is read by Codex, OpenCode, Copilot AND Command Code ----
   {
     id: 'project.agents',
-    runners: ['codex', 'opencode', 'copilot'],
+    runners: ['codex', 'opencode', 'copilot', 'commandcode'],
     kind: 'memory',
     scope: 'project',
     resolve: (repo) => join(repo, 'AGENTS.md'),
@@ -468,7 +528,7 @@ export const CONFIG_FILES: ConfigFileDef[] = [
     format: 'markdown',
     tracked: 'tracked',
     precedence:
-      'Read by Codex, OpenCode and Copilot CLI (Claude ignores it). Codex concatenates it root-down; OpenCode uses the first match and prefers it over CLAUDE.md; Copilot reads it alongside .github/copilot-instructions.md unless --no-custom-instructions is set. Runs read the committed copy.',
+      'Read by Codex, OpenCode, Copilot CLI and Command Code (Claude ignores it). Codex concatenates it root-down; OpenCode uses the first match and prefers it over CLAUDE.md; Copilot reads it alongside .github/copilot-instructions.md unless --no-custom-instructions is set; Command Code checks AGENTS.md then .commandcode/AGENTS.md and uses the first match. Runs read the committed copy.',
     docsUrl: OPENCODE_RULES_DOCS,
   },
 ];

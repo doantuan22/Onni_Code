@@ -1,0 +1,229 @@
+[
+  {
+    "type": "session.started",
+    "sessionId": "7a1f6c4e-0000-4000-8000-000000000002",
+    "backend": "commandcode",
+    "model": "deepseek/deepseek-v4.1-flash",
+    "cwd": "/work/repo"
+  },
+  {
+    "type": "turn.started",
+    "turnId": "turn_1"
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "reasoning",
+      "id": "turn_1_reasoning_1",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": "The"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " user wants me to read a"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " missing file and then"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " reply DONE. Let me"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " call"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " read_file on"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " it"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": "."
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "reasoning",
+      "id": "turn_1_reasoning_1",
+      "text": "The user wants me to read a missing file and then reply DONE. Let me call read_file on it."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_2",
+      "role": "assistant",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": "I"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": "'ll try"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": " reading that"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": " file."
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_2",
+      "role": "assistant",
+      "text": "I'll try reading that file."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "tool",
+      "id": "call_req_azp108_01M9WREQTJPMYH2V32EPB65ZYC_0",
+      "name": "read",
+      "toolKind": "read",
+      "title": "Read: /work/repo/missing-does-not-exist.txt",
+      "status": "pending",
+      "input": {
+        "file_path": "/work/repo/missing-does-not-exist.txt"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/missing-does-not-exist.txt"
+        }
+      ]
+    }
+  },
+  {
+    "type": "item.updated",
+    "item": {
+      "kind": "tool",
+      "id": "call_req_azp108_01M9WREQTJPMYH2V32EPB65ZYC_0",
+      "name": "read",
+      "toolKind": "read",
+      "title": "Read: /work/repo/missing-does-not-exist.txt",
+      "status": "running",
+      "input": {
+        "file_path": "/work/repo/missing-does-not-exist.txt"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/missing-does-not-exist.txt"
+        }
+      ]
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "tool",
+      "id": "call_req_azp108_01M9WREQTJPMYH2V32EPB65ZYC_0",
+      "name": "read",
+      "toolKind": "read",
+      "title": "Read: /work/repo/missing-does-not-exist.txt",
+      "status": "failed",
+      "input": {
+        "file_path": "/work/repo/missing-does-not-exist.txt"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/missing-does-not-exist.txt"
+        }
+      ],
+      "error": "File not found or not readable: /work/repo/missing-does-not-exist.txt"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_3",
+      "role": "assistant",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_3",
+    "field": "text",
+    "delta": "D"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_3",
+    "field": "text",
+    "delta": "ONE"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_3",
+      "role": "assistant",
+      "text": "DONE"
+    }
+  },
+  {
+    "type": "usage.updated",
+    "usage": {
+      "input": 37212,
+      "output": 102,
+      "total": 37314,
+      "cacheRead": 24832,
+      "cacheWrite": 0
+    }
+  },
+  {
+    "type": "turn.completed",
+    "turnId": "turn_1",
+    "stopReason": "end_turn",
+    "usage": {
+      "input": 37212,
+      "output": 102,
+      "total": 37314,
+      "cacheRead": 24832,
+      "cacheWrite": 0
+    }
+  }
+]

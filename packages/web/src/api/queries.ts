@@ -479,7 +479,8 @@ export function useRunnerModelCatalogs(
   const copilot = useRunnerModels('copilot', enabled)
   const cline = useRunnerModels('cline', enabled)
   const antigravity = useRunnerModels('antigravity', enabled)
-  return { claude, codex, opencode, cursor, copilot, cline, antigravity }
+  const commandcode = useRunnerModels('commandcode', enabled)
+  return { claude, codex, opencode, cursor, copilot, cline, antigravity, commandcode }
 }
 
 export function useProviderStatus() {

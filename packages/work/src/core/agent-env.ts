@@ -237,6 +237,9 @@ export const BACKEND_ALLOW_PREFIXES: Record<AgentBackend, readonly string[]> = {
   // empty HOME still worked, spike step 0), so it needs no secret from the environment. Its own
   // family is forwarded in case a data-dir override is set; nothing else widens.
   antigravity: ['ANTIGRAVITY_', 'AGY_'],
+  // Command Code keeps its login under `~/.commandcode` (reachable through HOME/USERPROFILE) and
+  // accepts `COMMAND_CODE_API_KEY` as its documented CI credential; only that family is forwarded.
+  commandcode: ['COMMAND_CODE_'],
 };
 
 /** `gh` handoff (draft PRs) works in every backend — the one credential the

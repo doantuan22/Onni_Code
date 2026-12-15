@@ -103,6 +103,7 @@ export const agentAccountSelectionSchema = z.object({
   copilot: z.string().optional(),
   cline: z.string().optional(),
   antigravity: z.string().optional(),
+  commandcode: z.string().optional(),
 });
 export type AgentAccountSelection = z.infer<typeof agentAccountSelectionSchema>;
 

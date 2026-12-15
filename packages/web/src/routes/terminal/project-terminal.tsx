@@ -52,6 +52,7 @@ const AGENTS: readonly { id: Runner; label: string }[] = [
   { id: 'copilot', label: 'GitHub Copilot CLI' },
   { id: 'cline', label: 'Cline CLI' },
   { id: 'antigravity', label: 'Antigravity CLI' },
+  { id: 'commandcode', label: 'Command Code' },
 ]
 
 /** The pane's transport. Built once per session id: `TerminalPane` requires a stable `io`. */

@@ -149,6 +149,7 @@ const AGENT_CLIS: Array<{ runner: RunnerId; label: string; icon: string; bin: st
   { runner: 'copilot', label: 'Copilot CLI', icon: 'copilot', bin: 'copilot', envBin: () => process.env.ONNI_COPILOT_BIN },
   { runner: 'cline', label: 'Cline CLI', icon: 'cline', bin: 'cline', envBin: () => process.env.ONNI_CLINE_BIN },
   { runner: 'antigravity', label: 'Antigravity CLI', icon: 'antigravity', bin: 'agy', envBin: () => process.env.ONNI_ANTIGRAVITY_BIN },
+  { runner: 'commandcode', label: 'Command Code', icon: 'commandcode', bin: 'command-code', envBin: () => process.env.ONNI_COMMANDCODE_BIN },
 ];
 
 /**

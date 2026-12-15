@@ -81,6 +81,8 @@ const connectedResults: Record<string, ProviderCommandResult> = {
   },
   // `agy models` lists the account's models (id, a tab, a label): a list is a usable login.
   antigravity: { stdout: 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n', stderr: '', exitCode: 0 },
+  // Command Code answers `status --json` with its own authenticated flag (exit 0 either way).
+  commandcode: { stdout: '{"authenticated":true,"version":"1.96.2"}', stderr: '', exitCode: 0 },
 };
 
 const originalEnv = {
@@ -126,6 +128,7 @@ function resultFor(executable: string): ProviderCommandResult {
   if (executable.includes('copilot')) return connectedResults.copilot!;
   if (executable.includes('cline')) return connectedResults.cline!;
   if (executable === 'agy') return connectedResults.antigravity!;
+  if (executable === 'command-code' || executable.includes('commandcode')) return connectedResults.commandcode!;
   throw new Error(`unexpected executable: ${executable}`);
 }
 
@@ -907,6 +910,7 @@ describe('provider auth parsers', () => {
       { executable: 'copilot', args: ['--acp', '--no-auto-update'], timeoutMs: 10_000 },
       { executable: 'cline', args: ['--acp'], timeoutMs: 10_000 },
       { executable: 'agy', args: ['models'], timeoutMs: 10_000 },
+      { executable: 'command-code', args: ['status', '--json', '--no-auto-update'], timeoutMs: 10_000 },
     ]);
     release();
     await expect(pending).resolves.toBeDefined();
@@ -1436,6 +1440,7 @@ describe('provider auth parsers', () => {
         { provider: 'copilot', status: 'connected' },
         { provider: 'cline', status: 'connected' },
         { provider: 'antigravity', status: 'connected' },
+        { provider: 'commandcode', status: 'connected' },
       ],
     });
     expect(runCommand).not.toHaveBeenCalled();
@@ -1538,6 +1543,7 @@ describe('provider auth parsers', () => {
         { provider: 'copilot', status: 'connected' },
         { provider: 'cline', status: 'connected' },
         { provider: 'antigravity', status: 'connected' },
+        { provider: 'commandcode', status: 'connected' },
       ],
     });
     expect(runCommand).not.toHaveBeenCalled();

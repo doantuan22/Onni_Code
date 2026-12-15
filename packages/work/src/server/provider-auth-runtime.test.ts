@@ -42,10 +42,13 @@ const CONNECTED_OUTPUT: Record<ProviderId, string> = {
   cline: '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"3f1b6f2e-0000-4000-8000-1f2e3d4c5b6a"}}',
   // Antigravity answers `agy models` with `id<TAB>label` rows; a list is a usable login.
   antigravity: 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n',
+  // Command Code answers `status --json` with its own authenticated flag.
+  commandcode: '{"authenticated":true,"version":"1.96.2"}',
 };
 
 const providerForExecutable = (executable: string): ProviderId => {
   if (executable === 'claude' || executable === 'codex' || executable === 'opencode' || executable === 'copilot') return executable;
+  if (executable === 'command-code' || executable.includes('commandcode')) return 'commandcode';
   if (executable === 'agent') return 'cursor';
   throw new Error(`unexpected executable: ${executable}`);
 };

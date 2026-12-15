@@ -141,6 +141,7 @@ export function agentHomePaths(env: NodeJS.ProcessEnv = process.env): AgentHomeP
     copilot: env.COPILOT_HOME?.trim() || join(home, '.copilot'),
     cline: join(home, '.cline'),
     antigravity: join(home, '.gemini'),
+    commandcode: join(home, '.commandcode'),
   };
 }
 

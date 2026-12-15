@@ -48,6 +48,8 @@ const CONNECTED_OUTPUT: Record<ProviderId, string> = {
   cline: '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"3f1b6f2e-0000-4000-8000-1f2e3d4c5b6a"}}',
   // Antigravity answers `agy models` with `id<TAB>label` rows; a list is a usable login.
   antigravity: 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n',
+  // Command Code answers `status --json` with its own authenticated flag.
+  commandcode: '{"authenticated":true,"version":"1.96.2"}',
 };
 
 const DISCONNECTED_OUTPUT: Record<ProviderId, string> = {
@@ -65,6 +67,7 @@ const DISCONNECTED_OUTPUT: Record<ProviderId, string> = {
   cline: '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required"}}',
   // `agy models` that exits cleanly with no models: there is no usable login.
   antigravity: 'Fetching available models...',
+  commandcode: '{"authenticated":false,"version":"1.96.2"}',
 };
 
 const providerForExecutable = (executable: string): ProviderId => {
@@ -74,6 +77,7 @@ const providerForExecutable = (executable: string): ProviderId => {
   if (executable === 'agent' || basename(executable) === 'cursor-agent') return 'cursor';
   // The Antigravity probe resolves `agy` (its installer dir, PATH) or, in a dry run, the bundled mock.
   if (['agy', 'agy.exe', 'mock-antigravity.mjs'].includes(basename(executable))) return 'antigravity';
+  if (executable === 'command-code' || executable.includes('commandcode')) return 'commandcode';
   throw new Error(`unexpected executable: ${executable}`);
 };
 
@@ -205,6 +209,7 @@ describe('workspace provider API', () => {
         { provider: 'copilot', status: 'connected', enabled: true },
         { provider: 'cline', status: 'connected', enabled: true },
         { provider: 'antigravity', status: 'connected', enabled: true },
+        { provider: 'commandcode', status: 'connected', enabled: true },
       ],
     });
   });
@@ -228,6 +233,7 @@ describe('workspace provider API', () => {
         { provider: 'copilot', status: 'connected', enabled: true },
         { provider: 'cline', status: 'connected', enabled: true },
         { provider: 'antigravity', status: 'connected', enabled: true },
+        { provider: 'commandcode', status: 'connected', enabled: true },
       ],
     });
     expect(runCommand).not.toHaveBeenCalled();
@@ -833,7 +839,7 @@ describe('workspace provider API', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'provider must be claude, codex, opencode, cursor, or copilot' });
+    expect(await response.json()).toEqual({ error: 'provider must be one of the known providers' });
   });
 
   it('never places request-controlled text in the opened command', async () => {

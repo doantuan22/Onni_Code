@@ -59,6 +59,7 @@ export const RUNNERS: readonly RunnerOption[] = [
   { id: 'copilot', label: 'copilot', desc: 'GitHub Copilot CLI (ACP)' },
   { id: 'cline', label: 'cline', desc: 'Cline CLI (ACP, provider/model)' },
   { id: 'antigravity', label: 'antigravity', desc: 'Google Antigravity CLI (agy)' },
+  { id: 'commandcode', label: 'commandcode', desc: 'Command Code CLI (ACP)' },
 ]
 
 export interface ModelPreset {
@@ -112,6 +113,10 @@ export const MODELS_BY_RUNNER: Record<Runner, readonly ModelPreset[]> = {
   antigravity: [
     { id: '', label: 'auto', desc: 'Use your Antigravity default model' },
   ],
+  // Discovery reads Command Code's ACP `session/new` model catalog; `auto` keeps the CLI's default.
+  commandcode: [
+    { id: '', label: 'auto', desc: 'Use your Command Code default model' },
+  ],
 }
 
 /**
@@ -146,7 +151,7 @@ const PROVIDER_SPANNING_RUNNERS: readonly Runner[] = ['opencode', 'cline']
 
 /** Runners whose own catalog ids ARE other vendors' bare ids (Copilot's `claude-sonnet-4`,
  *  Cursor's `gpt-5`) — mirrors `VENDOR_ID_HOSTING_RUNNERS` in `core/model-presets.ts`. */
-const VENDOR_ID_HOSTING_RUNNERS: readonly Runner[] = ['copilot', 'cursor', 'antigravity']
+const VENDOR_ID_HOSTING_RUNNERS: readonly Runner[] = ['copilot', 'cursor', 'antigravity', 'commandcode']
 
 /** Keep recognized presets from another backend out of a runner's custom-model escape hatch
  * (#480).
@@ -211,6 +216,7 @@ const DISCOVERY_RUNNER_LABEL: Record<ModelDiscoveryRunner, string> = {
   cursor: 'Cursor',
   antigravity: 'Antigravity',
   cline: 'Cline',
+  commandcode: 'Command Code',
 }
 
 export function modelCatalogStatus(

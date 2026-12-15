@@ -40,7 +40,7 @@ export interface CreateMeetingServiceOptions {
   agentHomes?: AgentHomePaths;
 }
 
-const promptOnlyBackends = new Set<MeetingParticipant['runner']>(['codex', 'cursor', 'cline', 'opencode', 'antigravity']);
+const promptOnlyBackends = new Set<MeetingParticipant['runner']>(['codex', 'cursor', 'cline', 'opencode', 'antigravity', 'commandcode']);
 
 export function createMeetingService(options: CreateMeetingServiceOptions): MeetingService {
   const store = options.store ?? new MeetingStore();

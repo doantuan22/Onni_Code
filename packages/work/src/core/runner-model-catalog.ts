@@ -206,6 +206,7 @@ const RUNNER_LABEL: Record<RunnerId, string> = {
   copilot: 'GitHub Copilot',
   cline: 'Cline',
   antigravity: 'Antigravity',
+  commandcode: 'Command Code',
 };
 
 function unavailableReason(runner: RunnerId): string {

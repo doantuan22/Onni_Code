@@ -1,0 +1,7 @@
+[
+  {
+    "type": "session.error",
+    "message": "Command Code CLI authentication failed — run `command-code login` (or set COMMAND_CODE_API_KEY), then retry.",
+    "fatal": true
+  }
+]

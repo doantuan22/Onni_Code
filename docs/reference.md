@@ -593,6 +593,7 @@ Useful environment variables:
 | `ONNI_CURSOR_AGENT_BIN=/path/to/cursor-agent` | Override which Cursor Agent CLI binary is used. Unset: `cursor-agent` on PATH, then `~/.local/bin/cursor-agent`, then `agent` on PATH. |
 | `ONNI_COPILOT_BIN=/path/to/copilot` | Override which GitHub Copilot CLI binary is used. |
 | `ONNI_CLINE_BIN=/path/to/cline` | Override which Cline CLI binary is used. |
+| `ONNI_COMMANDCODE_BIN=/path/to/command-code` | Override which Command Code CLI binary is used. |
 | `ONNI_ANTIGRAVITY_BIN=/path/to/agy` | Override which Antigravity CLI (`agy`) binary is used. Unset: `agy` on PATH, then the installer's directory (`%LOCALAPPDATA%\agy\bin` on Windows, `~/.local/bin` elsewhere). |
 | `ONNI_ANTIGRAVITY_UNATTENDED_BYPASS=1` | Override the Settings box that keeps the confirmed Antigravity `bypass` level for unattended autonomous and dispatched runs: `1` turns it on, `0` turns it off, unset follows the box (off by default). The unattended Git pre-push fence still applies. |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | The agents' **own** variables, honoured where the vendor documents one. Setting one moves that agent's **default account** — the config folder OnniCode discovers. A *second* login of the same CLI is deliberately not an environment setting, since one process-wide value cannot differ per project: add it under **Settings → Agent accounts** and pick it per project. |
@@ -702,7 +703,7 @@ the CLI): *Capped* applies exactly the ceilings you give — max cost (USD), max
 and a blank ceiling is no limit on that axis; *Unlimited* (`∞`) applies none. A fresh install is
 capped at 10 USD, 10 000 000 tokens, 240 minutes and 30 steps. Changing the setting affects new runs
 only. A dispatched task inherits its parent's mode and may never be looser; a tree shares its root's
-ceilings. Backends that report no USD (antigravity, cline, codex, copilot, cursor) ignore the cost ceiling, and cursor
+ceilings. Backends that report no USD (antigravity, cline, codex, copilot, cursor, commandcode) ignore the cost ceiling, and cursor
 and cline report no tokens either. A run that hits a ceiling is cancelled with the reason on the record; its
 worktree and session stay, and Continue asks before raising the ceiling by one more allowance.
 Token and cost ceilings are checked when a turn ends (claude reports usage and cost only in its final `result` frame for the turn), so a single long autonomous turn can overshoot them; only the time ceiling (and the 4-hour hard cap) interrupts a turn in progress.
@@ -883,7 +884,7 @@ the run says so. Leaving `Skip all confirmations` unticks the box. A manager–w
 ## Coding agent backends
 
 OnniCode is not married to one vendor. Every agent step runs through a single
-`AgentRunner` seam with seven built-in backends:
+`AgentRunner` seam with eight built-in backends:
 
 | Backend | CLI | How OnniCode drives it | Tool access |
 |---|---|---|---|
@@ -894,13 +895,14 @@ OnniCode is not married to one vendor. Every agent step runs through a single
 | **Antigravity** | [`agy`](https://antigravity.google) (Google Antigravity CLI) | Headless print mode: `agy -p <prompt> --output-format stream-json` over a pipe, one process per turn; Continue resumes with `--conversation <id>`. Reports tokens only — no USD. Needs `agy` signed in (checked with `agy models`, no model call). | agy cannot ask for approval headless, so Onni chooses up front; the levels do **not** fence shell commands on agy 1.5.30 (see *Antigravity permissions*). A turn that was blocked and answered nothing **fails**, naming what was denied; one that answered anyway keeps going with a warning per denied action. See *Antigravity permissions* below. |
 | **Cline** _(worker only)_ | [`cline`](https://www.npmjs.com/package/cline) (`npm i -g cline`) | `cline --acp` — ACP over stdio, one long-lived child per task; the model is chosen with `session/set_model` (`provider/model`, e.g. `anthropic/claude-sonnet-5.5`; empty keeps Cline's own current model). Reports no tokens and no USD, so only time and step ceilings bound it. Needs a login (`cline auth`, checked with an ACP `session/new`, no model call). | Ignores `allowedTools` / `bashAllowlist`; Cline asks permission for every tool call even with its own auto-approve on, and onni answers each with `allow_once` (never `allow_always`, which would write a standing rule into the user's Cline settings). A turn that ends with no output fails instead of settling `done`. Not offered as a manager until its manager commands are verified to run unattended. |
 | **GitHub Copilot** | [`copilot`](https://github.com/github/copilot-cli) | `copilot --acp --allow-all-tools --no-auto-update` — ACP over stdio, one long-lived child per task. | Ignores `allowedTools` / `bashAllowlist`; `--allow-all-tools` is the auto permission mode, and a permission request that still arrives is auto-approved. |
+| **Command Code** _(worker only)_ | [`command-code`](https://commandcode.ai) (`npm i -g command-code`) | `command-code --no-auto-update acp` — ACP over stdio, one long-lived child per task; `session/new` lists the model catalog and `session/set_model` selects one. Continue resumes with `session/load`. Reports tokens only — no USD. Needs a login (`command-code login`, or `COMMAND_CODE_API_KEY`; checked with `command-code status --json`, no model call). | Ignores `allowedTools` / `bashAllowlist`; the session is switched into the CLI's `bypass` mode after `session/new` (onni runs ACP backends in auto mode), and a permission request that still arrives is auto-approved. Not offered as a manager until its manager commands are verified to run unattended. |
 
 > ⚠️ **OpenCode support is experimental.** It works but is less battle-tested than
 > the Claude Code and Codex backends, and OpenCode and Copilot auto-approve every
 > permission (they ignore `allowedTools`). Treat it as a preview and expect rough edges.
 
 On startup OnniCode probes which CLIs are installed and the cockpit only offers
-the backends it found — install any one of the seven and you're operational.
+the backends it found — install any one of the eight and you're operational.
 
 **Models come from your own machine.** The model picker does not ship a list of
 vendor releases that goes stale between OnniCode versions. For Claude, Codex, Cursor and
@@ -993,7 +995,7 @@ never blocks startup; configured lifecycle transitions pause on malformed config
   // `skills/` (any depth) is picked up from them: `…/skills/<name>/SKILL.md` is a directory skill
   // (its other files are its references), any other `…/skills/**/*.md` a flat one.
   "worktreeRetention": 10,   // keep the last N finished worktrees on disk; 0 = unlimited (branch always kept)
-  "defaultRunner": "claude", // agent backend: "claude" (default) · "codex" · "opencode" · "cursor" · "copilot" · "cline" · "antigravity"
+  "defaultRunner": "claude", // agent backend: "claude" (default) · "codex" · "opencode" · "cursor" · "copilot" · "cline" · "antigravity" · "commandcode"
   "modelsLocked": true,      // optional: native per-runner model is fixed/read-only; runner stays selectable
   "plannerModel": "sonnet",  // model the "Plan first" button uses to draft chains
   "baseBranch": "develop",   // branch worktrees fork from + PRs target (also settable in the Git tab)

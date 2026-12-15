@@ -21,6 +21,7 @@ const LABEL: Record<ProviderId, string> = {
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',
+  commandcode: 'Command Code',
 };
 
 export function providersRequiredByWorkflow(

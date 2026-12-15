@@ -92,6 +92,7 @@ export const workspaceConfigResponseSchema = z.object({
       copilot: z.string().optional(),
       cline: z.string().optional(),
       antigravity: z.string().optional(),
+      commandcode: z.string().optional(),
     }).optional(),
   }),
 });
@@ -151,6 +152,7 @@ export const setWorkspaceConfigInputSchema = z.object({
           copilot: z.string().trim().min(1).max(200).nullable().optional(),
           cline: z.string().trim().min(1).max(200).nullable().optional(),
           antigravity: z.string().trim().min(1).max(200).nullable().optional(),
+          commandcode: z.string().trim().min(1).max(200).nullable().optional(),
         })
         .optional(),
     })
@@ -331,6 +333,7 @@ export const workspaceUiStateSchema = z.looseObject({
       copilot: z.string().optional(),
       cline: z.string().optional(),
       antigravity: z.string().optional(),
+      commandcode: z.string().optional(),
     })
     .optional(),
   /** Settings → Appearance, GLOBAL since step 3.5: accent + density describe the person at the
@@ -395,6 +398,7 @@ export const setWorkspaceUiStateInputSchema = z
         copilot: z.string().min(1).max(128).optional(),
         cline: z.string().min(1).max(128).optional(),
         antigravity: z.string().min(1).max(128).optional(),
+        commandcode: z.string().min(1).max(128).optional(),
       })
       .optional(),
     importedSkills: z.array(z.string().min(1).max(200)).max(WORKSPACE_UI_STATE_MAX_KEYS).optional(),
@@ -442,6 +446,7 @@ export const runnerModelsSchema = z.object({
   copilot: z.string().optional(),
   cline: z.string().optional(),
   antigravity: z.string().optional(),
+  commandcode: z.string().optional(),
 });
 export type RunnerModels = z.infer<typeof runnerModelsSchema>;
 
@@ -513,6 +518,7 @@ export const setConfigInputSchema = z.object({
       copilot: z.string().trim().max(200).nullable().optional(),
       cline: z.string().trim().max(200).nullable().optional(),
       antigravity: z.string().trim().max(200).nullable().optional(),
+      commandcode: z.string().trim().max(200).nullable().optional(),
     })
     .optional(),
   /** Per-runner "auto is the default" override (#906), additive: clearing a `defaultModels` preset
@@ -621,7 +627,7 @@ export type ProviderUpdateResponse = z.infer<typeof providerUpdateResponseSchema
  * what the route accepts. One definition, used by the route's query validator and by the
  * cockpit's picker.
  */
-export const modelDiscoveryRunnerSchema = z.enum(['claude', 'codex', 'opencode', 'cursor', 'antigravity', 'cline']);
+export const modelDiscoveryRunnerSchema = z.enum(['claude', 'codex', 'opencode', 'cursor', 'antigravity', 'cline', 'commandcode']);
 export type ModelDiscoveryRunner = z.infer<typeof modelDiscoveryRunnerSchema>;
 export const MODEL_DISCOVERY_RUNNERS: readonly ModelDiscoveryRunner[] =
   modelDiscoveryRunnerSchema.options;

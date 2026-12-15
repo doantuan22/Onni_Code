@@ -16,4 +16,5 @@ export const AGENT_COMMAND: Record<RunnerId, string> = {
   copilot: 'copilot',
   cline: 'cline',
   antigravity: 'agy',
+  commandcode: 'command-code',
 };

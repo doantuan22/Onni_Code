@@ -1,0 +1,265 @@
+[
+  {
+    "type": "session.started",
+    "sessionId": "7a1f6c4e-0000-4000-8000-000000000001",
+    "backend": "commandcode",
+    "model": "deepseek/deepseek-v4.1-flash",
+    "cwd": "/work/repo"
+  },
+  {
+    "type": "turn.started",
+    "turnId": "turn_1"
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_1",
+      "role": "assistant",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_1",
+    "field": "text",
+    "delta": "I"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_1",
+    "field": "text",
+    "delta": "'ll read hello.txt first."
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_1",
+      "role": "assistant",
+      "text": "I'll read hello.txt first."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "tool",
+      "id": "call_2209d89c52d5455bae29fb86",
+      "name": "read",
+      "toolKind": "read",
+      "title": "Read: /work/repo/hello.txt",
+      "status": "pending",
+      "input": {
+        "file_path": "/work/repo/hello.txt"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/hello.txt"
+        }
+      ]
+    }
+  },
+  {
+    "type": "item.updated",
+    "item": {
+      "kind": "tool",
+      "id": "call_2209d89c52d5455bae29fb86",
+      "name": "read",
+      "toolKind": "read",
+      "title": "Read: /work/repo/hello.txt",
+      "status": "running",
+      "input": {
+        "file_path": "/work/repo/hello.txt"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/hello.txt"
+        }
+      ]
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "tool",
+      "id": "call_2209d89c52d5455bae29fb86",
+      "name": "read",
+      "toolKind": "read",
+      "title": "Read: /work/repo/hello.txt",
+      "status": "completed",
+      "input": {
+        "file_path": "/work/repo/hello.txt"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/hello.txt"
+        }
+      ],
+      "output": "Read 1/1 file, 1 line\n1: hello from probe"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_2",
+      "role": "assistant",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": "Now"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": " I'll create out.txt."
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_2",
+      "role": "assistant",
+      "text": "Now I'll create out.txt."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "tool",
+      "id": "call_d1330465adb24704b1ffd096",
+      "name": "write",
+      "toolKind": "edit",
+      "title": "Write: /work/repo/out.txt",
+      "status": "pending",
+      "input": {
+        "file_path": "/work/repo/out.txt",
+        "content": "done"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/out.txt"
+        }
+      ],
+      "diffs": [
+        {
+          "path": "/work/repo/out.txt",
+          "oldText": null,
+          "newText": "done"
+        }
+      ]
+    }
+  },
+  {
+    "type": "item.updated",
+    "item": {
+      "kind": "tool",
+      "id": "call_d1330465adb24704b1ffd096",
+      "name": "write",
+      "toolKind": "edit",
+      "title": "Write: /work/repo/out.txt",
+      "status": "running",
+      "input": {
+        "file_path": "/work/repo/out.txt",
+        "content": "done"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/out.txt"
+        }
+      ],
+      "diffs": [
+        {
+          "path": "/work/repo/out.txt",
+          "oldText": null,
+          "newText": "done"
+        }
+      ]
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "tool",
+      "id": "call_d1330465adb24704b1ffd096",
+      "name": "write",
+      "toolKind": "edit",
+      "title": "Write: /work/repo/out.txt",
+      "status": "completed",
+      "input": {
+        "file_path": "/work/repo/out.txt",
+        "content": "done"
+      },
+      "locations": [
+        {
+          "path": "/work/repo/out.txt"
+        }
+      ],
+      "diffs": [
+        {
+          "path": "/work/repo/out.txt",
+          "oldText": null,
+          "newText": "done"
+        }
+      ],
+      "output": "File created successfully at: /work/repo/out.txt"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_3",
+      "role": "assistant",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_3",
+    "field": "text",
+    "delta": "Read"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_3",
+    "field": "text",
+    "delta": " hello.txt (\"hello from probe\") and created out.txt with \"done\"."
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_3",
+      "role": "assistant",
+      "text": "Read hello.txt (\"hello from probe\") and created out.txt with \"done\"."
+    }
+  },
+  {
+    "type": "usage.updated",
+    "usage": {
+      "input": 56094,
+      "output": 174,
+      "total": 56268,
+      "cacheRead": 45056,
+      "cacheWrite": 0
+    }
+  },
+  {
+    "type": "turn.completed",
+    "turnId": "turn_1",
+    "stopReason": "end_turn",
+    "usage": {
+      "input": 56094,
+      "output": 174,
+      "total": 56268,
+      "cacheRead": 45056,
+      "cacheWrite": 0
+    }
+  }
+]

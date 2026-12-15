@@ -27,7 +27,7 @@ import { MeetingTimeline } from './meeting-timeline'
 import { readDraft, writeDraft } from '../new-task-draft'
 
 const meetingKeys = { list: ['meetings'] as const, detail: (id: string) => ['meetings', id] as const }
-const runners: Runner[] = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity']
+const runners: Runner[] = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity', 'commandcode']
 
 export function MeetingsRoute({ room = false }: { room?: boolean }) {
   return room ? <MeetingRoom /> : <MeetingsList />

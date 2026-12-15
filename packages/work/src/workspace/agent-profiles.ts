@@ -49,6 +49,7 @@ const PROVIDER_HOME: Record<ProviderId, (home: ReturnType<typeof agentHomePaths>
   copilot: (home) => home.copilot,
   cline: (home) => home.cline,
   antigravity: (home) => home.antigravity,
+  commandcode: (home) => home.commandcode,
 };
 
 /**

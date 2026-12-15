@@ -115,6 +115,7 @@ import { discoverAntigravityModels } from '../core/antigravity-cli.ts';
 import { discoverCursorModels } from '../core/cursor-model-catalog.ts';
 import { discoverOpencodeModels, resolveOpencodeExecutable } from '../core/opencode-model-catalog.ts';
 import { discoverClineModels, resolveClineExecutable } from '../core/cline-model-catalog.ts';
+import { discoverCommandCodeModels, resolveCommandCodeExecutable } from '../core/commandcode-model-catalog.ts';
 import { programFingerprint } from '../core/cli-fingerprint.ts';
 import {
   PROVIDER_IDS,
@@ -867,6 +868,10 @@ export function createApp(deps: ServerDeps) {
       cline: {
         discover: () => discoverClineModels({ cwd: bootRoot }),
         fingerprint: () => programFingerprint(resolveClineExecutable(), { cwd: bootRoot }),
+      },
+      commandcode: {
+        discover: () => discoverCommandCodeModels({ cwd: bootRoot }),
+        fingerprint: () => programFingerprint(resolveCommandCodeExecutable(), { cwd: bootRoot }),
       },
     },
   });

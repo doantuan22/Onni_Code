@@ -112,6 +112,11 @@ export const BACKEND_MODEL_MAP: Readonly<Record<AgentBackend, BackendModelMap>> 
   // `gpt-oss-120b-medium`) — other vendors' models served through Google's service. The default
   // provider names the backend itself, so a bare id resolves instead of being rejected.
   antigravity: { defaultProvider: 'antigravity' },
+  // Command Code's catalog mixes bare vendor ids (`claude-sonnet-5-5`, `gpt-6.3-astra`) and
+  // provider-qualified ones (`deepseek/deepseek-v4.1-flash`), and `session/set_model` takes the
+  // full catalog id whole. Like Claude's gateway support, an explicit foreign provider is kept
+  // on the wire; a bare id is namespaced under `commandcode` for the canonical identity.
+  commandcode: { defaultProvider: 'commandcode', allowExplicitProvider: true, wireProviderQualified: true },
 };
 
 const SLASH = '/';
@@ -229,5 +234,14 @@ export function normalizeModelForBackend(
 ): { backendModel: string; identity: ModelIdentity } | undefined {
   const identity = resolveModelIdentity(backend, raw, options);
   if (!identity) return undefined;
-  return { backendModel: toBackendModel(backend, identity), identity };
+  const map = BACKEND_MODEL_MAP[backend] ?? {};
+  const trimmed = raw!.trim();
+  // A backend that accepts explicit foreign `provider/model` ids verbatim gets the raw string
+  // back: the canonical identity lowercases the provider, while wire ids may be case-sensitive
+  // (Command Code rejects `minimaxai/MiniMax-M3` when its catalog id is `MiniMaxAI/MiniMax-M3`).
+  const backendModel =
+    parseModelIdentity(trimmed) && map.allowExplicitProvider && map.wireProviderQualified
+      ? trimmed
+      : toBackendModel(backend, identity);
+  return { backendModel, identity };
 }

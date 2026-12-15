@@ -12,6 +12,7 @@ const HOME: AgentHomePaths = {
   copilot: join(HOME_ROOT, '.copilot'),
   cline: join(HOME_ROOT, '.cline'),
   antigravity: join(HOME_ROOT, '.gemini'),
+  commandcode: join(HOME_ROOT, '.commandcode'),
 };
 
 describe('agent-config catalog', () => {
@@ -31,7 +32,7 @@ describe('agent-config catalog', () => {
   it('<repo>/AGENTS.md is ONE entry read by every runner that reads it', () => {
     const agents = CONFIG_FILES.filter((f) => f.label === 'AGENTS.md' && f.scope === 'project');
     expect(agents).toHaveLength(1);
-    expect(agents[0]!.runners).toEqual(['codex', 'opencode', 'copilot']);
+    expect(agents[0]!.runners).toEqual(['codex', 'opencode', 'copilot', 'commandcode']);
   });
 
   it('resolves repo-relative paths under the repo root', () => {

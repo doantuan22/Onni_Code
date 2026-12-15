@@ -31,6 +31,10 @@ export const RUNNER_CAPABILITIES: Record<Runner, { canManage: boolean; manageRea
     canManage: false,
     manageReason: 'its headless allow-rules are not yet verified for the manager commands (onni task create, git merge)',
   },
+  commandcode: {
+    canManage: false,
+    manageReason: 'its ACP permission handling and the manager commands (onni task create, git merge) were not verified to run unattended',
+  },
 };
 
 export function runnerCanManage(runner: Runner): boolean {

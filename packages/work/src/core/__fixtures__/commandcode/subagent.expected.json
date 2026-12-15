@@ -1,0 +1,148 @@
+[
+  {
+    "type": "session.started",
+    "sessionId": "7a1f6c4e-0000-4000-8000-000000000003",
+    "backend": "commandcode",
+    "model": "deepseek/deepseek-v4.1-flash",
+    "cwd": "/work/repo"
+  },
+  {
+    "type": "turn.started",
+    "turnId": "turn_1"
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "reasoning",
+      "id": "turn_1_reasoning_1",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": "The"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " user wants me to use the agent tool to have a helper reply exactly \"OK\"."
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_reasoning_1",
+    "field": "reasoning",
+    "delta": " Then reply \"DONE\". Let me do that."
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "reasoning",
+      "id": "turn_1_reasoning_1",
+      "text": "The user wants me to use the agent tool to have a helper reply exactly \"OK\". Then reply \"DONE\". Let me do that."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "tool",
+      "id": "call_35ccc4eb99a44c7f8c17a0e7",
+      "name": "agent",
+      "toolKind": "task",
+      "title": "Agent: Reply OK",
+      "status": "pending",
+      "input": {
+        "description": "Reply OK",
+        "prompt": "Reply with exactly: OK",
+        "subagent_type": "general"
+      }
+    }
+  },
+  {
+    "type": "item.updated",
+    "item": {
+      "kind": "tool",
+      "id": "call_35ccc4eb99a44c7f8c17a0e7",
+      "name": "agent",
+      "toolKind": "task",
+      "title": "Agent: Reply OK",
+      "status": "running",
+      "input": {
+        "description": "Reply OK",
+        "prompt": "Reply with exactly: OK",
+        "subagent_type": "general"
+      }
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "tool",
+      "id": "call_35ccc4eb99a44c7f8c17a0e7",
+      "name": "agent",
+      "toolKind": "task",
+      "title": "Agent: Reply OK",
+      "status": "completed",
+      "input": {
+        "description": "Reply OK",
+        "prompt": "Reply with exactly: OK",
+        "subagent_type": "general"
+      },
+      "output": "OK\n\n<usage>total_tokens: 9029\ntool_uses: 0\nturns: 1\nduration_ms: 2055</usage>"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_2",
+      "role": "assistant",
+      "text": ""
+    }
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": "D"
+  },
+  {
+    "type": "item.delta",
+    "itemId": "turn_1_msg_2",
+    "field": "text",
+    "delta": "ONE"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "kind": "message",
+      "id": "turn_1_msg_2",
+      "role": "assistant",
+      "text": "DONE"
+    }
+  },
+  {
+    "type": "usage.updated",
+    "usage": {
+      "input": 37306,
+      "output": 111,
+      "total": 37417,
+      "cacheRead": 12032,
+      "cacheWrite": 0
+    }
+  },
+  {
+    "type": "turn.completed",
+    "turnId": "turn_1",
+    "stopReason": "end_turn",
+    "usage": {
+      "input": 37306,
+      "output": 111,
+      "total": 37417,
+      "cacheRead": 12032,
+      "cacheWrite": 0
+    }
+  }
+]

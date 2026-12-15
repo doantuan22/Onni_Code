@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest';
 import type { UiEvent, UiItem } from './ui-events.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const BACKENDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'] as const;
+const BACKENDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity', 'commandcode'] as const;
 
 /** Every event across every golden fixture of one backend. */
 function fixtureEvents(backend: (typeof BACKENDS)[number]): UiEvent[] {
@@ -73,7 +73,13 @@ const CAPABILITIES: ReadonlyArray<
   [
     'plan.updated with entries (TodoWrite / todoList / todowrite)',
     (events) => events.some((e) => e.type === 'plan.updated' && e.entries.length > 0),
-    ['cline', 'antigravity'],
+    // Command Code's ACP bridge (cli.mjs 1.96.2 `translateAgentEvent`) emits `sessionUpdate:
+    // "plan"` only from a `todo_write` tool call, and `todo_write` is in the CLI's headless-withheld
+    // tool set (`ux`, filtered into `Qe` for headless/ACP runs; a live `search_tools
+    // select:todo_write` returned only `task_create`). `task_create`/`task_update` are ordinary
+    // tool calls, not a plan update — see `__fixtures__/commandcode/README.md`. A frame is never
+    // fabricated to fill a row.
+    ['cline', 'antigravity', 'commandcode'],
   ],
   ['tool status: running', (events) => hasToolStatus(events, 'running')],
   ['tool status: completed', (events) => hasToolStatus(events, 'completed')],

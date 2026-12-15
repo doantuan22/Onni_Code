@@ -23,6 +23,7 @@ const UNSUPPORTED: Record<string, string> = {
   cursor: 'The Cursor CLI has no usage or limit command.',
   copilot: 'The Copilot CLI has no usage or limit command.',
   cline: 'The Cline CLI has no usage or limit command.',
+  commandcode: 'The Command Code CLI reports no provider limit window over ACP.',
 };
 
 const newest = (windows: UsageWindow[]): number | null => (windows.length ? Math.max(...windows.map((w) => w.observedAt)) : null);

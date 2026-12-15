@@ -3,6 +3,7 @@ import { antigravityModelSettingsStrategy } from './model-settings/antigravity.t
 import { claudeModelSettingsStrategy } from './model-settings/claude.ts';
 import { codexModelSettingsStrategy } from './model-settings/codex.ts';
 import { clineModelSettingsStrategy } from './model-settings/cline.ts';
+import { commandcodeModelSettingsStrategy } from './model-settings/commandcode.ts';
 import { copilotModelSettingsStrategy } from './model-settings/copilot.ts';
 import { cursorModelSettingsStrategy } from './model-settings/cursor.ts';
 import { opencodeModelSettingsStrategy } from './model-settings/opencode.ts';
@@ -24,6 +25,7 @@ const MODEL_SETTINGS_STRATEGIES: Record<RunnerId, AgentModelSettingsStrategy> = 
   copilot: copilotModelSettingsStrategy,
   cline: clineModelSettingsStrategy,
   antigravity: antigravityModelSettingsStrategy,
+  commandcode: commandcodeModelSettingsStrategy,
 };
 
 export function readAgentModelSettings(

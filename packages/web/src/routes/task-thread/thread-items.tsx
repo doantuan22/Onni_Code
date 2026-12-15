@@ -384,6 +384,7 @@ const PROVIDER_LABEL: Record<ThreadProviderAuthRequired['provider'], string> = {
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',
+  commandcode: 'Command Code',
 }
 
 /** Persisted recovery guidance for an authoritative runtime authentication rejection. */

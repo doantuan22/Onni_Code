@@ -255,7 +255,7 @@ describe('Agent accounts → Defaults for new projects', () => {
     // One agent list on the left, and the selected agent's own picker rows on the right.
     expect(
       [...document.querySelectorAll('[data-slot="accounts-tabs"] [role="tab"]')].map((t) => t.getAttribute('data-provider')),
-    ).toEqual(['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'])
+    ).toEqual(['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity', 'commandcode'])
     expect(rows().map((r) => r.getAttribute('data-value'))).toEqual(['claude', 'claude'])
     expect(rows()[1]?.textContent).toContain('~/.claude-klaudiusz')
   })

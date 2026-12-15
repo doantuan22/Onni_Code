@@ -2,7 +2,7 @@
 
 OnniCode is a local cockpit for running and tracking AI coding-agent tasks in one repository.
 You type a task, pick a backend (`claude`, `codex`, `opencode`, `cursor`,
-`copilot`, `cline`, `antigravity`) and a workflow; each task runs in its own git worktree and streams steps, tool calls,
+`copilot`, `cline`, `antigravity`, `commandcode`) and a workflow; each task runs in its own git worktree and streams steps, tool calls,
 tokens and diffs live. A Tauri desktop shell wraps the same engine. Everything is local: no
 account, no database, no cloud. State is plain JSON, NDJSON and Markdown under `.ai/onni/` and
 `~/.onni/`. The server stack stays small: strict TypeScript (ESM, Node 20+), Hono + SSE + one
@@ -355,6 +355,7 @@ The supported dev machine here is Windows 11 with Git Bash.
 | Orchestration gates, briefs, worker exchange | `packages/work/src/orchestration/`, `docs/design/orchestration-core.md` |
 | Manager / worker roster | `packages/contract/src/roster.ts`, `packages/work/src/workflows/manager-worker.ts`, `run.ts` (`dispatch`, `dispatchFromAgent`) |
 | Antigravity (`agy`), its permission levels | `packages/work/src/core/antigravity-runner.ts`, `antigravity-permissions.ts`, `antigravity-ui-mapper.ts`, `__fixtures__/antigravity/` |
+| Command Code (`command-code acp`) | `packages/work/src/core/commandcode-acp-runner.ts`, `commandcode-ui-mapper.ts`, `commandcode-model-catalog.ts`, `__fixtures__/commandcode/` |
 | Run limits, unattended safety | `packages/contract/src/limits.ts`, `packages/work/src/workflows/limits.ts`, `push-guard.ts`, `unattended.ts` |
 | Live signals | `.ai/specs/2026-07-23-websocket-subscriptions.md`, `server/ws.ts`, `web/src/api/ws.ts` |
 | Cockpit UI | `packages/web/src/app.tsx`, `routes.tsx`, `api/` |

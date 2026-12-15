@@ -1,4 +1,5 @@
 import { resolveAntigravityBin } from '../core/antigravity-bin.ts';
+import { resolveCommandCodeBin } from '../core/commandcode-bin.ts';
 import { resolveCursorAgentBin } from '../core/cursor-bin.ts';
 
 /**
@@ -62,6 +63,11 @@ export function resumeCommand(runner: string | undefined, sessionId: string): st
     case 'cline':
       // `--id <session-id>` resumes a session; `--tui` makes it interactive (`cline --help`, 3.0.74).
       return `cline --tui --id ${sessionId}`;
+    case 'commandcode': {
+      // `--resume <id>` opens a persisted session interactively (command-code 1.96.2 docs).
+      const bin = quoteResumeBin(resolveCommandCodeBin());
+      return bin === null ? null : `${bin} --resume ${sessionId}`;
+    }
     default:
       return `claude --resume ${sessionId}`;
   }

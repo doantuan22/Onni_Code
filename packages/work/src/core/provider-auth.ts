@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { AGENT_MODELS_LOCKED_ENV } from './agent-model-policy.ts';
 import { resolveAntigravityExecutable } from './antigravity-bin.ts';
 import { parseAntigravityModels } from './antigravity-cli.ts';
+import { resolveCommandCodeBin } from './commandcode-bin.ts';
 import { profileEnv } from './agent-profiles.ts';
 import { isSignalTerminationExit } from './agent-runner.ts';
 import { resolveClaudeBin } from './claude-bin.ts';
@@ -13,7 +14,7 @@ import { parseOpencodeModels } from './opencode-model-catalog.ts';
 import { quoteExecutable, withEnvPrefix } from './shell-env.ts';
 import { spawnableCommand } from './windows-shim.ts';
 
-export const PROVIDER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity'] as const;
+export const PROVIDER_IDS = ['claude', 'codex', 'opencode', 'cursor', 'copilot', 'cline', 'antigravity', 'commandcode'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 export type ProviderConnectionState =
   | 'connected'
@@ -367,6 +368,25 @@ function parseAntigravityStatus(result: ProviderCommandResult): ProviderConnecti
   return parseAntigravityModels(result.stdout).length > 0 ? 'connected' : 'disconnected';
 }
 
+/**
+ * Command Code answers `status --json` with `{"authenticated": true|false, "version", …}`
+ * (verified against 1.96.2 with and without a login). It is the CLI's own verdict, exit 0 either
+ * way; anything that is not that JSON is inconclusive.
+ */
+function parseCommandCodeStatus(result: ProviderCommandResult): ProviderConnectionState | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const value = parsed as { authenticated?: unknown };
+  if (value.authenticated === true) return 'connected';
+  if (value.authenticated === false) return 'disconnected';
+  return null;
+}
+
 
 function copilotAcpProbeStdin(): ProviderStdin {
   const initialize = {
@@ -554,6 +574,19 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     loginArgs: [],
     installHint: 'Install the Antigravity CLI (`agy`), then run `agy` once and sign in.',
     parse: parseAntigravityStatus,
+  },
+  {
+    id: 'commandcode',
+    overrideEnv: 'ONNI_COMMANDCODE_BIN',
+    executable: () => resolveCommandCodeBin(),
+    statusArgs: ['status', '--json', '--no-auto-update'],
+    loginArgs: ['login'],
+    updateArgs: ['update'],
+    // `--no-auto-update` here too: the version probe must not download a new binary (1.96.1
+    // updated itself to 1.96.2 during a plain `--version` check on this machine).
+    versionArgs: ['--version', '--no-auto-update'],
+    installHint: 'Install Command Code (`npm i -g command-code`), then run `command-code login` (or set COMMAND_CODE_API_KEY).',
+    parse: parseCommandCodeStatus,
   },
 ];
 

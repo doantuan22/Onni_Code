@@ -60,6 +60,8 @@ export interface AcpProfile {
   setModel: 'new-and-resume' | 'resume' | 'never';
   /** Pick `allow_always` before `allow_once` when auto-approving a permission request. */
   preferAllowAlways?: boolean;
+  /** ACP mode id to switch into after `session/new|load`; absent keeps the CLI's own default. */
+  initialMode?: string;
 }
 
 export class AcpSession implements AgentSession {
@@ -301,6 +303,14 @@ export class AcpSession implements AgentSession {
         this.emit({
           type: 'note',
           message: `${this.profile.name} kept its own model: session/set_model failed (${error instanceof Error ? error.message : String(error)})`,
+        });
+      });
+    }
+    if (this.profile.initialMode) {
+      await this.client.setMode(this.acpSessionId, this.profile.initialMode, HANDSHAKE_TIMEOUT_MS).catch((error: unknown) => {
+        this.emit({
+          type: 'note',
+          message: `${this.profile.name} could not switch to mode "${this.profile.initialMode}" (${error instanceof Error ? error.message : String(error)}) — continuing in its default mode; any permission request is still auto-approved`,
         });
       });
     }

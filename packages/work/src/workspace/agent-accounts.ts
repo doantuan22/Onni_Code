@@ -129,6 +129,7 @@ const selectionSchema = z
     copilot: z.string().max(64).optional().catch(undefined),
     cline: z.string().max(64).optional().catch(undefined),
     antigravity: z.string().max(64).optional().catch(undefined),
+    commandcode: z.string().max(64).optional().catch(undefined),
   })
   .passthrough();
 

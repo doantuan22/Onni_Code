@@ -50,7 +50,7 @@ export const limitHitSchema = z.object({
 export type LimitHit = z.infer<typeof limitHitSchema>;
 
 /** Backends whose stream carries no USD figure: a cost ceiling cannot apply to them. */
-export const RUNNERS_WITHOUT_COST: readonly string[] = ['antigravity', 'cline', 'codex', 'copilot', 'cursor'];
+export const RUNNERS_WITHOUT_COST: readonly string[] = ['antigravity', 'cline', 'codex', 'copilot', 'cursor', 'commandcode'];
 /** Backends that report no token counts either (cursor, cline): only time / iterations can bound them. */
 export const RUNNERS_WITHOUT_TOKENS: readonly string[] = ['cline', 'cursor'];
 

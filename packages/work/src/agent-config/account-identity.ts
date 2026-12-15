@@ -55,6 +55,7 @@ const UNSUPPORTED_IDENTITY_REASON: Record<Exclude<ProviderId, 'claude' | 'codex'
   copilot: 'onni does not yet read Copilot account details from its config folder.',
   cline: 'onni does not yet read Cline account details from its config folder (its login lives in ~/.cline/data/settings).',
   antigravity: 'Antigravity keeps its login outside its config folder, so onni cannot read it.',
+  commandcode: 'onni does not yet read Command Code account details from its config folder.',
 };
 
 /** Read a JSON file under the cap. `null` for absent, unreadable, oversized or malformed. */

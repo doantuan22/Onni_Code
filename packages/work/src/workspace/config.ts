@@ -216,6 +216,7 @@ const agentDefaultsSchema = z
         cursor: z.string().trim().min(1).max(200).optional().catch(undefined),
         copilot: z.string().trim().min(1).max(200).optional().catch(undefined),
         cline: z.string().trim().min(1).max(200).optional().catch(undefined),
+        commandcode: z.string().trim().min(1).max(200).optional().catch(undefined),
       })
       .passthrough()
       .optional()

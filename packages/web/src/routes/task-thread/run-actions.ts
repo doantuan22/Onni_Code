@@ -53,6 +53,7 @@ const RESUME_COMMAND_PREFIX: Record<Runner, string> = {
   // the id is the ACP one, which `cline history` lists.
   cline: 'cline --tui --id',
   antigravity: 'agy --conversation',
+  commandcode: 'command-code --resume',
 }
 
 /** The per-backend take-over command. Records without a runner recorded predate the runner

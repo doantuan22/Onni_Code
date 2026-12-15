@@ -104,6 +104,7 @@ const PROVIDER_LABEL: Record<ProviderId, string> = {
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',
+  commandcode: 'Command Code',
 }
 
 /** The vendor's own install/login instruction, shown when the CLI is not on this machine. */
@@ -115,6 +116,7 @@ const PROVIDER_INSTALL: Record<ProviderId, string> = {
   copilot: 'npm i -g @github/copilot',
   cline: 'npm i -g cline',
   antigravity: 'Install the Antigravity CLI (agy), then run agy once and sign in',
+  commandcode: 'npm i -g command-code',
 }
 
 /**

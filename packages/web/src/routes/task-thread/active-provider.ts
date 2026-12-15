@@ -10,6 +10,7 @@ const PROVIDER_LABEL: Record<Runner, string> = {
   copilot: 'GitHub Copilot CLI',
   cline: 'Cline CLI',
   antigravity: 'Antigravity CLI',
+  commandcode: 'Command Code',
 }
 
 /** Mirrors the server's providerForActiveRun for POST /runs/:id/messages. */

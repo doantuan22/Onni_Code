@@ -28,6 +28,7 @@ export const PROVIDERS = [
   { id: 'cline', label: 'Cline CLI', login: 'cline auth' },
   // agy has no login subcommand: running it bare opens the TUI, where sign-in lives.
   { id: 'antigravity', label: 'Antigravity', login: 'agy' },
+  { id: 'commandcode', label: 'Command Code', login: 'command-code login' },
 ] as const
 
 const providerWriteState = <T,>(value: T): Record<ProviderId, T> => ({
@@ -38,6 +39,7 @@ const providerWriteState = <T,>(value: T): Record<ProviderId, T> => ({
   copilot: value,
   cline: value,
   antigravity: value,
+  commandcode: value,
 })
 
 const STATUS_PRESENTATION = {

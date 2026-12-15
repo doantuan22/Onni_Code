@@ -235,6 +235,19 @@ describe('normalizeModelForBackend', () => {
     });
   });
 
+  it('keeps the raw provider/model wire spelling for backends that accept explicit providers', () => {
+    // Command Code's session/set_model is case-sensitive: its catalog id is
+    // `MiniMaxAI/MiniMax-M3` and the lowercased provider is rejected as unknown.
+    expect(normalizeModelForBackend('commandcode', 'MiniMaxAI/MiniMax-M3')).toEqual({
+      backendModel: 'MiniMaxAI/MiniMax-M3',
+      identity: { provider: 'minimaxai', model: 'MiniMax-M3' },
+    });
+    expect(normalizeModelForBackend('commandcode', 'claude-sonnet-5-5')).toEqual({
+      backendModel: 'claude-sonnet-5-5',
+      identity: { provider: 'commandcode', model: 'claude-sonnet-5-5' },
+    });
+  });
+
   it('is undefined for empty/auto', () => {
     expect(normalizeModelForBackend('codex', undefined)).toBeUndefined();
     expect(normalizeModelForBackend('codex', '')).toBeUndefined();

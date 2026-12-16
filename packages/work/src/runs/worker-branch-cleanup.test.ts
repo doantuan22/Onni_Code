@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rosterSchema } from '@onni/contract';
-import { branchFor, createWorktree, localBranchExists } from '../git-worktree.ts';
+import { autosaveCommit, branchFor, createWorktree, localBranchExists } from '../git-worktree.ts';
 import { liveBranchOf, rematerializeReclaimedWorktree } from './retention.ts';
 import type { RunRecord } from './store.ts';
 import { cleanupWorkerBranches, type BranchCleanupStore } from './worker-branch-cleanup.ts';
@@ -87,6 +87,34 @@ describe('cleanupWorkerBranches (real git)', () => {
   it('deletes a worker that made no commit, without needing a decision', async () => {
     await addWorker(WORKER, { diffStat: { files: 0, adds: 0, dels: 0 } }, null);
     expect(await sweep()).toEqual([WORKER]);
+  });
+
+  // A worker that settled before its diff stat was written has none: git has to answer.
+  it('deletes an undecided worker that never committed, with no diff stat recorded', async () => {
+    await addWorker(WORKER, {}, null);
+    await commit(await add(OTHER, branchFor(ROOT)), 'o.txt');
+    await merge(branchFor(OTHER));
+    expect((await sweep()).sort()).toEqual([WORKER]);
+    expect(get(OTHER).branchCleanup?.reason).toContain('did not accept');
+  });
+
+  const scratch = (run: RunRecord, body: string) => {
+    const dir = join(run.worktreePath!, '.commandcode', 'taste');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'taste.md'), body);
+  };
+
+  it('neither autosaves nor keeps a worker over an empty Command Code scratch file', async () => {
+    const worker = await addWorker(WORKER);
+    scratch(worker, '');
+    expect(await autosaveCommit(worker.worktreePath!, 'run finalize')).toBe('nothing-to-do');
+    expect(await sweep()).toEqual([WORKER]);
+  });
+
+  it('still autosaves a scratch file that has content', async () => {
+    const worker = await addWorker(WORKER);
+    scratch(worker, 'prefers tabs\n');
+    expect(await autosaveCommit(worker.worktreePath!, 'run finalize')).toBe('committed');
   });
 
   it('keeps accepted work the manager has not merged, and says why once', async () => {

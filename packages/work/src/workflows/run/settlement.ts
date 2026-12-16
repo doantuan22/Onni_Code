@@ -89,7 +89,9 @@ export async function recordTurnEnd(
         taskBranch: run.branch,
         runStartedAt: run.startedAt,
       });
-      if (!owner || ctx.active.get(runId) === owner) {
+      // A settled run has no session left; only a NEWER one makes this stat stale.
+      const current = ctx.active.get(runId);
+      if (!owner || !current || current === owner) {
         if (stat) ctx.store.updateRun(runId, { diffStat: stat });
         else ctx.store.appendEvent(runId, { type: 'note', message: 'diff stat unavailable — git diff --shortstat failed in the worktree' });
       }

@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { isOneAndOneRoster } from '@onni/contract';
 import { appendLedger } from '../dispatch/tree-fs.ts';
 import { isSafeGitRef } from '../git-refs.ts';
-import { removeWorktree } from '../git-worktree.ts';
+import { isEmptyAgentScratch, removeWorktree } from '../git-worktree.ts';
 import { isPairRun } from './pair-mutation.ts';
 import { withRemovalClaim } from './retention.ts';
 import type { RunRecord, RunStatus } from './store.ts';
@@ -58,6 +58,13 @@ function isCandidate(root: RunRecord, run: RunRecord, isActive: (id: string) => 
     && FINISHED.has(run.status) && !isActive(run.id) && run.autoResumeAt === undefined;
 }
 
+/** Git's own record that the branch never moved since its creation. No reflog proves nothing. */
+async function neverCommitted(repoRoot: string, branch: string): Promise<boolean> {
+  const log = await git(repoRoot, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`]);
+  const entries = log.stdout.split(/\r?\n/).filter(Boolean);
+  return log.ok && entries.length > 0 && entries.every((entry) => entry.startsWith('branch: Created from'));
+}
+
 /** Why this branch must stay, or `undefined` when nothing of it would be lost. */
 async function reasonToKeep(
   repoRoot: string,
@@ -67,7 +74,7 @@ async function reasonToKeep(
   rootTip: string,
 ): Promise<string | undefined> {
   const decision = worker.dispatch?.decision?.decision;
-  if (decision !== 'accept' && worker.diffStat?.files !== 0) {
+  if (decision !== 'accept' && worker.diffStat?.files !== 0 && !await neverCommitted(repoRoot, worker.branch!)) {
     return decision === 'leave-out' ? 'the manager left it out' : 'the manager did not accept it';
   }
   if (!await contains(repoRoot, tip, rootTip)) return "not all of its commits are in the manager's branch";
@@ -85,8 +92,9 @@ async function reasonToKeep(
     if (!at || !path || resolve(at).split(/[\\/]/).pop() !== worker.id) return 'it is checked out somewhere else';
   }
   if (path) {
-    const status = await git(path, ['status', '--porcelain']);
-    if (!status.ok || status.stdout.trim()) return 'its worktree has uncommitted changes';
+    const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
+    const dirty = status.stdout.split(/\r?\n/).filter((line) => line && !(line.startsWith('?? ') && isEmptyAgentScratch(path, line.slice(3))));
+    if (!status.ok || dirty.length) return 'its worktree has uncommitted changes';
     // A detached or switched HEAD can hold commits the branch never saw.
     if (!await contains(path, 'HEAD', rootTip)) return "its worktree HEAD has commits that are not in the manager's branch";
   }

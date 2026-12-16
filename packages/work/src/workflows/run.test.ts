@@ -321,6 +321,17 @@ describe('RunManager.recordTurnEnd', () => {
     expect(later?.diffStat).toEqual({ adds: 4, dels: 1, files: 3 });
   });
 
+  it('keeps the diff stat of a run that settled while it was being computed', async () => {
+    const record = await makeWorktreeRun();
+    const active = (manager as unknown as { active: Map<string, unknown> }).active;
+    const owner = {};
+    active.set(record.id, owner);
+    const pending = manager.recordTurnEnd(record.id, TURN_TEXT, owner as never);
+    active.delete(record.id);
+    await pending;
+    expect(store.getRun(record.id)?.diffStat).toEqual({ adds: 3, dels: 1, files: 2 });
+  });
+
   /**
    * #751: `recordTurnEnd` is the ONE place `RunRecord.diffStat` is written, so it
    * is also the one place `run.branch` has to reach `worktreeShortstat` — without

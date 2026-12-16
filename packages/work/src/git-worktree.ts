@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync, type Dirent } from 'node:fs';
+import { existsSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { diskFloorRefusal } from './disk-space.ts';
@@ -579,6 +579,16 @@ function hasConflictMarkers(text: string): boolean {
   return false;
 }
 
+/** Command Code leaves an empty `.commandcode/taste/*` file in every worktree: nobody's work. */
+export function isEmptyAgentScratch(dir: string, path: string): boolean {
+  if (!path.startsWith('.commandcode/taste/')) return false;
+  try {
+    return statSync(join(dir, path)).size === 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Stage and commit everything in the worktree as a "onni autosave" commit
  * (janitor pattern) — the agent's progress is always recoverable from the
@@ -616,12 +626,14 @@ export async function autosaveCommit(
     await git(dir, ['reset', '--quiet']);
     return 'failed';
   }
+  const newScratch = await git(dir, ['diff', '--cached', '--name-only', '--diff-filter=A', '-z', '--', '.commandcode/taste']);
+  const scratch = newScratch.stdout.split('\0').filter((path) => path && isEmptyAgentScratch(dir, path));
   // Command/check steps may leave useful artifacts in the worktree. Keep those
   // paths dirty for inspection, while allowing the agent's checkpoint to be
   // committed alongside them. The paths are passed as argv entries, never
   // interpolated into a shell command.
   let exclusionResetFailed = false;
-  for (const path of excludedPaths) {
+  for (const path of [...excludedPaths, ...scratch]) {
     const reset = await git(dir, ['reset', '--quiet', '--', path]);
     if (!reset.ok) exclusionResetFailed = true;
   }

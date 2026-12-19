@@ -3,6 +3,7 @@ import { meetingDecisionSchema, meetingSchema, type Meeting, type MeetingEvent, 
 import { effectiveAntigravityLevel } from '../core/antigravity-permissions.ts';
 import type { AgentEvent, AgentRunner, AgentRunSpec, AgentSession } from '../core/agent-runner.ts';
 import { createRunner } from '../core/runner-factory.ts';
+import { DEFAULT_ALLOWED_TOOLS } from '../workflows/types.ts';
 import { formatUnseenTranscript, meetingSystemPrompt } from './prompts.ts';
 import { MeetingStore } from './store.ts';
 
@@ -235,6 +236,9 @@ export class MeetingOrchestrator {
     const spec: AgentRunSpec = {
       cwd: this.store.workspaceDir(meeting.id),
       additionalDirectories: participant.runner === 'antigravity' ? [] : meeting.projects.map((project) => project.root),
+      // Claude runs `--permission-mode dontAsk`: with no allowlist every Edit/Write/Bash is denied
+      // and the agent can only read. Grant the same tools as an ordinary task.
+      allowedTools: DEFAULT_ALLOWED_TOOLS,
       systemPrompt: meetingSystemPrompt(meeting, participant, this.store.workspaceDir(meeting.id), await this.store.getDecisions(meeting.id)),
       userPrompt: fallback
         ? formatRecoveryContext(await this.store.readSummary(meeting.id), history.slice(0, -20), messages)

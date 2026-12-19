@@ -256,4 +256,24 @@ describe('MeetingOrchestrator', () => {
     expect(seen?.permissionLevel).toBe('files-only');
     await orchestrator.dispose();
   });
+
+  it('grants Claude participants the write tools, so dontAsk does not leave them read-only', async () => {
+    const store = new MeetingStore(directory());
+    const meeting = { ...makeMeeting([participant('reviewer', 'Reviewer')]), projects: [
+      { name: 'Project', root: 'C:\\projects\\demo', addedAt: '2026-11-27T00:00:00.000Z' },
+    ] };
+    await store.createWorkspace(meeting.id);
+    await store.saveMeeting(meeting);
+    let seen: AgentRunSpec | undefined;
+    const runner = new FakeRunner((spec) => { seen = spec; return 'done'; });
+    const events: MeetingEvent[] = [];
+    const orchestrator = new MeetingOrchestrator({ store, createRunner: () => runner, emit: (_id, event) => events.push(event) });
+    orchestrator.register(meeting);
+    const message = await store.appendMessage(meeting.id, { id: 'u1', authorType: 'user', displayName: 'User', content: 'Fix it', createdAt: '2026-11-27T00:00:00.000Z' });
+    await orchestrator.userMessage(meeting, message);
+    await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
+    expect(seen?.allowedTools).toEqual(expect.arrayContaining(['Read', 'Edit', 'Write', 'Bash']));
+    expect(seen?.additionalDirectories).toEqual(['C:\\projects\\demo']);
+    await orchestrator.dispose();
+  });
 });

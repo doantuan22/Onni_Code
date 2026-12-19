@@ -75,8 +75,9 @@ export const PEEK_TAIL_MAX_LINES = 30;
 export const PEEK_TAIL_MAX_CHARS_PER_LINE = 200;
 export const PEEK_TAIL_MAX_CHARS_PER_ENTRY = 4_000;
 export const PEEK_ALL_MAX_CHARS_TOTAL = 8_000;
-/** UTF-8 bytes, for both writing and reading project memory into a prompt (plan v2 §8). */
-export const MANAGER_MEMORY_MAX_BYTES = 3_072;
+/** UTF-8 bytes, for both writing and reading project memory into a prompt (plan v2 §8). 3 072 held
+ *  about 12 lessons and filled within days; 8 192 holds ~30 (~2k tokens only when full). */
+export const MANAGER_MEMORY_MAX_BYTES = 8_192;
 export const MANAGER_MEMORY_ENTRY_MAX_CHARS = 300;
 /** The non-blocking manager ask (plan v2 §9): the question the model writes, and the copy that
  *  lives on the run record — cut to the same 400 the Guard's `pendingAsk` uses. */

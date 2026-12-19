@@ -28,6 +28,11 @@ afterEach(() => {
 });
 
 describe('sanitizeMemoryEntry', () => {
+  it('drops a copied provenance suffix so the stored line carries it once', () => {
+    expect(sanitizeMemoryEntry('run npm ci first (task f57736aa, 2026-11-13) (task f57736aa, 2026-11-13)')).toBe('run npm ci first');
+    expect(sanitizeMemoryEntry('see (task notes) in #12')).toBe('see (task notes) in #12');
+  });
+
   it('flattens newlines and control characters to a single line', () => {
     expect(sanitizeMemoryEntry('first\nsecond\tthird\r\nfourth')).toBe('first second third fourth');
     expect(sanitizeMemoryEntry('a\u0000b\u0007c')).toBe('a b c');

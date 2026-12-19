@@ -34,7 +34,8 @@ export function sanitizeMemoryEntry(raw: string, redact: (text: string) => strin
     .map((line) => line.replace(/^(?:\s*(?:(?:#{1,6}|[-*+]|>)(?=\s|$)|`{3,}\S*)\s*)+/, ''))
     .join(' ');
   const flattened = unmarked.replace(/[\u0000-\u001f\u007f]+/g, ' ');
-  return redact(flattened).replace(/\s+/g, ' ').trim();
+  // Managers often copy the `(task <id8>, <date>)` suffix into the lesson; the line adds its own.
+  return redact(flattened).replace(/\s+/g, ' ').trim().replace(/(?:\s*\(task [0-9a-f]{8}, \d{4}-\d{2}-\d{2}\))+$/i, '').trim();
 }
 
 /** `- <lesson> (task <id8>, <YYYY-MM-DD>)` — the provenance Settings shows and a manager can cite. */

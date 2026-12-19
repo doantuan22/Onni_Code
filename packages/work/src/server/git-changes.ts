@@ -104,6 +104,7 @@ export function syncFailureReason(res: GitResult, fallback: string): string {
 const PATCH_CAP = 200_000;
 /** Aggregate patch text budget, independent of the metadata needed to render the file list. */
 const PATCH_BUDGET = 1_000_000;
+const PATCH_BATCH_SIZE = 25;
 
 export interface ChangedFile {
   path: string;
@@ -431,7 +432,10 @@ export function createChangesPublisher(
       let watcher: ReturnType<typeof watch> | undefined;
       try {
         // Recursive watch catches edits in nested files; the timer below repairs missed events.
-        const nextWatcher = watch(dir, { recursive: true }, refreshSoon);
+        const nextWatcher = watch(dir, { recursive: true }, (_event, filename) => {
+          if (filename && /^(?:\.git|node_modules)(?:[\\/]|$)/.test(filename)) return;
+          refreshSoon();
+        });
         nextWatcher.on('error', () => nextWatcher.close());
         watcher = nextWatcher;
       } catch {
@@ -538,27 +542,45 @@ async function collectChangesUnshared(
     for (const listing of [nameStatus, numstat]) {
       if (!listing.ok) return { ok: false, error: gitReason(listing, 'git diff failed') };
     }
-    const patchCap = opts.patchCap ?? PATCH_CAP;
     let patchBudget = Math.max(0, opts.patchBudget ?? PATCH_BUDGET);
     const patchChunks: string[] = [];
-    // Fetch patches only after the compact summary. One file at a time lets us stop at the
-    // aggregate budget instead of materializing a potentially enormous repository-wide diff.
-    for (const entry of parseNameStatusZ(nameStatus.stdout)) {
-      if (patchBudget <= 0) break;
-      const patchResult = await runGit(['diff', '--patch', '-M', '--no-color', base, '--', entry.path], readEnv);
-      if (!patchResult.ok) return { ok: false, error: gitReason(patchResult, 'git diff failed') };
-      const maxBytes = Math.min(patchBudget, patchCap + Buffer.byteLength('\n… (patch truncated)', 'utf8'));
-      const limited = truncateUtf8(patchResult.stdout, maxBytes);
+    const fileLimit = patchCap + Buffer.byteLength('\n… (patch truncated)', 'utf8');
+    const appendPatch = (patch: string) => {
+      const limited = truncateUtf8(patch, Math.min(patchBudget, fileLimit));
       patchChunks.push(limited);
       patchBudget = Math.max(0, patchBudget - Buffer.byteLength(limited, 'utf8'));
+    };
+    // Keep destination-only pathspecs for renames, just like the single-file diff.
+    const paths = parseNameStatusZ(nameStatus.stdout).map((entry) => entry.path);
+    const readPatches = (batch: string[]) => runGit(['diff', '--patch', '-M', '--no-color', base, '--', ...batch], readEnv);
+    for (let i = 0; i < paths.length && patchBudget > 0; i += PATCH_BATCH_SIZE) {
+      const batch = paths.slice(i, i + PATCH_BATCH_SIZE);
+      // A wildcard pathspec can match another entry in the batch and Git deduplicates matches.
+      if (batch.length > 1 && !batch.some((path) => /^:|[*?[\\]/.test(path))) {
+        const result = await readPatches(batch);
+        const sections = result.ok ? splitPatch(result.stdout) : [];
+        if (sections.length === batch.length) {
+          for (const section of sections) {
+            if (patchBudget <= 0) break;
+            appendPatch(section);
+          }
+          continue;
+        }
+      }
+      // Type changes can emit two sections; a combined diff can also exceed execFile's buffer.
+      for (const path of batch) {
+        if (patchBudget <= 0) break;
+        const result = await readPatches([path]);
+        if (!result.ok) return { ok: false, error: gitReason(result, 'git diff failed') };
+        appendPatch(result.stdout);
+      }
     }
-    const patchOut = { stdout: patchChunks.join(''), ok: true as const };
     const baseSha = baseRev.ok ? baseRev.stdout.trim() : '';
 
     return {
       ok: true,
       changes: {
-        ...assemblePayload(nameStatus.stdout, numstat.stdout, patchOut.stdout, patchCap, opts.patchBudget ?? PATCH_BUDGET),
+        ...assemblePayload(nameStatus.stdout, numstat.stdout, patchChunks.join(''), patchCap, opts.patchBudget ?? PATCH_BUDGET),
         ...(repointedHead ? { repointedHead } : {}),
         ...(isCommitSha(baseSha) ? { baseSha } : {}),
       },

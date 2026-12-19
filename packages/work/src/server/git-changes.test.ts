@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunStore, type RunRecord } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import {
@@ -17,6 +17,7 @@ import {
   imageMimeType,
   isOsOpenableImage,
   patchByPath,
+  parseNameStatusZ,
   pushCurrentBranch,
   worktreeGitStatus,
   readImageAtRev,
@@ -26,6 +27,23 @@ import {
 } from './git-changes.ts';
 import { createApp } from './server.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
+
+const patchCalls = vi.hoisted(() => [] as string[][]);
+vi.mock('node:child_process', async (load) => {
+  const actual = await load<typeof import('node:child_process')>();
+  // Preserve execFile's custom promisify hook for the route helpers.
+  const execFile = new Proxy(actual.execFile, {
+    apply(target, self, args) {
+      if (args[0] === 'git' && args[1]?.[1] === '--patch') patchCalls.push(args[1]);
+      return Reflect.apply(target, self, args);
+    },
+  });
+  return { ...actual, execFile };
+});
+vi.mock('node:fs', async (load) => {
+  const actual = await load<typeof import('node:fs')>();
+  return { ...actual, watch: vi.fn(actual.watch) };
+});
 
 /**
  * Session git API (redesign R5 Step 1.2 — spec §"Git/session API additions"):
@@ -67,6 +85,42 @@ describe('collectChanges — structured diff vs base', () => {
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('matches per-path patches across batches and stops after the budget-cut batch', async () => {
+    writeFileSync(join(dir, 'old.txt'), 'rename me\n');
+    g(dir, 'add', '.');
+    g(dir, 'commit', '-m', 'base');
+    g(dir, 'mv', 'old.txt', '01.txt');
+    writeFileSync(join(dir, '02.bin'), Buffer.from([0, 255]));
+    for (let i = 10; i < 63; i++) {
+      writeFileSync(join(dir, `${i}.txt`), i === 14 || i === 35 ? `${'x'.repeat(300)}\n` : `café ${i}\n`);
+    }
+    g(dir, 'add', '.');
+
+    const names = g(dir, 'diff', '--name-status', '-z', '-M', 'main');
+    const counts = g(dir, 'diff', '--numstat', '-z', '-M', 'main');
+    const entries = parseNameStatusZ(names);
+    expect(entries[0]).toMatchObject({ path: '01.txt', oldPath: 'old.txt' });
+    const marker = '\n… (patch truncated)';
+    const cap = 180;
+    const reference = entries.slice(0, 28).map(({ path }, index) => {
+      const patch = g(dir, 'diff', '--patch', '-M', '--no-color', 'main', '--', path);
+      const limit = index === 27 ? 135 : cap;
+      return Buffer.byteLength(patch) > limit + Buffer.byteLength(marker)
+        ? Buffer.from(patch).subarray(0, limit).toString('utf8') + marker
+        : patch;
+    }).join('');
+    const budget = Buffer.byteLength(reference);
+    patchCalls.length = 0;
+    const result = await collectChanges(dir, 'main', { patchCap: cap, patchBudget: budget });
+    expect(result.ok && result.changes.files[27]?.patch).toMatch(/… \(patch truncated\)$/);
+    expect(result).toEqual({
+      ok: true,
+      changes: { ...assemblePayload(names, counts, reference, cap, budget), baseSha: g(dir, 'rev-parse', 'main').trim() },
+    });
+    expect(patchCalls).toHaveLength(2);
+    expect(patchCalls.map((args) => args.slice(args.indexOf('--') + 1).length)).toEqual([25, 25]);
+  }, 30_000);
 
   it('reports modified, added, deleted, renamed and binary files with counts and patches', async () => {
     writeFileSync(join(dir, 'mod.txt'), 'line one\nline two\n');
@@ -344,6 +398,31 @@ describe('assemblePayload — patches attach to files by path, not by position (
 });
 
 describe('createChangesPublisher — cached worktree topic', () => {
+  it('ignores root git and dependency events but refreshes on other edits and polls', async () => {
+    vi.useFakeTimers();
+    vi.mocked(watch).mockClear();
+    vi.mocked(watch).mockReturnValueOnce({ on: vi.fn(), close: vi.fn() } as unknown as ReturnType<typeof watch>);
+    const fresh = vi.fn(async () => ({ ok: false as const, error: 'fixture' }));
+    const stop = createChangesPublisher('unused', fresh, 'run').publisher.start(vi.fn());
+    try {
+      const calls: unknown[][] = vi.mocked(watch).mock.calls;
+      const notify = calls[0]?.[2] as (event: string, filename: string | null) => void;
+      for (const path of ['.git', '.git/index', 'node_modules', 'node_modules\\pkg']) notify('change', path);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fresh).toHaveBeenCalledTimes(1);
+      for (const path of ['.gitignore', 'src/node_modules/file', null]) {
+        notify('rename', path);
+        await vi.advanceTimersByTimeAsync(200);
+      }
+      expect(fresh).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(3_200);
+      expect(fresh).toHaveBeenCalledTimes(5);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('publishes the initial snapshot only when the next read differs', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-changes-publisher-'));
     try {

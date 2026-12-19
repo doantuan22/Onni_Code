@@ -1345,9 +1345,21 @@ export function createApp(deps: ServerDeps) {
   // hand, the handler was checked against it, and `AppType` then reported the hand-written type
   // back as if the server had proven it. Inferring here means the route says what it actually
   // sends, which is what lets the DTO be derived instead of maintained.
+  // The CLI probes are ~10 process spawns; the 5 s health tick exists for `repo.branch` (#369),
+  // not for installed CLIs, so they refresh at most once a minute (in-flight calls share one probe).
+  const CHECKS_TTL_MS = 60_000;
+  let checksCache: { at: number; value: Promise<Awaited<ReturnType<typeof detectEnvironment>>> } | undefined;
+  const cachedChecks = () => {
+    if (!checksCache || Date.now() - checksCache.at > CHECKS_TTL_MS) {
+      const value = detectEnvironment();
+      checksCache = { at: Date.now(), value };
+      value.catch(() => { if (checksCache?.value === value) checksCache = undefined; });
+    }
+    return checksCache.value;
+  };
   const healthSnapshot = async () => {
     const [checks, repo, config, workspace] = await Promise.all([
-      detectEnvironment(),
+      cachedChecks(),
       getRepoInfo(bootRoot),
       loadConfig(bootRoot),
       workspaceSummary(),

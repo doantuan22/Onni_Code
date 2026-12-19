@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Meeting, MeetingEvent, MeetingParticipant } from '@onni/contract';
+import type { Meeting, MeetingEvent, MeetingMessage, MeetingParticipant } from '@onni/contract';
 import type { AgentEvent, AgentRunner, AgentRunResult, AgentRunSpec, AgentSession, SessionOptions } from '../core/agent-runner.ts';
 import { MeetingOrchestrator } from './orchestrator.ts';
 import { MeetingStore } from './store.ts';
@@ -274,6 +274,33 @@ describe('MeetingOrchestrator', () => {
     await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
     expect(seen?.allowedTools).toEqual(expect.arrayContaining(['Read', 'Edit', 'Write', 'Bash']));
     expect(seen?.additionalDirectories).toEqual(['C:\\projects\\demo']);
+    await orchestrator.dispose();
+  });
+
+  it('gives a fresh participant a digest and the recent window, without the exported transcript', async () => {
+    const store = new MeetingStore(directory());
+    const meeting = makeMeeting([participant('reviewer', 'Reviewer')]);
+    await store.createWorkspace(meeting.id);
+    await store.saveMeeting(meeting);
+    await store.writeSummary(meeting.id, '# Test\n\n## Decisions\n- keep it\n\n## Transcript\n### User\n\nTRANSCRIPT-BODY');
+    let last: MeetingMessage | undefined;
+    for (let index = 0; index < 30; index += 1) {
+      last = await store.appendMessage(meeting.id, { id: `u${index}`, authorType: 'user', displayName: 'User', content: `message-${index}`, createdAt: '2026-11-27T00:00:00.000Z' });
+    }
+    let seen: AgentRunSpec | undefined;
+    const runner = new FakeRunner((spec) => { seen = spec; return 'done'; });
+    const events: MeetingEvent[] = [];
+    const orchestrator = new MeetingOrchestrator({ store, createRunner: () => runner, emit: (_id, event) => events.push(event) });
+    orchestrator.register(meeting);
+    await orchestrator.userMessage(meeting, last!);
+    await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
+    const prompt = seen?.userPrompt ?? '';
+    expect(prompt).toContain('keep it');
+    expect(prompt).not.toContain('TRANSCRIPT-BODY');
+    expect(prompt).toContain('User: message-0');
+    expect(prompt).toContain('[User]: message-29');
+    expect(prompt).not.toContain('[User]: message-9\n');
+    expect((await store.getSessions(meeting.id)).reviewer?.lastSeenSeq).toBe(30);
     await orchestrator.dispose();
   });
 });

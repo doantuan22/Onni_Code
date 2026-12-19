@@ -219,10 +219,11 @@ export class MeetingOrchestrator {
     const resume = !forceFresh && Boolean(prior && (!participant.model || !prior.model || prior.model === participant.model));
     const sessionId = resume ? prior!.sessionId : randomUUID();
     const history = await this.store.getMessages(meeting.id);
-    const fallback = forceFresh || Boolean(prior && !resume);
+    // A fresh session over a long meeting gets a compact digest plus the recent window, not every message.
+    const fallback = forceFresh || Boolean(prior && !resume) || (!resume && history.length > RECENT_WINDOW);
     const messages = resume
       ? history.filter((message) => message.seq > prior!.lastSeenSeq)
-      : fallback ? history.slice(-20) : history;
+      : fallback ? history.slice(-RECENT_WINDOW) : history;
     if (generation !== state.generation) return false;
     const latestSeq = messages.at(-1)?.seq ?? prior?.lastSeenSeq ?? 0;
     const turnId = randomUUID();
@@ -241,7 +242,7 @@ export class MeetingOrchestrator {
       allowedTools: DEFAULT_ALLOWED_TOOLS,
       systemPrompt: meetingSystemPrompt(meeting, participant, this.store.workspaceDir(meeting.id), await this.store.getDecisions(meeting.id)),
       userPrompt: fallback
-        ? formatRecoveryContext(await this.store.readSummary(meeting.id), history.slice(0, -20), messages)
+        ? formatRecoveryContext(await this.store.readSummary(meeting.id), history.slice(0, -RECENT_WINDOW), messages)
         : formatUnseenTranscript(messages),
       model: participant.model,
       sessionId,
@@ -296,26 +297,27 @@ export class MeetingOrchestrator {
       const decisions = [...clean.matchAll(/\[DECISION\]([\s\S]*?)\[\/DECISION\]/gi)];
       const createdAt = this.now();
       const parsedDecisions = await this.store.getDecisions(meeting.id);
+      const sourceMessageSeq = decisions.length ? (await this.store.getMessages(meeting.id)).at(-1)?.seq : undefined;
       for (const match of decisions) {
         const detail = match[1]?.trim() ?? '';
         if (!detail) continue;
         const title = (detail.split(/\r?\n/)[0] ?? '').replace(/^#*\s*/, '').slice(0, 300) || 'Proposed decision';
         const decision = meetingDecisionSchema.parse({
           id: randomUUID(), title, detail, proposedBy: participant.id, status: 'proposed', createdAt,
-          sourceMessageSeq: (await this.store.getMessages(meeting.id)).at(-1)?.seq,
+          sourceMessageSeq,
         });
         parsedDecisions.push(decision);
         this.emit(meeting.id, { type: 'decision_updated', decision });
       }
-      await this.store.saveDecisions(meeting.id, parsedDecisions);
+      if (decisions.length) await this.store.saveDecisions(meeting.id, parsedDecisions);
       const mentions = mentionsInText(clean, meeting.participants);
       const message = await this.store.appendMessage(meeting.id, {
         id: randomUUID(), authorType: 'agent', participantId: participant.id, displayName: participant.displayName,
         content: clean, createdAt, ...(mentions.length ? { mentions } : {}), ...(decisions.length ? { isDecisionCandidate: true } : {}),
       });
       this.emit(meeting.id, { type: 'message_added', message });
-      const latest = await this.store.getMessages(meeting.id);
-      sessions[participant.id] = { sessionId: sessions[participant.id]?.sessionId ?? sessionId, lastSeenSeq: latest.at(-1)?.seq ?? latestSeq, costBaselineUsd, model: participant.model };
+      // The agent's own reply is the last thing it has seen; a message appended meanwhile stays unseen.
+      sessions[participant.id] = { sessionId: sessions[participant.id]?.sessionId ?? sessionId, lastSeenSeq: message.seq, costBaselineUsd, model: participant.model };
       await this.store.saveSessions(meeting.id, sessions);
       const queuedIds = new Set(state.queue.map((turn) => turn.participantId));
       const validMentions = mentions.filter((id) => id !== participant.id && !queuedIds.has(id));
@@ -396,11 +398,16 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
+const RECENT_WINDOW = 20;
+const DIGEST_MAX_CHARS = 4_000;
+
 function formatRecoveryContext(savedSummary: string | null, olderMessages: MeetingMessage[], recentMessages: MeetingMessage[]): string {
   const compactHistory = olderMessages.length
-    ? olderMessages.map((message) => `${message.displayName}: ${message.content.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n').slice(-4_000)
+    ? olderMessages.map((message) => `${message.displayName}: ${message.content.replace(/\s+/g, ' ').slice(0, 240)}`).join('\n').slice(-DIGEST_MAX_CHARS)
     : '';
-  const summary = savedSummary?.trim() || compactHistory || 'No earlier summary is available.';
+  // summary.md is the exported meeting, transcript included: keep its head and let the digest cover the talk.
+  const exported = savedSummary?.split(/^## Transcript\s*$/m)[0]?.trim().slice(0, DIGEST_MAX_CHARS) ?? '';
+  const summary = [exported, compactHistory].filter(Boolean).join('\n\n') || 'No earlier summary is available.';
   return `Meeting context summary:\n${summary}\n\nRecent transcript:\n${formatUnseenTranscript(recentMessages)}`;
 }
 

@@ -75,8 +75,9 @@ export class MeetingStore {
     const value = meetingSchema.parse(meeting);
     const dir = this.writableDirectory(value.id);
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    // No index rebuild here: it re-read every meeting and transcript on each status flip, and
+    // index.json has no reader; listMeetings and remove() still rewrite it.
     await this.atomicJson(join(dir, 'meeting.json'), value);
-    await this.rebuildIndex();
   }
 
   async listMeetings(): Promise<Array<{ meeting: Meeting; messageCount: number }>> {

@@ -669,20 +669,20 @@ describe('manager complexity policy', () => {
 
   it('is in the manager brief by default, with the thresholds and the out-of-calls rule', () => {
     const prompt = managerPrompt(ROSTER, left);
-    expect(prompt).toContain('The roster can change while you work. The CURRENT roster is authoritative');
-    expect(prompt).toContain('onni task roster add <backend[:model]>');
-    expect(prompt).toContain('onni task roster remove <backend[:model]>');
-    expect(prompt).toContain('Sizing the work');
+    expect(prompt).toContain('The CURRENT roster is authoritative');
+    expect(prompt).toContain('roster add <backend[:model]>');
+    expect(prompt).toContain('roster remove <backend[:model]>');
+    expect(prompt).toContain('Sizing. Say simple or complex');
     expect(prompt).toContain(`at most ${COMPLEXITY.simpleMaxFiles} files`);
     // The manager may choose to do complex work itself, with a stated reason (orchestration-core §8.1).
-    expect(prompt).toContain('say why in one sentence before you start');
-    expect(prompt).toContain('save a tree plan with onni task plan set first');
-    expect(prompt).toContain('If the work must stay with one worker');
+    expect(prompt).toContain('say why in one sentence first');
+    expect(prompt).toContain('save a tree plan first (onni task plan set)');
+    expect(prompt).toContain('If one worker must keep the work');
     expect(prompt).toContain('Unlimited worker calls');
   });
 
   it('is absent when the setting is off', () => {
-    expect(managerPrompt(ROSTER, left, { complexityPolicy: false })).not.toContain('Sizing the work');
+    expect(managerPrompt(ROSTER, left, { complexityPolicy: false })).not.toContain('Sizing. Say simple or complex');
   });
 
   it('warns only for an unaided manager past the file or line threshold', () => {

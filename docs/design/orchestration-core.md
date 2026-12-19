@@ -183,6 +183,12 @@ Khác với đề xuất gốc:
   nếu chặn.
 - One & One giữ kênh `onni task pair` của nó.
 
+Rút gọn brief mặc định (2026-12-19): `orchestration/__fixtures__/manager.txt` còn 11 032 ký tự,
+trước 13 850 (−20,35%). Luật, lệnh, cờ, marker và con số giữ nguyên; chỉ gộp các luật đã nói hai lần
+(giao đủ phần rảnh, chờ bằng `ONNI:MONITORING`, verify trước khi merge) và bỏ ví dụ minh hoạ.
+`MANAGER_PROMPT_BASE_MAX_CHARS` hạ 8 050 → 7 750 (đo 7 680 trên fixture, chưa tính dòng worker,
+bảng lệnh và hạn mức). Brief ngắn sau cờ vẫn tắt mặc định.
+
 Chưa làm: đo trước/sau trên việc thật (§6), đổi mặc định sang brief ngắn và gỡ đường cũ.
 
 ## 10. Phụ lục: brief manager đầy đủ → brief ngắn

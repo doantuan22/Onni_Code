@@ -6,14 +6,12 @@ import {
   Controls,
   MarkerType,
   ReactFlow,
-  ReactFlowProvider,
   type Edge,
   type Node,
   type NodeProps,
 } from '@xyflow/react'
 import { ExternalLinkIcon, WorkflowIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useParams } from 'react-router'
 
 import { Link } from '@/lib/project-router'
 import { cn } from '@/lib/utils'
@@ -34,7 +32,6 @@ import {
   type NodeRunState,
 } from '@/lib/workflow-graph'
 
-import { GitTabLoadError, GitTabLoading } from '../task-git/git-tab-loading'
 import { ActivityGraph } from './activity-graph'
 import { RunHeader } from '../task-thread/run-header'
 import { backLanes, edgeStyle, edgeTypes, GraphNodeView } from './graph-node'
@@ -88,18 +85,6 @@ function SubtaskNodeCard({ node, state, childRunId }: { node: WorkflowGraphNode;
 
 const nodeTypes = { live: LiveNodeCard }
 const TASK_GRAPH_FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1.2 } as const
-
-export function TaskGraphRoute() {
-  const { id } = useParams<{ id: string }>()
-  const run = useRun(id)
-  if (run.isPending) return <GitTabLoading tab="changes" />
-  if (run.isError) return <GitTabLoadError tab="changes" error={run.error} />
-  return (
-    <ReactFlowProvider>
-      <TaskGraphView run={run.data} />
-    </ReactFlowProvider>
-  )
-}
 
 type GraphMode = 'activity' | 'flow'
 const MODE_KEY = 'onni.graph.mode'

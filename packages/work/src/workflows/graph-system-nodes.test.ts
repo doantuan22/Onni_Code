@@ -140,7 +140,6 @@ describe('graph system nodes', () => {
   }, 30_000);
 
   it('dispatched gate Finish reports success with webhooks unset', async () => {
-    vi.stubEnv('ONNI_WEBHOOKS', undefined);
     const id = manager.startRun(def(GATE), {
       task: 'x', worktree: false,
       dispatch: { rootRunId: 'root-test', parentRunId: 'root-test' },

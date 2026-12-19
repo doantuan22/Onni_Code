@@ -47,7 +47,6 @@ import {
   getRunPair,
   getRunChanges,
   getRunGitStatus,
-  getRunDiff,
   getRunDrafts,
   getRunFile,
   getRunHandoff,
@@ -1182,14 +1181,6 @@ export function useProjectRun(
     queryKey: [(boot ? 'default' : projectId) ?? 'default', 'runs', 'detail', id ?? ''] as const,
     queryFn: ({ signal }) => getProjectRun(projectId as string, id as string, { signal }),
     enabled: enabled && Boolean(projectId) && Boolean(id),
-  })
-}
-
-export function useRunDiff(id: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.runs.diff(id ?? ''),
-    queryFn: ({ signal }) => getRunDiff(id as string, { signal }),
-    enabled: Boolean(id),
   })
 }
 

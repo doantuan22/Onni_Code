@@ -58,15 +58,6 @@ export interface TaskPreset {
 export const AUTONOMY_NEEDS_WORKTREE =
   'Autonomous runs must use an isolated worktree. Switch to “Isolated worktree”, or turn Autonomous off, before editing your checkout directly.'
 
-export const PANEL_SECTIONS: readonly { id: PanelSection; label: string }[] = [
-  { id: 'presets', label: 'Presets' },
-  { id: 'who', label: 'Who works' },
-  { id: 'where', label: 'Where it runs' },
-  { id: 'autonomy', label: 'Autonomy & limits' },
-  { id: 'skill', label: 'Skill' },
-  { id: 'advanced', label: 'Advanced' },
-]
-
 /** A preset's limits can never make Overnight unlimited: uncapped workspaces get the built-in cap. */
 export function cappedLimitsFromWorkspace(workspace: RunLimits | undefined): RunLimitsRequest {
   if (workspace?.mode === 'capped') {

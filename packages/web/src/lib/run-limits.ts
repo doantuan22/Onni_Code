@@ -20,11 +20,6 @@ const LABEL: Record<LimitKind, string> = { cost: 'Cost', tokens: 'Tokens', time:
 
 type Usage = Pick<RunRecord, 'costUsd' | 'tokensUsed' | 'steps' | 'limitUsage' | 'runner' | 'limits'>
 
-/** A record that predates limits has no `limits`; it is shown as neither capped nor unlimited. */
-export function limitMode(run: Pick<RunRecord, 'limits'>): RunLimits['mode'] | undefined {
-  return run.limits?.mode
-}
-
 export function limitRows(run: Usage): LimitRow[] {
   const limits = run.limits
   if (!limits || limits.mode !== 'capped') return []

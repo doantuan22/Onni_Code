@@ -33,7 +33,6 @@ import type {
   SelectAgentProfileInput,
   UpdateAgentProfileInput,
   AutomationsResponse,
-  AutomationCheck,
   AutomationCheckQueuedResponse,
   AutomationLogResponse,
   AutomationResponse,
@@ -108,14 +107,6 @@ import type {
   ParsedWorkflow,
   PatchRunInput,
   PlanResponse,
-  PairAcceptInput,
-  PairDecision,
-  PairDecisionInput,
-  PairMessage,
-  PairMessageInput,
-  PairOrder,
-  PairProposal,
-  PairProposalInput,
   PairSnapshot,
   ProviderConnectResponse,
   ProviderUpdateResponse,
@@ -624,46 +615,6 @@ export async function getRunPair(id: string, opts?: ReadOptions): Promise<PairSn
       init(opts),
     ),
     runPath(id, '/pair'),
-  )
-}
-
-export async function postRunPairMessage(id: string, input: PairMessageInput): Promise<PairMessage> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].runs[':id'].pair.messages.$post({
-      param: { projectId: queryScope(), id: encodeURIComponent(id) },
-      json: input,
-    }),
-    runPath(id, '/pair/messages'),
-  )
-}
-
-export async function postRunPairProposal(id: string, input: PairProposalInput): Promise<PairProposal> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].runs[':id'].pair.proposals.$post({
-      param: { projectId: queryScope(), id: encodeURIComponent(id) },
-      json: input,
-    }),
-    runPath(id, '/pair/proposals'),
-  )
-}
-
-export async function postRunPairDecision(id: string, input: PairDecisionInput): Promise<PairDecision> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].runs[':id'].pair.decisions.$post({
-      param: { projectId: queryScope(), id: encodeURIComponent(id) },
-      json: input,
-    }),
-    runPath(id, '/pair/decisions'),
-  )
-}
-
-export async function postRunPairAccept(id: string, input: PairAcceptInput): Promise<PairOrder> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].runs[':id'].pair.accept.$post({
-      param: { projectId: queryScope(), id: encodeURIComponent(id) },
-      json: input,
-    }),
-    runPath(id, '/pair/accept'),
   )
 }
 
@@ -2105,15 +2056,6 @@ export async function putRunDraft(
   )
 }
 
-export async function deleteRunDraft(id: string, surface: string): Promise<DeleteDraftResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].runs[':id'].drafts[':surface'].$delete({
-      param: { projectId: queryScope(), id: encodeURIComponent(id), surface },
-    }),
-    runPath(id, `/drafts/${surface}`),
-  )
-}
-
 /** Upload one attachment. Called when the image is ATTACHED, not when the message is sent, so a
  *  draft record only ever references bytes the server already holds. */
 export async function postRunDraftImage(
@@ -2228,8 +2170,7 @@ export async function postPlan(task: string): Promise<PlanResponse> {
 // ---- GitHub automations (#694) ---------------------------------------------------------------
 //
 // Project-scoped, like the runs family: the definitions, their state and the log are per-project
-// files. The one exception is `getAutomationCheck` — a manual check lives in the server's memory
-// under an id the POST handed back, and its route reads no project, so it has no scoped spelling.
+// files.
 
 /** Every automation with its runtime state, latest log row and tallies, plus the forge's
  *  availability and the scheduler summary — one read, the whole page. */
@@ -2284,7 +2225,7 @@ export async function setAutomationEnabled(id: string, enabled: boolean): Promis
 }
 
 /** Start a manual check (202) — `preview` counts matches and launches nothing, `execute` runs
- *  the poll for real. Poll `getAutomationCheck` with the returned id. */
+ *  the poll for real. */
 export async function checkAutomation(
   id: string,
   mode: 'preview' | 'execute',
@@ -2295,18 +2236,6 @@ export async function checkAutomation(
       json: { mode },
     }),
     `/automations/${encodeURIComponent(id)}/check`,
-  )
-}
-
-/** One manual check's progress. Workspace-level: the check registry is the server's, not a
- *  project's — the id is the whole address. */
-export async function getAutomationCheck(id: string, opts?: ReadOptions): Promise<AutomationCheck> {
-  return unwrap(
-    await onni.api.v1['automation-checks'][':checkId'].$get(
-      { param: { checkId: encodeURIComponent(id) } },
-      init(opts),
-    ),
-    `/automation-checks/${encodeURIComponent(id)}`,
   )
 }
 

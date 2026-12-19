@@ -149,19 +149,6 @@ export function useRememberedEnginePick(): [EnginePick, (pick: EnginePick) => vo
 }
 
 /**
- * For a surface that must READ the remembered pick without writing to it — the Inbox card.
- *
- * Seeding fixes the reported defect there too: an untouched card no longer falls through to the
- * native default. Writing back would break a separate, deliberate rule (#401): each card starts
- * its own run, so "run this one on codex" must not silently re-aim the card below it. Persisting
- * would make that leak global and survive reloads — strictly worse than the route state #401
- * already rejected — so the Inbox reads the pick and keeps its per-card lifetime.
- */
-export function useSeededEnginePick(): [EnginePick, (pick: EnginePick) => void] {
-  return useEnginePick(false)
-}
-
-/**
  * Drop a remembered pick that can no longer be honoured, instead of letting it ride a POST — the
  * same rule `github.tsx` applies to a workflow the server no longer knows, and it applies here for
  * the same reason: remembering gave this state a lifetime beyond the thing that justified it.

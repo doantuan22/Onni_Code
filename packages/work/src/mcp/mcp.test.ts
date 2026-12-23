@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportFullPath, shortId, taskPaths, writeReport, writeReportFull } from '../dispatch/tree-fs.ts';
 import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
+import { callMcpTool } from './tools.ts';
 import {
   agentMcpEnabled,
   buildAgentMcpServers,
@@ -183,7 +185,7 @@ describe('buildAgentMcpServers', () => {
       manager: {} as RunManager,
     });
 
-    expect(servers).toHaveLength(1);
+    expect(servers?.map(({ name }) => name)).toEqual(['onni-dispatch', 'onni-workspace']);
     const server = servers![0]!;
     expect(server.name).toBe('onni-dispatch');
     expect(server.transport).toBe('http');
@@ -335,6 +337,82 @@ describe('MCP JSON-RPC protocol and tools', () => {
     }
   });
 
+  it('maps only the token worktree, skips staged and unstaged files, and queues concurrent budgets', async () => {
+    const cwd = join(repoRoot, 'worker');
+    mkdirSync(join(cwd, 'src'), { recursive: true });
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, timeout: 5_000 });
+    git('init', '-q');
+    writeFileSync(join(cwd, 'src/a.ts'), Array.from({ length: 200 }, (_, i) =>
+      `export function symbol${i}() { return "NEVER_INCLUDE"; } // PRIVATE_COMMENT\n`).join(''));
+    writeFileSync(join(cwd, 'src/b.ts'), 'export function originalB() {}\n');
+    writeFileSync(join(cwd, 'src/c.ts'), 'export function originalC() {}\n');
+    git('add', 'src');
+    git('-c', 'user.name=Onni', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
+    const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
+    const entry = makeEntry('worker', worker.id, 'root');
+    const call = async (args: unknown) => {
+      const response = await callMcpTool('onni-workspace', entry, 'repo_map', args);
+      if (response.kind !== 'result') throw new Error(response.message);
+      return JSON.parse(response.result.content[0]!.text);
+    };
+    expect(await call({})).toEqual({ state: 'unavailable', bytes: 0, map: '' });
+    store.updateRun(worker.id, { status: 'running', worktreePath: cwd });
+    const [small, large] = await Promise.all([call({}), call({ max_tokens: 1200 })]);
+    expect(small.state).toBe('ready');
+    expect(small.bytes).toBeLessThanOrEqual(2400);
+    expect(large.bytes).toBeGreaterThan(small.bytes);
+    expect(large.bytes).toBeLessThanOrEqual(4800);
+    expect(large.bytes).toBe(Buffer.byteLength(large.map));
+    expect(large.map).not.toMatch(/NEVER_INCLUDE|PRIVATE_COMMENT|return/);
+    expect((await call({})).map).toBe(small.map);
+    writeFileSync(join(cwd, 'src/b.ts'), 'export function staged() {}\n');
+    git('add', 'src/b.ts');
+    writeFileSync(join(cwd, 'src/c.ts'), 'export function unstaged() {}\n');
+    writeFileSync(join(cwd, 'src/d.ts'), 'export function untracked() {}\n');
+    const dirty = await call({});
+    expect(dirty).toMatchObject({ state: 'ready', dirty_files_skipped: 2, tree_sha: small.tree_sha });
+    expect(dirty.map).toContain('symbol');
+    expect(dirty.map).not.toMatch(/original|staged|untracked/);
+    const paths = ['src/b.ts', 'src/c.ts'];
+    expect(await call({ paths })).toMatchObject({ state: 'unavailable', dirty_files_skipped: 2 });
+    git('restore', 'src/c.ts');
+    const partial = await call({ paths });
+    expect(partial.map).toContain('originalC');
+    expect(partial.map).not.toContain('symbol');
+    git('restore', '--staged', '--worktree', 'src/b.ts');
+    expect((await call({ paths })).map).toContain('originalB');
+    expect((await call({ paths: ['src/*.ts'] })).state).toBe('ready');
+  });
+
+  it('does not follow a tracked symlink to source outside the manager worktree', async () => {
+    const cwd = join(repoRoot, 'manager');
+    mkdirSync(cwd);
+    writeFileSync(join(repoRoot, 'outside.ts'), 'export function outsideSymbol() {}\n');
+    symlinkSync('../outside.ts', join(cwd, 'link.ts'), 'file');
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'core.symlinks=true', ...args], { cwd, timeout: 5_000 });
+    git('init', '-q');
+    git('add', 'link.ts');
+    git('-c', 'user.name=Onni', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
+    const manager = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    store.updateRun(manager.id, { status: 'running', roster, worktreePath: cwd });
+    const entry = makeEntry('manager', manager.id, manager.id);
+    const response = await callMcpTool('onni-workspace', entry, 'repo_map', { paths: ['link.ts'] });
+    if (response.kind !== 'result') throw new Error(response.message);
+    expect(JSON.parse(response.result.content[0]!.text)).toMatchObject({ state: 'unavailable', map: '' });
+  });
+
+  it('rejects traversal, absolute paths and oversized repo_map requests before mapping', async () => {
+    const entry = makeEntry('manager', 'root', 'root');
+    for (const args of [
+      ...['../outside', 'src\\..\\escape', '/absolute', 'C:\\dir', '\\\\server\\dir', 'x'.repeat(221)]
+        .map((path) => ({ paths: [path] })),
+      { paths: Array(17).fill('src') }, { max_tokens: 1201 }, { max_tokens: 0 }, { focus_symbols: [] },
+    ]) {
+      expect(await callMcpTool('onni-workspace', entry, 'repo_map', args)).toMatchObject({ kind: 'invalid-params' });
+    }
+    expect(await callMcpTool('onni-dispatch', entry, 'repo_map', {})).toMatchObject({ kind: 'invalid-params' });
+  });
+
   it('filters tools/list by role and rejects out-of-role tool calls', async () => {
     const managerRun = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
     const workerRun = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
@@ -343,6 +421,14 @@ describe('MCP JSON-RPC protocol and tools', () => {
 
     const workerEntry = makeEntry('worker', workerRun.id, managerRun.id);
     const managerEntry = makeEntry('manager', managerRun.id, managerRun.id);
+
+    for (const entry of [workerEntry, managerEntry]) {
+      const workspace = await handleMcpJsonRpc(
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        { server: 'onni-workspace', entry },
+      );
+      expect(workspace).toMatchObject({ status: 200, body: { result: { tools: [{ name: 'repo_map' }] } } });
+    }
 
     const workerList = await handleMcpJsonRpc(
       JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),

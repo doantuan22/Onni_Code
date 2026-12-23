@@ -22,6 +22,7 @@ import { RUNNER_IDS } from '../core/agent-runner.ts';
 import { REDACTION_UNAVAILABLE_DENIAL, requireRootManager, resolveTreeTarget } from '../dispatch/access.ts';
 import { assistEnabled } from '../dispatch/assist.ts';
 import { lastAssistantTranscriptMessage, searchTranscript } from '../dispatch/peek.ts';
+import { TOKEN_BUDGET, workspaceRepoMap } from '../dispatch/repo-map.ts';
 import { readReportFullSlice, reportFullPath, shortId, utf8SafeSliceLength, writeReportFull } from '../dispatch/tree-fs.ts';
 import type { McpRole, McpTokenEntry } from './tokens.ts';
 
@@ -253,6 +254,15 @@ const DISPATCH_DECIDE_SCHEMA: JsonSchemaObject = {
   },
 };
 
+const repoMapInput = z.strictObject({
+  paths: z.array(z.string().min(1).max(220).regex(/^[\w@+./*?\\-]+$/)
+    .transform((path) => path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, ''))
+    .refine((path) => path.split('/').every((part) => part && !part.startsWith('.')) &&
+      (path.match(/\*/g)?.length ?? 0) <= 4, 'Expected a repo-relative file, directory or simple glob'))
+    .min(1).max(16).optional(),
+  max_tokens: z.number().int().min(1).max(1_200).optional(),
+});
+
 const TOOL_ROLES: Record<string, readonly McpRole[]> = {
   dispatch_report: ['worker'],
   dispatch_ask_manager: ['worker'],
@@ -266,7 +276,21 @@ export function listToolsForRole(
   role: McpRole,
   env: NodeJS.ProcessEnv = process.env,
 ): McpToolDefinition[] {
-  if (server === 'onni-workspace') return [];
+  if (server === 'onni-workspace') return [{
+    name: 'repo_map',
+    description: 'Map tracked symbols in this worktree, skipping dirty files. Omit paths for a bounded sample.',
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        paths: {
+          type: 'array', minItems: 1, maxItems: 16,
+          items: { type: 'string', minLength: 1, maxLength: 220 },
+          description: 'Repo-relative files, directories or simple globs (*, **, ?).',
+        },
+        max_tokens: { type: 'integer', minimum: 1, maximum: 1_200, default: TOKEN_BUDGET },
+      },
+    },
+  }];
   if (role === 'manager') {
     return [
       {
@@ -640,6 +664,15 @@ export async function callMcpTool(
   options: { signal?: AbortSignal; dispatchEnabled?: boolean } = {},
 ): Promise<McpToolDispatchResult> {
   if (server === 'onni-workspace') {
+    if (toolName === 'repo_map') {
+      const parsed = repoMapInput.safeParse(args ?? {});
+      if (!parsed.success) {
+        return { kind: 'invalid-params', message: `Invalid arguments for repo_map: ${formatZodIssues(parsed.error)}` };
+      }
+      const cwd = entry.project.store.getRun(entry.runId)?.worktreePath;
+      const map = await workspaceRepoMap(cwd, parsed.data.paths, parsed.data.max_tokens);
+      return { kind: 'result', result: toolJsonResult(map) };
+    }
     return { kind: 'invalid-params', message: `Unknown tool "${toolName}" on server "${server}"` };
   }
   const allowedRoles = Object.hasOwn(TOOL_ROLES, toolName) ? TOOL_ROLES[toolName] : undefined;

@@ -6,12 +6,12 @@ import { globToRegExp, parseScope } from './conflicts.ts';
 import { resolveProgram } from '../core/disclaim-spawn.ts';
 
 const exec = promisify(execFile);
-const maps = new Map<string, Promise<string | undefined>>();
-let building = 0;
+const maps = new Map<string, string>();
+let parserQueue = Promise.resolve();
 const MAX_INDEX_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 48 * 1024;
 const MAX_FILES = 56;
-const TOKEN_BUDGET = 560;
+export const TOKEN_BUDGET = 560;
 const MAX_OUTPUT_BYTES = 2_400;
 const EXCLUDED = new Set(['node_modules', 'dist', 'build', 'vendor', 'target', 'coverage', 'fixtures', '__fixtures__']);
 
@@ -71,10 +71,14 @@ function pathMatchesScope(path: string, scope: string): boolean {
   return globToRegExp(normalized).test(path);
 }
 
+function eligibleSource(path: string): boolean {
+  return /^[A-Za-z0-9_@+./-]{1,220}$/.test(path) &&
+    path.split('/').every((part) => part && !part.startsWith('.') && !EXCLUDED.has(part.toLowerCase()));
+}
+
 async function trackedSourcePath(root: string, path: string): Promise<string | undefined> {
-  if (!/^[A-Za-z0-9_@+./-]{1,220}$/.test(path)) return undefined;
+  if (!eligibleSource(path)) return undefined;
   const parts = path.split('/');
-  if (parts.some((part) => !part || part === '.' || part === '..' || part.startsWith('.') || EXCLUDED.has(part.toLowerCase()))) return undefined;
   const absolute = resolve(root, ...parts);
   const fromRoot = relative(root, absolute);
   if (!fromRoot || fromRoot === '..' || fromRoot.startsWith(`..${sep}`)) return undefined;
@@ -92,6 +96,18 @@ async function trackedSourcePath(root: string, path: string): Promise<string | u
     return undefined;
   }
   return absolute;
+}
+
+function chooseWorkspaceFiles(files: string[], paths: string[], skipped: Set<string>): string[] {
+  const scopes = paths.map((path) => ({ prefix: `${path}/`, pattern: globToRegExp(path) }));
+  const candidates = files.filter((file) => !skipped.has(file) && eligibleSource(file) &&
+    (!scopes.length || scopes.some(({ prefix, pattern }) => file.startsWith(prefix) || pattern.test(file))));
+  if (candidates.length <= MAX_FILES) return candidates;
+  // Keep explicitly named files, then sample across Git's sorted index rather than just its first directory.
+  const exact = candidates.filter((file) => paths.includes(file));
+  const rest = candidates.filter((file) => !paths.includes(file));
+  const count = MAX_FILES - exact.length;
+  return [...exact, ...Array.from({ length: count }, (_, i) => rest[Math.floor(i * rest.length / count)]!)];
 }
 
 function chooseScopedFiles(paths: string[], scopes: string[]): string[] {
@@ -118,12 +134,43 @@ export async function createAiderRepoMap(
 ): Promise<string | undefined> {
   const parsed = parseScope(scope);
   if (parsed.state !== 'checked') return undefined;
+  return (await enqueueMap(repoRoot, cwd, parsed.tokens, TOKEN_BUDGET, true, env))?.map || undefined;
+}
+
+export interface RepoMapResult {
+  state: 'ready' | 'unavailable';
+  tree_sha?: string;
+  dirty_files_skipped?: number;
+  bytes: number;
+  map: string;
+}
+
+export async function workspaceRepoMap(cwd: string | undefined, paths: string[] = [], tokens = TOKEN_BUDGET): Promise<RepoMapResult> {
+  const result = cwd ? await enqueueMap(cwd, cwd, paths, tokens, false, process.env) : undefined;
+  return result ?? { state: 'unavailable', bytes: 0, map: '' };
+}
+
+// Tree-sitter is process-global. Take the Git snapshot after waiting, not before.
+function enqueueMap(...args: Parameters<typeof buildMap>): Promise<RepoMapResult | undefined> {
+  const pending = parserQueue.then(() => buildMap(...args)).catch(() => undefined);
+  parserQueue = pending.then(() => undefined);
+  return pending;
+}
+
+async function buildMap(
+  repoRoot: string, cwd: string, paths: string[], tokens: number, opening: boolean, env: NodeJS.ProcessEnv,
+): Promise<RepoMapResult | undefined> {
   const git = process.platform === 'win32' ? 'git.exe' : 'git';
   const pathEnv = env.PATH ?? env.Path ?? process.env.PATH ?? process.env.Path;
   const gitBinary = resolveProgram(git, pathEnv);
   if (!gitBinary) return undefined;
   let files: string[];
   let tree: string;
+  let skipped: Set<string>;
+  const status = () => exec(gitBinary, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=no'], {
+    cwd, timeout: 2_000, maxBuffer: MAX_INDEX_BYTES, windowsHide: true,
+    env: { ...env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '', GIT_OPTIONAL_LOCKS: '0' },
+  });
   try {
     const [head, tracked, dirty] = await Promise.all([
       exec(gitBinary, ['rev-parse', '--verify', 'HEAD^{tree}'], { cwd, timeout: 1_000, maxBuffer: 1_024, windowsHide: true }),
@@ -131,13 +178,11 @@ export async function createAiderRepoMap(
         cwd, timeout: 2_000, maxBuffer: MAX_INDEX_BYTES, windowsHide: true, encoding: 'buffer',
         env: { ...env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
       }),
-      exec(gitBinary, ['status', '--porcelain', '--untracked-files=no'], {
-        cwd, timeout: 2_000, maxBuffer: MAX_INDEX_BYTES, windowsHide: true,
-        env: { ...env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
-      }),
+      status(),
     ]);
     // A tree-keyed cache must never reuse an uncommitted worktree's symbols.
-    if (dirty.stdout.trim()) return undefined;
+    if (opening && dirty.stdout) return undefined;
+    skipped = new Set(dirty.stdout.split('\0').filter(Boolean).map((record) => record.slice(3)));
     tree = head.stdout.trim();
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tree)) return undefined;
     files = (tracked.stdout as Buffer).toString('utf8').split('\0').filter(Boolean)
@@ -146,19 +191,28 @@ export async function createAiderRepoMap(
   } catch {
     return undefined;
   }
-  const selected = chooseScopedFiles(files, parsed.tokens);
-  if (selected.length === 0) return undefined;
+  const result = (map = ''): RepoMapResult => ({
+    state: map ? 'ready' : 'unavailable', tree_sha: tree, dirty_files_skipped: skipped.size,
+    bytes: Buffer.byteLength(map), map,
+  });
+  const selected = opening ? chooseScopedFiles(files, paths) : chooseWorkspaceFiles(files, paths, skipped);
+  if (selected.length === 0) return result();
   const checked = (await Promise.all(selected.map(async (file) => ({ file, absolute: await trackedSourcePath(cwd, file) }))))
     .filter((entry): entry is { file: string; absolute: string } => entry.absolute !== undefined);
-  if (checked.length === 0) return undefined;
-  const mapKey = JSON.stringify([repoRoot, tree, parsed.tokens, '@snevins/repo-mapper@1.5.3']);
-  const cached = maps.get(mapKey);
-  if (cached) return await cached;
-  // RepoMapper uses a process-global Tree-sitter parser; serialize access so a second
-  // worker cannot shut down the first worker's parser mid-file.
-  if (building >= 1) return undefined;
-  building += 1;
-  const pending = (async () => {
+  if (checked.length === 0) return result();
+  const mapKey = JSON.stringify([repoRoot, tree, opening, paths, tokens, checked.map(({ file }) => file), '@snevins/repo-mapper@1.5.3']);
+  const cached = skipped.size === 0 && maps.get(mapKey);
+  if (cached) return result(cached);
+  const output = await renderMap();
+  if (!output) return result();
+  if (skipped.size === 0) {
+    if (!opening && (await status()).stdout) return undefined;
+    maps.set(mapKey, output);
+    if (maps.size > 64) maps.delete(maps.keys().next().value!);
+  }
+  return result(output);
+
+  async function renderMap(): Promise<string | undefined> {
     const deadline = Date.now() + 2_000;
     const engine = await loadRepoMapEngine();
     const tags: RepoTag[] = [];
@@ -174,13 +228,19 @@ export async function createAiderRepoMap(
     const graphOptions = { edgeWeightMultiplier: (path: string) => engine.files.isTestOrScriptPath(path) ? 0.2 : 1 };
     const imports = engine.graph.buildImportGraph(tags, graphOptions);
     const references = engine.graph.buildFileGraph(tags, graphOptions);
-    const focus = checked.map((item) => item.file).filter((file) => parsed.tokens.some((token) => pathMatchesScope(file, token)));
-    if (focus.length === 0) return undefined;
-    const personalization = engine.ranking.buildFocusPersonalization(focus, references);
+    const names = checked.map((item) => item.file);
+    const focus = opening ? names.filter((file) => paths.some((token) => pathMatchesScope(file, token))) : [];
+    if (opening && focus.length === 0) return undefined;
+    const personalization = opening ? engine.ranking.buildFocusPersonalization(focus, references)
+      : engine.ranking.buildEntrypointPersonalization(names);
     const structural = engine.pagerank.computePageRank(imports, { personalization });
     const raw = engine.ranking.combineRanks(structural, references);
     const byFile = new Map<string, RepoTag[]>();
-    for (const tag of tags) byFile.set(tag.relPath, [...(byFile.get(tag.relPath) ?? []), tag]);
+    for (const tag of tags) {
+      const group = byFile.get(tag.relPath);
+      if (group) group.push(tag);
+      else byFile.set(tag.relPath, [tag]);
+    }
     const duplicates = engine.dedup.detectDuplicates(byFile);
     const degrees = engine.graph.computeFileDegrees(references);
     const ranks = engine.ranking.adjustFileRanks(raw, degrees, references.nodes, duplicates);
@@ -191,13 +251,8 @@ export async function createAiderRepoMap(
         file: tag.relPath, ident: tag.name, rank: ranks.get(tag.relPath) ?? 0,
       })).sort((left, right) => right.rank - left.rank || left.file.localeCompare(right.file)));
     }
-    const output = engine.output.fitToTokenBudget(definitions, references, ranks, TOKEN_BUDGET, focus);
-    if (!output.includes('\n  ') || Buffer.byteLength(output) > MAX_OUTPUT_BYTES) return undefined;
+    const output = engine.output.fitToTokenBudget(definitions, references, ranks, tokens, focus);
+    if (!output.includes('\n  ') || Buffer.byteLength(output) > Math.max(MAX_OUTPUT_BYTES, tokens * 4)) return undefined;
     return output;
-  })().catch(() => undefined).finally(() => { building -= 1; });
-  maps.set(mapKey, pending);
-  if (maps.size > 64) maps.delete(maps.keys().next().value!);
-  const result = await pending;
-  if (!result && maps.get(mapKey) === pending) maps.delete(mapKey);
-  return result;
+  }
 }

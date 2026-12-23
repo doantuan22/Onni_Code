@@ -206,7 +206,7 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     // Workspace server remains unaffected by ONNI_DISPATCH=0.
     const wsRes = await postMcp('onni-workspace', { jsonrpc: '2.0', id: 2, method: 'tools/list' }, auth);
     expect(wsRes.status).toBe(200);
-    expect(await wsRes.json()).toEqual({ jsonrpc: '2.0', id: 2, result: { tools: [] } });
+    expect(await wsRes.json()).toMatchObject({ jsonrpc: '2.0', id: 2, result: { tools: [{ name: 'repo_map' }] } });
   });
 
   it('routes dispatch_report and dispatch_ask_manager for non-boot projects and preserves report-full.md on settle', async () => {
@@ -324,7 +324,7 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
       roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex', role: 'worker', maxConcurrent: 1 }] },
     });
     const servers = bootManager.agentMcpServersFor(root.id, 'claude');
-    expect(servers?.map((s) => s.name)).toEqual(['onni-dispatch']);
+    expect(servers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace']);
     const auth = { authorization: servers![0]!.headers.Authorization! };
 
     // 1. tools/list returns manager tools within ~850 tokens.

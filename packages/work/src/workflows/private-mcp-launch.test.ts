@@ -137,7 +137,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const resumed = await specAt(1);
     await settled(record.id);
     for (const spec of [opening, resumed]) {
-      expect(spec.mcpServers?.map(s => s.name)).toEqual(['tracker', 'onni-dispatch']);
+      expect(spec.mcpServers?.map(s => s.name)).toEqual(['tracker', 'onni-dispatch', 'onni-workspace']);
       expect(spec.mcpServers?.[1]?.url).toBe('http://127.0.0.1:4321/api/v1/mcp/onni-dispatch');
       expect(spec.systemPrompt).toContain('dispatch_ask_manager');
       expect(spec.systemPrompt).toContain('If dispatch_report is not in your tool list');
@@ -188,7 +188,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const onResume = await specAt(2);
     await settled(onRun.id);
     for (const spec of [onOpen, onResume]) {
-      expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch']);
+      expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace']);
       expect(spec.systemPrompt).toContain('dispatch_create');
       expect(spec.systemPrompt).toContain('dispatch_inspect');
       expect(spec.systemPrompt).toContain('dispatch_decide');

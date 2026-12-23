@@ -108,7 +108,7 @@ function compactManagerBrief(seat: ManagerSeat): string {
     : '';
   const workers = `## Your workers\n${rosterLines(roster, context.antigravityLevel)}${traits}\nThe live roster is authoritative. Do not give test, build, or lint verification work to a worker without verification command grants.`;
   const commands = seat.mcp
-    ? `## Commands\nUse MCP tools dispatch_create, dispatch_inspect (search_transcript/read_full_report), and dispatch_decide; if missing, run node "$ONNI_BIN" task create|decide (--help lists flags).\nOther commands run as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess, mcp: true })}`
+    ? `## Commands\nUse MCP tools dispatch_create, dispatch_inspect, dispatch_verify (poll by target; rerun:true for fresh checks), dispatch_decide; if missing, run node "$ONNI_BIN" task create|decide|verify.\nOther commands run as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess, mcp: true })}`
     : `## Commands\nRun as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess })}`;
   const working = `## Orders and waiting
 - A worker sees its order and the tree directory, nothing else you know: give the goal, the context and what finished means. An implement order needs --scope, --success and --evidence.

@@ -457,7 +457,7 @@ describe('MCP JSON-RPC protocol and tools', () => {
     expect(managerList.status).toBe(200);
     if (managerList.status === 200 && 'result' in managerList.body) {
       const result = managerList.body.result as { tools: Array<{ name: string }> };
-      expect(result.tools.map((t) => t.name)).toEqual(['dispatch_create', 'dispatch_inspect', 'dispatch_decide']);
+      expect(result.tools.map((t) => t.name)).toEqual(['dispatch_create', 'dispatch_inspect', 'dispatch_verify', 'dispatch_decide']);
       expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(3_400);
     }
 
@@ -567,6 +567,45 @@ describe('MCP JSON-RPC protocol and tools', () => {
       expect((call.body.result as { isError?: boolean }).isError).toBe(true);
     }
     expect(existsSync(reportFullPath(dataDir, root.id, worker.id))).toBe(false);
+  });
+
+  it('keeps one verify attempt through disconnects, prefix polls and completion until explicit rerun or revocation', async () => {
+    const root = store.createRun({ title: 'root', workflow: 'quick-task', task: 'm', steps: [] });
+    store.updateRun(root.id, { status: 'running', roster });
+    const worker = store.createRun({ title: 'worker', workflow: 'quick-task', task: 'w', steps: [] });
+    store.updateRun(worker.id, { status: 'done', dispatch: { rootRunId: root.id, parentRunId: root.id } });
+    const entry = makeEntry('manager', root.id, root.id);
+    let complete!: () => void;
+    const pending = new Promise<void>((resolve) => { complete = resolve; });
+    const verify = vi.fn(async () => {
+      await pending;
+      return { state: 'passed', runsUsed: verify.mock.calls.length };
+    });
+    Object.assign(entry.project.manager, { verifyFor: verify });
+    const controller = new AbortController();
+    const call = (args = {}) => callMcpTool('onni-dispatch', entry, 'dispatch_verify',
+      { target: worker.id, ...args }, { signal: controller.signal });
+    vi.useFakeTimers();
+    try {
+      const initial = call({ target: shortId(worker.id), only: ['npm test'], baseline: true });
+      controller.abort();
+      const concurrent = call({ rerun: true });
+      await vi.advanceTimersByTimeAsync(20_000);
+      const running = { kind: 'result', result: { content: [{ text: JSON.stringify({ state: 'running', targetId: worker.id }) }] } };
+      expect(await initial).toMatchObject(running);
+      expect(await concurrent).toMatchObject(running);
+      expect(verify).toHaveBeenCalledWith(root.id, { target: worker.id, only: ['npm test'], baseline: true });
+      complete();
+      const result = await call();
+      expect(result).toMatchObject({ result: { content: [{ text: '{"state":"passed","runsUsed":1}' }] } });
+      expect(await call()).toEqual(result);
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(await call({ rerun: true })).toMatchObject({ result: { content: [{ text: '{"state":"passed","runsUsed":2}' }] } });
+      registry.revokeForRun(root.id);
+      expect(entry.verifyJobs.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('validates dispatch_create and dispatch_decide against server schemas and returns exact payloads or isError refusals', async () => {

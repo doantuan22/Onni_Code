@@ -278,7 +278,7 @@ export function compactManagerCommands(options: { fullAccess: boolean; mcp?: boo
       && command.compact
       && briefed(command)
       && (command.name !== 'merge' || options.fullAccess)
-      && !(options.mcp && (command.name === 'create' || command.name === 'decide')))
+      && !(options.mcp && ['create', 'decide', 'verify'].includes(command.name)))
     .map((command) => `  ${command.compact}`)
     .join('\n');
 }

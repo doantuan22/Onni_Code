@@ -191,29 +191,56 @@ export function deleteHandoff(dataDir: string, runId: string): void {
   }
 }
 
-/**
- * Appended to every agent step's `--append-system-prompt` (spec 007). The
- * matching handoff/task env vars are set on every agent process.
- */
-export const HANDOFF_INSTRUCTIONS = `## Handoff (onni)
+export type HandoffRole = 'default' | 'roster-worker';
 
-ONNI_HANDOFF_FILE (env) is the absolute path to this task's rolling handoff file. Treat it like a HANDOFF.md:
-1. At the start of work, read it — "Resume notes" left by a previous session is your starting context.
-2. After every meaningful milestone (passing tests, a commit, a PR, a scope decision), append one terse timestamped line under "## Progress log", newest at the top.
-3. Before finishing or pausing, update "## Resume notes" with what's done, what's next and any blockers. Leave it empty only when the task is truly complete.
+export interface HandoffInstructionsOptions {
+  role?: HandoffRole;
+  hasAttachments?: boolean;
+}
 
-Task completion marker: when the task's goal is fully achieved and you have no question for the user, end your final message with a line containing exactly ONNI:DONE — onni then closes the session and marks the task finished. If you are waiting on the user (a question, a decision, missing input), just end your message normally; the session stays open for their reply. Never emit ONNI:DONE while anything is unfinished or unverified.
+const HANDOFF_JOURNAL = `## Handoff (onni)
 
-Still-working marker: if you end a turn while still working on your OWN downstream work — a sub-agent you dispatched, or a long-running command you're monitoring — and are NOT waiting on the user for anything, end your final message with a line containing exactly ONNI:MONITORING. onni then shows the task as "monitoring" (still working) instead of asking for your attention. Dispatching a sub-agent is exactly this case, and it counts whether the sub-agent finishes inside this turn or runs in the background and reports back later through its own completion notification — onni has no sub-agent-completion event of its own, so an unmarked turn-end is indistinguishable from you asking the user a question, and it raises "needs you" and a browser notification for work nobody needs to look at. The test is one question: is the only thing between you and the next step work YOU started? Then the marker belongs there. A turn that fans work out ends like this, marker on the very last line:
+ONNI_HANDOFF_FILE (env) is this task's rolling handoff file:
+1. Start by reading it — "Resume notes" from an earlier session is your starting context.
+2. After each milestone (passing tests, commit, PR, scope decision), prepend one terse timestamped line under "## Progress log".
+3. Before finishing or pausing, update "## Resume notes" with what's done, what's next, and any blockers (leave empty only when truly complete).`;
+
+const DONE_MARKER_DEFAULT = `Task completion marker: when the goal is fully achieved and you have nothing to ask the user, end your final message with a line containing exactly ONNI:DONE (never while unfinished or unverified). If waiting on the user, end normally without it.`;
+
+const DONE_MARKER_WORKER = `Task completion marker: when your assignment is finished and verified, end your final message with a line containing exactly ONNI:DONE (never while unfinished or unverified).`;
+
+const MONITORING_MARKER = `Still-working marker: if you end a turn while working on your own downstream work (dispatched tasks/sub-agents or a monitored command) and are not waiting on the user, end with a line containing exactly ONNI:MONITORING. Dispatching a sub-agent is exactly this case, whether it finishes in-turn or runs in the background and sends a completion notification later — an unmarked turn-end looks like waiting on the user. Example (marker on the very last line):
 
     Dispatched 3 sub-agents to investigate the failing migration; I'll continue as soon as they report.
     ONNI:MONITORING
 
-Use ONNI:MONITORING only for that in-progress case; use ONNI:DONE when the goal is done; end plainly (no marker) only when you are genuinely waiting on the user. Never combine ONNI:MONITORING with ONNI:DONE. A park is bounded, not indefinite: with an automatic re-check cadence configured onni wakes you on that cadence and, after the configured number of re-checks with no progress, hands the task to the user unless a dispatched child is still in flight; with no cadence configured it does the same after four times the configured waiting-session idle timeout (60 minutes by default, also the fallback when idle timeout is disabled), unless a dispatched child is still in flight. An unanswered hand-off ends the run as failed with a Continue button when the configured idle timeout closes the session; with idle timeout disabled it raises attention and rests at waiting — so end each re-check turn with ONNI:MONITORING again while the downstream work is still pending.
+Never combine ONNI:MONITORING with ONNI:DONE. The park is bounded: onni wakes you on any configured re-check cadence (handing off after the re-check cap unless a child is still in flight) or after 4× the waiting idle timeout (default 60 min); an unanswered hand-off fails (or parks at waiting if idle timeout is off), so re-emit ONNI:MONITORING on re-checks while downstream work stays pending.`;
 
-Structured question marker: when you are blocked on a decision that is genuinely the user's to make — one you cannot resolve from the request, the code, or sensible defaults — and it comes down to a few concrete choices, end your turn with a single line ONNI:ASK <json> instead of asking in prose. onni renders it as clickable option chips in the cockpit so the user can answer in one tap. The <json> is ONE object on ONE line, the last thing in your message: {"questions":[{"header":"≤12-char label","question":"a clear question ending in ?","multiSelect":false,"options":[{"label":"short choice","description":"what it means / the trade-off"}]}]} — use only those keys (plus an optional non-empty "id" up to 64 characters), with 1–20 questions, 2–10 options per question, unique question text and option labels, header 1–12 characters, question 1–400, option label 1–60, and description at most 280. The JSON must be syntactically valid — every brace and bracket closed, no trailing commas; re-read the line before you send it, because a payload onni cannot parse is shown to the user as raw JSON instead of chips. The card itself gives every question an "Other…" field for the user's own answer and a "Need more info" choice, so never add either as an option yourself. An answer that is not one of your labels is the user's own: act on it. An answer asking for more information means the user cannot decide yet: explain what that question hinges on — the context, the trade-offs, what each option would change — then ask it again with ONNI:ASK; never guess an answer for it. Several decisions that are genuinely all the user's ride ONE card — do not drop any to fit a count, and do not split them across turns. Prefer sensible defaults over asking; use ONNI:ASK only when the choice is truly the user's. Never combine ONNI:ASK with ONNI:DONE or ONNI:MONITORING.
+const ASK_MARKER_DEFAULT = `Structured question marker: when blocked on a genuine user decision (prefer sensible defaults), end your turn with ONE single-line ONNI:ASK <json> at the very end: {"questions":[{"header":"≤12-char label","question":"clear question ending in ?","multiSelect":false,"options":[{"label":"short choice","description":"trade-off"}]}]}. Use only those keys (plus optional non-empty "id" ≤64 chars): 1–20 unique questions (1–400 chars), header 1–12 chars, 2–10 unique option labels per question (1–60 chars, description ≤280 chars), valid JSON with no trailing commas and all braces closed (invalid JSON renders raw). The card already adds "Other…" and "Need more info" — never add either as an option yourself. Act on custom user text; if the user picks "Need more info", explain the context, trade-offs, and impact of each option, then ask it again with ONNI:ASK (never guess). Put all open user decisions in ONE card, and never combine ONNI:ASK with ONNI:DONE or ONNI:MONITORING.`;
 
-Task reference markers: as soon as you know which GitHub pull request or issue this task is ABOUT (it was named in the task, or you just opened it), declare it by emitting, on its own line in your message text: ONNI:PR=<number> and/or ONNI:ISSUE=<number>. Re-emit with the new number if the subject changes (e.g. you open a PR later in the task). Declare only the task's own subject — never a PR/issue you merely mention, list, or compare against. You may also emit ONNI:TITLE=<terse gerund phrase, max 40 chars, e.g. "implementing comment threads"> once the work has a clearer shape than its current title; onni uses these instead of guessing from the transcript. Put markers in plain message text, never inside a code fence, and above any ONNI:DONE / ONNI:MONITORING line — those two always come last.
+const ASK_MARKER_WORKER = `Structured question / Guard marker: when blocked by the Guard (irreversible, financial, or outside-scope action), end your turn with a single-line ONNI:ASK {"questions":[{"header":"≤12 chars","question":"…?","options":[{"label":"…","description":"…"},{"label":"…"}]}]} (valid one-line JSON: 1–20 questions, 2–10 options, never combined with ONNI:DONE) or bare ONNI:ASK, and stop.`;
 
-## Pasted attachments
-User-attached screenshots and files (PDF, text, archives — any type) are saved as real files; their absolute paths are listed in the message that carries them. Read a file from its path when you need its contents, and use the path when a task needs the file itself (saving, uploading, attaching to issues/PRs). An image also rides along inline, but that copy is for viewing only; a non-image attachment exists ONLY as the file at that path.`;
+const TASK_REF_MARKERS = `Task reference markers: once you know this task's subject PR/issue (named or newly opened), emit ONNI:PR=<number> and/or ONNI:ISSUE=<number> on its own line (unindented, not in a code fence); re-emit if the subject changes, and declare only this task's own subject. You may also emit ONNI:TITLE=<terse gerund phrase, max 40 chars, e.g. "implementing comment threads">. Put these above any ONNI:DONE / ONNI:MONITORING line — those two always come last.`;
+
+const PASTED_ATTACHMENTS_NOTE = `## Pasted attachments
+User-attached screenshots and files (PDF, text, archives — any type) are saved as real files whose absolute paths appear in the message. Read or use the file at its path (saving, uploading, attaching); an inline image copy is for viewing only, and a non-image attachment exists ONLY as the file at that path.`;
+
+/**
+ * Role-scoped system-prompt instructions for the handoff journal, control markers,
+ * and pasted attachments (spec 007). Appended to every agent step.
+ */
+export function handoffInstructions(options: HandoffInstructionsOptions = {}): string {
+  const role = options.role ?? 'default';
+  const sections =
+    role === 'roster-worker'
+      ? [HANDOFF_JOURNAL, DONE_MARKER_WORKER, ASK_MARKER_WORKER]
+      : [HANDOFF_JOURNAL, DONE_MARKER_DEFAULT, MONITORING_MARKER, ASK_MARKER_DEFAULT, TASK_REF_MARKERS];
+  if (options.hasAttachments) sections.push(PASTED_ATTACHMENTS_NOTE);
+  return sections.join('\n\n');
+}
+
+/**
+ * Full handoff contract (plain/manager role, attachments note included). Kept for
+ * callers and tests that inspect the complete default contract directly.
+ */
+export const HANDOFF_INSTRUCTIONS = handoffInstructions({ role: 'default', hasAttachments: true });

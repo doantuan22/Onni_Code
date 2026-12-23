@@ -2,6 +2,8 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { isImageMediaType, sanitizeAttachmentName } from '@onni/contract';
 import type { ContentBlock } from '../../core/agent-runner.ts';
+import type { HandoffInstructionsOptions } from '../../handoff.ts';
+import type { RunStore } from '../../runs/store.ts';
 
 /**
  * The effective "extra" system prompt for a run (spec §protocol v2, R2 2.3):
@@ -60,6 +62,28 @@ export function dispatchPromptPart(prompt: string | undefined, extra: string | u
   const part = prompt?.trim();
   if (!part) return undefined;
   return extra?.includes(part) ? undefined : part;
+}
+
+/**
+ * Scope handoff contract markers by run role (roster workers cannot dispatch or
+ * declare PR/issue refs, and get a short Guard ONNI:ASK note) and omit the
+ * pasted-attachments note when the run carries no attachments.
+ */
+export function handoffOptionsForRun(
+  store: Pick<RunStore, 'getRun'>,
+  runId: string,
+  hasTurnAttachments: boolean,
+): HandoffInstructionsOptions {
+  const run = store.getRun(runId);
+  const isRosterWorker = Boolean(run?.dispatch?.parentRunId && store.getRun(run.dispatch.rootRunId)?.roster);
+  const hasAttachments =
+    hasTurnAttachments
+    || Boolean(run?.taskImages?.length)
+    || Boolean(run?.queuedMessages?.some((message) => Boolean(message.images?.length)));
+  return {
+    role: isRosterWorker ? 'roster-worker' : 'default',
+    hasAttachments,
+  };
 }
 
 /**

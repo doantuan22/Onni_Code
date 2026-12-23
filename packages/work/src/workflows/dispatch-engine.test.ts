@@ -173,7 +173,9 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
         workers: [{ runner: 'codex', role: 'existing', maxConcurrent: 1 }, { runner: 'opencode', role: 'added live', maxConcurrent: 1 }],
       });
       expect('denied' in added).toBe(false);
-      const accepted = manager.dispatch(parent.id, order('mock:done use the added worker', { backend: 'opencode' }));
+      const accepted = manager.dispatch(parent.id, order('mock:done use the added worker', {
+        backend: 'opencode', scope: 'src/a', success_criteria: 'done', required_evidence: 'tests pass',
+      }));
       expect('refused' in accepted).toBe(false);
       if (!('refused' in accepted)) started.push(accepted.id);
 
@@ -1604,7 +1606,9 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
     it('records the selected worker and one privacy-safe roster snapshot on first dispatch', async () => {
       const root = start('mock:monitoring manager ledger root', undefined, { roster: scorecardRoster });
       await waitFor(root.id, (record) => record?.activity === 'monitoring');
-      const first = dispatchOk(root.id, order('mock:monitoring first order', { backend: 'codex', model: 'gpt-5', kind: 'implement' }));
+      const first = dispatchOk(root.id, order('mock:monitoring first order', {
+        backend: 'codex', model: 'gpt-5', kind: 'implement', scope: 'src/a', success_criteria: 'done', required_evidence: 'tests pass',
+      }));
       expect(first.id).toBeTruthy();
 
       const lines = readFileSync(join(treeDirOf(root.id), 'ledger.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -1624,5 +1628,12 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
         kind: 'implement',
       });
     }, 60_000);
+
+    it('ordinary non-roster implement dispatch without contract flags is not blocked by default implementOrderGate', async () => {
+      const parent = await parkedRoot();
+      const child = dispatchOk(parent.id, order('mock:done ordinary child without scope', { kind: 'implement' }));
+      started.push(child.id);
+      expect(store.getRun(child.id)?.dispatch?.parentRunId).toBe(parent.id);
+    }, 30_000);
   });
 });

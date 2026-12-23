@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { DISPATCH_POINTER, DISPATCH_PROMPT, REVIEW_PROMPT, composeDispatchPrompt, dispatchIntentPrompt } from './prompts.ts';
+import { DISPATCH_POINTER, DISPATCH_PROMPT, INVESTIGATE_PROMPT, REVIEW_PROMPT, composeDispatchPrompt, dispatchIntentPrompt } from './prompts.ts';
 
 function containsRunnerToken(text: string, runner: string): boolean {
   return new RegExp(`(?:^|[^A-Za-z0-9_-])${runner}(?=$|[^A-Za-z0-9_-])`).test(text);
@@ -10,7 +10,7 @@ function containsRunnerToken(text: string, runner: string): boolean {
  *  contract accepts and the rules the engine enforces. */
 describe('the dispatch prompt', () => {
   it('teaches the CLI with every task-order flag the contract accepts', () => {
-    for (const flag of ['--title', '--kind', '--review-of', '--scope', '--budget', '--success', '--evidence', '--tools', '--runner', '--model']) {
+    for (const flag of ['--title', '--kind', '--review-of', '--scope', '--budget', '--success', '--evidence', '--tools', '--backend', '--model']) {
       expect(DISPATCH_PROMPT).toContain(flag);
     }
     expect(DISPATCH_PROMPT).toContain('onni task create');
@@ -28,8 +28,8 @@ describe('the dispatch prompt', () => {
     expect(DISPATCH_PROMPT).toContain('check ps');
   });
 
-  it('tells the parent how to pick a runner and model for a child, and that omitted means inherited', () => {
-    expect(DISPATCH_PROMPT).toContain('--runner and --model choose who runs the child; omitted, it inherits yours');
+  it('tells the parent how to pick a backend and model for a child, and that omitted means inherited', () => {
+    expect(DISPATCH_PROMPT).toContain('--backend and --model choose who runs the child; omitted, it inherits yours');
     expect(DISPATCH_PROMPT).toContain("If the user's instructions name a runner or model, use that");
     expect(DISPATCH_PROMPT).toContain('cheaper or faster model');
     for (const runner of RUNNER_IDS) expect(containsRunnerToken(DISPATCH_PROMPT, runner)).toBe(true);
@@ -62,9 +62,10 @@ describe('the dispatch prompt', () => {
     expect(DISPATCH_PROMPT).toContain('brief.md');
     expect(DISPATCH_PROMPT).toContain('inbox/root/');
     expect(DISPATCH_PROMPT).toContain('ONNI_TREE_DIR');
+    expect(DISPATCH_PROMPT).not.toContain('four times the configured waiting-session idle timeout');
   });
 
-  it('composes the review addendum only for a review task', () => {
+  it('composes the review addendum only for a review task, and gives non-roster investigate a slim brief', () => {
     expect(composeDispatchPrompt(undefined)).toBe(DISPATCH_PROMPT);
     expect(composeDispatchPrompt('implement')).toBe(DISPATCH_PROMPT);
     const review = composeDispatchPrompt('review');
@@ -72,6 +73,21 @@ describe('the dispatch prompt', () => {
     expect(review).toContain(REVIEW_PROMPT);
     expect(REVIEW_PROMPT).toMatch(/FALSIFY/);
     expect(REVIEW_PROMPT).toMatch(/The verdict is required/);
+
+    const investigate = composeDispatchPrompt('investigate');
+    expect(investigate).toContain(INVESTIGATE_PROMPT);
+    expect(investigate).toContain('onni task report');
+    expect(investigate).toContain('--evidence');
+    expect(investigate).not.toContain('onni task create');
+    expect(investigate).not.toContain('git merge --no-ff');
+
+    expect(INVESTIGATE_PROMPT).toMatch(/Search first/i);
+    expect(INVESTIGATE_PROMPT).toMatch(/file:line/);
+    expect(INVESTIGATE_PROMPT).toMatch(/Direct answer/i);
+    expect(INVESTIGATE_PROMPT).toMatch(/Numbered findings/i);
+    expect(INVESTIGATE_PROMPT).toMatch(/What stayed unverified/i);
+    expect(INVESTIGATE_PROMPT).toMatch(/Next-step options/i);
+    expect(INVESTIGATE_PROMPT.length).toBeLessThanOrEqual(750);
   });
 
   describe('the intent block (the composer’s Dispatch toggle)', () => {
@@ -86,7 +102,7 @@ describe('the dispatch prompt', () => {
     it('turns the user’s limits and child defaults into sentences the agent can plan by', () => {
       const block = dispatchIntentPrompt({ maxSubtasks: 10, inFlight: 2, runner: 'claude', model: 'sonnet', budgetUsd: 2 });
       expect(block).toContain('at most 10 subtasks in total and 2 in flight at once; a dispatch past them is refused');
-      expect(block).toContain('--runner claude --model sonnet --budget 2');
+      expect(block).toContain('--backend claude --model sonnet --budget 2');
       // The bare toggle names no limits and no defaults — and says nothing about either.
       const bare = dispatchIntentPrompt({});
       expect(bare).not.toContain('Limits set by the user');

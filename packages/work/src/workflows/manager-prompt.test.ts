@@ -258,7 +258,7 @@ describe('workerCapability', () => {
   });
   it('states antigravity’s effective level and defaults to the closed one', () => {
     expect(workerCapability({ runner: 'antigravity' }, { antigravityLevel: 'files-only' }))
-      .toBe('commands: none (permission files-only) · cost: not reported · tokens: reported');
+      .toBe('commands: read-only / sandboxed (no verification grants) (permission files-only) · cost: not reported · tokens: reported');
     expect(workerCapability({ runner: 'antigravity' }, { antigravityLevel: 'allow-rules' }))
       .toBe('commands: git + repository verification scripts only (permission allow-rules) · cost: not reported · tokens: reported');
     expect(workerCapability({ runner: 'antigravity' })).toContain('(permission files-only)');
@@ -269,8 +269,8 @@ describe('workerCapability', () => {
       workers: [{ runner: 'antigravity', role: 'UI copy' }, { runner: 'codex' }],
     });
     const brief = managerPrompt(mixed, budget);
-    expect(brief).toContain('- antigravity — UI copy. Up to 1 at once. commands: none (permission files-only)');
-    expect(brief).toContain('Do not give a part that needs shell commands (tests, builds, linters) to a worker whose capability line says it cannot run commands.');
+    expect(brief).toContain('- antigravity — UI copy. Up to 1 at once. commands: read-only / sandboxed (no verification grants) (permission files-only)');
+    expect(brief).toContain('Do not give a part that needs test, build, or lint verification to a worker whose capability line says it lacks verification command grants.');
   });
   it('keeps the worst-case brief inside the prompt budget with capability lines on every worker', () => {
     const full = rosterSchema.parse({
@@ -362,14 +362,14 @@ describe('which prompt each session of a roster tree gets', () => {
   it('the root gets the manager brief with live numbers; a worker gets the report-only brief', () => {
     const root = make({ roster, limits: { mode: 'capped', maxCostUsd: 10 } });
     store.updateRun(root.id, { dispatch: { rootRunId: root.id } });
-    const worker = make({ dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex:gpt-5' } });
+    const worker = make({ runner: 'codex', dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex:gpt-5' } });
     store.updateStep(root.id, 'a', { costUsd: 2.5 });
     const managerSide = prepare(root.id)!;
-    expect(managerSide).toContain('Manager mode.');
+    expect(managerSide).toContain('## Your role');
     expect(managerSide).toContain('cost $7.50');
     expect(managerSide).toContain('Subtasks left in this tree: 11');
     const workerSide = prepare(worker.id)!;
-    expect(workerSide).toContain('Worker mode.');
+    expect(workerSide).toContain('Worker (codex)');
     expect(workerSide).not.toContain('task create');
   });
 
@@ -377,7 +377,7 @@ describe('which prompt each session of a roster tree gets', () => {
     writeFileSync(join(dir, '.ai/onni', 'manager-memory.md'), '- Run the migrations first (task abcdef12, 2026-11-03)\n', 'utf8');
     const root = make({ roster });
     store.updateRun(root.id, { dispatch: { rootRunId: root.id } });
-    const worker = make({ dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex:gpt-5' } });
+    const worker = make({ runner: 'codex', dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex:gpt-5' } });
     expect(await prepareWithContext(root.id)).toContain('Run the migrations first');
     expect(await prepareWithContext(worker.id)).not.toContain('Run the migrations first');
   });
@@ -385,7 +385,7 @@ describe('which prompt each session of a roster tree gets', () => {
   it('the roster root opens with the tree plan restored from disk after a restart; a worker never does', async () => {
     const root = make({ roster });
     store.updateRun(root.id, { dispatch: { rootRunId: root.id } });
-    const worker = make({ dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex:gpt-5' } });
+    const worker = make({ runner: 'codex', dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex:gpt-5' } });
     const saved = await manager.writeTreePlan(root.id, {
       parts: [{ id: 'p1', title: 'Parse the config', status: 'planned', worker: 'codex:gpt-5' }],
       revision: '0',

@@ -110,7 +110,7 @@ export function childTaskEnvelope(
   if (kind === 'review') {
     lines.push('- Kind: review — you review the work named below and give a verdict; you do not implement it');
   } else if (kind === 'investigate') {
-    lines.push('- Kind: investigate — read only: find out and report with evidence; you change nothing');
+    lines.push('- Kind: investigate');
   }
   if (child.review_of?.length) lines.push(`- Review of: ${child.review_of.join(', ')}`);
   if (child.scope) lines.push(`- Scope: ${child.scope}`);

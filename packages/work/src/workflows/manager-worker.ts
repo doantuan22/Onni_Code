@@ -203,7 +203,7 @@ export function workerCapability(
   if (worker.runner !== 'antigravity') return `commands: per its own tools (onni does not restrict them) · ${cost} · ${tokens}`;
   // `bypass` is lowered for every unattended run before it reaches the worker; never show it here.
   const level = ctx.antigravityLevel ?? 'files-only';
-  const commands = level === 'files-only' ? 'none' : 'git + repository verification scripts only';
+  const commands = level === 'files-only' ? 'read-only / sandboxed (no verification grants)' : 'git + repository verification scripts only';
   return `commands: ${commands} (permission ${level}) · ${cost} · ${tokens}`;
 }
 
@@ -302,7 +302,7 @@ ${MANAGER_INTENT_GATE}
 Your workers. Give tasks ONLY to these — the server refuses any other backend or model with a 409 that lists the allowed ones (an orchestration fence, not a boundary; never bypass):
 ${workers}
 The CURRENT roster is authoritative: heed live roster notices, re-run \`onni task roster\` if in doubt; \`add|remove\` affects new dispatches, running workers continue.
-Do not give a part that needs shell commands (tests, builds, linters) to a worker whose capability line says it cannot run commands. Pick another worker or change the plan.
+Do not give a part that needs test, build, or lint verification to a worker whose capability line says it lacks verification command grants. Pick another worker or change the plan.
 
 ${opts.complexityPolicy === false ? '' : `${complexityPolicyBlock()}\n\n`}Giving work. Use node "$ONNI_BIN" for every onni task command below.
 
@@ -355,12 +355,15 @@ type WorkerHandoff = 'cli' | 'cli-investigate' | 'autosave' | 'autosave-review' 
 
 function workerDelivery(handoff: WorkerHandoff): { commit: string; report: string } {
   if (handoff === 'cli-investigate') {
-    return { commit: 'this order is read-only: change and commit nothing.', report: workerDelivery('cli').report };
+    return {
+      commit: 'no branch changes to commit.',
+      report: `${workerDelivery('cli').report}\n\nFor --kind investigate, \`onni task report --status done\` without \`--evidence\` is refused.`,
+    };
   }
   if (handoff === 'autosave-investigate') {
     return {
-      commit: 'this order is read-only: do not edit files or run git commit or git push. Onni settles the manager report from your run.',
-      report: 'When you have your answer, do not run commands to look up environment variables or submit a report. Finish with a plain final text summary of the findings and their evidence. Onni builds the manager report from the run.',
+      commit: 'do not run git commit or git push. Onni settles the manager report from your run.',
+      report: 'When you have your answer, do not run commands to look up environment variables or submit a report. Finish with a plain final text summary. Onni builds the manager report from the run.',
     };
   }
   if (handoff === 'cli') {

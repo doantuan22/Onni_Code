@@ -681,7 +681,7 @@ export interface ExecuteContext {
   armAutosave(runId: string, state: ExecuteActiveRun): void;
   loadManagerSessionContext(runId: string, state: ExecuteActiveRun): Promise<ManagerSessionContext>;
   prepareDispatchSession(runId: string, state: ExecuteActiveRun, context: ManagerSessionContext): void;
-  prepareAutomationsSession(state: ExecuteActiveRun): void;
+  prepareAutomationsSession(state: ExecuteActiveRun, runId: string): void;
   executeGraph(
     runId: string,
     state: ExecuteActiveRun,
@@ -843,7 +843,7 @@ export interface ContinuationContext {
   persistAttachment(runId: string, mediaType: string, data: string, namePrefix?: string, ext?: string): PersistedAttachment | null;
   persistPastedAttachments(runId: string, content: readonly PastedContent[]): PersistedAttachment[];
   prepareAttachmentLibrary(): string | undefined;
-  prepareAutomationsSession(state: ContinuationActiveRun): void;
+  prepareAutomationsSession(state: ContinuationActiveRun, runId: string): void;
   prepareDispatchSession(runId: string, state: ContinuationActiveRun, context?: ManagerSessionContext): void;
   privateMcpForLaunch(backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
   provisionTaskSkills(state: ContinuationActiveRun, wantedSkills: { stepSkill?: string; slash?: string }): Promise<string[]>;

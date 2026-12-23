@@ -34,7 +34,7 @@ describe('full briefs', () => {
     vi.unstubAllEnvs();
     vi.stubEnv('ONNI_MANAGER_ASSIST', '');
     vi.stubEnv('ONNI_EXCHANGE', '');
-    vi.stubEnv('ONNI_COMPACT_BRIEF', '');
+    vi.stubEnv('ONNI_COMPACT_BRIEF', '0');
   });
 
   for (const [name, render] of Object.entries(cases)) {

@@ -51,7 +51,7 @@ describe('HANDOFF_INSTRUCTIONS pasted-attachments note', () => {
   it('tells the agent pasted files are real files with paths, not just inline images', () => {
     expect(HANDOFF_INSTRUCTIONS).toContain('## Pasted attachments');
     expect(HANDOFF_INSTRUCTIONS).toMatch(/saved as real files/);
-    expect(HANDOFF_INSTRUCTIONS).toMatch(/that copy is for viewing only/);
+    expect(HANDOFF_INSTRUCTIONS).toMatch(/for viewing only/);
   });
 
   /** #950 — a file has no inline copy at all, and an agent that assumes one would answer about a

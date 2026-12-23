@@ -2067,8 +2067,9 @@ export class RunManager {
     recoverManagerSoftAsks(this.managerStateContext());
   }
 
-  private prepareAutomationsSession(state: ActiveRun): void {
-    state.automationsPrompt = automationsReachable() ? AUTOMATIONS_POINTER : undefined;
+  private prepareAutomationsSession(state: ActiveRun, runId: string): void {
+    const isDispatchedChild = Boolean(this.store.getRun(runId)?.dispatch?.parentRunId);
+    state.automationsPrompt = !isDispatchedChild && automationsReachable() ? AUTOMATIONS_POINTER : undefined;
   }
 
   private flushInbox(runId: string): string | undefined {
@@ -2853,7 +2854,7 @@ export class RunManager {
       persistAttachment: (runId, mediaType, data, namePrefix, ext) => this.persistAttachment(runId, mediaType, data, namePrefix, ext),
       persistPastedAttachments: (runId, content) => this.persistPastedAttachments(runId, content),
       prepareAttachmentLibrary: () => this.prepareAttachmentLibrary(),
-      prepareAutomationsSession: (run) => this.prepareAutomationsSession(state(run)),
+      prepareAutomationsSession: (run, runId) => this.prepareAutomationsSession(state(run), runId),
       prepareDispatchSession: (runId, run, context) => this.prepareDispatchSession(runId, state(run), context),
       privateMcpForLaunch: (backend, onEvent) => this.privateMcpForLaunch(backend, onEvent),
       provisionTaskSkills: (run, wantedSkills) => this.provisionTaskSkills(state(run), wantedSkills),
@@ -2981,7 +2982,7 @@ export class RunManager {
       armAutosave: (runId, state) => this.armAutosave(runId, state),
       loadManagerSessionContext: (runId, state) => this.loadManagerSessionContext(runId, state),
       prepareDispatchSession: (runId, state, context) => this.prepareDispatchSession(runId, state, context),
-      prepareAutomationsSession: (state) => this.prepareAutomationsSession(state),
+      prepareAutomationsSession: (state, runId) => this.prepareAutomationsSession(state, runId),
       executeGraph: (runId, state, workflow, graph, options) =>
         this.executeGraph(runId, state, workflow, graph, options),
       clearAutosaveTimer: (state) => this.clearAutosaveTimer(state),

@@ -13,7 +13,7 @@ function fixture() {
   const appendEvent = vi.fn();
   const context = {
     active: new Map([['run', state]]), lifecycle: { isBlocked: () => false }, waiting: new Set(),
-    store: { appendEvent, updateRun: vi.fn(), updateStep: vi.fn() },
+    store: { appendEvent, getRun: vi.fn(), updateRun: vi.fn(), updateStep: vi.fn() },
     softAskFor: vi.fn(), persistPastedAttachments: () => [],
     leadingSlashSkillName, expandRegistrySlashSkill,
     provisionTaskSkills: vi.fn(async () => { await gate; state.skills = [{ ...skill, body: 'new instructions' }]; return [skill.name]; }),

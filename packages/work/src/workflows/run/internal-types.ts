@@ -240,7 +240,6 @@ export interface ManagerControlContext {
   redirecting: Set<string>;
   queue: string[];
   starting: ReadonlySet<string>;
-  continuationManagerDeliveryIds: Map<string, string[]>;
   managerEnv: () => NodeJS.ProcessEnv;
   semaphore: Pick<WorkspaceSemaphore, 'safety' | 'accountHolds'>;
   dispatch: (parentId: string, input: DispatchInput, options?: ManagerControlDispatchOptions) => ManagerControlDispatchResult;
@@ -382,7 +381,6 @@ export interface LifecycleContext {
   startNowRequested: Pick<Set<string>, 'delete'>;
   deferredMessages: Map<string, PastedContent[][]>;
   deferredManagerDeliveryIds: Map<string, Array<string | undefined>>;
-  continuationManagerDeliveryIds: Map<string, string[]>;
   autoResumeTimers: ReadonlyMap<string, NodeJS.Timeout>;
   memoryPausing: Pick<Set<string>, 'has' | 'delete'>;
   lastNamerKey: Pick<Map<string, string>, 'delete'>;
@@ -421,7 +419,7 @@ export interface LifecycleContext {
     runId: string,
     deliveryId: string,
     state: 'expired',
-    reason: 'target-settled',
+    reason: 'target-settled' | 'guard-pending',
   ): void;
 }
 

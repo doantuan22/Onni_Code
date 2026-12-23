@@ -293,6 +293,7 @@ export const workspaceConfigSchema = z
     resources: resourcesSchema.prefault(() => ({})).catch(() => resourcesSchema.parse({})),
     /** Default cost / token / time / iteration ceilings for new runs (a fresh install is capped). */
     limits: limitsConfigSchema.default(() => ({ ...DEFAULT_RUN_LIMITS })),
+    agentMcp: z.boolean().default(false).catch(false),
     /** Hang guards and dispatch structure — on in every limits mode. */
     safety: safetyConfigSchema.catch(() => safetyConfigSchema.parse({})),
     /** Manager–worker presets (shared by every project) and the composer's default. */

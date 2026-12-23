@@ -475,8 +475,8 @@ To be first-class:
    type-exactness test guards drift).
 3. **Detection** — a `probe<Runner>()` in `backend-detect.ts` plus the `BackendCheck`
    name union; degrade gracefully when the CLI is absent (never fail boot). If it
-   needs a binary override, add `ONNI_<RUNNER>_BIN` — and per AGENTS.md's zero-config
-   rule, document any new `ONNI_*` var in `.env.example` in the same commit.
+   needs a binary override, add `ONNI_<RUNNER>_BIN` and document any new `ONNI_*`
+   var in `.env.example` in the same commit.
 4. **Mapper** — `packages/work/src/core/<runner>-ui-mapper.ts` emitting the full
    v2 `UiEvent` stream **alongside** v1. Never throw on malformed input; explicit
    immutable state.
@@ -551,7 +551,6 @@ breaking change requiring the documented deprecation path.
 
 ## Related documents
 
-- `AGENTS.md` — repo working rules; the "Agent runners / backends" routing row.
 - `BACKWARD_COMPATIBILITY.md` — §7 (this protocol) and §2/§3 (SSE names, NDJSON).
 - `.ai/analysis/cockpit-ui-redesign/agent-event-protocols.md` — the deep design record (§7, §7.1).
 - `.ai/specs/2026-07-14-cockpit-ui-redesign.md` — the spec (protocol v2, parity requirement).

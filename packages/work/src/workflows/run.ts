@@ -1161,7 +1161,7 @@ export class RunManager {
   /** The workspace-wide parallel-cap semaphore + cached resource config
    *  (spec 2026-07-20, step 2.5). Boot constructs ONE and every manager shares
    *  it; the private fallback keeps single-manager callers and tests working. */
-  private readonly semaphore: WorkspaceSemaphore;
+  readonly semaphore: WorkspaceSemaphore;
 
   /** Unregister handle for this manager's semaphore membership — released by
    *  dispose() so a torn-down project stops counting against the cap. */
@@ -1415,7 +1415,7 @@ export class RunManager {
 
   /**
    * Issue a per-run MCP session token and build Streamable HTTP server entries for the wiring
-   * worker (`docs/design/agent-mcp.md`). Returns `undefined` when `ONNI_AGENT_MCP` is off,
+   * worker (`docs/design/agent-mcp.md`). Returns `undefined` when agent MCP is off,
    * dispatch is disabled, the cockpit URL is absent, or the backend lacks MCP support.
    */
   agentMcpServersFor(runId: string, backend?: RunnerId): PrivateMcpServer[] | undefined {
@@ -1428,6 +1428,7 @@ export class RunManager {
       backend,
       apiUrl,
       env,
+      agentMcp: this.semaphore.agentMcp(),
       registry: this.mcpRegistry,
       projectId: this.projectId,
       repoRoot: this.repoRoot,

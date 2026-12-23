@@ -115,6 +115,28 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     await settled(record.id);
   });
 
+  it('rechecks workspace MCP and reserved names between agent sessions', async () => {
+    vi.stubEnv('ONNI_AGENT_MCP', undefined);
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    const setting = vi.spyOn(manager!.semaphore, 'agentMcp');
+    writePrivateMcp({ 'onni-dispatch': { command: 'private' } });
+    for (const [index, enabled] of [false, true, false].entries()) {
+      setting.mockReturnValue(enabled);
+      const record = manager!.startRun(TASK, {
+        task: 'do it', worktree: false, runner: 'claude', dispatch: { rootRunId: 'root', parentRunId: 'root' },
+      });
+      const spec = await specAt(index);
+      await settled(record.id);
+      if (enabled) {
+        expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace']);
+        expect(spec.systemPrompt).toContain('dispatch_report');
+      } else {
+        expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }]);
+        expect(spec.systemPrompt).not.toContain('dispatch_report');
+      }
+    }
+  });
+
   it('keeps private names and CLI prompts with agent MCP off', async () => {
     vi.stubEnv('ONNI_AGENT_MCP', '0');
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');

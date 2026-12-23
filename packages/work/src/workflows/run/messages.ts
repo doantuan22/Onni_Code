@@ -3,10 +3,10 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isImageAttachmentName } from '@onni/contract';
 import type { ContentBlock } from '../../core/agent-runner.ts';
-import type { QueuedMessage } from '../../runs/store.ts';
+import { AcpSession } from '../../core/acp-session.ts';
+import type { QueuedMessage, RunRecord } from '../../runs/store.ts';
 import type { Skill } from '../../skills.ts';
 import { extractTaskRefs, refineTaskRefs } from '../../runs/task-refs.ts';
-import { messageText } from '../queued-bounds.ts';
 import { stepKind } from '../types.ts';
 import { makeRunTitle } from './start.ts';
 import {
@@ -23,6 +23,17 @@ import type {
   PreparedUserMessage,
 } from './internal-types.ts';
 import type { StartRunInput } from '../run.ts';
+
+export function managerAskPending(run: RunRecord | undefined): boolean {
+  return !!(run?.dispatch?.pendingAsk || run?.askParked || run?.attentionRequest || run?.awaitingAnswerSince);
+}
+
+function expireIfParked(ctx: MessageContext, runId: string, id: string): boolean {
+  const live = ctx.active.get(runId);
+  if (!live?.graphAnswer && live?.askPark !== 'waiting' && !managerAskPending(ctx.store.getRun(runId))) return false;
+  ctx.recordManagerDeliveryTransition(runId, id, 'expired', 'guard-pending');
+  return true;
+}
 
 /**
  * Fold a queued run's persisted prompt — `run.task` plus everything stacked
@@ -43,7 +54,7 @@ import type { StartRunInput } from '../run.ts';
 export function hydrateQueuedInput(ctx: MessageContext, runId: string, input: StartRunInput): StartRunInput {
   const run = ctx.store.getRun(runId);
   if (!run) return input;
-  const stack = run.queuedMessages ?? [];
+  const stack = (run.queuedMessages ?? []).filter(m => !m.managerDeliveryId);
 
   const task = [run.task, ...stack.map((m) => m.text)]
     .map((part) => part.trim())
@@ -86,7 +97,7 @@ export function hydrateQueuedContinuation(
   if (!run) {
     return { ...continuation, persistedImages: [], persistedAttachments: [] };
   }
-  const stack = run.queuedMessages ?? [];
+  const stack = (run.queuedMessages ?? []).filter(m => !m.managerDeliveryId);
   const amendedTask = [run.task, ...stack.map((message) => message.text)]
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
@@ -249,6 +260,7 @@ export function removeQueuedMessage(ctx: MessageContext, runId: string, msgId: s
   if (!target) return false;
   const next = stack.filter((m) => m.id !== msgId);
   ctx.store.updateRun(runId, { queuedMessages: next });
+  if (target.managerDeliveryId) ctx.recordManagerDeliveryTransition(runId, target.managerDeliveryId, 'expired');
   dropOrphanImages(ctx, runId, target.images ?? [], next);
   return true;
 }
@@ -378,8 +390,8 @@ export function sendMessage(
   replyTo?: string,
   managerDeliveryId?: string,
 ): boolean {
-  const delivered = ctx.deliverMessage(runId, content, true, undefined, replyTo, managerDeliveryId);
-  if (delivered) {
+  const delivered = ctx.deliverMessage(runId, content, !managerDeliveryId, undefined, replyTo, managerDeliveryId);
+  if (delivered && !managerDeliveryId) {
     const state = ctx.active.get(runId);
     if (state) state.monitoringWakeups = 0;
     ctx.store.updateRun(runId, { monitoringWakeCapReached: undefined });
@@ -406,6 +418,9 @@ export function deliverMessage(
   managerDeliveryId?: string,
   skillSnapshot?: readonly Skill[],
 ): boolean {
+  // Expiry consumes the queued item: returning false would retry it after the user answers.
+  if (managerDeliveryId && expireIfParked(ctx, runId, managerDeliveryId)) return true;
+  if (managerDeliveryId) userAuthored = false;
   if (ctx.lifecycle.isBlocked(runId)) return false;
   // Plan v2 §9: only the answer that names the OPEN manager question retires it. A free message
   // — the ordinary way a Guard ask is answered — leaves it alone, so the card keeps its question.
@@ -440,15 +455,13 @@ export function deliverMessage(
     const imageLibraryWrites: Array<() => void> = [];
     const persisted = ctx.persistPastedAttachments(runId, content, imageLibraryWrites);
     prepared = { text, persisted, imageLibraryWrites };
-    if (!managerDeliveryId) {
-      ctx.store.appendEvent(runId, {
-        type: 'user-message',
-        stepId: state.currentStepId,
-        text,
-        imageCount: content.filter((b) => b.type === 'image').length,
-        images: persisted.map((saved) => saved.url),
-      });
-    }
+    ctx.store.appendEvent(runId, {
+      type: 'user-message',
+      stepId: state.currentStepId,
+      text,
+      imageCount: content.filter((b) => b.type === 'image').length,
+      images: persisted.map((saved) => saved.url),
+    });
   }
   // A parked in-place run gave the working-tree lease back (`parkRepoRoot`). It must own the
   // tree again before its session resumes, and the lease is asynchronous — so the message is
@@ -456,16 +469,8 @@ export function deliverMessage(
   // delivered once the tree is ours. Every wake-up that lands meanwhile rides the same wait.
   if (state.repoRootParked && !(state.repoRootResume === undefined && ctx.claimFreeRepoRoot(state))) {
     const resume = (state.repoRootResume ??= ctx.resumeRepoRoot(runId, state));
-    if (managerDeliveryId && userAuthored && preparedUserMessage === undefined) {
-      ctx.store.appendEvent(runId, {
-        type: 'user-message',
-        stepId: state.currentStepId,
-        text: prepared?.text ?? messageText(content),
-        imageCount: content.filter((b) => b.type === 'image').length,
-        images: prepared?.persisted.map((saved) => saved.url) ?? [],
-      });
-    }
     void resume.then((acquired) => {
+      if (managerDeliveryId && expireIfParked(ctx, runId, managerDeliveryId)) return;
       if (!acquired) {
         if (managerDeliveryId) ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'rejected', 'target-settled');
         return;
@@ -473,8 +478,10 @@ export function deliverMessage(
       // Another in-place task held the tree while we waited, so this session's picture of it may
       // be stale. Delivered as its own engine message, ahead of the one the run woke for, so a
       // user-authored wake-up stays verbatim in the transcript.
-      ctx.deliverMessage(runId, [{ type: 'text', text: ctx.repoRootResumedNote }], false);
-      if (ctx.deliverMessage(runId, content, userAuthored, prepared, replyTo, managerDeliveryId)) return;
+      const note = { type: 'text' as const, text: ctx.repoRootResumedNote };
+      if (!managerDeliveryId) ctx.deliverMessage(runId, [note], false);
+      const resumed = managerDeliveryId ? [...content, note] : content;
+      if (ctx.deliverMessage(runId, resumed, userAuthored, prepared, replyTo, managerDeliveryId)) return;
       // The session closed while we waited: keep the message the way the ladder would.
       if (!ctx.enqueueMessage(runId, content, managerDeliveryId) && !ctx.deferMessage(runId, content, managerDeliveryId)) {
         if (managerDeliveryId) ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'rejected', 'runner-rejected');
@@ -503,13 +510,6 @@ export function deliverMessage(
   if (skillSnapshot === undefined && (slash || skillDeliveries.has(state))) {
     // Preserve synchronous acceptance while serializing preparation and delivery (phase A).
     const session = state.session;
-    if (managerDeliveryId && userAuthored && preparedUserMessage === undefined) {
-      ctx.store.appendEvent(runId, {
-        type: 'user-message', stepId: state.currentStepId, text: prepared?.text ?? messageText(content),
-        imageCount: content.filter(block => block.type === 'image').length,
-        images: persisted.map(saved => saved.url),
-      });
-    }
     const rejected = () => {
       if (managerDeliveryId) ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'rejected', 'target-settled');
       else if (userAuthored && !state.cancelled) ctx.store.appendEvent(runId, {
@@ -533,6 +533,9 @@ export function deliverMessage(
     return true;
   }
   const expanded = userAuthored ? ctx.expandRegistrySlashSkill(blocks, skillSnapshot ?? state.skills ?? []) : blocks;
+  if (managerDeliveryId && first?.type === 'text' && !first.text.startsWith('Manager directive ')) {
+    blocks[blocks.indexOf(first)] = { type: 'text', text: `Manager message (not user approval): ${first.text}` };
+  }
   const deliverable = persisted.length
     ? [...withAnswerLead(ctx, answering?.question, prepared?.text, expanded), pastedAttachmentsNote(persisted, ctx.attachmentLibraryHint(persisted, state.grantedAttachmentLibrary) ??
         (imageLibraryWrites.length ? ctx.usableAttachmentLibrary(state.grantedAttachmentLibrary) : undefined))]
@@ -552,19 +555,27 @@ export function deliverMessage(
       receipt.state === 'rejected' ? receipt.reasonCode ?? 'async-rejected' : undefined,
     );
   };
+  if (managerDeliveryId && state.session instanceof AcpSession) {
+    const session = state.session;
+    return session.enqueuePrompt(deliverable, () => {
+      if (expireIfParked(ctx, runId, managerDeliveryId)) return false;
+      if (state.cancelled || ctx.active.get(runId)?.session !== session || ctx.lifecycle.isBlocked(runId)) {
+        ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'expired', 'target-settled');
+        return false;
+      }
+      ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'delivered');
+      resumeAfterDelivery();
+      return true;
+    }, () => {
+      if (!expireIfParked(ctx, runId, managerDeliveryId)) {
+        ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'expired', 'target-settled');
+      }
+    });
+  }
   const delivered = managerDeliveryId && state.session.sendMessageWithReceipt
     ? state.session.sendMessageWithReceipt(deliverable, onReceipt)
     : state.session.sendMessage(deliverable);
   if (delivered && managerDeliveryId) {
-    if (userAuthored && preparedUserMessage === undefined) {
-      ctx.store.appendEvent(runId, {
-        type: 'user-message',
-        stepId: state.currentStepId,
-        text: prepared?.text ?? messageText(content),
-        imageCount: content.filter((b) => b.type === 'image').length,
-        images: prepared?.persisted.map((saved) => saved.url) ?? [],
-      });
-    }
     ctx.recordManagerDeliveryTransition(runId, managerDeliveryId, 'delivered');
   }
   returned = true;
@@ -576,7 +587,13 @@ export function deliverMessage(
       receiptBeforeReturn.state === 'rejected' ? receiptBeforeReturn.reasonCode ?? 'async-rejected' : undefined,
     );
   }
-  if (delivered) {
+  if (delivered) resumeAfterDelivery();
+  return delivered;
+
+  function resumeAfterDelivery(): void {
+    if (!state) return;
+    // A synchronous adapter callback may itself have published a new ask during the send.
+    if (managerDeliveryId && (state.askPark === 'waiting' || managerAskPending(ctx.store.getRun(runId)))) return;
     for (const write of imageLibraryWrites) write();
     if (userAuthored) ctx.clearPendingAsk(runId);
     if (answering) ctx.clearSoftAsk(runId);
@@ -592,15 +609,14 @@ export function deliverMessage(
     // The answer landed, so a mid-workflow ask park (#917) is over and the
     // workflow may advance past this step again. The durable twin
     // (`RunRecord.askParked`) is retired by the status write below.
-    state.askPark = undefined;
+    if (!managerDeliveryId) state.askPark = undefined;
     // Clear any `monitoring` activity — the agent is actively working again
     // (spec 2026-07-18-subagent-monitoring-status, #490).
-    ctx.store.updateRun(runId, { status: 'running', activity: undefined, askParked: undefined });
+    ctx.store.updateRun(runId, { status: 'running', activity: undefined, ...(!managerDeliveryId && { askParked: undefined }) });
     if (state.currentStepId) {
       ctx.store.updateStep(runId, state.currentStepId, { status: 'running' });
     }
   }
-  return delivered;
 }
 
 /**

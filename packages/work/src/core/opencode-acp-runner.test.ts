@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AgentEvent, AgentSession } from './agent-runner.ts';
+import { AcpSession } from './acp-session.ts';
 import { createRunner } from './runner-factory.ts';
 import { OPENCODE_AUTH_FAILURE_MESSAGE } from './opencode-ui-mapper.ts';
 import { OpencodeAcpRunner, buildOpencodeArgs, opencodeExitMessage } from './opencode-acp-runner.ts';
@@ -208,6 +209,25 @@ describe('OpencodeAcpRunner — permissions, failures and cancel', () => {
 });
 
 describe('OpencodeAcpRunner — session lifecycle', () => {
+  it('rechecks queued instructions after turn-end and preserves the next real user answer', async () => {
+    const c = collect();
+    let parked = false;
+    const session = new OpencodeAcpRunner({ bin: MOCK }).startSession({ userPrompt: 'first', cwd }, event => {
+      c.onEvent(event);
+      if (event.type === 'turn-end') parked = true;
+    });
+    try {
+      if (!(session instanceof AcpSession)) throw new Error('expected ACP session');
+      expect(session.enqueuePrompt([{ type: 'text', text: 'manager' }], () => !parked)).toBe(true);
+      expect(session.sendMessage([{ type: 'text', text: 'user answer' }])).toBe(true);
+      await waitFor(() => c.events.filter(e => e.type === 'turn-end').length === 2);
+      expect(c.events.some(e => e.type === 'text' && e.text.includes('turn 2: user answer'))).toBe(true);
+    } finally {
+      session.end();
+      await session.result;
+    }
+  });
+
   it('queues a follow-up behind the in-flight ACP turn without claiming a receipt', async () => {
     const c = collect();
     let session!: AgentSession;

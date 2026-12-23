@@ -130,6 +130,26 @@ describe('a message deferred while a run settles (telemetry 1408d7cb follow-up)'
   const settled = (runId: string) =>
     expect.poll(() => manager!.isActive(runId), { timeout: 15_000 }).toBe(false);
 
+  it('does not let a manager-only buffer create a user Continue', async () => {
+    const id = await deferInSettleTail([]);
+    expect(manager!.deferMessage(id, text('manager only'), 'delivery')).toBe(true);
+    releaseGate();
+    await settled(id);
+    expect(gate.specs).toHaveLength(1);
+  });
+
+  it('keeps a deferred directive out of a real user Continue and sends it on session open', async () => {
+    const id = await deferInSettleTail(['real user']);
+    gate.onStart = () => {};
+    expect(manager!.deferMessage(id, text('manager only'), 'delivery')).toBe(true);
+    releaseGate();
+    await expect.poll(() => gate.specs.length, { timeout: 15_000 }).toBe(2);
+    expect(gate.specs[1]?.userPrompt).toContain('real user');
+    expect(gate.specs[1]?.userPrompt).not.toContain('manager only');
+    expect(JSON.stringify(gate.sent)).toContain('manager only');
+    expect(store.readEvents(id).some(e => e.type === 'user-message' && String(e.text).includes('manager only'))).toBe(false);
+  });
+
   it('a run whose review was ACCEPTED mid-gap is not continued', async () => {
     // The review gate is opt-in; with it on, a diff settles the turn at `review`.
     writeFileSync(join(repoRoot, '.ai/onni/config.json'), JSON.stringify({ reviewGate: true }));

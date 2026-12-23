@@ -10,6 +10,7 @@ import { RESTART_CONTINUATION_PROMPT, type PastedContent } from './preparation.t
 import { pairPeerRunId, relayPairWorkerFailure, stopPairForCancellation, stopTerminalPair } from './pair-coordinator.ts';
 import { isLivePairRoot, isPairMember, isPairRoot } from './pair-runtime.ts';
 import type { LifecycleActiveRun, LifecycleContext } from './internal-types.ts';
+import { managerAskPending } from './messages.ts';
 
 const CANCEL_GRACE_MS = 1_000;
 const LEFTOVER_SETTLE_GRACE_MS = 5_000;
@@ -391,9 +392,24 @@ function redeliverDeferred(context: LifecycleContext, runId: string, stoppedBy?:
       message: `${count === 1 ? 'a message' : `${count} messages`} sent while the session was closing could not be delivered — ${reason}`,
     });
   };
+  const guarded = managerAskPending(context.store.getRun(runId));
+  const managers: PastedContent[][] = [];
+  const ids: string[] = [];
+  const users = pending.filter((content, index) => {
+    const id = deliveryIds[index];
+    if (!id) return true;
+    if (guarded || stoppedBy) {
+      context.recordManagerDeliveryTransition(runId, id, 'expired', guarded ? 'guard-pending' : 'target-settled');
+    } else {
+      managers.push(content);
+      ids.push(id);
+    }
+    return false;
+  });
   if (stoppedBy) return undelivered(stoppedBy);
   if (context.isQueued(runId)) {
     for (let index = 0; index < pending.length; index += 1) {
+      if (guarded && deliveryIds[index]) continue;
       const content = pending[index]!;
       const run = context.store.getRun(runId);
       const refusal = run ? queuedStackRefusal(context.dataDir, run, content) : 'the task is gone';
@@ -404,16 +420,23 @@ function redeliverDeferred(context: LifecycleContext, runId: string, stoppedBy?:
     }
     return;
   }
-  const blocks = pending.flat();
-  const text = pending.map(messageText).filter((t) => t.trim()).join('\n\n');
+  // Only a real user can initiate Continue. A directive can ride that session's open hook.
+  const expire = () => {
+    for (const id of ids) context.recordManagerDeliveryTransition(runId, id, 'expired', 'target-settled');
+  };
+  if (!users.length) return expire();
+  const blocks = users.flat();
+  const text = users.map(messageText).filter((t) => t.trim()).join('\n\n');
   const refusal = continuePromptRefusal(text, blocks);
-  if (refusal) return undelivered(refusal);
-  const resumedDeliveryIds = deliveryIds.filter((id): id is string => id !== undefined);
-  if (resumedDeliveryIds.length) context.continuationManagerDeliveryIds.set(runId, resumedDeliveryIds);
+  if (refusal) {
+    expire();
+    return undelivered(refusal);
+  }
+  if (ids.length) setDeferred(context, runId, managers, ids);
   const resumed = context.continueRun(runId, { text, images: blocks.filter((b) => b.type !== 'text') });
   if (!resumed.ok) {
-    context.continuationManagerDeliveryIds.delete(runId);
-    for (const id of resumedDeliveryIds) context.recordManagerDeliveryTransition(runId, id, 'expired', 'target-settled');
+    if (ids.length) setDeferred(context, runId, undefined);
+    expire();
     undelivered(resumed.error ?? 'continue could not start');
   }
 }

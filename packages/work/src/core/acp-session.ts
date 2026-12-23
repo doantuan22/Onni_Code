@@ -64,6 +64,12 @@ export interface AcpProfile {
   initialMode?: string;
 }
 
+interface QueuedPrompt {
+  prompt: AcpContentBlock[];
+  beforeSend?: () => boolean;
+  onClose?: () => void;
+}
+
 export class AcpSession implements AgentSession {
   readonly result: Promise<AgentRunResult>;
   readonly pid?: number;
@@ -79,7 +85,7 @@ export class AcpSession implements AgentSession {
   private isOpen = true;
   private turnInFlight = false;
   private turnsCompleted = 0;
-  private readonly queue: AcpContentBlock[][] = [];
+  private readonly queue: QueuedPrompt[] = [];
   private terminatedByOnni = false;
   /** `end()` closed stdin: a turn the CLI then drops on EOF was onni's call, not a failure. */
   private endedByOnni = false;
@@ -140,13 +146,18 @@ export class AcpSession implements AgentSession {
   }
 
   sendMessage(content: ContentBlock[]): boolean {
+    return this.enqueuePrompt(content);
+  }
+
+  /** Revalidate manager prompts after the preceding turn has published any Guard ask. */
+  enqueuePrompt(content: ContentBlock[], beforeSend?: () => boolean, onClose?: () => void): boolean {
     if (!this.isOpen || this.client.closed) return false;
     if (this.autoEndTimer) {
       clearTimeout(this.autoEndTimer);
       this.autoEndTimer = undefined;
     }
     // ACP has no steering: a message sent mid-turn waits for the turn to end, in order.
-    this.queue.push(this.toAcp(content));
+    this.queue.push({ prompt: this.toAcp(content), beforeSend, onClose });
     this.pump();
     return true;
   }
@@ -184,6 +195,7 @@ export class AcpSession implements AgentSession {
     for (const timer of this.timers) clearTimeout(timer);
     if (this.autoEndTimer) clearTimeout(this.autoEndTimer);
     this.isOpen = false;
+    for (const entry of this.queue.splice(0)) entry.onClose?.();
 
     if (this.spawnError) throw this.spawnError;
     if (this.turnInFlight) {
@@ -320,14 +332,17 @@ export class AcpSession implements AgentSession {
       ...(this.spec.images ?? []),
       { type: 'text', text: prependSystemPrompt(this.spec.systemPrompt, this.spec.userPrompt) },
     ];
-    this.queue.unshift(this.toAcp(first));
+    this.queue.unshift({ prompt: this.toAcp(first) });
     this.pump();
   }
 
   /** Send the next queued prompt when no turn is running. */
   private pump(): void {
-    if (this.turnInFlight || !this.acpSessionId || this.queue.length === 0 || this.client.closed) return;
-    const prompt = this.queue.shift()!;
+    if (!this.isOpen || this.turnInFlight || !this.acpSessionId || this.client.closed) return;
+    let entry = this.queue.shift();
+    while (entry?.beforeSend && !entry.beforeSend()) entry = this.queue.shift();
+    if (!entry) return;
+    const { prompt } = entry;
     this.turnInFlight = true;
     this.turnOutputs = 0;
     this.client.prompt(this.acpSessionId, prompt).then(
@@ -354,7 +369,7 @@ export class AcpSession implements AgentSession {
     this.emit({ type: 'turn-end' });
     if (this.queue.length > 0) {
       this.pump();
-      return;
+      if (this.turnInFlight) return;
     }
     if (this.opts.autoEndAfterFirstTurn && this.isOpen && !this.autoEndTimer) {
       this.autoEndTimer = setTimeout(() => this.end(), AUTO_END_DELAY_MS);

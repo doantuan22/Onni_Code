@@ -240,7 +240,7 @@ describe('manager message and cancellation controls', () => {
   });
 
   it.each([
-    ['claude', 'steer'], ['codex', 'steer'], ['opencode', 'steer'],
+    ['claude', 'steer'], ['codex', 'steer'], ['opencode', 'ordered-queue'], ['commandcode', 'ordered-queue'],
     ['cline', 'ordered-queue'], ['copilot', 'ordered-queue'],
     ['cursor', 'unsupported'], ['antigravity', 'unsupported'],
   ] as const)('maps %s to %s capability', (backend, capability) => {
@@ -248,6 +248,81 @@ describe('manager message and cancellation controls', () => {
     const result = manager.messageFor(managerRunId, { target: worker.id, text: 'continue' });
     expect(result).toMatchObject({ capability, state: capability === 'unsupported' ? 'rejected' : 'queued' });
     if (capability === 'unsupported') expect(result).toMatchObject({ reasonCode: 'backend-unsupported' });
+  });
+
+  it('delivers queued instructions once on attachment, outside the user prompt, and reports refusal', () => {
+    const worker = queuedWorker();
+    const seam = manager as unknown as {
+      active: Map<string, unknown>;
+      hydrateQueuedInput(id: string, input: StartRunInput): StartRunInput;
+      markQueuedManagerDeliveriesDelivered(id: string): void;
+    };
+    manager.messageFor(managerRunId, { target: worker.id, text: 'first' });
+    manager.messageFor(managerRunId, { target: worker.id, text: 'second' });
+    manager.enqueueMessage(worker.id, [{ type: 'text', text: 'from user' }]);
+    expect(seam.hydrateQueuedInput(worker.id, {} as StartRunInput).task).toBe('do work\n\nfrom user');
+    const sendMessage = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    seam.active.set(worker.id, { session: { open: true, sendMessage }, cancelled: false });
+    seam.markQueuedManagerDeliveriesDelivered(worker.id);
+    seam.markQueuedManagerDeliveriesDelivered(worker.id);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[0]?.[0][0].text).toContain('first');
+    expect(store.getRun(worker.id)?.dispatch?.managerDeliveries).toMatchObject([
+      { state: 'delivered' }, { state: 'rejected', reasonCode: 'runner-rejected' },
+    ]);
+    expect(store.getRun(worker.id)?.queuedMessages?.map(m => m.text)).toEqual(['from user']);
+  });
+
+  it.each(['queued', 'deferred', 'lease'])('expires a %s directive if the worker parks before delivery', async (path) => {
+    const worker = queuedWorker();
+    const seam = manager as unknown as {
+      pendingJobs: Map<string, unknown>;
+      active: Map<string, unknown>;
+      starting: Set<string>;
+      flushDeferred(id: string): void;
+      markQueuedManagerDeliveriesDelivered(id: string): void;
+      hydrateQueuedInput(id: string, input: StartRunInput): StartRunInput;
+    };
+    const sendMessage = vi.fn(() => true);
+    let resume!: (ok: boolean) => void;
+    const live = { session: { open: true, sendMessage }, cancelled: false, repoRootParked: path === 'lease',
+      repoRootResume: new Promise<boolean>(resolve => { resume = resolve; }) };
+    if (path !== 'queued') seam.pendingJobs.delete(worker.id);
+    if (path === 'deferred') seam.starting.add(worker.id);
+    if (path === 'lease') seam.active.set(worker.id, live);
+    expect(manager.messageFor(managerRunId, { target: worker.id, text: 'go ahead' })).toMatchObject({ state: 'queued' });
+    const pendingAsk = { questions: ['Publish?'], askedAt: new Date().toISOString() };
+    store.updateRun(worker.id, { status: 'waiting', askParked: true, dispatch: { ...store.getRun(worker.id)!.dispatch!, pendingAsk } });
+    seam.active.set(worker.id, live);
+    if (path === 'queued') {
+      expect(seam.hydrateQueuedInput(worker.id, {} as StartRunInput).task).not.toContain('go ahead');
+      seam.markQueuedManagerDeliveriesDelivered(worker.id);
+    } else if (path === 'deferred') seam.flushDeferred(worker.id);
+    else {
+      live.repoRootParked = false;
+      resume(true);
+      await live.repoRootResume;
+    }
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(store.getRun(worker.id)).toMatchObject({ status: 'waiting', askParked: true,
+      dispatch: { pendingAsk, managerDeliveries: [{ state: 'expired', reasonCode: 'guard-pending' }] } });
+    expect(store.readEvents(worker.id).some(e => e.type === 'user-message')).toBe(false);
+  });
+
+  it('checks the Guard even before status changes and delivers an ordinary manager instruction as non-user', () => {
+    const worker = queuedWorker();
+    const sendMessage = vi.fn(() => true);
+    const seam = manager as unknown as { active: Map<string, unknown> };
+    seam.active.set(worker.id, { session: { open: true, sendMessage }, cancelled: false });
+    store.updateRun(worker.id, { status: 'running' });
+    expect(manager.messageFor(managerRunId, { target: worker.id, text: 'finish' })).toMatchObject({ state: 'delivered' });
+    expect(store.readEvents(worker.id).some(e => e.type === 'user-message')).toBe(false);
+    expect(JSON.stringify(sendMessage.mock.calls)).toContain('Manager');
+    const pendingAsk = { questions: ['Publish?'], askedAt: new Date().toISOString() };
+    store.updateRun(worker.id, { dispatch: { ...store.getRun(worker.id)!.dispatch!, pendingAsk } });
+    expect(manager.messageFor(managerRunId, { target: worker.id, text: 'yes' })).toMatchObject({ status: 409 });
+    expect(sendMessage).toHaveBeenCalledOnce();
+    expect(store.getRun(worker.id)?.dispatch?.pendingAsk).toEqual(pendingAsk);
   });
 
   it('refuses a manager message while a Guard ask is open, but allows manager cancellation', async () => {

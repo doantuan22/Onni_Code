@@ -22,6 +22,7 @@ import {
   type DispatchInput,
   type DispatchManagerCancelInput,
   type DispatchManagerCancelResult,
+  type DispatchManagerCapability,
   type DispatchManagerDeliveryReasonCode,
   type DispatchManagerDeliveryRecord,
   type DispatchManagerDeliveryState,
@@ -37,7 +38,9 @@ import {
   type DispatchTrialMerge,
   type RunDispatch,
   type Roster,
+  type Runner,
 } from '@onni/contract';
+import { managerAskPending } from './messages.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { effectiveAntigravityLevel } from '../../core/antigravity-permissions.ts';
@@ -704,6 +707,12 @@ export async function conflictsFor(ctx: ManagerControlContext,
 /** Directives a deep root may send one worker; below `MANAGER_DELIVERIES_MAX_RETAINED`, so the count is exact. */
 export const DEEP_DIRECTIVES_PER_WORKER_MAX = 12;
 
+const managerCapability: Record<Runner, DispatchManagerCapability> = {
+  claude: 'steer', codex: 'steer',
+  opencode: 'ordered-queue', cline: 'ordered-queue', copilot: 'ordered-queue', commandcode: 'ordered-queue',
+  cursor: 'unsupported', antigravity: 'unsupported',
+};
+
 export function messageFor(ctx: ManagerControlContext,
     callerId: string,
     input: DispatchManagerMessageInput,
@@ -725,11 +734,11 @@ export function messageFor(ctx: ManagerControlContext,
     if (!['queued', 'running', 'waiting'].includes(target.status)) {
       return { denied: `worker ${target.id.slice(0, 8)} is settled (${target.status})`, status: 409 };
     }
-    if (target.status === 'waiting' && (target.dispatch?.pendingAsk !== undefined || target.askParked === true)) {
+    if (managerAskPending(target)) {
       return { denied: 'worker is waiting for the user to answer its Guard/ask; a manager message cannot answer it', status: 409 };
     }
     const live = ctx.active.get(target.id);
-    if (!live?.session?.open && live?.graphAnswer) {
+    if (live?.graphAnswer) {
       return { denied: 'worker is waiting for a workflow answer; a manager message cannot answer it', status: 409 };
     }
 
@@ -742,11 +751,7 @@ export function messageFor(ctx: ManagerControlContext,
       return { denied: `message text must be 1-${MANAGER_MESSAGE_MAX_CHARS} characters after redaction`, status: 400 };
     }
     const backend = target.runner ?? 'claude';
-    const capability = backend === 'cursor' || backend === 'antigravity'
-      ? 'unsupported'
-      : backend === 'cline' || backend === 'copilot' || backend === 'commandcode'
-        ? 'ordered-queue'
-        : 'steer';
+    const capability = managerCapability[backend];
     const prior = target.dispatch.managerDeliveries ?? [];
     const canReceiveCorrelatedReceipts = typeof live?.session?.sendMessageWithReceipt === 'function';
     const outstanding = prior.filter((delivery) =>
@@ -799,16 +804,9 @@ Acknowledge it in your final report: received, applied or not, and why.`
     if (capability !== 'unsupported') {
       const content: PastedContent[] = [{ type: 'text', text }];
       const liveAccepted = ctx.sendMessage(target.id, content, undefined, deliveryId);
-      if (!liveAccepted) {
-        if (ctx.enqueueMessage(target.id, content, deliveryId)) {
-          recordManagerUserMessage(ctx, target.id, text);
-        } else if (ctx.deferMessage(target.id, content, deliveryId)) {
-          recordManagerUserMessage(ctx, target.id, text);
-        } else {
-          recordManagerDeliveryTransition(ctx, target.id, deliveryId, 'rejected', 'runner-rejected');
-        }
-      } else if (managerDeliveryFor(ctx, target.id, deliveryId)?.state === 'queued') {
-        // A repo-root lease resume was accepted into its wait; the actual runner boundary is later.
+      if (!liveAccepted && !ctx.enqueueMessage(target.id, content, deliveryId) && !ctx.deferMessage(target.id, content, deliveryId)) {
+        recordManagerDeliveryTransition(ctx, target.id, deliveryId, 'rejected', 'runner-rejected');
+      } else {
         recordManagerUserMessage(ctx, target.id, text);
       }
     }
@@ -1321,22 +1319,24 @@ export function recordManagerDeliveryTransition(ctx: ManagerControlContext,
 
 export function recordManagerUserMessage(ctx: ManagerControlContext, runId: string, text: string): void {
     ctx.store.appendEvent(runId, {
-      type: 'user-message',
+      type: 'note',
       stepId: ctx.active.get(runId)?.currentStepId,
-      text,
-      imageCount: 0,
-      images: [],
+      message: `Manager message: ${text}`,
     });
   }
 
 export function markQueuedManagerDeliveriesDelivered(ctx: ManagerControlContext, runId: string): void {
     const run = ctx.store.getRun(runId);
-    const ids = new Set([
-      ...(run?.queuedMessages ?? []).flatMap((message) => message.managerDeliveryId ? [message.managerDeliveryId] : []),
-      ...(ctx.continuationManagerDeliveryIds.get(runId) ?? []),
-    ]);
-    for (const id of ids) recordManagerDeliveryTransition(ctx, runId, id, 'delivered');
-    ctx.continuationManagerDeliveryIds.delete(runId);
+    const stack = run?.queuedMessages ?? [];
+    if (!stack.some(m => m.managerDeliveryId)) return;
+    // Claim once at session attachment, after any startup waits. Never fold a directive into the user's prompt.
+    ctx.store.updateRun(runId, { queuedMessages: stack.filter(m => !m.managerDeliveryId) });
+    for (const { managerDeliveryId: id, text } of stack) {
+      if (!id || managerDeliveryFor(ctx, runId, id)?.state !== 'queued') continue;
+      if (!ctx.sendMessage(runId, [{ type: 'text', text }], undefined, id)) {
+        recordManagerDeliveryTransition(ctx, runId, id, 'rejected', 'runner-rejected');
+      }
+    }
   }
 
 export function expireUnacceptedManagerDeliveries(ctx: ManagerControlContext, runId: string, reasonCode: 'target-settled' | 'process-restarted'): void {

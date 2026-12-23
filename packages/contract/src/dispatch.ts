@@ -119,6 +119,7 @@ export type DispatchManagerDeliveryState = z.infer<typeof dispatchManagerDeliver
 export const dispatchManagerCapabilitySchema = z.enum(['steer', 'ordered-queue', 'unsupported']);
 export type DispatchManagerCapability = z.infer<typeof dispatchManagerCapabilitySchema>;
 export const dispatchManagerDeliveryReasonCodeSchema = z.enum([
+  'guard-pending',
   'backend-unsupported',
   'runner-rejected',
   'async-rejected',

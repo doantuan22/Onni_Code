@@ -1092,8 +1092,6 @@ export class RunManager {
   private readonly deferredMessages = new Map<string, PastedContent[][]>();
   /** Manager receipt IDs aligned with `deferredMessages`; buffers without an ID are ordinary user messages. */
   private readonly deferredManagerDeliveryIds = new Map<string, Array<string | undefined>>();
-  /** Deferred messages redelivered as a continuation keep their IDs only until a session opens. */
-  private readonly continuationManagerDeliveryIds = new Map<string, string[]>();
   /** Armed usage-limit resumes, keyed by run id (spec
    *  2026-08-03-auto-resume-after-usage-limit). The DEADLINE itself lives on the record
    *  (`autoResumeAt`) — this map holds only the process-local timer, so a restart rebuilds it
@@ -1576,7 +1574,6 @@ export class RunManager {
       startNowRequested: this.startNowRequested,
       deferredMessages: this.deferredMessages,
       deferredManagerDeliveryIds: this.deferredManagerDeliveryIds,
-      continuationManagerDeliveryIds: this.continuationManagerDeliveryIds,
       autoResumeTimers: this.autoResumeTimers,
       memoryPausing: this.memoryPausing,
       lastNamerKey: this.lastNamerKey,
@@ -1727,7 +1724,6 @@ export class RunManager {
       redirecting: this.redirecting,
       queue: this.queue,
       starting: this.starting,
-      continuationManagerDeliveryIds: this.continuationManagerDeliveryIds,
       managerEnv: () => this.managerEnv(),
       semaphore: this.semaphore,
       dispatch: (parentId, input, options) => this.dispatch(parentId, input, options),
@@ -2651,7 +2647,6 @@ export class RunManager {
       || this.pendingContinuations.has(runId)
       || this.pendingBranchNames.has(runId)
       || this.deferredMessages.has(runId)
-      || this.continuationManagerDeliveryIds.has(runId)
       || this.autoResumeTimers.has(runId)
       || this.softAskTimers.has(runId)
       || this.verifying.has(runId)

@@ -402,13 +402,13 @@ describe('which prompt each session of a roster tree gets', () => {
   });
 
   it('reads only the newest lines of a hand-edited file past the cap, and says so on the run', async () => {
-    const oversized = Array.from({ length: 80 }, (_, index) => `- lesson ${index} ${'z'.repeat(70)}`).join('\n') + '\n';
+    const oversized = Array.from({ length: 120 }, (_, index) => `- lesson ${index} ${'z'.repeat(70)}`).join('\n') + '\n';
     expect(Buffer.byteLength(oversized, 'utf8')).toBeGreaterThan(MANAGER_MEMORY_MAX_BYTES);
     writeFileSync(join(dir, '.ai/onni', 'manager-memory.md'), oversized, 'utf8');
     const root = make({ roster });
     store.updateRun(root.id, { dispatch: { rootRunId: root.id } });
     const prompt = (await prepareWithContext(root.id))!;
-    expect(prompt).toContain('lesson 79');
+    expect(prompt).toContain('lesson 119');
     expect(prompt).not.toContain('lesson 0 ');
     const note = store.readEvents(root.id).find((event) => String(event.message ?? '').includes('project memory is'));
     expect(note?.message).toContain(`cap ${MANAGER_MEMORY_MAX_BYTES}`);

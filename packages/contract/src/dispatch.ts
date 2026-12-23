@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { runnerSchema } from './health.ts';
+import { utf8ByteLength } from './secrets.ts';
 import { pairDispatchResultSchema, pairMemberSchema, pairStateSchema } from './one-and-one.ts';
 
 /**
@@ -196,7 +197,7 @@ export const dispatchPeekTranscriptSchema = z.object({
   hasMore: z.boolean(),
   bytes: z.number().int().nonnegative().max(PEEK_TRANSCRIPT_PAGE_MAX_BYTES),
   maxBytes: z.number().int().positive(),
-  text: z.string(),
+  text: z.string().refine((value) => utf8ByteLength(value) <= PEEK_TRANSCRIPT_PAGE_MAX_BYTES),
 });
 export type DispatchPeekTranscript = z.infer<typeof dispatchPeekTranscriptSchema>;
 
@@ -205,7 +206,7 @@ export const dispatchPeekDiffSchema = z.object({
   path: z.string().max(300).optional(),
   state: z.enum(['ok', 'timeout', 'unavailable']),
   reason: z.string().max(300).optional(),
-  diff: z.string(),
+  diff: z.string().refine((value) => utf8ByteLength(value) <= PEEK_DIFF_MAX_BYTES),
   bytes: z.number().int().nonnegative().max(PEEK_DIFF_MAX_BYTES),
   maxBytes: z.number().int().positive(),
   truncated: z.boolean(),

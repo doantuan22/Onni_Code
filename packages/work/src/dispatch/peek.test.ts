@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DispatchPeek, DispatchPeekEntry } from '@onni/contract';
+import { dispatchPeekDiffSchema, dispatchPeekTranscriptSchema, PEEK_DIFF_MAX_BYTES, PEEK_TRANSCRIPT_PAGE_MAX_BYTES } from '@onni/contract';
 import type { RunEvent } from '../runs/store.ts';
 import { formatPeek, orderPeekCandidates, peekTail, peekTranscript, quietMinutesOf } from './peek.ts';
 
@@ -168,6 +169,37 @@ describe('formatPeek', () => {
 });
 
 describe('peekTranscript', () => {
+  it('keeps unmatched tools in event order, including a result missing from a v2 call', () => {
+    expect(peekTranscript([
+      event(1, { stepId: 'a', type: 'tool-call', id: '1', tool: 'Read', input: 'file' }),
+      event(2, { stepId: 'b', type: 'item.completed', item: { kind: 'message', id: '2', text: 'progress' } }),
+      event(3, { stepId: 'a', type: 'tool-result', toolCallId: '1', result: 'contents' }),
+      event(4, { stepId: 'b', type: 'tool-call', id: '1', tool: 'Shell', input: 'run' }),
+      event(5, { stepId: 'b', type: 'item.started', item: { kind: 'tool', id: '1', name: 'Shell', input: 'run' } }),
+      event(6, { stepId: 'b', type: 'tool-result', toolCallId: '1', result: 'failed', isError: true }),
+      event(7, { stepId: 'b', type: 'tool-call', id: '2', tool: 'List', input: '.' }),
+      event(8, { stepId: 'b', type: 'tool-call', id: '3', tool: 'Read', input: 'next' }),
+      event(9, { stepId: 'b', type: 'tool-result', toolCallId: '3', result: 'late' }),
+      event(10, { stepId: 'b', type: 'item.completed', item: { kind: 'tool', id: '3', name: 'Read', input: 'next' } }),
+    ]).text.split('\n')).toEqual([
+      '[tool Read] file', '[assistant] progress', '[tool-result Read] contents',
+      '[tool Shell] run', '[tool-error Shell] failed', '[tool List] .',
+      '[tool Read] next', '[tool-result Read] late',
+    ]);
+  });
+
+  it('checks actual UTF-8 payload sizes independently of reported byte counts', () => {
+    const base = { targetId: 'worker', bytes: 1 };
+    const transcript = { ...base, page: 1, totalPages: 1, hasMore: false, maxBytes: PEEK_TRANSCRIPT_PAGE_MAX_BYTES };
+    const diff = { ...base, state: 'ok', truncated: false, maxBytes: PEEK_DIFF_MAX_BYTES };
+    const text = '😀'.repeat(transcript.maxBytes / 4);
+    const patch = '😀'.repeat(diff.maxBytes / 4);
+    expect(dispatchPeekTranscriptSchema.safeParse({ ...transcript, text }).success).toBe(true);
+    expect(dispatchPeekDiffSchema.safeParse({ ...diff, diff: patch }).success).toBe(true);
+    expect(dispatchPeekTranscriptSchema.safeParse({ ...transcript, text: text + 'x' }).success).toBe(false);
+    expect(dispatchPeekDiffSchema.safeParse({ ...diff, diff: patch + 'x' }).success).toBe(false);
+  });
+
   it('formats messages and tool calls/results across v1 and v2 without duplicating v1 twins or leaking reasoning', () => {
     const events: RunEvent[] = [
       event(1, { type: 'user-message', text: 'check tests' }),

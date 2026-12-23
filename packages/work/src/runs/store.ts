@@ -1460,6 +1460,7 @@ export class RunStore extends EventEmitter {
     this.trackReferencedPrs(run, input.task);
     this.trackReferencedIssues(run, input.task);
     this.runs.set(run.id, run);
+    this.completeRedactionHistory.add(run);
     this.pruneOldRuns();
     this.touch(run);
     return run;
@@ -2083,6 +2084,13 @@ export class RunStore extends EventEmitter {
   redactRunText(runId: string, text: string): string { return this.redactText(text, runId); }
 
   private readonly runSecrets = new Map<string, readonly string[]>();
+  // Only runs observed from creation have known coverage. Reload or a cleared registry
+  // loses that guarantee permanently, even if Continue registers new credentials.
+  private readonly completeRedactionHistory = new WeakSet<RunRecord>();
+
+  canRedactRunHistory(run: RunRecord): boolean {
+    return this.completeRedactionHistory.has(run);
+  }
 
   /** Memory only: register before spawn; retain through the final event drain. */
   registerRunSecrets(runId: string, values: readonly string[]): void {
@@ -2092,7 +2100,8 @@ export class RunStore extends EventEmitter {
   }
 
   clearRunSecrets(runId: string): void {
-    this.runSecrets.delete(runId);
+    const run = this.runs.get(runId);
+    if (this.runSecrets.delete(runId) && run) this.completeRedactionHistory.delete(run);
     this.streamRedaction.clear(runId);
   }
 

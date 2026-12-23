@@ -770,7 +770,8 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       expect(await manager.peekFor(parent.id, { target: other.id, diff: true })).toMatchObject({ status: 409 });
       expect(await manager.peekFor(parent.id, { target: worker.id, diff: true, path: '../secret' })).toMatchObject({ status: 400 });
 
-      const secret = 'ghp_1234567890abcdefWORKERSECRET';
+      // No known token shape: only the worker registry can scrub this value.
+      const secret = 'opaque-worker-value-084291';
       store.registerRunSecrets(worker.id, [secret]);
       store.appendEvent(worker.id, { type: 'user-message', text: `inspect ${secret}` });
       store.appendEvent(worker.id, {
@@ -812,6 +813,21 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       if ('denied' in scopedDiff) throw new Error(scopedDiff.denied);
       expect(scopedDiff.diff?.diff).toContain('committed.txt');
       expect(scopedDiff.diff?.diff).not.toContain('staged.txt');
+
+      store.clearRunSecrets(live.id);
+      const settled = await manager.peekFor(parent.id, { target: live.id, diff: true });
+      expect(JSON.stringify(settled)).not.toContain(secret);
+      expect(settled).toMatchObject({ status: 409, denied: expect.stringMatching(/redact/i) });
+      store.updateRun(worker.id, { status: 'done' });
+      store.clearRunSecrets(worker.id);
+      expect(await manager.peekFor(parent.id, { target: worker.id, transcript: true }))
+        .toMatchObject({ status: 409, denied: expect.stringMatching(/redact/i) });
+      store.registerRunSecrets(worker.id, ['new-credential-after-continue']);
+      expect(await manager.peekFor(parent.id, { target: worker.id, diff: true }))
+        .toMatchObject({ status: 409, denied: expect.stringMatching(/redact/i) });
+      store.clearRunSecrets(twin.id);
+      expect(await manager.peekFor(parent.id, { target: twin.id, diff: true }))
+        .toMatchObject({ diff: { state: 'unavailable', reason: 'worker has no worktree' } });
     }, 60_000);
   });
 

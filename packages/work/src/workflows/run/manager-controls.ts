@@ -459,6 +459,9 @@ export async function peekFor(ctx: ManagerControlContext,
       const sameTree = requireSameTree(caller, target);
       if (!sameTree.ok) return { denied: sameTree.denied, status: sameTree.status };
 
+      const unavailable = { denied: 'cannot safely redact worker history after secret teardown or reload', status: 409 } as const;
+      if ((query.transcript || query.diff) && !ctx.store.canRedactRunHistory(target)) return unavailable;
+
       if (query.transcript) {
         const transcript = peekTranscript(ctx.store.readEvents(target.id), {
           ...(query.page !== undefined ? { page: query.page } : {}),
@@ -481,12 +484,14 @@ export async function peekFor(ctx: ManagerControlContext,
               redact: (text) => ctx.store.redactRunText(target.id, text),
             })
           : { diff: '', truncated: false, state: 'unavailable' as const, reason: 'worker has no worktree' };
+        // Teardown may race the git read, invalidating both the patch and its diagnostic.
+        if (!ctx.store.canRedactRunHistory(target)) return unavailable;
         return {
           workers: [],
           workersOmitted: 0,
           diff: {
             targetId: target.id,
-            ...(normalizedPath ? { path: normalizedPath } : {}),
+            ...(normalizedPath ? { path: ctx.store.redactRunText(target.id, normalizedPath).slice(0, 300) } : {}),
             state: diffResult.state,
             ...(diffResult.reason ? { reason: ctx.store.redactRunText(target.id, diffResult.reason).slice(0, 300) } : {}),
             diff: diffResult.diff,

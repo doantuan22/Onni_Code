@@ -134,7 +134,7 @@ function normalizeTextForDedup(text: string): string {
   return text.replace(/\s+/g, '');
 }
 
-function pushV2ItemEntries(item: Record<string, unknown>, out: string[]): void {
+function pushV2ItemEntries(item: Record<string, unknown>, out: string[], results: string[]): void {
   const kind = stringField(item, 'kind');
   if (kind === 'message') {
     const role = item.role === 'user' ? 'user' : 'assistant';
@@ -152,17 +152,22 @@ function pushV2ItemEntries(item: Record<string, unknown>, out: string[]): void {
     : title || inputSummary || '(no input)';
   out.push(`[tool ${name}${status ? ` (${status})` : ''}] ${detail}`);
   const err = stringField(item, 'error')?.trim();
-  if (err) out.push(`[tool-error ${name}] ${err}`);
+  if (err) results.push(`[tool-error ${name}] ${err}`);
   const output = stringField(item, 'output')?.trim();
   const exit = typeof item.exitCode === 'number' ? ` exit=${item.exitCode}` : '';
-  if (output) out.push(`[tool-result ${name}${exit}] ${output}`);
-  else if (exit && !err) out.push(`[tool-result ${name}${exit}]`);
+  if (output) results.push(`[tool-result ${name}${exit}] ${output}`);
+  else if (exit && !err) results.push(`[tool-result ${name}${exit}]`);
 }
 
-type V1TurnEntry =
+function toolKey(event: RunEvent, id: string): string {
+  return JSON.stringify([event.stepId ?? '', id]);
+}
+
+type TurnEntry =
+  | { kind: 'v2'; lines: string[] }
   | { kind: 'text'; text: string; continuation: boolean }
-  | { kind: 'tool-call'; id?: string; tool: string; input: unknown }
-  | { kind: 'tool-result'; toolCallId?: string; result: string; isError: boolean };
+  | { kind: 'tool-call'; key?: string; tool: string; input: unknown }
+  | { kind: 'tool-result'; key?: string; result: string; isError: boolean };
 
 /**
  * Turn persisted run events (v1 and/or v2) into chronological transcript entries covering messages,
@@ -171,10 +176,9 @@ type V1TurnEntry =
 export function extractTranscriptEntries(events: readonly RunEvent[]): string[] {
   const entries: string[] = [];
   const toolNames = new Map<string, string>();
-  let turnHasV2 = false;
-  const v2Items = new Map<string, Record<string, unknown>>();
+  const v2Items = new Map<string, { item: Record<string, unknown>; first: string[]; last: string[] }>();
   const v2MessageTexts: string[] = [];
-  const v1Entries: V1TurnEntry[] = [];
+  const turn: TurnEntry[] = [];
   let lastError: string | undefined;
 
   const pushError = (message: string | undefined) => {
@@ -206,12 +210,15 @@ export function extractTranscriptEntries(events: readonly RunEvent[]): string[] 
   };
 
   const flushTurn = () => {
-    for (const item of v2Items.values()) pushV2ItemEntries(item, entries);
+    for (const [key, { item, first, last }] of v2Items) {
+      pushV2ItemEntries(item, first, last);
+      if (item.kind === 'tool') toolNames.set(key, stringField(item, 'name') ?? 'tool');
+    }
 
     const v1Texts: Array<{ text: string; continuation: boolean }> = [];
     const flushTextsNow = () => {
       if (v1Texts.length === 0) return;
-      const skip = turnHasV2 && v2MessageTexts.length > 0
+      const skip = v2MessageTexts.length > 0
         ? new Set([
             ...v2MessageTexts.map(normalizeTextForDedup),
             normalizeTextForDedup(v2MessageTexts.join('')),
@@ -221,29 +228,48 @@ export function extractTranscriptEntries(events: readonly RunEvent[]): string[] 
       v1Texts.length = 0;
     };
 
-    for (const entry of v1Entries) {
+    for (const entry of turn) {
       if (entry.kind === 'text') {
         v1Texts.push({ text: entry.text, continuation: entry.continuation });
         continue;
       }
-      if (turnHasV2) continue;
+      if (entry.kind === 'v2') {
+        if (entry.lines.length) {
+          flushTextsNow();
+          entries.push(...entry.lines);
+          entry.lines.length = 0;
+        }
+        continue;
+      }
+      const twin = entry.key ? v2Items.get(entry.key) : undefined;
+      if (twin?.item.kind === 'tool') {
+        if (entry.kind === 'tool-call') {
+          // A completion-only v2 snapshot may arrive after the v1 result.
+          const call = twin.first.shift();
+          if (call) {
+            flushTextsNow();
+            entries.push(call);
+          }
+          continue;
+        }
+        if (stringField(twin.item, 'output')?.trim() || stringField(twin.item, 'error')?.trim()) continue;
+      }
       flushTextsNow();
       if (entry.kind === 'tool-call') {
-        if (entry.id) toolNames.set(entry.id, entry.tool);
+        if (entry.key) toolNames.set(entry.key, entry.tool);
         const inputSummary = formatToolInput(entry.input);
         entries.push(`[tool ${entry.tool}] ${inputSummary || '(no input)'}`);
       } else {
-        const toolName = entry.toolCallId ? toolNames.get(entry.toolCallId) : undefined;
+        const toolName = entry.key ? toolNames.get(entry.key) : undefined;
         const prefix = entry.isError ? 'tool-error' : 'tool-result';
         entries.push(`[${prefix}${toolName ? ` ${toolName}` : ''}] ${entry.result.trim() || '(empty)'}`);
       }
     }
     flushTextsNow();
 
-    turnHasV2 = false;
     v2Items.clear();
     v2MessageTexts.length = 0;
-    v1Entries.length = 0;
+    turn.length = 0;
   };
 
   for (const event of events) {
@@ -263,30 +289,35 @@ export function extractTranscriptEntries(events: readonly RunEvent[]): string[] 
         const item = raw as Record<string, unknown>;
         const id = stringField(item, 'id');
         if (id) {
-          turnHasV2 = true;
-          v2Items.set(`${typeof event.stepId === 'string' ? event.stepId : ''}:${id}`, item);
+          // Render the latest snapshot at the call and result positions, not ahead of v1 events.
+          const key = toolKey(event, id);
+          const lines: string[] = [];
+          turn.push({ kind: 'v2', lines });
+          v2Items.set(key, { item, first: v2Items.get(key)?.first ?? lines, last: lines });
           if (item.kind === 'message' && typeof item.text === 'string') v2MessageTexts.push(item.text);
         }
       }
       continue;
     }
     if (event.type === 'text' && typeof event.text === 'string') {
-      v1Entries.push({ kind: 'text', text: event.text, continuation: event.continuation === true });
+      turn.push({ kind: 'text', text: event.text, continuation: event.continuation === true });
       continue;
     }
     if (event.type === 'tool-call') {
-      v1Entries.push({
+      const id = stringField(event, 'id');
+      turn.push({
         kind: 'tool-call',
-        ...(stringField(event, 'id') ? { id: stringField(event, 'id') } : {}),
+        ...(id ? { key: toolKey(event, id) } : {}),
         tool: stringField(event, 'tool') ?? 'tool',
         input: event.input,
       });
       continue;
     }
     if (event.type === 'tool-result') {
-      v1Entries.push({
+      const id = stringField(event, 'toolCallId');
+      turn.push({
         kind: 'tool-result',
-        ...(stringField(event, 'toolCallId') ? { toolCallId: stringField(event, 'toolCallId') } : {}),
+        ...(id ? { key: toolKey(event, id) } : {}),
         result: typeof event.result === 'string' ? event.result : formatToolInput(event.result),
         isError: event.isError === true,
       });

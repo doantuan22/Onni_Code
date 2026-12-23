@@ -3,9 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildClaudeArgs, writeClaudeMcpConfig } from './claude-cli-runner.ts';
+import { buildClaudeArgs, claudeMcpEnv, writeClaudeMcpConfig } from './claude-cli-runner.ts';
+import { buildChildEnv } from './agent-env.ts';
 import {
   acpMcpCapabilities,
+  CODEX_MCP_TOOL_TIMEOUT_SEC,
   loadPrivateMcp,
   opencodeConfigContent,
   parsePrivateMcp,
@@ -117,13 +119,24 @@ describe('per-agent translation', () => {
     expect(buildClaudeArgs({ userPrompt: 'x', cwd: '/r' }, {})).not.toContain('--mcp-config');
   });
 
-  it('codex: one dotted override per server; SSE is skipped', () => {
+  it('codex: one dotted override per server with a tool timeout; SSE is skipped', () => {
     const { config, skipped } = toCodexConfigOverrides(servers());
     expect(config).toEqual({
-      'mcp_servers.tracker': { command: 'npx', args: ['-y', 'tracker-mcp'], env: { TOKEN: 's3cret' } },
-      'mcp_servers.docs': { url: 'https://mcp.example.com/mcp', http_headers: { Authorization: 'Bearer t' } },
+      'mcp_servers.tracker': { command: 'npx', args: ['-y', 'tracker-mcp'], env: { TOKEN: 's3cret' }, tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC },
+      'mcp_servers.docs': { url: 'https://mcp.example.com/mcp', http_headers: { Authorization: 'Bearer t' }, tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC },
     });
     expect(skipped).toEqual(['legacy']);
+  });
+
+  it('claude: MCP_TOOL_TIMEOUT rides extraEnv so agent-env does not filter it away', () => {
+    expect(claudeMcpEnv({})).toBeUndefined();
+    const extraEnv = claudeMcpEnv({ mcpServers: servers(), env: { ONNI_HANDOFF_FILE: 'h' } });
+    expect(extraEnv).toMatchObject({ MCP_TOOL_TIMEOUT: '60000', ONNI_HANDOFF_FILE: 'h' });
+    // The host value is dropped by the allowlist; the per-run value still reaches the child.
+    const child = buildChildEnv({ backend: 'claude', extraEnv, source: { MCP_TOOL_TIMEOUT: '5000', PATH: 'x' } });
+    expect(child.MCP_TOOL_TIMEOUT).toBe('60000');
+    // An explicit per-run value wins.
+    expect(claudeMcpEnv({ mcpServers: servers(), env: { MCP_TOOL_TIMEOUT: '90000' } })?.MCP_TOOL_TIMEOUT).toBe('90000');
   });
 
   it('opencode: local/remote entries merged into any inline config already set', () => {

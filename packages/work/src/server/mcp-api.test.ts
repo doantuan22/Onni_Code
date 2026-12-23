@@ -192,6 +192,8 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
 
     const delRes = await apiRequest(app, '/api/v1/mcp/onni-workspace', { method: 'DELETE', headers: auth });
     expect(delRes.status).toBe(405);
+    // DELETE is refused as a method; it must not act as a session revoke.
+    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 9, method: 'ping' }, auth)).status).toBe(200);
 
     const unknownRes = await postMcp('nope', { jsonrpc: '2.0', id: 1, method: 'ping' }, auth);
     expect(unknownRes.status).toBe(404);

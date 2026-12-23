@@ -131,7 +131,7 @@ export class ClaudeCliRunner implements AgentRunner {
 
     let child: ChildProcessWithoutNullStreams;
     try {
-      const env = buildChildEnv({ backend: this.backend, extraEnv: spec.env });
+      const env = buildChildEnv({ backend: this.backend, extraEnv: claudeMcpEnv(spec) });
       const [file, argv] = disclaimedCommand(this.bin, args, env);
       child = spawnTaskProcess(file, argv, { cwd: spec.cwd, env });
     } catch (err) {
@@ -463,6 +463,17 @@ export function buildClaudeArgs(
     args.push('--add-dir', dir);
   }
   return args;
+}
+
+/** Claude's tool-call timeout (ms); rides `extraEnv` because agent-env filters MCP_TOOL_TIMEOUT. */
+export const CLAUDE_MCP_TOOL_TIMEOUT_MS = 60_000;
+
+/** Per-run env for a claude launch: carries the MCP tool timeout only when servers are attached. */
+export function claudeMcpEnv(
+  spec: Pick<AgentRunSpec, 'env' | 'mcpServers'>,
+): Record<string, string> | undefined {
+  if (!spec.mcpServers?.length) return spec.env;
+  return { MCP_TOOL_TIMEOUT: String(CLAUDE_MCP_TOOL_TIMEOUT_MS), ...(spec.env ?? {}) };
 }
 
 /**

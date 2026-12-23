@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { DISPATCH_POINTER, DISPATCH_PROMPT, INVESTIGATE_PROMPT, REVIEW_PROMPT, composeDispatchPrompt, dispatchIntentPrompt } from './prompts.ts';
+import { DISPATCH_POINTER, DISPATCH_PROMPT, INVESTIGATE_PROMPT, MCP_WORKER_ASK, MCP_WORKER_REPORT, REVIEW_PROMPT, composeDispatchPrompt, dispatchIntentPrompt } from './prompts.ts';
+import { workerPrompt } from '../workflows/manager-worker.ts';
 
 function containsRunnerToken(text: string, runner: string): boolean {
   return new RegExp(`(?:^|[^A-Za-z0-9_-])${runner}(?=$|[^A-Za-z0-9_-])`).test(text);
@@ -108,6 +109,36 @@ describe('the dispatch prompt', () => {
       expect(bare).not.toContain('Limits set by the user');
       expect(bare).not.toContain('Subtasks run with');
     });
+  });
+});
+
+describe('the MCP worker prompt', () => {
+  it('replaces the CLI report block with dispatch_report and keeps the CLI fallback', () => {
+    const mcp = composeDispatchPrompt('implement', undefined, true);
+    expect(mcp).toContain(MCP_WORKER_ASK);
+    expect(mcp).toContain(MCP_WORKER_REPORT);
+    expect(mcp).toContain('If dispatch_report is not in your tool list');
+    expect(mcp).toContain('node "$ONNI_BIN" task report');
+    expect(mcp).not.toContain('Reporting. When YOUR assignment is settled');
+    expect(mcp).toContain('Be honest:');
+  });
+
+  it('stays byte-identical when the flag is off or the runner has no MCP channel', () => {
+    expect(composeDispatchPrompt('implement')).toBe(composeDispatchPrompt('implement', undefined, false));
+    expect(composeDispatchPrompt('implement')).not.toContain('dispatch_ask_manager');
+    expect(workerPrompt('implement', 'claude')).toBe(workerPrompt('implement', 'claude', false));
+    expect(workerPrompt('implement', 'antigravity')).toBe(workerPrompt('implement', 'antigravity', false));
+    expect(workerPrompt('implement', 'antigravity')).not.toContain('dispatch_report');
+  });
+
+  it('moves roster workers off the CLI report block onto the MCP tools', () => {
+    for (const runner of ['claude', 'codex', 'opencode', 'copilot', 'commandcode']) {
+      const prompt = workerPrompt('implement', runner, true);
+      expect(prompt).toContain(MCP_WORKER_REPORT);
+      expect(prompt).toContain(MCP_WORKER_ASK);
+      expect(prompt).toContain('If dispatch_report is not in your tool list');
+      expect(prompt).not.toContain('Your task commands run through the cockpit');
+    }
   });
 });
 

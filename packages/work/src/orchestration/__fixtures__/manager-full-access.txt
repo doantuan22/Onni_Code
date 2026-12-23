@@ -18,7 +18,7 @@ Giving work. Use node "$ONNI_BIN" for every onni task command below.
   onni task list   the tree this task belongs to, with status and cost
   onni task budget   what is left of this tree's ceilings — ask before a large or late dispatch
   onni task roster | roster add <backend[:model]> [--role ...] [--tier ...] [--kinds ...] [--concurrent N] | roster remove <backend[:model]>   manage the live worker roster
-  onni task peek [<worker id>] [--tail N]   worker status, changed files and recent lines; --all for a compact list. Peek after silence or before changing course; do NOT poll, reports arrive by themselves
+  onni task peek [<worker id>] [--tail N | --transcript [--page N] | --diff [<path>]]   worker status, files and tail, paginated transcript, or tracked diff; --all for list. Peek on silence; do NOT poll
   onni task message <worker> "<text>"   direct a live or queued worker; this does not answer its Guard/ask
   onni task cancel <worker> [--reason "..."]   stop a live worker; its blocked report preserves partial work for review
   onni task redirect <worker> "<instruction>" [--backend <backend> [--model <model>]]   re-dispatch the order; change backend after a usage limit

@@ -8,6 +8,7 @@ import {
   dispatchManagerCancelInputSchema,
   dispatchManagerMessageInputSchema,
   dispatchManagerRedirectInputSchema,
+  dispatchPeekQuerySchema,
   dispatchReportSchema,
   dispatchVerifyInputSchema,
   managerAskInputSchema,
@@ -17,7 +18,6 @@ import {
   pairDecisionInputSchema,
   pairMessageInputSchema,
   pairProposalInputSchema,
-  PEEK_TAIL_MAX_LINES,
   treePlanPatchSchema,
   treePlanPutSchema,
   workerDecisionInputSchema,
@@ -31,8 +31,6 @@ import type { ProviderAccountScope } from '../provider-action-gate.ts';
 import { requireRootManager } from '../../dispatch/access.ts';
 
 type ProjectApiEnv = { Variables: { project: ProjectContext } };
-
-const queryValue = z.union([z.string(), z.array(z.string()).transform((v) => v[0] as string)]).optional();
 
 // ---- chained family: dispatch (project-scoped) ----
 // A task dispatching other tasks (spec 2026-09-10-dispatch). Both routes are what the `onni task`
@@ -254,18 +252,18 @@ export function createDispatchRoutes(deps: {
     })
 
     /** What a manager sees of its workers (`onni task peek`, plan v2 §7). Read-only. Access is
-     *  checked in `peekFor`: 404 unknown run, 403 a worker asking, 409 a run of another tree. */
-    .get('/runs/:id/peek', queryZodValidator(z.object({
-      target: z.string().trim().min(1).max(200).optional(),
-      all: queryValue,
-      tail: z.coerce.number().int().min(1).max(PEEK_TAIL_MAX_LINES).optional(),
-    }), { message: `tail must be 1-${PEEK_TAIL_MAX_LINES}` }), async (c) => {
+     *  checked in `peekFor`: 404 unknown run, 403 a worker asking, 409 a run of another tree or ambiguous id. */
+    .get('/runs/:id/peek', queryZodValidator(dispatchPeekQuerySchema), async (c) => {
       const { manager } = c.get('project');
-      const { target, all, tail } = c.req.valid('query');
+      const { target, all, tail, transcript, page, diff, path } = c.req.valid('query');
       const outcome = await manager.peekFor(c.req.param('id'), {
         ...(target !== undefined ? { target } : {}),
         ...(all !== undefined ? { all: true } : {}),
         ...(tail !== undefined ? { tail } : {}),
+        ...(transcript !== undefined ? { transcript: true } : {}),
+        ...(page !== undefined ? { page } : {}),
+        ...(diff !== undefined ? { diff: true } : {}),
+        ...(path !== undefined ? { path } : {}),
       });
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);

@@ -13,6 +13,7 @@ import {
   dropOnniDataPaths,
   localBranchAheadReadOnly,
   localBranchExists,
+  normalizeDiffPath,
   parseGitVersion,
   parseShortstat,
   pruneOrphans,
@@ -25,6 +26,7 @@ import {
   withBaselineWorktree,
   worktreeChangedFilesReadOnly,
   worktreeChangedPaths,
+  worktreeDiffReadOnly,
   worktreeHeadShort,
   worktreeShortstat,
   worktreeSizeBytes,
@@ -758,6 +760,87 @@ describe('resolveReadOnlyDiffBase', () => {
     expect(await resolveReadOnlyDiffBase(repo, '-unsafe')).toBeUndefined();
     expect(await resolveReadOnlyDiffBase(join(tmpdir(), 'onni-no-such-worktree'), 'main')).toBeUndefined();
     expect(await resolveReadOnlyDiffBase(repo, 'main', { signal: AbortSignal.abort() })).toBeUndefined();
+  });
+});
+
+describe('worktreeDiffReadOnly', () => {
+  it('returns committed + uncommitted tracked diff against fork point, excludes .ai/onni and untracked files, and never touches the index', async () => {
+    const repo = await fixtureRepo('onni-readonly-diff-');
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    mkdirSync(join(repo, '.ai', 'onni'), { recursive: true });
+    writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 1;\n');
+    writeFileSync(join(repo, 'src', 'b.ts'), 'export const b = 1;\n');
+    writeFileSync(join(repo, '.ai', 'onni', 'state.json'), '{"v":1}\n');
+    await run('git', ['add', '-A'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'seed'], { cwd: repo });
+
+    await run('git', ['checkout', '-q', '-b', 'onni/worker1'], { cwd: repo });
+    writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 2;\n');
+    await run('git', ['add', 'src/a.ts'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'worker commit'], { cwd: repo });
+
+    // Advance main after fork to confirm fork-point anchoring does not pull main's later commits in.
+    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
+    writeFileSync(join(repo, 'upstream.txt'), 'main moved\n');
+    await run('git', ['add', 'upstream.txt'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'main moves'], { cwd: repo });
+    await run('git', ['checkout', '-q', 'onni/worker1'], { cwd: repo });
+
+    // Uncommitted tracked edits + internal .ai/onni edit + untracked file.
+    writeFileSync(join(repo, 'src', 'b.ts'), 'export const b = 2;\nexport const secret = "ghp_1234567890abcdef";\n');
+    writeFileSync(join(repo, '.ai', 'onni', 'state.json'), '{"v":2}\n');
+    writeFileSync(join(repo, 'untracked.txt'), 'not staged\n');
+
+    const gitDir = (await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: repo })).stdout.trim();
+    const indexBefore = readFileSync(join(gitDir, 'index'));
+
+    const full = await worktreeDiffReadOnly(repo, 'main', {
+      taskBranch: 'onni/worker1',
+      redact: (text) => text.replace('ghp_1234567890abcdef', '[REDACTED]'),
+    });
+    expect(full.state).toBe('ok');
+    expect(full.truncated).toBe(false);
+    expect(full.diff).toContain('src/a.ts');
+    expect(full.diff).toContain('src/b.ts');
+    expect(full.diff).toContain('[REDACTED]');
+    expect(full.diff).not.toContain('ghp_1234567890abcdef');
+    expect(full.diff).not.toContain('.ai/onni/state.json');
+    expect(full.diff).not.toContain('untracked.txt');
+    expect(full.diff).not.toContain('upstream.txt');
+
+    const scoped = await worktreeDiffReadOnly(repo, 'main', { taskBranch: 'onni/worker1', path: 'src/a.ts' });
+    expect(scoped.state).toBe('ok');
+    expect(scoped.diff).toContain('src/a.ts');
+    expect(scoped.diff).not.toContain('src/b.ts');
+
+    const internalOnly = await worktreeDiffReadOnly(repo, 'main', { taskBranch: 'onni/worker1', path: '.ai/onni/state.json' });
+    expect(internalOnly).toEqual({ diff: '', truncated: false, state: 'ok' });
+
+    const bounded = await worktreeDiffReadOnly(repo, 'main', {
+      taskBranch: 'onni/worker1',
+      maxBytes: 90,
+      redact: (text) => text.replace('ghp_1234567890abcdef', '[REDACTED]'),
+    });
+    expect(bounded.state).toBe('ok');
+    expect(bounded.truncated).toBe(true);
+    expect(Buffer.byteLength(bounded.diff, 'utf8')).toBeLessThanOrEqual(90);
+
+    expect(readFileSync(join(gitDir, 'index')).equals(indexBefore)).toBe(true);
+  });
+
+  it('validates diff paths and degrades on unsafe refs, missing dirs, and aborts', async () => {
+    expect(normalizeDiffPath('src/a.ts')).toBe('src/a.ts');
+    expect(normalizeDiffPath('./src/a.ts/')).toBe('src/a.ts');
+    expect(normalizeDiffPath('../secret')).toBeNull();
+    expect(normalizeDiffPath('-p')).toBeNull();
+    expect(normalizeDiffPath(':(exclude)a')).toBeNull();
+    expect(normalizeDiffPath('/etc/passwd')).toBeNull();
+
+    const repo = await fixtureRepo('onni-readonly-diff-err-');
+    expect((await worktreeDiffReadOnly(repo, '-unsafe')).state).toBe('unavailable');
+    expect((await worktreeDiffReadOnly(repo, 'main', { path: '../outside' })).state).toBe('unavailable');
+    expect((await worktreeDiffReadOnly(join(tmpdir(), 'onni-missing-wt'), 'main')).state).toBe('unavailable');
+    expect((await worktreeDiffReadOnly(repo, 'main', { signal: AbortSignal.abort() })).state).toBe('timeout');
   });
 });
 

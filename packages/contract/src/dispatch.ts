@@ -75,6 +75,9 @@ export const PEEK_TAIL_MAX_LINES = 30;
 export const PEEK_TAIL_MAX_CHARS_PER_LINE = 200;
 export const PEEK_TAIL_MAX_CHARS_PER_ENTRY = 4_000;
 export const PEEK_ALL_MAX_CHARS_TOTAL = 8_000;
+export const PEEK_TRANSCRIPT_PAGE_MAX_BYTES = 8_192;
+export const PEEK_TRANSCRIPT_ENTRY_MAX_BYTES = 2_048;
+export const PEEK_DIFF_MAX_BYTES = 16_384;
 /** UTF-8 bytes, for both writing and reading project memory into a prompt (plan v2 §8). 3 072 held
  *  about 12 lessons and filled within days; 8 192 holds ~30 (~2k tokens only when full). */
 export const MANAGER_MEMORY_MAX_BYTES = 8_192;
@@ -186,9 +189,65 @@ export const dispatchPeekEntrySchema = z.object({
 });
 export type DispatchPeekEntry = z.infer<typeof dispatchPeekEntrySchema>;
 
+export const dispatchPeekTranscriptSchema = z.object({
+  targetId: z.string(),
+  page: z.number().int().min(1),
+  totalPages: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+  bytes: z.number().int().nonnegative().max(PEEK_TRANSCRIPT_PAGE_MAX_BYTES),
+  maxBytes: z.number().int().positive(),
+  text: z.string(),
+});
+export type DispatchPeekTranscript = z.infer<typeof dispatchPeekTranscriptSchema>;
+
+export const dispatchPeekDiffSchema = z.object({
+  targetId: z.string(),
+  path: z.string().max(300).optional(),
+  state: z.enum(['ok', 'timeout', 'unavailable']),
+  reason: z.string().max(300).optional(),
+  diff: z.string(),
+  bytes: z.number().int().nonnegative().max(PEEK_DIFF_MAX_BYTES),
+  maxBytes: z.number().int().positive(),
+  truncated: z.boolean(),
+});
+export type DispatchPeekDiff = z.infer<typeof dispatchPeekDiffSchema>;
+
+const peekQueryFlag = z.union([z.string(), z.array(z.string()).transform((v) => v[0] as string)]).optional();
+
+export const dispatchPeekQuerySchema = z
+  .object({
+    target: z.string().trim().min(1).max(200).optional(),
+    all: peekQueryFlag,
+    tail: z.coerce.number().int().min(1).max(PEEK_TAIL_MAX_LINES).optional(),
+    transcript: peekQueryFlag,
+    page: z.coerce.number().int().min(1).optional(),
+    diff: peekQueryFlag,
+    path: z.string().trim().min(1).max(300).optional(),
+  })
+  .superRefine((q, ctx) => {
+    if (q.transcript !== undefined && q.diff !== undefined) {
+      ctx.addIssue({ code: 'custom', message: 'cannot request both transcript and diff' });
+    }
+    if (q.target !== undefined && q.all !== undefined) {
+      ctx.addIssue({ code: 'custom', message: 'cannot combine target and all' });
+    }
+    if ((q.transcript !== undefined || q.diff !== undefined) && (q.target === undefined || q.all !== undefined || q.tail !== undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'transcript and diff require target and cannot be combined with all or tail' });
+    }
+    if (q.page !== undefined && q.transcript === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['page'], message: 'page requires transcript' });
+    }
+    if (q.path !== undefined && q.diff === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['path'], message: 'path requires diff' });
+    }
+  });
+export type DispatchPeekQuery = z.infer<typeof dispatchPeekQuerySchema>;
+
 export const dispatchPeekSchema = z.object({
   workers: z.array(dispatchPeekEntrySchema).max(PEEK_MAX_ENTRIES),
   workersOmitted: z.number().int().nonnegative(),
+  transcript: dispatchPeekTranscriptSchema.optional(),
+  diff: dispatchPeekDiffSchema.optional(),
 });
 export type DispatchPeek = z.infer<typeof dispatchPeekSchema>;
 

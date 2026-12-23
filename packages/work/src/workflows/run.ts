@@ -193,6 +193,7 @@ import {
   updateRosterFromUser as controlUpdateRosterFromUser,
   peekEntry as controlPeekEntry,
   peekFor as controlPeekFor,
+  type PeekQuery,
   prepareDispatchSession as controlPrepareDispatchSession,
   redirectDispatchInput as controlRedirectDispatchInput,
   redirectFailure as controlRedirectFailure,
@@ -1782,8 +1783,8 @@ export class RunManager {
 
   peekFor(
     callerId: string,
-    query: { target?: string; all?: boolean; tail?: number },
-  ): Promise<DispatchPeek | { denied: string; status: 403 | 404 | 409 }> {
+    query: PeekQuery,
+  ): Promise<DispatchPeek | { denied: string; status: 400 | 403 | 404 | 409 }> {
     return controlPeekFor(this.managerControlContext(), callerId, query);
   }
 

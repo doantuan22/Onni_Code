@@ -617,22 +617,64 @@ export async function runTaskCommand(
         return 0;
       }
       case 'peek': {
-        const { values, positionals } = parseArgs({
-          args: rest,
-          allowPositionals: true,
-          options: { all: { type: 'boolean' }, tail: { type: 'string' } },
-        });
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running task can peek');
-        const target = positionals[0];
-        if (target && values.all) throw new Error('name an id OR pass --all, not both');
+        const normalizedArgs: string[] = [];
+        let diffPathFromEq: string | undefined;
+        for (const arg of rest) {
+          if (arg.startsWith('--diff=')) {
+            const val = arg.slice('--diff='.length);
+            if (!val.trim()) throw new Error('--diff path cannot be empty');
+            normalizedArgs.push('--diff');
+            diffPathFromEq = val;
+          } else {
+            normalizedArgs.push(arg);
+          }
+        }
+        const { values, positionals } = parseArgs({
+          args: normalizedArgs,
+          allowPositionals: true,
+          options: {
+            all: { type: 'boolean' },
+            tail: { type: 'string' },
+            transcript: { type: 'boolean' },
+            page: { type: 'string' },
+            diff: { type: 'boolean' },
+          },
+        });
+        if (values.transcript && values.diff) throw new Error('pass either --transcript or --diff, not both');
+        if (values.page !== undefined && !values.transcript) throw new Error('--page requires --transcript');
+        const page = number(values.page, 'page');
+        if (page !== undefined && (!Number.isInteger(page) || page < 1)) throw new Error('--page must be >= 1');
         const tail = number(values.tail, 'tail');
         if (tail !== undefined && (!Number.isInteger(tail) || tail < 1 || tail > PEEK_TAIL_MAX_LINES)) {
           throw new Error(`--tail must be 1-${PEEK_TAIL_MAX_LINES}`);
         }
         const params = new URLSearchParams();
-        if (target) params.set('target', target);
-        if (values.all) params.set('all', '1');
-        if (tail !== undefined) params.set('tail', String(tail));
+        if (values.transcript) {
+          if (values.all || tail !== undefined) throw new Error('--transcript cannot be combined with --all or --tail');
+          if (positionals.length !== 1 || !positionals[0]?.trim()) throw new Error('usage: onni task peek <worker id> --transcript [--page N]');
+          params.set('target', positionals[0].trim());
+          params.set('transcript', '1');
+          if (page !== undefined) params.set('page', String(page));
+        } else if (values.diff) {
+          if (values.all || tail !== undefined) throw new Error('--diff cannot be combined with --all or --tail');
+          const maxPositionals = diffPathFromEq !== undefined ? 1 : 2;
+          if (positionals.length < 1 || positionals.length > maxPositionals || !positionals[0]?.trim()) {
+            throw new Error('usage: onni task peek <worker id> --diff [<path>]');
+          }
+          const diffPath = diffPathFromEq ?? positionals[1];
+          if (diffPath !== undefined && !diffPath.trim()) throw new Error('--diff path cannot be empty');
+          params.set('target', positionals[0].trim());
+          params.set('diff', '1');
+          if (diffPath !== undefined) params.set('path', diffPath.trim());
+        } else {
+          if (positionals.length > 1) throw new Error('usage: onni task peek [<worker id>] [--all] [--tail <1-30>]');
+          const target = positionals[0]?.trim();
+          if (target && values.all) throw new Error('name an id OR pass --all, not both');
+          if (target) params.set('target', target);
+          if (values.all) params.set('all', '1');
+          if (tail !== undefined) params.set('tail', String(tail));
+        }
         const query = params.toString();
         const peek = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/peek${query ? `?${query}` : ''}`, {
           method: 'GET',

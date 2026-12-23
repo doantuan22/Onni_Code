@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DispatchPeek, DispatchPeekEntry } from '@onni/contract';
 import type { RunEvent } from '../runs/store.ts';
-import { formatPeek, orderPeekCandidates, peekTail, quietMinutesOf } from './peek.ts';
+import { formatPeek, orderPeekCandidates, peekTail, peekTranscript, quietMinutesOf } from './peek.ts';
 
 const event = (seq: number, patch: Record<string, unknown>, ts = '2026-11-03T10:00:00.000Z'): RunEvent =>
   ({ seq, ts, type: 'note', ...patch }) as RunEvent;
@@ -128,5 +128,106 @@ describe('formatPeek', () => {
   it('counts the workers it did not show, and handles an empty tree', () => {
     expect(formatPeek(peek([entry()], 3))).toContain('(+3 more workers not shown');
     expect(formatPeek(peek([]))).toBe('no workers in this tree yet');
+  });
+
+  it('formats paginated transcript and diff peek responses', () => {
+    expect(formatPeek({
+      workers: [],
+      workersOmitted: 0,
+      transcript: {
+        targetId: 'abcd1234-0000',
+        page: 1,
+        totalPages: 2,
+        hasMore: true,
+        bytes: 18,
+        maxBytes: 8192,
+        text: '[user] run checks',
+      },
+    })).toBe('transcript abcd1234 (page 1/2, 18/8192 bytes)\n[user] run checks\n(more transcript pages — pass --page 2)');
+
+    expect(formatPeek({
+      workers: [],
+      workersOmitted: 0,
+      diff: {
+        targetId: 'abcd1234-0000',
+        path: 'src/a.ts',
+        state: 'ok',
+        diff: 'diff --git a/src/a.ts b/src/a.ts',
+        bytes: 32,
+        maxBytes: 16384,
+        truncated: true,
+      },
+    })).toBe('diff abcd1234 (src/a.ts) (32/16384 bytes)\ndiff --git a/src/a.ts b/src/a.ts\n… (diff truncated)');
+
+    expect(formatPeek({
+      workers: [],
+      workersOmitted: 0,
+      diff: { targetId: 'abcd1234-0000', state: 'unavailable', reason: 'worker has no worktree', diff: '', bytes: 0, maxBytes: 16384, truncated: false },
+    })).toBe('diff abcd1234: unavailable — worker has no worktree');
+  });
+});
+
+describe('peekTranscript', () => {
+  it('formats messages and tool calls/results across v1 and v2 without duplicating v1 twins or leaking reasoning', () => {
+    const events: RunEvent[] = [
+      event(1, { type: 'user-message', text: 'check tests' }),
+      event(2, { type: 'turn.started', turnId: 't1' }),
+      event(3, { type: 'item.started', item: { id: 'r1', kind: 'reasoning', text: 'internal thought' } }),
+      event(4, { type: 'item.completed', item: { id: 'm1', kind: 'message', role: 'assistant', text: 'Running tests.' } }),
+      event(5, { type: 'item.started', item: { id: 'tool1', kind: 'tool', name: 'Bash', status: 'running', input: { command: 'npm test' } } }),
+      event(6, { type: 'item.completed', item: { id: 'tool1', kind: 'tool', name: 'Bash', status: 'completed', title: 'Ran npm test', input: { command: 'npm test' }, output: '3 passed', exitCode: 0 } }),
+      event(7, { type: 'text', text: 'Running tests.' }),
+      event(8, { type: 'tool-call', id: 'tool1', tool: 'Bash', input: { command: 'npm test' } }),
+      event(9, { type: 'tool-result', toolCallId: 'tool1', result: '3 passed', isError: false }),
+      event(10, { type: 'turn.started', turnId: 't2' }),
+      event(11, { type: 'text', text: 'v1 ', continuation: false }),
+      event(12, { type: 'text', text: 'only', continuation: true }),
+      event(13, { type: 'tool-call', id: 'c2', tool: 'Read', input: { path: 'a.ts' } }),
+      event(14, { type: 'tool-result', toolCallId: 'c2', result: 'boom', isError: true }),
+    ];
+
+    const res = peekTranscript(events);
+    expect(res.totalPages).toBe(1);
+    expect(res.hasMore).toBe(false);
+    expect(res.text).toContain('[user] check tests');
+    expect(res.text).toContain('[assistant] Running tests.');
+    expect(res.text).toContain('[tool Bash (completed)] Ran npm test — {"command":"npm test"}');
+    expect(res.text).toContain('[tool-result Bash exit=0] 3 passed');
+    expect(res.text).toContain('[assistant] v1 only');
+    expect(res.text).toContain('[tool Read] {"path":"a.ts"}');
+    expect(res.text).toContain('[tool-error Read] boom');
+    expect(res.text).not.toContain('internal thought');
+    expect(res.text.match(/Running tests\./g)).toHaveLength(1);
+    expect(res.text.match(/3 passed/g)).toHaveLength(1);
+  });
+
+  it('paginates within byte budget, redacts before truncation, and handles empty or out-of-range pages', () => {
+    const secret = 'sk-ant-SECRET-TOKEN-999999999';
+    const events: RunEvent[] = [
+      event(1, { type: 'user-message', text: `first ${secret} ${'a'.repeat(80)}` }),
+      event(2, { type: 'item.completed', item: { id: 'm1', kind: 'message', role: 'assistant', text: `second ${'b'.repeat(80)}` } }),
+      event(3, { type: 'item.completed', item: { id: 'm2', kind: 'message', role: 'assistant', text: 'third' } }),
+    ];
+    const redact = (text: string) => text.replace(secret, '[REDACTED]');
+    const p1 = peekTranscript(events, { page: 1, maxBytes: 100, maxEntryBytes: 90, redact });
+    expect(p1.page).toBe(1);
+    expect(p1.totalPages).toBe(3);
+    expect(p1.hasMore).toBe(true);
+    expect(p1.bytes).toBeLessThanOrEqual(100);
+    expect(p1.text).toContain('[REDACTED]');
+    expect(p1.text).not.toContain(secret);
+    expect(p1.text).toContain('… (truncated)');
+
+    const p3 = peekTranscript(events, { page: 3, maxBytes: 100, maxEntryBytes: 90, redact });
+    expect(p3.hasMore).toBe(false);
+    expect(p3.text).toBe('[assistant] third');
+
+    const past = peekTranscript(events, { page: 9, maxBytes: 100, maxEntryBytes: 90, redact });
+    expect(past.totalPages).toBe(3);
+    expect(past.hasMore).toBe(false);
+    expect(past.text).toBe('');
+    expect(past.bytes).toBe(0);
+
+    expect(peekTranscript([])).toMatchObject({ page: 1, totalPages: 0, hasMore: false, bytes: 0, text: '' });
   });
 });

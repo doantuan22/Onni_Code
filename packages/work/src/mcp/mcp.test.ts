@@ -218,7 +218,8 @@ describe('MCP JSON-RPC protocol and tools', () => {
 
   const makeEntry = (role: 'worker' | 'manager', runId: string, rootRunId: string) => {
     const manager = {
-      recordReport: (id: string, report: unknown) => {
+      recordReport: (id: string, report: unknown, persistDetails?: () => void) => {
+        if (recordResult === true) persistDetails?.();
         recordedReports.push({ runId: id, report });
         return recordResult;
       },

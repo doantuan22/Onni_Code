@@ -2251,8 +2251,8 @@ export class RunManager {
     return dispatchTask(this.dispatchContext(), parentId, input, opts);
   }
 
-  recordReport(runId: string, report: DispatchReport): boolean | { denied: string } {
-    return recordDispatchReport(this.dispatchContext(), runId, report);
+  recordReport(runId: string, report: DispatchReport, persistDetails?: () => void): boolean | { denied: string } {
+    return recordDispatchReport(this.dispatchContext(), runId, report, persistDetails);
   }
 
   notifyQuestionRetired(runId: string): void {

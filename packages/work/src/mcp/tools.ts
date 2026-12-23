@@ -290,20 +290,12 @@ function handleDispatchReport(entry: McpTokenEntry, args: unknown): McpToolDispa
     return { kind: 'invalid-params', message: `Invalid arguments for dispatch_report: ${formatZodIssues(summaryParsed.error)}` };
   }
 
-  const recorded = manager.recordReport(entry.runId, summaryParsed.data);
-  if (!recorded) {
-    return { kind: 'result', result: toolErrorText('run is not part of a dispatch tree') };
-  }
-  if (typeof recorded === 'object') {
-    return { kind: 'result', result: toolErrorText(recorded.denied) };
-  }
-
   const run = store.getRun(entry.runId);
   const rootRunId = run?.dispatch?.rootRunId ?? entry.rootRunId;
   const needsFullFile = hasFullDetails || truncated;
   let fullReportBytes: number | undefined;
-  if (needsFullFile) {
-    try {
+  const recorded = manager.recordReport(entry.runId, summaryParsed.data, () => {
+    if (needsFullFile) {
       const content = formatFullReportMarkdown(
         entry.runId,
         summaryParsed.data.status,
@@ -312,15 +304,15 @@ function handleDispatchReport(entry: McpTokenEntry, args: unknown): McpToolDispa
         hasFullDetails ? redactedFullDetails : undefined,
       );
       fullReportBytes = writeReportFull(dataDir, rootRunId, entry.runId, content).bytes;
-    } catch {
-      // Best-effort tree file write (matches writeReport in dispatch.ts).
-    }
-  } else {
-    try {
+    } else {
       rmSync(reportFullPath(dataDir, rootRunId, entry.runId), { force: true });
-    } catch {
-      // Best-effort cleanup when a newer shorter report replaces an earlier one.
     }
+  });
+  if (!recorded) {
+    return { kind: 'result', result: toolErrorText('run is not part of a dispatch tree') };
+  }
+  if (typeof recorded === 'object') {
+    return { kind: 'result', result: toolErrorText(recorded.denied) };
   }
 
   return {
@@ -402,7 +394,7 @@ export async function callMcpTool(
   if (server === 'onni-workspace') {
     return { kind: 'invalid-params', message: `Unknown tool "${toolName}" on server "${server}"` };
   }
-  const allowedRoles = TOOL_ROLES[toolName];
+  const allowedRoles = Object.hasOwn(TOOL_ROLES, toolName) ? TOOL_ROLES[toolName] : undefined;
   if (!allowedRoles) {
     return { kind: 'invalid-params', message: `Unknown tool "${toolName}" on server "${server}"` };
   }

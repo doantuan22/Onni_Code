@@ -554,11 +554,17 @@ export function dispatch(
  * CLI). Last one wins. Delivered to the parent when the run SETTLES, not now: the run is still
  * working, and its parent hears from it once, with the branch and the cost attached.
  */
-export function recordReport(context: DispatchContext, runId: string, report: DispatchReport): boolean | { denied: string } {
+export function recordReport(context: DispatchContext, runId: string, report: DispatchReport, persistDetails?: () => void): boolean | { denied: string } {
   const dispatch = context.dispatchOf(runId);
   if (!dispatch) return false;
   if (dispatch.investigate && report.status === 'done' && report.evidence.length === 0) {
     return { denied: 'an investigation reports its findings with evidence: add --evidence "<file and line, or the command and its output>", or report partial or blocked' };
+  }
+  // Only accepted reports may replace details, and the summary must never point to a failed write.
+  try {
+    persistDetails?.();
+  } catch {
+    return { denied: 'Could not update report-full.md; report not recorded. Retry after checking tree storage.' };
   }
   context.updateDispatch(runId, (current) => ({ ...current, report }));
   context.store.appendEvent(runId, {

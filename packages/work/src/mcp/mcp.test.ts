@@ -218,7 +218,8 @@ describe('MCP JSON-RPC protocol and tools', () => {
 
   const makeEntry = (role: 'worker' | 'manager', runId: string, rootRunId: string) => {
     const manager = {
-      recordReport: (id: string, report: unknown) => {
+      recordReport: (id: string, report: unknown, persistDetails?: () => void) => {
+        if (recordResult === true) persistDetails?.();
         recordedReports.push({ runId: id, report });
         return recordResult;
       },
@@ -261,7 +262,7 @@ describe('MCP JSON-RPC protocol and tools', () => {
     );
     expect(fallbackInit.status).toBe(200);
     if (fallbackInit.status === 200 && 'result' in fallbackInit.body) {
-      expect((fallbackInit.body.result as { protocolVersion: string }).protocolVersion).toBe('2025-06-18');
+      expect((fallbackInit.body.result as { protocolVersion: string }).protocolVersion).toBe('2025-11-25');
     }
 
     const ping = await handleMcpJsonRpc(
@@ -281,7 +282,7 @@ describe('MCP JSON-RPC protocol and tools', () => {
     if (parseErr.status === 400) expect(parseErr.body.error.code).toBe(-32700);
 
     const unknownMethod = await handleMcpJsonRpc(
-      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'resources/list' }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'server/discover' }),
       { server: 'onni-dispatch', entry },
     );
     expect(unknownMethod.status).toBe(200);

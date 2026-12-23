@@ -51,9 +51,12 @@ export function createMcpRoutes(deps: McpRoutesDeps) {
 
   return new Hono()
     .post('/mcp/:server', async (c) => {
+      const initial = gateRequest(c);
+      if (initial instanceof Response) return initial;
+      const rawText = await c.req.text();
+      // A cancelled or replaced session must not write into a later revision.
       const gate = gateRequest(c);
       if (gate instanceof Response) return gate;
-      const rawText = await c.req.text();
       const outcome = await handleMcpJsonRpc(rawText, {
         server: gate.server,
         entry: gate.entry,

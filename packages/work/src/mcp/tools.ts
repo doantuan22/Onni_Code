@@ -14,6 +14,8 @@ import { reportFullPath, shortId, writeReportFull } from '../dispatch/tree-fs.ts
 import type { McpRole, McpTokenEntry } from './tokens.ts';
 
 export const MCP_SERVERS = ['onni-dispatch', 'onni-workspace'] as const;
+// Leave headroom below Copilot's ~30s request timeout, including older clients asking for 60s.
+const MCP_WAIT_SECONDS = Math.min(20, ASSIST_WAIT_MAX_SECONDS);
 export type McpServerName = (typeof MCP_SERVERS)[number];
 
 export function isMcpServerName(value: string): value is McpServerName {
@@ -145,7 +147,7 @@ function askManagerSchema(env: NodeJS.ProcessEnv): JsonSchemaObject {
       ? { run_command: { type: 'string', maxLength: 1_000, description: 'Command for the manager to execute in your worktree.' } }
       : {}),
     request_id: { type: 'string', maxLength: 40, description: 'Request id to poll (for action=check).' },
-    wait_seconds: { type: 'integer', minimum: 0, maximum: ASSIST_WAIT_MAX_SECONDS },
+    wait_seconds: { type: 'integer', minimum: 0, maximum: MCP_WAIT_SECONDS },
   };
   return {
     type: 'object',
@@ -290,20 +292,12 @@ function handleDispatchReport(entry: McpTokenEntry, args: unknown): McpToolDispa
     return { kind: 'invalid-params', message: `Invalid arguments for dispatch_report: ${formatZodIssues(summaryParsed.error)}` };
   }
 
-  const recorded = manager.recordReport(entry.runId, summaryParsed.data);
-  if (!recorded) {
-    return { kind: 'result', result: toolErrorText('run is not part of a dispatch tree') };
-  }
-  if (typeof recorded === 'object') {
-    return { kind: 'result', result: toolErrorText(recorded.denied) };
-  }
-
   const run = store.getRun(entry.runId);
   const rootRunId = run?.dispatch?.rootRunId ?? entry.rootRunId;
   const needsFullFile = hasFullDetails || truncated;
   let fullReportBytes: number | undefined;
-  if (needsFullFile) {
-    try {
+  const recorded = manager.recordReport(entry.runId, summaryParsed.data, () => {
+    if (needsFullFile) {
       const content = formatFullReportMarkdown(
         entry.runId,
         summaryParsed.data.status,
@@ -312,15 +306,15 @@ function handleDispatchReport(entry: McpTokenEntry, args: unknown): McpToolDispa
         hasFullDetails ? redactedFullDetails : undefined,
       );
       fullReportBytes = writeReportFull(dataDir, rootRunId, entry.runId, content).bytes;
-    } catch {
-      // Best-effort tree file write (matches writeReport in dispatch.ts).
-    }
-  } else {
-    try {
+    } else {
       rmSync(reportFullPath(dataDir, rootRunId, entry.runId), { force: true });
-    } catch {
-      // Best-effort cleanup when a newer shorter report replaces an earlier one.
     }
+  });
+  if (!recorded) {
+    return { kind: 'result', result: toolErrorText('run is not part of a dispatch tree') };
+  }
+  if (typeof recorded === 'object') {
+    return { kind: 'result', result: toolErrorText(recorded.denied) };
   }
 
   return {
@@ -350,7 +344,7 @@ async function handleDispatchAskManager(
     if (!input.request_id) {
       return { kind: 'invalid-params', message: 'dispatch_ask_manager action="check" requires request_id' };
     }
-    const waitSeconds = input.wait_seconds ?? 60;
+    const waitSeconds = Math.min(input.wait_seconds ?? MCP_WAIT_SECONDS, MCP_WAIT_SECONDS);
     const outcome = await manager.assistWaitFor(entry.runId, input.request_id, waitSeconds, signal);
     if ('denied' in outcome) {
       return { kind: 'result', result: toolErrorText(`${outcome.denied} (status ${outcome.status})`) };
@@ -380,7 +374,7 @@ async function handleDispatchAskManager(
   }
 
   const aside = (input.kind === 'objection' || input.kind === 'proposal') && !input.blocking;
-  const waitSeconds = input.wait_seconds ?? (aside ? 0 : 60);
+  const waitSeconds = Math.min(input.wait_seconds ?? (aside ? 0 : MCP_WAIT_SECONDS), MCP_WAIT_SECONDS);
   if (waitSeconds === 0) {
     return { kind: 'result', result: toolJsonResult(formatAskManagerResult(created.request)) };
   }
@@ -402,7 +396,7 @@ export async function callMcpTool(
   if (server === 'onni-workspace') {
     return { kind: 'invalid-params', message: `Unknown tool "${toolName}" on server "${server}"` };
   }
-  const allowedRoles = TOOL_ROLES[toolName];
+  const allowedRoles = Object.hasOwn(TOOL_ROLES, toolName) ? TOOL_ROLES[toolName] : undefined;
   if (!allowedRoles) {
     return { kind: 'invalid-params', message: `Unknown tool "${toolName}" on server "${server}"` };
   }

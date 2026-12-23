@@ -12,6 +12,11 @@
 import { DISPATCH_MAX_IN_FLIGHT, type DispatchIntent, type OrderKind } from '@onni/contract';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
 
+export const MCP_WORKER_REPORT = `Before finishing call dispatch_report with status, result and evidence. Include verdict for review; done investigations require evidence.
+If dispatch_report is not in your tool list, use onni task report: node "$ONNI_BIN" task report --status done|partial|failed|blocked --result "<summary>" --evidence "<proof>" (PowerShell: node "$env:ONNI_BIN" task report …).`;
+
+export const MCP_WORKER_ASK = 'Use dispatch_ask_manager to send a question, objection with evidence, or proposal with recommendation. Use blocking only when stuck. If still open, check with action="check" and request_id; keep working meanwhile.';
+
 const CHILD_DISPATCH_SHARED = `Reporting. When YOUR assignment is settled and you were dispatched by another task, report before finishing:
 
   onni task report --status done|partial|failed|blocked --result "<what you did and the state now>" [--evidence "…" …] [--verdict approve|changes|reject] [--suggestions "…" …] [--confidence 0.8]
@@ -69,7 +74,12 @@ For --kind investigate, \`onni task report --status done\` without \`--evidence\
  */
 export const DISPATCH_POINTER = `Dispatching. onni can run other onni tasks as parallel subtasks, but only when the user asks you to split or delegate work — never on your own initiative. If asked, run node "$ONNI_BIN" task --help first for the commands and rules, plan the parts, then create them.`;
 
-export function composeDispatchPrompt(kind: OrderKind | undefined, intent?: DispatchIntent): string {
+export function composeDispatchPrompt(kind: OrderKind | undefined, intent?: DispatchIntent, mcp = false): string {
+  if (mcp) {
+    const cli = composeDispatchPrompt(kind, intent);
+    const reporting = CHILD_DISPATCH_SHARED.slice(CHILD_DISPATCH_SHARED.indexOf('Be honest:'));
+    return cli.replace(CHILD_DISPATCH_SHARED, `${MCP_WORKER_ASK}\n\n${MCP_WORKER_REPORT}\n\n${reporting}`);
+  }
   if (kind === 'investigate' && !intent) return NON_ROSTER_INVESTIGATE_PROMPT;
   const addendum = kind === 'review' ? REVIEW_PROMPT : kind === 'investigate' ? INVESTIGATE_PROMPT : undefined;
   const base = addendum ? `${DISPATCH_PROMPT}\n\n${addendum}` : DISPATCH_PROMPT;

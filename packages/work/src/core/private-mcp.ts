@@ -26,6 +26,9 @@ import type { RunnerId } from './agent-runner.ts';
 
 export const PRIVATE_MCP_FILE = 'mcp.local.json';
 
+/** Per-server tool timeout (seconds) for Codex; keeps the 20s agent-MCP long-poll inside it. */
+export const CODEX_MCP_TOOL_TIMEOUT_SEC = 60;
+
 /** `<repo>/.ai/onni/mcp.local.json` */
 export function privateMcpPath(repoRoot: string): string {
   return join(repoRoot, '.ai', 'onni', PRIVATE_MCP_FILE);
@@ -177,8 +180,8 @@ export function toCodexConfigOverrides(servers: readonly PrivateMcpServer[]): {
     }
     config[`mcp_servers.${s.name}`] =
       s.transport === 'stdio'
-        ? { command: s.command, args: s.args, ...(Object.keys(s.env).length ? { env: s.env } : {}) }
-        : { url: s.url, ...(Object.keys(s.headers).length ? { http_headers: s.headers } : {}) };
+        ? { command: s.command, args: s.args, ...(Object.keys(s.env).length ? { env: s.env } : {}), tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC }
+        : { url: s.url, ...(Object.keys(s.headers).length ? { http_headers: s.headers } : {}), tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC };
   }
   return { config, skipped };
 }

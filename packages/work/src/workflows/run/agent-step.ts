@@ -475,7 +475,9 @@ export async function runAgentStep(
   const childEnv = withWorkerRtkPath(stepProfile.env, state.workerRtk === true);
 
   const runner = createRunner(stepBackend);
-  const stepMcp = await ctx.privateMcpForLaunch(stepBackend, onEvent);
+  const stepMcp = await ctx.privateMcpForLaunch(runId, stepBackend, onEvent);
+  const dispatchPrompt = stepMcp?.some(s => s.name === 'onni-dispatch')
+    ? state.mcpWorkerPrompt?.(stepBackend) ?? state.dispatchPrompt : state.dispatchPrompt;
   let session: AgentSession;
   state.currentStepId = step.id;
   ctx.beginUsageInvocation(runId, state, step.id);
@@ -491,7 +493,7 @@ export async function runAgentStep(
         // handoff contract — every agent step.
         systemPrompt: composeSystemPrompt(
           systemPrompt,
-          dispatchPromptPart(state.dispatchPrompt, extraSystemPrompt),
+          dispatchPromptPart(dispatchPrompt, extraSystemPrompt),
           state.automationsPrompt,
           extraSystemPrompt,
           handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(attachments.length || images?.length))),

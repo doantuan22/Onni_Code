@@ -97,6 +97,53 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     return { root, worker, token };
   }
 
+  it('leaves cockpit auth and no MCP mount when disabled', async () => {
+    app = createApp({
+      repoRoot: bootRoot, store: bootStore, manager: bootManager, version: 'test',
+      env: { ONNI_AUTH_TOKEN: 'cockpit-secret' }, contexts, mcpRegistry, providerAuth: connectedProviderAuth(),
+    });
+    expect((await postMcp('onni-dispatch', {})).status).toBe(401);
+    expect((await postMcp('onni-dispatch', {}, { authorization: 'Bearer cockpit-secret' })).status).toBe(404);
+  });
+
+  it('rejects a report when a new launch replaces the token during body read', async () => {
+    const { worker, token } = setupTree(bootStore, bootManager);
+    const bytes = new TextEncoder().encode(JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'dispatch_report', arguments: { status: 'done', result: 'late' } },
+    }));
+    const body = new ReadableStream({
+      pull(controller) {
+        bootManager.agentMcpServersFor(worker.id, 'codex');
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    }, { highWaterMark: 0 });
+    // A known length lets Hono's bodyLimit pass the stream through to the route.
+    const init = { method: 'POST', body, duplex: 'half' as const, headers: { 'content-length': String(bytes.length), authorization: `Bearer ${token}` } };
+    expect((await apiRequest(app, '/api/v1/mcp/onni-dispatch', init)).status).toBe(401);
+    expect(bootStore.getRun(worker.id)?.dispatch?.report).toBeUndefined();
+  });
+
+  it('surfaces full report write failure before recording a pointer', async () => {
+    const { root, worker, token } = setupTree(bootStore, bootManager);
+    mkdirSync(reportFullPath(join(bootRoot, '.ai/onni'), root.id, worker.id), { recursive: true });
+    const res = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'dispatch_report', arguments: { status: 'done', result: 'x'.repeat(4100) } },
+    }, { authorization: `Bearer ${token}` });
+    expect(await res.json()).toMatchObject({ result: { isError: true } });
+    expect(bootStore.getRun(worker.id)?.dispatch?.report).toBeUndefined();
+  });
+
+  it('treats prototype properties as unknown tools', async () => {
+    const { token } = setupTree(bootStore, bootManager);
+    const res = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'constructor' },
+    }, { authorization: `Bearer ${token}` });
+    expect(await res.json()).toMatchObject({ error: { code: -32602 } });
+  });
+
   it('requires a valid session token (401), exempts /api/v1/mcp/* from ONNI_AUTH_TOKEN, and keeps Host/Origin guards', async () => {
     serverEnv.ONNI_AUTH_TOKEN = 'cockpit-secret';
     const { token } = setupTree(bootStore, bootManager);
@@ -145,6 +192,8 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
 
     const delRes = await apiRequest(app, '/api/v1/mcp/onni-workspace', { method: 'DELETE', headers: auth });
     expect(delRes.status).toBe(405);
+    // DELETE is refused as a method; it must not act as a session revoke.
+    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 9, method: 'ping' }, auth)).status).toBe(200);
 
     const unknownRes = await postMcp('nope', { jsonrpc: '2.0', id: 1, method: 'ping' }, auth);
     expect(unknownRes.status).toBe(404);

@@ -78,7 +78,7 @@ import { createGithubRoutes } from './routes/github.ts';
 import { createTrackerRoutes } from './routes/tracker.ts';
 import { createDispatchRoutes } from './routes/dispatch.ts';
 import { createMcpRoutes } from './routes/mcp.ts';
-import { defaultMcpTokenRegistry, type McpTokenRegistry } from '../mcp/index.ts';
+import { agentMcpEnabled, defaultMcpTokenRegistry, type McpTokenRegistry } from '../mcp/index.ts';
 import { createMemoryRoutes } from './routes/memory.ts';
 import { createRunsRoutes } from './routes/runs.ts';
 import { createChangesPublisher, type ChangesResult } from './git-changes.ts';
@@ -827,6 +827,7 @@ async function probeWritableDir(dir: string, create: boolean): Promise<string | 
 export function createApp(deps: ServerDeps) {
   const { version, bindHost, bootProjectId } = deps;
   const env = deps.env ?? process.env;
+  const mountAgentMcp = agentMcpEnabled(env);
   // Boot singletons keep DELIBERATELY distinct names (`boot*`): every
   // project-scoped handler must resolve its `{store, manager, root, dataDir,
   // launchKey}` from `c.get('project')` — a bare `store`/`repoRoot` in a
@@ -1149,7 +1150,7 @@ export function createApp(deps: ServerDeps) {
     // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes and
     // `/api/v1/mcp/*` enforces its own per-run session token while keeping Host/Origin guards.
     const authToken = configuredAuthToken(env);
-    const isMcpEndpoint = c.req.path.startsWith(`${V1_PREFIX}/mcp/`);
+    const isMcpEndpoint = mountAgentMcp && c.req.path.startsWith(`${V1_PREFIX}/mcp/`);
     if (authToken && c.req.path !== `${V1_PREFIX}/health` && !isMcpEndpoint && !bearerMatches(c.req.header('authorization'), authToken)) {
       return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
     }
@@ -2260,7 +2261,7 @@ export function createApp(deps: ServerDeps) {
     .route('/', createMeetingsRoutes({ service: meetingService, topics: meetingTopics }))
     .route('/', dashboardRoutes(dashboard, () => ({ tokens: capabilities().tokenUsageMetrics, cost: capabilities().costMetrics }), () => capabilities().automations))
     .route('/', workspaceEventsRoutes)
-    .route('/', mcpRoutes)
+    .route('/', mountAgentMcp ? mcpRoutes : new Hono())
 
   // ---- mount ---------------------------------------------------------------
   // Scoped first, then the unscoped alias bound to the boot project. The paths are disjoint (no

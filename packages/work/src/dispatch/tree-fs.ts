@@ -19,7 +19,8 @@
  * Written state, never required (AGENTS.md § Zero config): every reader degrades to "nothing
  * there" on a missing directory, and deleting the tree loses history, not function.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { treePlanSchema, type TreePlan, type TreePlanPart } from '@onni/contract';
 import type { WorkerKind, WorkerTier } from '@onni/contract';
@@ -195,7 +196,15 @@ export function archiveRevisionReport(dataDir: string, rootRunId: string, runId:
 /** `units/<id8>/report-full.md` — full redacted worker report when `full_details` or >4000 chars. */
 export function writeReportFull(dataDir: string, rootRunId: string, runId: string, content: string): { path: string; bytes: number } {
   const normalized = content.endsWith('\n') ? content : `${content}\n`;
-  const path = writeText(reportFullPath(dataDir, rootRunId, runId), normalized);
+  const path = reportFullPath(dataDir, rootRunId, runId);
+  const tmp = `${path}.${randomUUID()}.tmp`;
+  mkdirSync(join(path, '..'), { recursive: true });
+  try {
+    writeFileSync(tmp, normalized, { mode: 0o600, flag: 'wx' });
+    renameSync(tmp, path);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
   return { path, bytes: Buffer.byteLength(normalized, 'utf8') };
 }
 

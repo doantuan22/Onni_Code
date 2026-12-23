@@ -316,6 +316,28 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     expect(readFileSync(reportFullPath(dataDir, root.id, worker.id), 'utf8')).toContain('Full stack trace and benchmarks');
   });
 
+  it('limits dispatch_verify to the manager, CLI checks, settled same-tree workers and the shared attempt budget', async () => {
+    const { root, worker, token } = setupTree(bootStore, bootManager);
+    const auth = bootManager.agentMcpServersFor(root.id, 'claude')![0]!.headers.Authorization!;
+    const verify = async (args = {}, authorization = auth) => (await postMcp('onni-dispatch', {
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'dispatch_verify', arguments: { target: worker.id, ...args } },
+    }, { authorization })).json();
+    expect(await verify({}, `Bearer ${token}`)).toMatchObject({ error: { message: expect.stringContaining('403') } });
+    expect(await verify({ command: 'npm test' })).toMatchObject({ error: { code: -32602 } });
+    const denied = (reason: string) => ({ result: { isError: true, content: [{ text: expect.stringContaining(reason) }] } });
+    expect(await verify()).toMatchObject(denied('settled worker'));
+    expect(await verify({ target: root.id })).toMatchObject(denied('not the manager'));
+    const other = setupTree(bootStore, bootManager);
+    expect(await verify({ target: other.worker.id })).toMatchObject(denied('another task tree'));
+    const dispatch = bootStore.getRun(worker.id)!.dispatch!;
+    bootStore.updateRun(worker.id, { status: 'done', dispatch: { ...dispatch, verify: { runs: 3 } } });
+    expect(await verify()).toMatchObject(denied('3 of 3'));
+    bootStore.updateRun(worker.id, { dispatch });
+    expect(await verify({ only: ['arbitrary command'] })).toMatchObject({ result: { isError: true } });
+    expect(await verify()).toMatchObject({ result: { content: [{ text: expect.stringContaining('"reasonCode":"dry-run"') }] } });
+  });
+
   it('routes manager dispatch_create, dispatch_inspect, and dispatch_decide end-to-end with server gates', async () => {
     const root = bootStore.createRun({ title: 'manager', workflow: 'quick-task', task: 'manage', runner: 'claude', steps: [] });
     bootStore.updateRun(root.id, {
@@ -331,7 +353,7 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     const listRes = await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, auth);
     expect(listRes.status).toBe(200);
     const listBody = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
-    expect(listBody.result.tools.map((t) => t.name)).toEqual(['dispatch_create', 'dispatch_inspect', 'dispatch_decide']);
+    expect(listBody.result.tools.map((t) => t.name)).toEqual(['dispatch_create', 'dispatch_inspect', 'dispatch_verify', 'dispatch_decide']);
 
     // 2. dispatch_create creates a child through dispatchFromAgent (refuses missing implement criteria, admits investigate).
     const badCreate = await postMcp('onni-dispatch', {

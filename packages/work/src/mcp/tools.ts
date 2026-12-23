@@ -5,6 +5,7 @@ import {
   CRITERIA_MAX,
   CRITERION_TEXT_MAX_CHARS,
   PEEK_TRANSCRIPT_PAGE_MAX_BYTES,
+  VERIFY_MAX_COMMANDS,
   WORKER_DECISION_NOTE_MAX_CHARS,
   WORKER_DECISION_NOTE_MIN_CHARS,
   WORKER_DECISIONS,
@@ -12,6 +13,7 @@ import {
   dispatchCheckSchema,
   dispatchInputSchema,
   dispatchReportSchema,
+  dispatchVerifyInputSchema,
   isOneAndOneRoster,
   workerDecisionInputSchema,
   type AssistRequest,
@@ -29,6 +31,8 @@ import type { McpRole, McpTokenEntry } from './tokens.ts';
 export const MCP_SERVERS = ['onni-dispatch', 'onni-workspace'] as const;
 // Leave headroom below Copilot's ~30s request timeout, including older clients asking for 60s.
 const MCP_WAIT_SECONDS = Math.min(20, ASSIST_WAIT_MAX_SECONDS);
+const MAX_VERIFY_TARGETS_PER_TOKEN = 128;
+const verifyToolInput = dispatchVerifyInputSchema.extend({ rerun: z.boolean().optional() });
 export type McpServerName = (typeof MCP_SERVERS)[number];
 
 export function isMcpServerName(value: string): value is McpServerName {
@@ -268,6 +272,7 @@ const TOOL_ROLES: Record<string, readonly McpRole[]> = {
   dispatch_ask_manager: ['worker'],
   dispatch_create: ['manager'],
   dispatch_inspect: ['manager'],
+  dispatch_verify: ['manager'],
   dispatch_decide: ['manager'],
 };
 
@@ -302,6 +307,23 @@ export function listToolsForRole(
         name: 'dispatch_inspect',
         description: 'Search a worker transcript or read its full report.',
         inputSchema: DISPATCH_INSPECT_SCHEMA,
+      },
+      {
+        name: 'dispatch_verify',
+        description: 'Verify a settled worker (3 runs max). Poll running or finished results by target alone. Use rerun:true after completion for fresh checks.',
+        inputSchema: {
+          type: 'object', additionalProperties: false, required: ['target'],
+          properties: {
+            target: { type: 'string', minLength: 1, maxLength: 200, description: 'Worker run id or prefix.' },
+            only: {
+              type: 'array', maxItems: VERIFY_MAX_COMMANDS,
+              items: { type: 'string', minLength: 1, maxLength: 2_000 },
+              description: 'Exact subset of repository checks.',
+            },
+            baseline: { type: 'boolean', description: 'Compare failures against the base.' },
+            rerun: { type: 'boolean', description: 'Start another run only if the previous one finished.' },
+          },
+        },
       },
       {
         name: 'dispatch_decide',
@@ -644,6 +666,56 @@ function handleDispatchInspect(entry: McpTokenEntry, args: unknown): McpToolDisp
   };
 }
 
+async function handleDispatchVerify(entry: McpTokenEntry, args: unknown): Promise<McpToolDispatchResult> {
+  const parsed = verifyToolInput.safeParse(args ?? {});
+  if (!parsed.success) {
+    return { kind: 'invalid-params', message: `Invalid arguments for dispatch_verify: ${formatZodIssues(parsed.error)}` };
+  }
+  const { rerun, ...input } = parsed.data;
+  const gate = resolveTreeTarget(entry.project.store, entry.runId, input.target, { action: 'verify a worker' });
+  if (!gate.ok) return { kind: 'result', result: toolErrorText(gate.denied) };
+  if (gate.caller.dispatch?.pair || (gate.caller.roster && isOneAndOneRoster(gate.caller.roster))) {
+    return { kind: 'result', result: toolErrorText('One & One pair seats use the CLI, not MCP dispatch_verify') };
+  }
+
+  const id = gate.target.id;
+  const jobs = entry.verifyJobs;
+  let job = jobs.get(id);
+  if (!job || (rerun && job.finished)) {
+    // Evicting a completed job would turn a late poll into another charged attempt.
+    if (!job && jobs.size >= MAX_VERIFY_TARGETS_PER_TOKEN) {
+      return { kind: 'result', result: toolErrorText('MCP verify target limit reached; use the task CLI') };
+    }
+    // The engine owns cancellation and the total deadline, independent of any HTTP waiter.
+    const result = entry.project.manager.verifyFor(entry.runId, { ...input, target: id })
+      .catch(() => ({ denied: 'Verification failed unexpectedly', status: 409 as const }));
+    const previous = job;
+    const started = { result, finished: false };
+    jobs.set(id, started);
+    void result.then((outcome) => {
+      started.finished = true;
+      if ('denied' in outcome && jobs.get(id) === started) {
+        if (previous) jobs.set(id, previous);
+        else jobs.delete(id);
+      }
+    });
+    job = started;
+  }
+
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const outcome = await Promise.race([
+      job.result,
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, MCP_WAIT_SECONDS * 1000); }),
+    ]);
+    if (!outcome) return { kind: 'result', result: toolJsonResult({ state: 'running', targetId: id }) };
+    if ('denied' in outcome) return { kind: 'result', result: toolErrorText(outcome.denied) };
+    return { kind: 'result', result: toolJsonResult(outcome) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handleDispatchDecide(entry: McpTokenEntry, args: unknown): Promise<McpToolDispatchResult> {
   const parsed = workerDecisionInputSchema.safeParse(args ?? {});
   if (!parsed.success) {
@@ -702,6 +774,9 @@ export async function callMcpTool(
   }
   if (toolName === 'dispatch_inspect') {
     return handleDispatchInspect(entry, args);
+  }
+  if (toolName === 'dispatch_verify') {
+    return handleDispatchVerify(entry, args);
   }
   if (toolName === 'dispatch_decide') {
     return handleDispatchDecide(entry, args);

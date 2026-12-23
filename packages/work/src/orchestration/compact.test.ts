@@ -74,7 +74,7 @@ describe('compact briefs', () => {
     expect(renderManagerBrief(seat, legacy)).toContain('Manager mode.');
   });
 
-  it('trims create and decide CLI flags and names fallback only when MCP is enabled on compact roster briefs', () => {
+  it('trims create, verify and decide CLI flags only on MCP compact roster briefs', () => {
     const cli = renderManagerBrief(seat, {});
     const mcp = renderManagerBrief({ ...seat, mcp: true }, {});
 
@@ -82,7 +82,10 @@ describe('compact briefs', () => {
     expect(mcp).toContain('dispatch_create');
     expect(mcp).toContain('dispatch_inspect');
     expect(mcp).toContain('dispatch_decide');
-    expect(mcp).toContain('if missing, run node "$ONNI_BIN" task create|decide');
+    expect(mcp).toContain('dispatch_verify');
+    expect(mcp).toContain('if missing, run node "$ONNI_BIN" task create|decide|verify');
+    expect(cli).toContain('  verify <worker>');
+    expect(mcp).not.toContain('  verify <worker>');
     expect(mcp).not.toContain('  create "<objective>" --backend');
     expect(mcp).not.toContain('  decide <worker> accept|leave-out');
 
@@ -95,7 +98,6 @@ describe('compact briefs', () => {
       'ONNI:ASK',
       '--scope, --success and --evidence',
       'ask "<question>"',
-      'verify <worker>',
       'plan set --json @file',
       'conflicts | budget | memory add',
     ]) {

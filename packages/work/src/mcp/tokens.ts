@@ -21,6 +21,7 @@ export interface McpTokenEntry {
   role: McpRole;
   issuedAt: string;
   project: McpTokenProject;
+  verifyJobs: Map<string, { result: ReturnType<RunManager['verifyFor']>; finished: boolean }>;
 }
 
 export interface McpTokenIssueInput {
@@ -72,6 +73,7 @@ export class McpTokenRegistry {
       role: input.role,
       issuedAt: new Date().toISOString(),
       project: input.project,
+      verifyJobs: new Map(),
     };
     this.byHash.set(tokenHash, entry);
     this.hashByRun.set(input.runId, tokenHash);
@@ -108,6 +110,7 @@ export class McpTokenRegistry {
   revokeByHash(tokenHash: string): boolean {
     const entry = this.byHash.get(tokenHash);
     if (!entry) return false;
+    entry.verifyJobs.clear();
     this.byHash.delete(tokenHash);
     if (this.hashByRun.get(entry.runId) === tokenHash) {
       this.hashByRun.delete(entry.runId);
@@ -135,6 +138,7 @@ export class McpTokenRegistry {
   }
 
   clear(): void {
+    for (const entry of this.byHash.values()) entry.verifyJobs.clear();
     this.byHash.clear();
     this.hashByRun.clear();
   }

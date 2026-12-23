@@ -8,7 +8,7 @@ import { rosterSchema } from '@onni/contract';
 import { RunStore, type RunRecord } from '../runs/store.ts';
 import { removeTempDir } from '../test-fixtures/remove-temp-dir.testkit.ts';
 import { RunManager } from './run.ts';
-import { armMonitoringWakeTimer, tryAutonomousNudge } from './run/monitoring.ts';
+import { armMonitoringWakeTimer, MAX_AUTO_CONTINUES, tryAutonomousNudge } from './run/monitoring.ts';
 import type { MonitoringActiveRun, MonitoringContext } from './run/internal-types.ts';
 import type { WorkflowDef } from './types.ts';
 
@@ -127,6 +127,39 @@ describe('a manager waiting on the user does not repeat itself', () => {
     vi.advanceTimersByTime(5 * 60_000);
     expect(parkMonitorAsWaiting).toHaveBeenCalledTimes(1);
     expect(deliverMessage).not.toHaveBeenCalled();
+  });
+
+  it('parks an autonomous worker whose nudged turn produced no work', () => {
+    const worker = store.createRun({ title: 'worker', workflow: 'quick-task', task: 'do the piece', steps: [] });
+    store.updateRun(worker.id, {
+      status: 'running',
+      autonomous: true,
+      dispatch: { rootRunId: '11111111-1111-4111-8111-111111111111', parentRunId: '11111111-1111-4111-8111-111111111111' },
+    });
+    const { state, sendMessage } = fakeState();
+    state.awaitingWork = true;
+    state.usedTool = false;
+    const { context, parkMonitorAsWaiting } = fakeContext(worker.id, state);
+
+    expect(tryAutonomousNudge(context, worker.id, state, 'task', null, turn)).toBe(false);
+
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(parkMonitorAsWaiting).not.toHaveBeenCalled(); // the turn-end caller parks it on false
+    const notes = store.readEvents(worker.id).map((e) => String((e as { message?: unknown }).message ?? ''));
+    expect(notes.filter((n) => n.includes('the last continue produced no work'))).toHaveLength(1);
+  });
+
+  it('caps autonomous nudges at MAX_AUTO_CONTINUES when the agent keeps using tools', () => {
+    const root = managerRecord();
+    const { state, sendMessage } = fakeState();
+    const { context } = fakeContext(root.id, state);
+    for (let i = 0; i < MAX_AUTO_CONTINUES; i += 1) {
+      state.usedTool = true;
+      expect(tryAutonomousNudge(context, root.id, state, 'task', null, turn)).toBe(true);
+    }
+    state.usedTool = true;
+    expect(tryAutonomousNudge(context, root.id, state, 'task', null, turn)).toBe(false);
+    expect(sendMessage).toHaveBeenCalledTimes(MAX_AUTO_CONTINUES);
   });
 
   it('parks a manager after one wake-up that did no work', () => {

@@ -14,7 +14,7 @@ import type { PersistedAttachment, PastedContent } from './preparation.ts';
 import { hasUnlanded, landInPlace } from '../landing.ts';
 import type { LandResult } from '../landing.ts';
 import { unregisterRunProcess } from '../../core/process-usage.ts';
-import { autoNamingActive, liveTitleUpdatesEnabled, postValidateTitle } from '../../runs/auto-name.ts';
+import { autoNamingActive, liveTitleUpdatesEnabled, orderTitledRun, postValidateTitle } from '../../runs/auto-name.ts';
 import { parseTaskMarkers } from '../../runs/task-markers.ts';
 import { reviewGateEnabled } from '../../runs/review-gate.ts';
 import { childrenOf } from '../../dispatch/engine.ts';
@@ -142,6 +142,8 @@ export async function maybeRefreshTitle(ctx: SettlementContext, runId: string, t
   if (!liveTitleUpdatesEnabled(config)) return;
   const run = ctx.store.getRun(runId);
   if (!run || run.titleOrigin === 'user' || run.titleOrigin === 'marker') return;
+  // A dispatched tree member already carries its order's title (dispatch.ts).
+  if (orderTitledRun(run)) return;
   const statText = run.diffStat ? `${run.diffStat.files} files, +${run.diffStat.adds} -${run.diffStat.dels}` : undefined;
   const key = `${turnText.slice(0, 200)}|${statText ?? ''}`;
   if (ctx.lastNamerKey.get(runId) === key) return;

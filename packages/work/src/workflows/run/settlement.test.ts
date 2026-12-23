@@ -7,7 +7,7 @@ import { PAIR_RUN_MUTATION_REFUSAL } from '../../runs/pair-mutation.ts';
 import { RunStore } from '../../runs/store.ts';
 import { removeTempDir } from '../../test-fixtures/remove-temp-dir.testkit.ts';
 import type { SettlementActiveRun, SettlementContext } from './internal-types.ts';
-import { settleSuccess } from './settlement.ts';
+import { maybeRefreshTitle, settleSuccess } from './settlement.ts';
 
 const MANAGER_ID = '11111111-1111-1111-1111-111111111111';
 const WORKER_ID = '22222222-2222-2222-2222-222222222222';
@@ -98,4 +98,65 @@ it('settles a reported pair worker without ordinary landing', async () => {
   expect(reviewGateApplies).not.toHaveBeenCalled();
   expect(pairs.readState(MANAGER_ID)).toMatchObject({ phase: 'manager_review', workerRunId: WORKER_ID });
   expect(pairs.getOrder(MANAGER_ID, order.id)).toMatchObject({ status: 'reported' });
+});
+
+function withLiveNamingEnv<T>(run: () => Promise<T>): Promise<T> {
+  const saved = {
+    dry: process.env.ONNI_DRY_RUN,
+    auto: process.env.ONNI_AUTONAME,
+    updates: process.env.ONNI_TITLE_UPDATES,
+  };
+  delete process.env.ONNI_DRY_RUN;
+  delete process.env.ONNI_AUTONAME;
+  process.env.ONNI_TITLE_UPDATES = '1';
+  return run().finally(() => {
+    if (saved.dry === undefined) delete process.env.ONNI_DRY_RUN;
+    else process.env.ONNI_DRY_RUN = saved.dry;
+    if (saved.auto === undefined) delete process.env.ONNI_AUTONAME;
+    else process.env.ONNI_AUTONAME = saved.auto;
+    if (saved.updates === undefined) delete process.env.ONNI_TITLE_UPDATES;
+    else process.env.ONNI_TITLE_UPDATES = saved.updates;
+  });
+}
+
+it('skips the live namer for a dispatched tree member whose title comes from its order', async () => {
+  await withLiveNamingEnv(async () => {
+    store.createRun({ id: WORKER_ID, title: 'Order title', workflow: 'quick-task', task: 'do the piece', steps: [] });
+    store.updateRun(WORKER_ID, { status: 'running', dispatch: { rootRunId: MANAGER_ID, parentRunId: MANAGER_ID } });
+    const autoNameRun = vi.fn(async () => undefined);
+    const lastNamerKey = new Map<string, string>();
+    const context = {
+      store,
+      repoRoot: root,
+      lastNamerKey,
+      reviveWorkflow: vi.fn(async () => null),
+      autoNameRun,
+    } as unknown as SettlementContext;
+
+    await maybeRefreshTitle(context, WORKER_ID, 'made progress');
+
+    expect(autoNameRun).not.toHaveBeenCalled();
+    expect(lastNamerKey.has(WORKER_ID)).toBe(false);
+  });
+});
+
+it('still refreshes the live title for a root run', async () => {
+  await withLiveNamingEnv(async () => {
+    store.createRun({ id: MANAGER_ID, title: 'Root title', workflow: 'quick-task', task: 'coordinate the work', steps: [] });
+    store.updateRun(MANAGER_ID, { status: 'running', dispatch: { rootRunId: MANAGER_ID } });
+    const autoNameRun = vi.fn(async () => undefined);
+    const lastNamerKey = new Map<string, string>();
+    const context = {
+      store,
+      repoRoot: root,
+      lastNamerKey,
+      reviveWorkflow: vi.fn(async () => null),
+      autoNameRun,
+    } as unknown as SettlementContext;
+
+    await maybeRefreshTitle(context, MANAGER_ID, 'made progress');
+
+    expect(autoNameRun).toHaveBeenCalledOnce();
+    expect(lastNamerKey.has(MANAGER_ID)).toBe(true);
+  });
 });

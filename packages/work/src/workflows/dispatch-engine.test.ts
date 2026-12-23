@@ -649,6 +649,11 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       await waitFor(parent.id, () => stdin(stdinFile).includes('Report from task'), 40_000);
       const text = delivered(stdinFile, 'Report from task');
       expect(text).toContain(child.id);
+      // The continuation prompt already carried the report: flushPendingReports must not
+      // prepend the same report a second time as a pending-reports block.
+      expect(text).not.toContain('## Reports from your dispatched tasks');
+      expect((text?.match(/Report from task/g) ?? []).length).toBe(1);
+      await waitFor(parent.id, (r) => (r?.dispatch?.pendingReports?.length ?? 0) === 0, 40_000);
     }, 60_000);
 
     it('carries a root child’s suggestions inside its report, not as a second inbox message', async () => {

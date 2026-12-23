@@ -129,9 +129,9 @@ export function tryAutonomousNudge(
     return false;
   }
   const manager = isRosterManager(context, runId);
-  // A manager that answered the last nudge without touching a tool is blocked, not slow: another
-  // nudge only prints the same "still waiting" message again.
-  if (manager && answeredWithoutWork(state)) {
+  // An autonomous run (manager or worker) that answered the last nudge without touching a tool
+  // is blocked, not slow: another nudge only prints the same "still waiting" message again.
+  if (answeredWithoutWork(state)) {
     context.store.appendEvent(runId, {
       type: 'note',
       stepId,

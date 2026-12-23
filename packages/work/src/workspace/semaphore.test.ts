@@ -141,18 +141,18 @@ describe('WorkspaceSemaphore', () => {
     expect(a.pumped.length).toBe(1);
   });
 
-  it('release() pumps EVERY participant, not just the one that freed the slot', async () => {
+  it('release() pumps every participant with queued work, not just the one that freed the slot', async () => {
     const sem = new WorkspaceSemaphore();
     const a = participant(1);
     const b = participant(0, 1000);
     sem.register(a);
     sem.register(b);
     await sem.release();
-    expect(a.pumped.length).toBe(1);
+    expect(a.pumped.length).toBe(0); // idle queue: nothing to claim, no pump / git spawn
     expect(b.pumped.length).toBe(1); // the whole point: B's queue hears about A's freed slot
   });
 
-  it('release() pumps the longest-waiting queue first; empty queues go last', async () => {
+  it('release() pumps the longest-waiting queue first; empty queues are skipped', async () => {
     const order: string[] = [];
     const named = (name: string, queuedAt: number | null): SemaphoreParticipant => ({
       busySlots: () => 0,
@@ -166,7 +166,24 @@ describe('WorkspaceSemaphore', () => {
     sem.register(named('newer', 2000));
     sem.register(named('older', 1000));
     await sem.release();
-    expect(order).toEqual(['older', 'newer', 'idle']);
+    expect(order).toEqual(['older', 'newer']);
+  });
+
+  it('refresh() still sweeps idle participants so config reconciliations apply', async () => {
+    let limits = { maxParallel: 1, memoryLimitMb: null as number | null };
+    const sem = new WorkspaceSemaphore({ load: () => Promise.resolve({ ...limits }) });
+    const idle: SemaphoreParticipant & { pumped: number } = {
+      pumped: 0,
+      busySlots: () => 0,
+      oldestQueuedAt: () => null,
+      pump: () => {
+        idle.pumped += 1;
+      },
+    };
+    sem.register(idle);
+    limits = { maxParallel: 2, memoryLimitMb: null };
+    await sem.refresh();
+    expect(idle.pumped).toBe(1);
   });
 
   it('a release landing mid-sweep re-runs the sweep instead of being dropped', async () => {
@@ -175,7 +192,7 @@ describe('WorkspaceSemaphore', () => {
     const a: SemaphoreParticipant & { pumped: number } = {
       pumped: 0,
       busySlots: () => 0,
-      oldestQueuedAt: () => null,
+      oldestQueuedAt: () => 1000,
       pump: async () => {
         a.pumped += 1;
         if (!reentered) {

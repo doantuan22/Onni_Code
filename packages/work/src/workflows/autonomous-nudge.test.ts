@@ -202,25 +202,22 @@ describe('autonomous mode nudges at turn end instead of parking (#autonomous)', 
     expect(nudgeNotes(record.id)).toEqual([]);
   }, 40_000);
 
-  it('stops at MAX_AUTO_CONTINUES and parks the run, so the loop is bounded', async () => {
-    // No `mock:autonomous` arming: the mock answers every nudge plainly and never emits
-    // ONNI:DONE, which is the stuck-agent case the cap exists for.
+  it('parks an autonomous run after one nudge that produced no work, instead of burning the cap', async () => {
+    // No `mock:autonomous` arming: the mock answers the nudge plainly and never emits ONNI:DONE.
+    // The nudged turn used no tool, so the run parks instead of spending MAX_AUTO_CONTINUES turns.
     const record = manager.startRun(SINGLE_STEP, {
       task: 'never finishes on its own',
       worktree: false,
       autonomous: true,
     });
     currentId = record.id;
-    await waitFor(record.id, (r) => r?.status === 'waiting', 120_000);
+    await waitFor(record.id, (r) => r?.status === 'waiting', 40_000);
     const notes = nudgeNotes(record.id);
-    expect(notes).toHaveLength(MAX_AUTO_CONTINUES);
+    expect(notes).toHaveLength(1);
     expect(notes[0]).toContain(`(1/${MAX_AUTO_CONTINUES})`);
-    expect(notes[MAX_AUTO_CONTINUES - 1]).toContain(
-      `(${MAX_AUTO_CONTINUES}/${MAX_AUTO_CONTINUES})`,
-    );
-    // The cap hands the run back exactly as a non-autonomous turn end does.
+    expect(notesMatching(record.id, 'the last continue produced no work')).toHaveLength(1);
     expect(store.getRun(record.id)?.activity).toBeUndefined();
-  }, 180_000);
+  }, 60_000);
 
   it('parks on a question the agent repeats after a nudge instead of nudging it to the cap', async () => {
     // The live-session failure this pins: the agent asked how to proceed around a refused

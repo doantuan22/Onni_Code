@@ -26,6 +26,9 @@ import type { PastedContent } from './preparation.ts';
 import { checkpointPair } from './pair-runtime.ts';
 import { liveBranchOf } from '../../runs/retention.ts';
 
+/** Cap on the settle-time git probe: a manager wake must not wait on git longer than this. */
+const REPORT_GIT_PROBE_TIMEOUT_MS = 500;
+
 /** Last completed assistant text, used to build an automatic manager report when an agy child skips CLI reporting. */
 export function finalAssistantText(events: readonly RunEvent[]): string | undefined {
   for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -821,12 +824,15 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     });
     // Read-only and in parallel (#7), bounded by ONE timeout (H3): the worktree may be
     // reclaimed the moment this run leaves its active slot, so the file list and HEAD are
-    // captured here. A slow or broken git call degrades to a line that says "not available" —
-    // it never blocks or fails the report.
+    // captured here. The probe is capped at 500ms so a slow or broken git never delays the
+    // manager's wake — it degrades to "not available" and never blocks or fails the report.
     const [files, headCommit] = child.worktreePath
       ? await Promise.all([
-          worktreeChangedFilesReadOnly(child.worktreePath, child.baseBranch ?? 'HEAD', { max: REPORT_FILES_MAX }),
-          worktreeHeadShort(child.worktreePath),
+          worktreeChangedFilesReadOnly(child.worktreePath, child.baseBranch ?? 'HEAD', {
+            max: REPORT_FILES_MAX,
+            timeoutMs: REPORT_GIT_PROBE_TIMEOUT_MS,
+          }),
+          worktreeHeadShort(child.worktreePath, { timeoutMs: REPORT_GIT_PROBE_TIMEOUT_MS }),
         ])
       : [undefined, undefined];
     const capturedFiles = managerCancelled && files
@@ -889,7 +895,10 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     // `cancelled` is deliberately NOT continuable from a child's report: nothing a child says may
     // restart a task a human cancelled.
     if (['done', 'failed', 'review'].includes(parent.status)) {
-      context.continueRun(parentId, { text: playbook ? `${text}\n\n${playbook}` : text }, true);
+      const resumed = context.continueRun(parentId, { text: playbook ? `${text}\n\n${playbook}` : text }, true) as { ok?: boolean } | undefined;
+      // The report already rides in the continuation prompt; retire it so flushPendingReports
+      // does not prepend the same report again when that continuation opens.
+      if (resumed?.ok !== false) context.ackPendingReport(parentId, child.id, at);
       // This now runs after `dropActive` released the slot and its pump swept, so the queue
       // entry above would otherwise sit until an unrelated event — the ordering the settle
       // hook used to guarantee by running before `releaseSlot`.

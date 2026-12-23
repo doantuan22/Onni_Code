@@ -108,18 +108,19 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
 
   it('rejects a report when a new launch replaces the token during body read', async () => {
     const { worker, token } = setupTree(bootStore, bootManager);
+    const bytes = new TextEncoder().encode(JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'dispatch_report', arguments: { status: 'done', result: 'late' } },
+    }));
     const body = new ReadableStream({
       pull(controller) {
         bootManager.agentMcpServersFor(worker.id, 'codex');
-        controller.enqueue(new TextEncoder().encode(JSON.stringify({
-          jsonrpc: '2.0', id: 1, method: 'tools/call',
-          params: { name: 'dispatch_report', arguments: { status: 'done', result: 'late' } },
-        })));
+        controller.enqueue(bytes);
         controller.close();
       },
     }, { highWaterMark: 0 });
     // A known length lets Hono's bodyLimit pass the stream through to the route.
-    const init = { method: 'POST', body, duplex: 'half', headers: { 'content-length': '128', authorization: `Bearer ${token}` } };
+    const init = { method: 'POST', body, duplex: 'half' as const, headers: { 'content-length': String(bytes.length), authorization: `Bearer ${token}` } };
     expect((await apiRequest(app, '/api/v1/mcp/onni-dispatch', init)).status).toBe(401);
     expect(bootStore.getRun(worker.id)?.dispatch?.report).toBeUndefined();
   });

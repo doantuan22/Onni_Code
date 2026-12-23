@@ -4,6 +4,7 @@ import type { McpTokenEntry } from './tokens.ts';
 
 /** Supported MCP protocol versions, newest first. */
 export const SUPPORTED_MCP_PROTOCOL_VERSIONS = [
+  '2025-11-25',
   '2025-06-18',
   '2025-03-26',
   '2024-11-05',

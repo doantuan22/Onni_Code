@@ -7,6 +7,7 @@ import { isOneAndOneRoster, type Intensity, type OrderKind, type PairOrder, type
 import { oneAndOneManagerPrompt, oneAndOneWorkerPrompt } from '../dispatch/pair-prompts.ts';
 import { MANAGER_SCORECARD_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import { compactManagerCommands, workerCommandsBlock } from '../dispatch/commands.ts';
+import { MCP_WORKER_ASK, MCP_WORKER_REPORT } from '../dispatch/prompts.ts';
 import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { INVESTIGATE_PROMPT } from '../dispatch/prompts.ts';
 import {
@@ -29,6 +30,7 @@ import { intensityLines, intensitySection } from './intensity.ts';
 import { compactBriefEnabled } from './mode.ts';
 
 export interface WorkerSeat {
+  mcp?: boolean;
   kind: OrderKind | undefined;
   runner: string | undefined;
   /** The current order of a One & One worker; a roster worker has none. */
@@ -53,12 +55,13 @@ export interface ManagerSeat {
 }
 
 export function renderWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv = process.env): string {
-  if (seat.pairOrder) return oneAndOneWorkerPrompt(seat.pairOrder);
+  if (seat.pairOrder) return oneAndOneWorkerPrompt(seat.pairOrder) + (seat.mcp ? `\n${MCP_WORKER_REPORT}` : '');
   if (compactBriefEnabled(env)) return compactWorkerBrief(seat);
   const section = intensitySection('worker', seat.intensity);
-  return section ? `${workerPrompt(seat.kind, seat.runner)}
+  const prompt = workerPrompt(seat.kind, seat.runner, seat.mcp);
+  return section ? `${prompt}
 
-${section}` : workerPrompt(seat.kind, seat.runner);
+${section}` : prompt;
 }
 
 export function renderManagerBrief(seat: ManagerSeat, env: NodeJS.ProcessEnv = process.env): string {
@@ -128,7 +131,7 @@ function compactWorkerBrief(seat: WorkerSeat): string {
     kind: seat.kind,
     tree: seat.tree,
     userRequest: seat.userRequest,
-    askManager: askManagerLine(seat.runner),
+    askManager: seat.mcp ? MCP_WORKER_ASK : askManagerLine(seat.runner),
     left: seat.left ? [`${seat.left}; you cannot dispatch.`] : [],
     mode: intensityLines('worker', seat.intensity),
   });
@@ -137,6 +140,7 @@ function compactWorkerBrief(seat: WorkerSeat): string {
     : '';
   const report = seat.runner === 'antigravity'
     ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : ''}. Onni builds the manager's report from the run.\n${ANTIGRAVITY_DENIAL_RULE}`
+    : seat.mcp ? `## Finishing\n${MCP_WORKER_REPORT}`
     : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}${investigateEvidence}`;
   const review = seat.kind === 'review' ? reviewAddendum(seat.runner) : seat.kind === 'investigate' ? INVESTIGATE_PROMPT : '';
   return [renderCard(card), report, review].filter(Boolean).join('\n\n');

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isMcpServerName } from '../../mcp/index.ts';
 import { access, realpath } from 'node:fs/promises';
 import { isOneAndOneRoster, type AgentPermissionLevel, type UsageWindowsObservation } from '@onni/contract';
 import { discoverTaskTestCommands, effectiveAntigravityLevel } from '../../core/antigravity-permissions.ts';
@@ -158,7 +159,12 @@ export async function privateMcpForLaunch(ctx: StartContext,
   backend: RunnerId,
   onEvent: (event: AgentEvent) => void,
 ): Promise<PrivateMcpServer[] | undefined> {
-  const { servers, problems } = await loadPrivateMcp(ctx.repoRoot);
+  const { servers: configured, problems } = await loadPrivateMcp(ctx.repoRoot);
+  const servers = configured.filter(({ name }) => {
+    if (!isMcpServerName(name.toLowerCase())) return true;
+    onEvent({ type: 'note', message: `private MCP: ${name} is reserved for Onni` });
+    return false;
+  });
   for (const problem of problems) onEvent({ type: 'note', message: `private MCP: ${problem}` });
   if (servers.length === 0) return undefined;
   const names = servers.map((s) => s.name);

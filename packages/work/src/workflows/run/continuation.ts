@@ -835,7 +835,9 @@ export async function runContinuation(ctx: ContinuationContext,
     ctx.store.updateStep(runId, stepId, { profileId: continueProfile.profileId });
 
     const runner = createRunner(continueBackend);
-    const continueMcp = await ctx.privateMcpForLaunch(continueBackend, onEvent);
+    const continueMcp = await ctx.privateMcpForLaunch(runId, continueBackend, onEvent);
+    const dispatchPrompt = continueMcp?.some(s => s.name === 'onni-dispatch')
+      ? state.mcpWorkerPrompt?.(continueBackend) ?? state.dispatchPrompt : state.dispatchPrompt;
     if (state.cancelled) return;
     state.currentStepId = stepId;
     ctx.beginUsageInvocation(runId, state, stepId);
@@ -871,7 +873,7 @@ export async function runContinuation(ctx: ContinuationContext,
           // echoed on the record) rides along with the handoff contract, and a
           // dispatch prompt rides along with both (spec 2026-09-10-dispatch).
           systemPrompt: composeSystemPrompt(
-            dispatchPromptPart(state.dispatchPrompt, record?.systemPrompt),
+            dispatchPromptPart(dispatchPrompt, record?.systemPrompt),
             state.automationsPrompt,
             record?.systemPrompt,
             handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(opened.attachments.length || opened.openingImages.length))),

@@ -1,7 +1,7 @@
 import { rosterWorkerKey, type AgentPermissionLevel, type Intensity, type Roster, type RosterWorker } from '@onni/contract';
 import { PLAN_PROMPT_MAX_PARTS, RUNNERS_WITHOUT_COST, RUNNERS_WITHOUT_TOKENS, type TreePlan, type TreePlanPart } from '@onni/contract';
 import { MANAGER_INTENT_GATE } from '../dispatch/intent-gate.ts';
-import { INVESTIGATE_PROMPT, REVIEW_PROMPT } from '../dispatch/prompts.ts';
+import { INVESTIGATE_PROMPT, MCP_WORKER_ASK, MCP_WORKER_REPORT, REVIEW_PROMPT } from '../dispatch/prompts.ts';
 import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { managerCommandsBlock, workerCommandsBlock } from '../dispatch/commands.ts';
 import { formatBudgetLine, toDispatchBudget } from '../dispatch/budget-format.ts';
@@ -419,13 +419,14 @@ export function reviewAddendum(runner: string | undefined): string {
     .replace('The verdict is required.', 'The verdict is required in that summary.');
 }
 
-export function workerPrompt(kind: string | undefined, runner?: string): string {
+export function workerPrompt(kind: string | undefined, runner?: string, mcp = false): string {
   const agy = runner === 'antigravity';
   const base = kind === 'investigate'
     ? composeWorkerBrief(agy ? 'autosave-investigate' : 'cli-investigate')
     : !agy ? WORKER_PROMPT : composeWorkerBrief(kind === 'review' ? 'autosave-review' : 'autosave');
-  const exchange = workerExchangeBlock(runner);
-  const prompt = exchange ? `${base}\n\n${exchange}` : base;
+  const exchange = mcp ? MCP_WORKER_ASK : workerExchangeBlock(runner);
+  const delivery = mcp ? base.replace(workerDelivery(kind === 'investigate' ? 'cli-investigate' : 'cli').report, MCP_WORKER_REPORT) : base;
+  const prompt = exchange ? `${delivery}\n\n${exchange}` : delivery;
   if (kind === 'investigate') return `${prompt}\n\n${INVESTIGATE_PROMPT}`;
   if (kind !== 'review') return prompt;
   return `${prompt}\n\n${reviewAddendum(runner)}`;

@@ -735,6 +735,7 @@ interface ActiveRun {
    * record instead, because the stored `dispatch` changes under us.
    */
   dispatchPrompt?: string;
+  mcpWorkerPrompt?: (runner: RunnerId) => string;
   workerRepoMap?: string | undefined;
   /**
    * The GitHub-automations prompt part this session runs under (spec
@@ -1394,11 +1395,21 @@ export class RunManager {
     recordRunNoteMeta(this.startContext(), runId, event);
   }
 
-  private privateMcpForLaunch(
+  private async privateMcpForLaunch(
+    runId: string,
     backend: RunnerId,
     onEvent: (event: AgentEvent) => void,
   ): Promise<PrivateMcpServer[] | undefined> {
-    return buildPrivateMcpForLaunch(this.startContext(), backend, onEvent);
+    const local = await buildPrivateMcpForLaunch(this.startContext(), backend, onEvent);
+    const state = this.active.get(runId);
+    if (!state || state.cancelled || !state.mcpWorkerPrompt) return local;
+    try {
+      const servers = this.agentMcpServersFor(runId, backend);
+      return servers ? [...(local ?? []), ...servers] : local;
+    } catch {
+      onEvent({ type: 'note', message: 'Onni MCP unavailable; using task CLI.' });
+      return local;
+    }
   }
 
   /**
@@ -2921,7 +2932,7 @@ export class RunManager {
       prepareAttachmentLibrary: () => this.prepareAttachmentLibrary(),
       prepareAutomationsSession: (run, runId) => this.prepareAutomationsSession(state(run), runId),
       prepareDispatchSession: (runId, run, context) => this.prepareDispatchSession(runId, state(run), context),
-      privateMcpForLaunch: (backend, onEvent) => this.privateMcpForLaunch(backend, onEvent),
+      privateMcpForLaunch: (runId, backend, onEvent) => this.privateMcpForLaunch(runId, backend, onEvent),
       provisionTaskSkills: (run, wantedSkills) => this.provisionTaskSkills(state(run), wantedSkills),
       raiseAfterLimit: (run) => this.raiseAfterLimit(run),
       recordAsk: (runId, sink, ask) => this.recordAsk(runId, sink, ask),
@@ -3231,7 +3242,7 @@ export class RunManager {
       persistAttachment: (runId, mediaType, data) => this.persistAttachment(runId, mediaType, data),
       recordNoteMeta: (runId, event) => this.recordNoteMeta(runId, event),
       agentEnvForStep: (runId, backend, options) => this.agentEnvForStep(runId, backend, options),
-      privateMcpForLaunch: (backend, onEvent) => this.privateMcpForLaunch(backend, onEvent),
+      privateMcpForLaunch: (runId, backend, onEvent) => this.privateMcpForLaunch(runId, backend, onEvent),
       agentPermissionSpec: (runId, backend, onEvent, bashAllowlist) => this.agentPermissionSpec(runId, backend, onEvent, bashAllowlist),
       markQueuedManagerDeliveriesDelivered: (runId) => this.markQueuedManagerDeliveriesDelivered(runId),
       handleDispatchTurn: (runId, text, turn) => this.handleDispatchTurn(runId, text, turn as { state: ActiveRun; stepId: string; done: boolean }),

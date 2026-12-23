@@ -226,6 +226,7 @@ export interface ManagerControlActiveRun {
 export interface ManagerControlSessionState {
   currentStepId?: string;
   dispatchPrompt?: string;
+  mcpWorkerPrompt?: (runner: RunnerId) => string;
   cwd?: string;
   workerRepoMap?: string | undefined;
   workerRtk?: boolean;
@@ -763,6 +764,7 @@ export interface ContinuationActiveRun {
   skills?: Skill[];
   grantedAttachmentLibrary?: string;
   dispatchPrompt?: string;
+  mcpWorkerPrompt?: (runner: RunnerId) => string;
   automationsPrompt?: string;
   workerRepoMap?: string | undefined;
   releaseWorktree?: () => void;
@@ -855,7 +857,7 @@ export interface ContinuationContext {
   prepareAttachmentLibrary(): string | undefined;
   prepareAutomationsSession(state: ContinuationActiveRun, runId: string): void;
   prepareDispatchSession(runId: string, state: ContinuationActiveRun, context?: ManagerSessionContext): void;
-  privateMcpForLaunch(backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
+  privateMcpForLaunch(runId: string, backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
   provisionTaskSkills(state: ContinuationActiveRun, wantedSkills: { stepSkill?: string; slash?: string }): Promise<string[]>;
   raiseAfterLimit(run: RunRecord): void;
   recordAsk(runId: string, sink: UiEventSink, ask: import('../../core/ask.ts').AskRequest): AttentionRequest;
@@ -1119,7 +1121,7 @@ export interface AgentStepContext {
     backend: RunnerId,
     options?: { recordedProfileId?: string },
   ): Promise<{ env: Record<string, string>; profileId: string; onUsageWindows?: (observation: UsageWindowsObservation) => void }>;
-  privateMcpForLaunch(backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
+  privateMcpForLaunch(runId: string, backend: RunnerId, onEvent: (event: AgentEvent) => void): Promise<PrivateMcpServer[] | undefined>;
   agentPermissionSpec(runId: string, backend: string, onEvent: (event: AgentEvent) => void, bashAllowlist?: readonly string[]): Promise<{ permissionLevel?: AgentPermissionLevel; bashAllowlist?: string[] }>;
   markQueuedManagerDeliveriesDelivered(runId: string): void;
   flushDeferred(runId: string): void;

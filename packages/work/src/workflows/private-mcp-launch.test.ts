@@ -67,6 +67,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     manager?.dispose();
     manager = undefined;
     store.flush();
@@ -110,6 +111,54 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const resumed = await specAt(1);
     expect(resumed.mcpServers?.map((s) => s.name)).toEqual(['tracker', 'docs']);
     await settled(record.id);
+  });
+
+  it('selects the worker prompt and rotates the reserved server on Continue while retaining the CLI', async () => {
+    vi.stubEnv('ONNI_AGENT_MCP', '1');
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    vi.stubEnv('ONNI_BIN', 'onni.js');
+    writePrivateMcp({
+      tracker: { command: 'tracker' },
+      'onni-dispatch': { command: 'fake' },
+      'onni-workspace': { command: 'fake' },
+    });
+    const root = store.createRun({ title: 'manager', workflow: 'one-step', task: 'manage', runner: 'claude', steps: [] });
+    store.updateRun(root.id, {
+      status: 'running', dispatch: { rootRunId: root.id },
+      roster: { manager: { runner: 'claude' }, workers: [{ runner: 'claude', role: 'worker', maxConcurrent: 1 }] },
+    });
+    const record = manager!.startRun(TASK, {
+      task: 'do it', worktree: false, runner: 'claude',
+      dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'claude' },
+    });
+    const opening = await specAt(0);
+    await settled(record.id);
+    expect(manager!.continueRun(record.id, { text: 'more', runner: 'claude' })).toEqual({ ok: true });
+    const resumed = await specAt(1);
+    await settled(record.id);
+    for (const spec of [opening, resumed]) {
+      expect(spec.mcpServers?.map(s => s.name)).toEqual(['tracker', 'onni-dispatch']);
+      expect(spec.mcpServers?.[1]?.url).toBe('http://127.0.0.1:4321/api/v1/mcp/onni-dispatch');
+      expect(spec.systemPrompt).toContain('dispatch_ask_manager');
+      expect(spec.systemPrompt).toContain('If dispatch_report is not in your tool list');
+      expect(spec.systemPrompt).toContain('node "$ONNI_BIN" task report');
+      expect(spec.env).toMatchObject({ ONNI_BIN: 'onni.js', ONNI_API_URL: 'http://127.0.0.1:4321' });
+    }
+    expect(opening.mcpServers?.[1]?.headers.Authorization).not.toBe(resumed.mcpServers?.[1]?.headers.Authorization);
+  });
+
+  it('keeps the worker CLI when Onni MCP setup fails', async () => {
+    vi.stubEnv('ONNI_AGENT_MCP', '1');
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    vi.spyOn(manager!, 'agentMcpServersFor').mockImplementation(() => { throw Error('unavailable'); });
+    const record = manager!.startRun(TASK, {
+      task: 'do it', worktree: false, runner: 'claude', dispatch: { rootRunId: 'root', parentRunId: 'root' },
+    });
+    const spec = await specAt(0);
+    await settled(record.id);
+    expect(spec.systemPrompt).toContain('onni task report');
+    expect(spec.systemPrompt).not.toContain('dispatch_report');
+    expect(notes(record.id)).toContain('Onni MCP unavailable; using task CLI.');
   });
 
   it('no file → no servers and no note', async () => {

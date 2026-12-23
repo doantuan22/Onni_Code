@@ -330,7 +330,7 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
         const order = pairOrder ? new PairStore(ctx.dataDir).getOrder(dispatch.pairMember!.pairId, pairOrder) : null;
         const root = runs.find((r) => r.id === dispatch.rootRunId);
         const budget = dispatchBudgetFor(ctx, runId);
-        const brief = renderWorkerBrief({
+        const seat: Parameters<typeof renderWorkerBrief>[0] = {
           kind: dispatch.investigate ? 'investigate' : dispatch.kind,
           runner: ctx.store.getRun(runId)?.runner,
           pairOrder: order,
@@ -338,10 +338,12 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
           userRequest: root ? ctx.store.redactRunText(root.id, root.task) : undefined,
           left: budget ? formatBudgetLine(budget) : undefined,
           intensity: root?.intensity,
-        });
+        };
         const workerRtk = context.workerRtk ?? workerRtkAvailable(ctx.managerEnv(), ctx.store.getRun(runId)?.runner);
         state.workerRtk = workerRtk;
-        state.dispatchPrompt = workerRtk ? `${brief}\n\n${RTK_WORKER_GUIDANCE}` : brief;
+        const suffix = workerRtk ? `\n\n${RTK_WORKER_GUIDANCE}` : '';
+        state.dispatchPrompt = renderWorkerBrief(seat) + suffix;
+        state.mcpWorkerPrompt = (runner) => renderWorkerBrief({ ...seat, runner, mcp: true }) + suffix;
         state.workerRepoMap = context.workerRepoMap;
       } else {
         const scorecard = buildWorkerScorecard(runs);
@@ -363,6 +365,9 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
     }
     // The intent block belongs to the ROOT the user started; a child reads its order instead.
     // A task in no tree and without the Dispatch toggle gets the pointer, not the 6 KB brief.
+    if (dispatch?.parentRunId) {
+      state.mcpWorkerPrompt = () => composeDispatchPrompt(dispatch.investigate ? 'investigate' : dispatch.kind, undefined, true);
+    }
     state.dispatchPrompt = dispatch
       ? composeDispatchPrompt(dispatch.investigate ? 'investigate' : dispatch.kind, dispatch.parentRunId ? undefined : dispatch.intent)
       : DISPATCH_POINTER;

@@ -215,6 +215,8 @@ export async function recover(context: LifecycleContext): Promise<void> {
       run.id,
       {
         text: RESTART_CONTINUATION_PROMPT,
+        ...(run.dispatch?.revision && run.steps.at(-1)?.id === run.dispatch.revision.stepId
+          ? { revisedDispatch: { ...run.dispatch, revision: run.dispatch.revision } } : {}),
       },
       true,
     );
@@ -224,7 +226,10 @@ export async function recover(context: LifecycleContext): Promise<void> {
         ? 'onni restarted — resuming the interrupted task from its last session'
         : `onni restarted — could not resume the interrupted task (${resumed.error ?? 'unknown'})`,
     });
-    if (!resumed.ok) stopFailedPairAndPeer(context, run.id);
+    if (!resumed.ok) {
+      stopFailedPairAndPeer(context, run.id);
+      if (run.dispatch?.revision) await context.reportSettledChildToParent(run.id);
+    }
   }
   // Re-arm usage-limit resumes (spec 2026-08-03-auto-resume-after-usage-limit): the wait is
   // routinely longer than a onni session, so the deadline is durable and the timer is rebuilt

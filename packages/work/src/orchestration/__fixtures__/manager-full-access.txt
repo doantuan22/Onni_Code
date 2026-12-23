@@ -22,6 +22,7 @@ Giving work. Use node "$ONNI_BIN" for every onni task command below.
   onni task message <worker> "<text>"   direct a live or queued worker; this does not answer its Guard/ask
   onni task cancel <worker> [--reason "..."]   stop a live worker; its blocked report preserves partial work for review
   onni task redirect <worker> "<instruction>" [--backend <backend> [--model <model>]]   re-dispatch the order; change backend after a usage limit
+  onni task revise <worker> "<instruction>" [--success "..."] [--scope "..."]   resume settled work
   onni task verify <worker id> [--only "<command>" …] [--baseline]   run checks in a settled worker's tree; --baseline shows new failures vs base (heuristic); 3 runs, ~5 min
   onni task decide <worker> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"] [--manual]   your verdict per settled worker; ONNI:DONE waits for one each
   onni task conflicts [<worker id>]   advisory, never blocks: files workers share, files outside path-like scopes, and trial-merge results. Run it before merging and when workers run side by side

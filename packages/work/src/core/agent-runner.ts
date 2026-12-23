@@ -84,6 +84,8 @@ export interface AgentRunSpec {
    * picks up the on-disk conversation (used by "Continue" after a run ends).
    */
   resume?: boolean;
+  /** A manager revision must never send its prompt to a replacement session. */
+  strictResume?: boolean;
   /**
    * With `resume`: what the resumed session has already cost (Σ of the `cost` events of the steps
    * that ran it). Claude's `total_cost_usd` is cumulative for the SESSION and a `--resume` process

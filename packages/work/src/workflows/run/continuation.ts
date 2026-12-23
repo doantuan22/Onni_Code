@@ -25,6 +25,7 @@ import { stripTaskMarkers } from '../../runs/task-markers.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import { isUnattended } from '../unattended.ts';
 import { drainSkillDeliveries } from './messages.ts';
+import { revisionCheckout } from './revise.ts';
 import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
 import { describeHit, raiseLimits } from '../limits.ts';
 import { DEFAULT_ALLOWED_TOOLS, stepKind } from '../types.ts';
@@ -187,6 +188,9 @@ export function continueRun(ctx: ContinuationContext,
       ?? (targetRunner === (run.runner ?? 'claude') ? run.agentProfile : undefined);
     const accountSwitched = targetAccount !== undefined && targetAccount !== sessionAccount;
     const resume = !opts.compact && sessionBackend === targetRunner && !accountSwitched;
+    if (opts.revisedDispatch && !resume) {
+      return { ok: false, error: 'cannot resume the worker session on a different backend or account' };
+    }
 
     // Follow-up runner/model/account override (#401, spec 2026-07-29-agent-profiles): the composer
     // lets the user pick which backend, model and login handle this continuation — the same flat
@@ -271,6 +275,9 @@ export function continueRun(ctx: ContinuationContext,
       ctx.queue.push(runId);
       ctx.store.updateRun(runId, {
         status: 'queued',
+        ...(opts.revisedDispatch ? {
+          dispatch: { ...opts.revisedDispatch, revision: { ...opts.revisedDispatch.revision, stepId, prompt } },
+        } : {}),
         error: undefined,
         finishedAt: undefined,
         currentStepId: undefined,
@@ -333,11 +340,13 @@ export async function runContinuation(ctx: ContinuationContext,
     // for retention again — otherwise it keeps a dir on disk while staying
     // invisible to the enforcer forever. Best-effort; falls back to repoRoot.
     const beforePreparation = ctx.store.getRun(runId);
+    const strictResume = beforePreparation?.dispatch?.revision?.stepId === stepId;
+    const unavailable = strictResume && (!sessionId || !beforePreparation?.worktreePath || !existsSync(beforePreparation.worktreePath));
     const pairRun = isPairMember(beforePreparation) || isPairRoot(beforePreparation);
     let gatedContinuation = false;
-    if (!pairRun) {
+    if (!pairRun && !unavailable) {
       // Before any worktree is prepared: a branch the post-merge cleanup deleted comes back at its commit.
-      if (!await restoreCleanedBranch(ctx.repoRoot, ctx.store, runId)) {
+      if (!strictResume && !await restoreCleanedBranch(ctx.repoRoot, ctx.store, runId)) {
         ctx.store.appendEvent(runId, { type: 'note', message: "the branch deleted after the merge could not be restored — its commits are in the manager's branch" });
       }
       gatedContinuation = !!beforePreparation?.worktreePath && await ctx.lifecycle.requiresGate(runId).catch(() => true);
@@ -359,7 +368,7 @@ export async function runContinuation(ctx: ContinuationContext,
         if (preparing.cancelled) { ctx.dropActive(runId, preparing); return; }
         if (!gate.ready) { ctx.parkLifecycle(runId, preparing, gate.operationId); return; }
       } else {
-        await rematerializeReclaimedWorktree(ctx.repoRoot, ctx.store, runId);
+        if (!strictResume) await rematerializeReclaimedWorktree(ctx.repoRoot, ctx.store, runId);
         if (ctx.abandonCancelledStart(runId)) return;
       }
     }
@@ -412,6 +421,11 @@ export async function runContinuation(ctx: ContinuationContext,
     ctx.checkArtifactSnapshots.set(runId, state.autosaveExcludedPaths);
     ctx.active.set(runId, state);
     ctx.starting.delete(runId);
+    // Fail only after claiming ownership: the queue's catch settles and reports the owning run.
+    if (strictResume && (unavailable || !record || cwd === ctx.repoRoot || !await revisionCheckout(record))) {
+      throw new Error('cannot resume revision: worker session or original checkout is missing');
+    }
+    if (state.cancelled) { ctx.dropActive(runId, state); return; }
     // The same warm-up as `execute` (C-05): a continuation spawns its own CLI.
     await processJobs.ready();
     if (!pairRun && record?.worktreePath && state.cwd !== ctx.repoRoot) state.releaseWorktree = await ctx.lifecycle.acquireAgentLease(runId);
@@ -508,7 +522,7 @@ export async function runContinuation(ctx: ContinuationContext,
     let pairTurn: Promise<PairWorkerTurnResult> | undefined;
     const sink = ctx.makeUiSink(runId, stepId);
     const resumeGuard = new ResumeFallback(
-      sessionId !== undefined,
+      sessionId !== undefined && !strictResume,
       (event) => ctx.store.appendEvent(runId, { ...event, stepId }),
       (event) => ctx.handleRunnerUiEvent(runId, state, sink, event),
     );
@@ -546,6 +560,11 @@ export async function runContinuation(ctx: ContinuationContext,
       }
       if (sessionError) return;
       if (event.type === 'session') {
+        if (strictResume && event.sessionId !== sessionId) {
+          sessionError = 'cannot resume revision: runner opened a different session';
+          state.session?.interrupt();
+          return;
+        }
         ctx.store.updateStep(runId, stepId, { sessionId: event.sessionId, backend });
       }
       if (event.type === 'token-usage') {
@@ -809,6 +828,10 @@ export async function runContinuation(ctx: ContinuationContext,
       failBeforeSpawn(err.message);
       return;
     }
+    if (strictResume && (continueProfile.profileId ?? DEFAULT_AGENT_ACCOUNT_ID) !== (resumedProfileId ?? DEFAULT_AGENT_ACCOUNT_ID)) {
+      failBeforeSpawn('cannot resume revision: worker account changed');
+      return;
+    }
     ctx.store.updateStep(runId, stepId, { profileId: continueProfile.profileId });
 
     const runner = createRunner(continueBackend);
@@ -837,6 +860,9 @@ export async function runContinuation(ctx: ContinuationContext,
     state.grantedAttachmentLibrary = ctx.prepareAttachmentLibrary();
     const permissionSpec = await ctx.agentPermissionSpec(runId, continueBackend, onEvent, toolsStep?.bashAllowlist);
     const launch = (launchSessionId: string, resume: boolean, context: string | undefined): AgentSession => {
+      if (strictResume && (!resume || state.cwd === ctx.repoRoot || !existsSync(state.cwd))) {
+        throw new Error('cannot resume revision in the original worktree and session');
+      }
       const contextualOpeningPrompt = withContext(context);
       const started = runner.startSession(
         {
@@ -870,6 +896,7 @@ export async function runContinuation(ctx: ContinuationContext,
           model: continueModel,
           sessionId: launchSessionId,
           resume,
+          ...(strictResume ? { strictResume: true } : {}),
           ...(resume ? { costBaselineUsd: ctx.sessionCostUsd(runId, launchSessionId) } : {}),
           timeoutMs: 0,
         },

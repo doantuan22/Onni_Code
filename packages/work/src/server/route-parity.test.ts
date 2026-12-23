@@ -193,6 +193,7 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
       'POST /runs/:id/worker-cancel',
       'POST /runs/:id/worker-decision',
       'POST /runs/:id/worker-redirect',
+      'POST /runs/:id/worker-revise',
       'PUT /runs/:id/roster',
       'PATCH /runs/:id/roster',
       'GET /runs/:id/roster',
@@ -277,6 +278,7 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
     await expectParity(`/runs/${runId}/worker-cancel`, json('POST', {}));
     await expectParity(`/runs/${runId}/worker-decision`, json('POST', {}));
     await expectParity(`/runs/${runId}/worker-redirect`, json('POST', {}));
+    await expectParity(`/runs/${runId}/worker-revise`, json('POST', {}));
     await expectParity('/runs/no-such-run/roster', json('PUT', { roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex' }] } }));
     await expectParity('/runs/no-such-run/roster', json('PATCH', { workers: [{ runner: 'codex' }] }));
     await expectParity('/runs/no-such-run/roster');

@@ -15,6 +15,7 @@ import { missingCockpitMessage } from '../cockpit-address.ts';
 import { formatBudgetLine } from './budget-format.ts';
 import { formatPeek } from './peek.ts';
 import { formatVerify } from './verify.ts';
+import { workerReviseInputSchema, type WorkerReviseResult } from '@onni/contract';
 import { formatConflicts } from './conflicts.ts';
 import { sanitizeMemoryEntry } from './memory.ts';
 import { taskUsage } from './commands.ts';
@@ -755,6 +756,23 @@ export async function runTaskCommand(
           return `redirect refused — ${reason}`;
         })) as DispatchManagerRedirectResult;
         io.log(`redirected worker ${result.cancelledRunId} to replacement ${result.replacement.id}${result.replacement.branch ? ` on branch ${result.replacement.branch}` : ''}; repointed ${result.repointedDependents} dependent${result.repointedDependents === 1 ? '' : 's'}`);
+        return 0;
+      }
+      case 'revise': {
+        if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running manager can revise a worker');
+        const { values, positionals } = parseArgs({
+          args: rest, allowPositionals: true, options: { success: { type: 'string' }, scope: { type: 'string' } },
+        });
+        const input = workerReviseInputSchema.safeParse({
+          target: positionals[0], instruction: positionals[1], scope: values.scope, successCriteria: values.success,
+        });
+        if (!input.success || positionals.length !== 2) {
+          throw new Error('usage: onni task revise <worker> "<instruction>" [--success "..."] [--scope "..."]');
+        }
+        const result = await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/worker-revise`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input.data),
+        }, 'revision refused —', { missingIsRefusal: true }) as WorkerReviseResult;
+        io.log(`queued revision ${result.revision} for worker ${result.targetId}; verify and decide again after its report`);
         return 0;
       }
       case 'verify': {

@@ -698,6 +698,20 @@ export const dispatchManagerCancelResultSchema = z.strictObject({
 });
 export type DispatchManagerCancelResult = z.infer<typeof dispatchManagerCancelResultSchema>;
 
+export const WORKER_REVISION_MAX = 3;
+export const workerReviseInputSchema = z.strictObject({
+  target: z.string().trim().min(1).max(200),
+  instruction: z.string().trim().min(1).max(MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS),
+  scope: z.string().trim().min(1).max(1_000).optional(),
+  successCriteria: z.string().trim().min(1).max(1_000).optional(),
+});
+export type WorkerReviseInput = z.infer<typeof workerReviseInputSchema>;
+export const workerReviseResultSchema = z.strictObject({
+  targetId: z.string().min(1),
+  revision: z.number().int().positive().max(WORKER_REVISION_MAX),
+});
+export type WorkerReviseResult = z.infer<typeof workerReviseResultSchema>;
+
 export const dispatchManagerRedirectResultSchema = z.strictObject({
   cancelledRunId: z.string().min(1).max(MANAGER_DELIVERY_STRING_MAX_CHARS),
   replacement: z.strictObject({
@@ -777,6 +791,13 @@ export const dispatchSchema = z.object({
   pendingReports: z.array(dispatchPendingReportSchema).optional(),
   /** Normalized order captured when this child was admitted; optional for pre-wave-B records. */
   order: dispatchOrderSnapshotSchema.optional(),
+  /** Bind strict resume to this continuation only, including across queue and lifecycle gates. */
+  revision: z.object({
+    count: z.number().int().positive().max(WORKER_REVISION_MAX),
+    stepId: z.string(),
+    prompt: z.string().max(4_000),
+    previousReport: dispatchReportSchema.optional(),
+  }).optional(),
   /** Bounded latest manager delivery receipts; message bodies remain only in existing queues/events. */
   managerDeliveries: z.array(dispatchManagerDeliveryRecordSchema).max(MANAGER_DELIVERIES_MAX_RETAINED).optional(),
   /** Manager cancellation provenance; the reason is redacted before persistence. */

@@ -804,6 +804,7 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
     // PERSISTED before any await below: `dropActive` calls this before `releaseSlot`, and the
     // pump reads the hold off the records (see the ordering comment there). The parent must
     // already see the outcome when a manager is woken, even if the git read is still running.
+    const reportRevision = child.dispatch?.revision?.count;
     const at = new Date().toISOString();
     context.updateDispatch(parentId, (dispatch) =>
       withPendingReport(dispatch, { fromRunId: child.id, title: reportTitle, report: base.report, at }),
@@ -835,6 +836,7 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
           worktreeHeadShort(child.worktreePath, { timeoutMs: REPORT_GIT_PROBE_TIMEOUT_MS }),
         ])
       : [undefined, undefined];
+    if (context.store.getRun(runId)?.dispatch?.revision?.count !== reportRevision) return;
     const capturedFiles = managerCancelled && files
       ? {
           ...files,

@@ -24,6 +24,8 @@ export function scheduleAutoResumeIfLimited(context: SchedulingContext, runId: s
   const failure = classifyAgentFailure(run.error);
   // The cause, on the record, so the cockpit can say "needs a sign-in" without re-reading prose.
   if (failure !== 'other' && run.failureClass !== failure) context.store.updateRun(runId, { failureClass: failure });
+  // A revision must not turn into an automatic fresh session, compaction or failover.
+  if (run.dispatch?.revision && run.steps.at(-1)?.id === run.dispatch.revision.stepId) return;
   if (failure === 'transient') {
     scheduleTransientRetry(context, run);
     return;

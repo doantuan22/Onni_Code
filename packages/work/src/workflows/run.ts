@@ -35,6 +35,8 @@ export { AUTONOMOUS_NUDGE, AUTOSAVE_INTERVAL_MS, MAX_AUTO_CONTINUES, MONITORING_
 import { executeRun as runExecute } from './run/execute.ts';
 import { retryBaselineCleanup as retryVerifyBaselineCleanup, verifyFor as verifyWorkerFor } from './run/verify.ts';
 import { decideWorkerFor } from './run/worker-decision.ts';
+import { reviseFor } from './run/revise.ts';
+import type { WorkerReviseInput } from '@onni/contract';
 import {
   applyTemplate,
   captureCheckArtifacts,
@@ -1033,6 +1035,8 @@ export class RunManager {
   private readonly active = new Map<string, ActiveRun>();
   /** One `onni task verify` per tree (checks share ports and caches); aborted by cancel/dispose. */
   private readonly verifying = new Map<string, AbortController>();
+  /** A revision cannot invalidate a verdict while a merge based on it is in progress. */
+  private readonly merging = new Map<string, number>();
   /** Temp baseline worktrees a link prevented `withBaselineWorktree` from safely removing. */
   private readonly baselineTrees = new Set<string>();
   private disposed = false;
@@ -1943,6 +1947,13 @@ export class RunManager {
     return verifyWorkerFor(this.verifyContext(), callerId, input);
   }
 
+  reviseFor(callerId: string, input: WorkerReviseInput) {
+    return reviseFor(this.dispatchContext(), callerId, input, {
+      busy: (id) => this.hasPendingWork(id) || this.verifying.has(callerId) || this.merging.has(callerId),
+      queue: (id, text, revisedDispatch) => continueContinuation(this.continuationContext(), id, { text, revisedDispatch }, true),
+    });
+  }
+
   /** `POST /runs/:id/worker-decision` (`onni task decide`): the root manager's accept / leave-out on one settled worker. */
   decideWorkerFor(callerId: string, input: WorkerDecisionInput): Promise<WorkerDecisionResult | { denied: string; status: 403 | 404 | 409 }> {
     return decideWorkerFor(this.verifyContext(), callerId, input);
@@ -2103,7 +2114,12 @@ export class RunManager {
   mergeFromAgent(runId: string, input: MergeInput): Promise<MergeOutcome | { denied: string }> {
     const refusal = pairRunMutationRefusal(this.store.getRun(runId));
     if (refusal) return Promise.resolve({ denied: refusal });
-    return mergeManagerFromAgent(this.managerStateContext(), runId, input);
+    this.merging.set(runId, (this.merging.get(runId) ?? 0) + 1);
+    return mergeManagerFromAgent(this.managerStateContext(), runId, input).finally(() => {
+      const left = (this.merging.get(runId) ?? 1) - 1;
+      if (left) this.merging.set(runId, left);
+      else this.merging.delete(runId);
+    });
   }
 
   checkManagerComplexity(runId: string, ctx: { state: ActiveRun; stepId: string; done: boolean }): Promise<boolean> {

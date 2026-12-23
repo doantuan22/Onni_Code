@@ -53,7 +53,11 @@ export async function decideWorkerFor(
         status: 409,
       };
     }
+    const revision = target.dispatch.revision?.count;
     const head = target.worktreePath ? await worktreeHeadShort(target.worktreePath) : undefined;
+    if (revision !== context.store.getRun(target.id)?.dispatch?.revision?.count) {
+      return { denied: 'the worker was revised during this decision; review its new report', status: 409 };
+    }
     const isReview = target.dispatch?.order?.kind === 'review';
     const basis = isReview ? { verified: 'manual' as const } : acceptBasis(target, head, input.manual === true);
     if ('refused' in basis) return { denied: basis.refused, status: 409 };

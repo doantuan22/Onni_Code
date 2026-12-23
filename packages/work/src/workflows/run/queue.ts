@@ -186,12 +186,19 @@ export async function reviveQueuedRun<Input, Workflow extends WorkflowDef>(
       stepId: queuedContinuation.id,
       sessionId: sessionBackend === backend && accountMatches ? sessionStep.sessionId : undefined,
       backend,
-      prompt: RESTART_CONTINUATION_PROMPT,
+      prompt: run.dispatch?.revision?.stepId === queuedContinuation.id ? run.dispatch.revision.prompt : RESTART_CONTINUATION_PROMPT,
       images: [],
     };
     context.pendingContinuations.set(run.id, continuation);
     context.queue.push(run.id);
     context.store.appendEvent(run.id, { type: 'lifecycle', message: `${reason} — interrupted continuation re-queued` });
+    return;
+  }
+  if (run.dispatch?.revision && run.steps.at(-1)?.id === run.dispatch.revision.stepId) {
+    context.store.updateRun(run.id, {
+      status: 'failed', error: 'cannot resume revision after restart: missing worker session', finishedAt: new Date().toISOString(),
+    });
+    await context.reportSettledChildToParent(run.id);
     return;
   }
   const workflow = await context.reviveWorkflow(run);

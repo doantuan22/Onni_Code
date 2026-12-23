@@ -329,6 +329,7 @@ export interface ManagerStateContext {
 
 /** Continue options retained on an active owner until its teardown releases the run. */
 export interface LifecycleContinueOptions {
+  revisedDispatch?: RevisedDispatch;
   text?: string;
   images?: PastedContent[];
   runner?: RunnerId;
@@ -425,6 +426,7 @@ export interface LifecycleContext {
 
 /** The live-run fields dispatch needs when it records a child or resolves a graph waiter. */
 export interface DispatchActiveRun {
+  cancelled?: boolean;
   currentStepId?: string;
   dispatchedThisTurn?: boolean;
   graphChildWaits?: ReadonlyMap<string, (child: { status: string; summary: string }) => void>;
@@ -697,8 +699,14 @@ export interface ExecuteContext {
   dropActive(runId: string, state: ExecuteActiveRun): void;
 }
 
+export type RevisedDispatch = Omit<RunDispatch, 'revision'> & {
+  revision: Pick<NonNullable<RunDispatch['revision']>, 'count' | 'previousReport'>;
+};
+
 /** Options accepted by the user-facing Continue operation. */
 export interface ContinuationOptions {
+  /** Internal only: publish the revised order atomically with the queued continuation. */
+  revisedDispatch?: RevisedDispatch;
   text?: string;
   images?: PastedContent[];
   runner?: RunnerId;

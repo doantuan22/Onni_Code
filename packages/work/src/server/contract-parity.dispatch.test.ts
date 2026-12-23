@@ -25,6 +25,8 @@ import {
   PEEK_TRANSCRIPT_PAGE_MAX_BYTES,
   dispatchSchema,
   dispatchVerifyInputSchema,
+  workerReviseInputSchema,
+  workerReviseResultSchema,
   dispatchVerifyResultSchema,
   managerAskInputSchema,
   managerAskResponseSchema,
@@ -72,6 +74,8 @@ describe('src/contract/dispatch.ts matches the dispatch routes exactly', () => {
   type Cancel200 = InferResponseType<Run['worker-cancel']['$post'], 200>;
   type CancelBody = InferRequestType<Run['worker-cancel']['$post']>['json'];
   type Decision200 = InferResponseType<Run['worker-decision']['$post'], 200>;
+  type Revise200 = InferResponseType<Run['worker-revise']['$post'], 200>;
+  type ReviseBody = InferRequestType<Run['worker-revise']['$post']>['json'];
   type DecisionBody = InferRequestType<Run['worker-decision']['$post']>['json'];
   type Redirect200 = InferResponseType<Run['worker-redirect']['$post'], 200>;
   type RedirectBody = InferRequestType<Run['worker-redirect']['$post']>['json'];
@@ -124,6 +128,8 @@ describe('src/contract/dispatch.ts matches the dispatch routes exactly', () => {
     Assert<Exact<z.infer<typeof dispatchManagerRedirectResultSchema>, Redirect200>>,
     Assert<Exact<z.input<typeof dispatchManagerRedirectInputSchema>, RedirectBody>>,
     Assert<Exact<z.input<typeof dispatchVerifyInputSchema>, VerifyBody>>,
+    Assert<Exact<z.input<typeof workerReviseInputSchema>, ReviseBody>>,
+    Assert<Exact<z.infer<typeof workerReviseResultSchema>, Revise200>>,
     Assert<Exact<z.infer<typeof managerMemoryReadSchema>, MemoryRead200>>,
     Assert<Exact<z.infer<typeof managerMemoryReadSchema>, MemoryPut200>>,
     Assert<Exact<z.input<typeof managerMemoryPutSchema>, MemoryPutBody>>,

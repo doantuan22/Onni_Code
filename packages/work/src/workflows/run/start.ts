@@ -160,7 +160,7 @@ export async function privateMcpForLaunch(ctx: StartContext,
   onEvent: (event: AgentEvent) => void,
 ): Promise<PrivateMcpServer[] | undefined> {
   const { servers: configured, problems } = await loadPrivateMcp(ctx.repoRoot);
-  const servers = !agentMcpEnabled(ctx.managerEnv()) ? configured : configured.filter(({ name }) => {
+  const servers = !agentMcpEnabled(ctx.managerEnv(), ctx.semaphore.agentMcp()) ? configured : configured.filter(({ name }) => {
     if (!isMcpServerName(name.toLowerCase())) return true;
     onEvent({ type: 'note', message: `private MCP: ${name} is reserved for Onni` });
     return false;

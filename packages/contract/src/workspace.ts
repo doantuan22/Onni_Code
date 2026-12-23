@@ -32,6 +32,7 @@ import { agentPermissionsPatchSchema, agentPermissionsSchema } from './agent-per
 import { managerPresetSchema, managerWorkerSettingsSchema, MANAGER_PRESETS_MAX } from './roster.ts';
 import { TASK_PRESETS_MAX, taskPresetSchema } from './task-presets.ts';
 export const workspaceConfigResponseSchema = z.object({
+  agentMcp: z.object({ enabled: z.boolean(), locked: z.boolean() }).optional(),
   /** Default cost / token / time / iteration ceilings for new runs. */
   limits: runLimitsSchema,
   /** Saved manager–worker presets and the composer's default. */
@@ -106,6 +107,7 @@ export type WorkspaceConfigResponse = z.infer<typeof workspaceConfigResponseSche
  * the next load's `.catch`.
  */
 export const setWorkspaceConfigInputSchema = z.object({
+  agentMcp: z.boolean().optional(),
   branding: z.object({
     name: z.string().trim().min(1).max(80).nullable().optional(),
   }).optional(),

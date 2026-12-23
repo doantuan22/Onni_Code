@@ -8,6 +8,7 @@ import {
 } from '../../mcp/index.ts';
 
 export interface McpRoutesDeps {
+  isAgentMcpEnabled: () => boolean;
   mcpRegistry: McpTokenRegistry;
   capabilities: () => Capabilities;
   dispatchOff: string;
@@ -50,6 +51,7 @@ export function createMcpRoutes(deps: McpRoutesDeps) {
   };
 
   return new Hono()
+    .use('/mcp/:server', async (c, next) => deps.isAgentMcpEnabled() ? next() : c.notFound())
     .post('/mcp/:server', async (c) => {
       const initial = gateRequest(c);
       if (initial instanceof Response) return initial;

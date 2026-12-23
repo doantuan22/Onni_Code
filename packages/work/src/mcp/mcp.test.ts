@@ -18,13 +18,20 @@ import {
 } from './index.ts';
 
 describe('agentMcpEnabled', () => {
-  it('defaults to OFF and activates only on exact "1"', () => {
+  it('defaults to OFF without a workspace setting', () => {
     expect(agentMcpEnabled({})).toBe(false);
     expect(agentMcpEnabled({ ONNI_AGENT_MCP: '' })).toBe(false);
     expect(agentMcpEnabled({ ONNI_AGENT_MCP: '0' })).toBe(false);
     expect(agentMcpEnabled({ ONNI_AGENT_MCP: 'true' })).toBe(false);
     expect(agentMcpEnabled({ ONNI_AGENT_MCP: 'yes' })).toBe(false);
     expect(agentMcpEnabled({ ONNI_AGENT_MCP: '1' })).toBe(true);
+  });
+
+  it('uses the workspace setting unless explicitly overridden', () => {
+    expect(agentMcpEnabled({}, true)).toBe(true);
+    expect(agentMcpEnabled({ ONNI_AGENT_MCP: 'false' }, true)).toBe(true);
+    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '0' }, true)).toBe(false);
+    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '1' }, false)).toBe(true);
   });
 });
 

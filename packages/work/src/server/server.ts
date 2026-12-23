@@ -827,7 +827,9 @@ async function probeWritableDir(dir: string, create: boolean): Promise<string | 
 export function createApp(deps: ServerDeps) {
   const { version, bindHost, bootProjectId } = deps;
   const env = deps.env ?? process.env;
-  const mountAgentMcp = agentMcpEnabled(env);
+  const semaphore = deps.semaphore ?? deps.manager.semaphore;
+  const mcpRegistry = deps.mcpRegistry ?? defaultMcpTokenRegistry;
+  const isAgentMcpEnabled = () => agentMcpEnabled(env, semaphore.agentMcp());
   // Boot singletons keep DELIBERATELY distinct names (`boot*`): every
   // project-scoped handler must resolve its `{store, manager, root, dataDir,
   // launchKey}` from `c.get('project')` — a bare `store`/`repoRoot` in a
@@ -1066,8 +1068,8 @@ export function createApp(deps: ServerDeps) {
         : selector;
       return listProjects(sel);
     },
-    semaphore: deps.semaphore,
-    mcpRegistry: deps.mcpRegistry,
+    semaphore,
+    mcpRegistry,
     ...(deps.env ? { env: () => deps.env! } : {}),
   });
   // Workspace-level SSE bus (step 2.8) — the registry mutators and the
@@ -1150,7 +1152,7 @@ export function createApp(deps: ServerDeps) {
     // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes and
     // `/api/v1/mcp/*` enforces its own per-run session token while keeping Host/Origin guards.
     const authToken = configuredAuthToken(env);
-    const isMcpEndpoint = mountAgentMcp && c.req.path.startsWith(`${V1_PREFIX}/mcp/`);
+    const isMcpEndpoint = c.req.path.startsWith(`${V1_PREFIX}/mcp/`) && isAgentMcpEnabled();
     if (authToken && c.req.path !== `${V1_PREFIX}/health` && !isMcpEndpoint && !bearerMatches(c.req.header('authorization'), authToken)) {
       return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
     }
@@ -1701,10 +1703,12 @@ export function createApp(deps: ServerDeps) {
   const previewRoutes = createPreviewRoutes({ capabilities, designProxies });
 
   const workspaceConfigRoutes = createWorkspaceConfigRoutes({
+    env,
+    mcpRegistry,
     manager: deps.manager,
     contexts,
     hostSampler,
-    semaphore: deps.semaphore,
+    semaphore,
     probeWritableDir,
     uiStateBodyLimit: UI_STATE_BODY_LIMIT,
     workspaceEvents,
@@ -2235,7 +2239,8 @@ export function createApp(deps: ServerDeps) {
   deps.onDispose?.(() => { offDashboardRegistry(); dashboard.dispose(); });
 
   const mcpRoutes = createMcpRoutes({
-    mcpRegistry: deps.mcpRegistry ?? defaultMcpTokenRegistry,
+    mcpRegistry,
+    isAgentMcpEnabled,
     capabilities,
     dispatchOff: DISPATCH_OFF,
     version: deps.version,
@@ -2261,7 +2266,7 @@ export function createApp(deps: ServerDeps) {
     .route('/', createMeetingsRoutes({ service: meetingService, topics: meetingTopics }))
     .route('/', dashboardRoutes(dashboard, () => ({ tokens: capabilities().tokenUsageMetrics, cost: capabilities().costMetrics }), () => capabilities().automations))
     .route('/', workspaceEventsRoutes)
-    .route('/', mountAgentMcp ? mcpRoutes : new Hono())
+    .route('/', mcpRoutes)
 
   // ---- mount ---------------------------------------------------------------
   // Scoped first, then the unscoped alias bound to the boot project. The paths are disjoint (no
@@ -2310,7 +2315,9 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
   const bootAutomationStore = automationCoordinator.store(bootProjectId, deps.repoRoot)!;
   const sharedContexts = deps.contexts ?? new ProjectContexts({
     listProjects,
-    semaphore: deps.semaphore,
+    semaphore: deps.semaphore ?? deps.manager.semaphore,
+    mcpRegistry: deps.mcpRegistry,
+    ...(deps.env ? { env: () => deps.env! } : {}),
     automationStore: (projectId, root) => automationCoordinator.store(projectId, root)!,
   });
   // #801: GitHub automations are opt-in. Off, the flag must remove the BEHAVIOR and not merely

@@ -13,6 +13,7 @@ export interface AgentMcpBuildOptions {
   backend?: RunnerId;
   apiUrl: string | undefined;
   env?: NodeJS.ProcessEnv;
+  agentMcp?: boolean;
   registry?: McpTokenRegistry;
   projectId?: string;
   repoRoot: string;
@@ -31,12 +32,12 @@ export function mcpRoleForRun(run: Pick<RunRecord, 'dispatch' | 'roster'>): McpR
 
 /**
  * Issue a session token for `options.run` and build Streamable HTTP `PrivateMcpServer[]`
- * entries when `ONNI_AGENT_MCP=1`, dispatch is enabled, `apiUrl` is present, and the
+ * entries when agent MCP and dispatch are enabled, `apiUrl` is present, and the
  * backend supports launch-time MCP injection. Returns `undefined` when disabled or empty.
  */
 export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpServer[] | undefined {
   const env = options.env ?? process.env;
-  if (!agentMcpEnabled(env)) return undefined;
+  if (!agentMcpEnabled(env, options.agentMcp)) return undefined;
   if (!resolveCapabilities(env).dispatch) return undefined;
 
   const baseUrl = options.apiUrl?.replace(/\/+$/, '');

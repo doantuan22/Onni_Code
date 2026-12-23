@@ -8,6 +8,7 @@ import { McpTokenRegistry } from '../mcp/index.ts';
 import { RunStore } from '../runs/store.ts';
 import { removeTempDir } from '../test-fixtures/remove-temp-dir.testkit.ts';
 import { RunManager } from '../workflows/run.ts';
+import { loadWorkspaceConfig } from '../workspace/config.ts';
 import { clearProjectProbeCache, listProjects, registerProject } from '../workspace/projects.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
 import { ProjectContexts } from './project-context.ts';
@@ -47,7 +48,7 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     };
     bootStore = RunStore.open(join(bootRoot, '.ai/onni'), { keepLive: true });
     bootManager = new RunManager(bootStore, bootRoot, { env: () => serverEnv, mcpRegistry });
-    contexts = new ProjectContexts({ listProjects, mcpRegistry, env: () => serverEnv });
+    contexts = new ProjectContexts({ listProjects, semaphore: bootManager.semaphore, mcpRegistry, env: () => serverEnv });
     await registerProject(bootRoot);
     app = createApp({
       repoRoot: bootRoot,
@@ -104,6 +105,45 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     });
     expect((await postMcp('onni-dispatch', {})).status).toBe(401);
     expect((await postMcp('onni-dispatch', {}, { authorization: 'Bearer cockpit-secret' })).status).toBe(404);
+  });
+
+  it('switches attachments, route and bearer exemption together without restarting', async () => {
+    delete serverEnv.ONNI_AGENT_MCP;
+    serverEnv.ONNI_AUTH_TOKEN = 'cockpit-secret';
+    const cockpit = { authorization: 'Bearer cockpit-secret' };
+    const setMcp = async (agentMcp: boolean) => {
+      const response = await apiRequest(app, '/api/v1/workspace/config', {
+        method: 'PUT', headers: { ...cockpit, 'content-type': 'application/json' },
+        body: JSON.stringify({ agentMcp }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ agentMcp: { enabled: agentMcp, locked: false } });
+      expect((await loadWorkspaceConfig()).agentMcp).toBe(agentMcp);
+    };
+    expect((await postMcp('onni-dispatch', {}, cockpit)).status).toBe(404);
+    await setMcp(true);
+    const { worker, token } = setupTree(bootStore, bootManager);
+    const headers = { authorization: `Bearer ${token}` };
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    expect((await postMcp('onni-dispatch', list, headers)).status).toBe(200);
+    await setMcp(false);
+    expect(bootManager.agentMcpServersFor(worker.id, 'codex')).toBeUndefined();
+    expect((await postMcp('onni-dispatch', list, headers)).status).toBe(401);
+    expect((await postMcp('onni-dispatch', list, cockpit)).status).toBe(404);
+    await setMcp(true);
+    expect((await postMcp('onni-dispatch', list, headers)).status).toBe(401);
+    expect(bootManager.agentMcpServersFor(worker.id, 'codex')).toHaveLength(2);
+  });
+
+  it.each(['0', '1'])('reports and enforces ONNI_AGENT_MCP=%s without overwriting the preference', async (value) => {
+    serverEnv.ONNI_AGENT_MCP = value;
+    const path = '/api/v1/workspace/config';
+    expect(await (await apiRequest(app, path)).json()).toMatchObject({ agentMcp: { enabled: value === '1', locked: true } });
+    const response = await apiRequest(app, path, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentMcp: true }),
+    });
+    expect(response.status).toBe(400);
+    expect((await loadWorkspaceConfig()).agentMcp).toBe(false);
   });
 
   it('rejects a report when a new launch replaces the token during body read', async () => {

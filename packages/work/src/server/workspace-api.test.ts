@@ -50,6 +50,7 @@ describe('the workspace settings API (step 2.7)', () => {
       store,
       manager: {} as RunManager,
       version: '0.0.0-test',
+      env: { ...process.env, ONNI_AGENT_MCP: undefined },
       semaphore,
     });
   });
@@ -103,6 +104,7 @@ describe('the workspace settings API (step 2.7)', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as WorkspaceConfigResponse & Record<string, unknown>;
     expect(body).toEqual({
+      agentMcp: { enabled: false, locked: false },
       branding: { name: 'OnniCode', logoUrl: null },
       browseRoot: '~/',
       projectsDir: '~/onni/projects',
@@ -305,6 +307,7 @@ describe('the workspace settings API (step 2.7)', () => {
     });
     expect(res.status).toBe(200);
     expect((await res.json()) as WorkspaceConfigResponse).toEqual({
+      agentMcp: { enabled: false, locked: false },
       branding: { name: 'OnniCode', logoUrl: null },
       browseRoot: '~/',
       projectsDir: '~/onni/projects',

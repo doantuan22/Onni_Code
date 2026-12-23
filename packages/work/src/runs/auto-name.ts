@@ -49,6 +49,14 @@ export function liveTitleUpdatesEnabled(
   return env.ONNI_TITLE_UPDATES !== '0';
 }
 
+/**
+ * A dispatched tree member's title comes from its manager's order (dispatch.ts), so the live
+ * namer has nothing to add — and one model call per worker turn end is pure overhead.
+ */
+export function orderTitledRun(run: { dispatch?: { parentRunId?: string } }): boolean {
+  return run.dispatch?.parentRunId !== undefined;
+}
+
 export const NAMER_SYSTEM_PROMPT =
   'You are a task-naming assistant for an AI coding agent cockpit. Respond with ONLY a JSON object: ' +
   '{"title": string, "pr"?: number, "issue"?: number}. Rules: "title" is a terse lowercase gerund phrase ' +

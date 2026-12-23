@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { rosterSchema } from '@onni/contract';
 import type { RunRecord } from '../runs/store.ts';
-import { requireRootManager, requireSameTree, treeRootOf } from './access.ts';
+import { REDACTION_UNAVAILABLE_DENIAL, requireRootManager, requireSameTree, resolveTreeTarget, treeRootOf } from './access.ts';
+import type { RunStore } from '../runs/store.ts';
 
 const roster = rosterSchema.parse({
   manager: { runner: 'claude' },
@@ -58,5 +59,33 @@ describe('treeRootOf', () => {
   it('is the run itself when it never joined a tree, and the stored root otherwise', () => {
     expect(treeRootOf(run({ id: 'solo-000' }))).toBe('solo-000');
     expect(treeRootOf(run({ id: 'kid-0000', dispatch: { rootRunId: 'root-0000' } }))).toBe('root-0000');
+  });
+});
+
+describe('resolveTreeTarget', () => {
+  const root = run({ id: 'root-0000', roster, dispatch: { rootRunId: 'root-0000' } });
+  const worker = run({ id: 'kid-00000', dispatch: { rootRunId: 'root-0000', parentRunId: 'root-0000' } });
+  const other = run({ id: 'other-000', dispatch: { rootRunId: 'other-000' } });
+
+  const makeStore = (redactable: boolean): Pick<RunStore, 'getRun' | 'listRuns' | 'canRedactRunHistory'> => ({
+    getRun: (id) => [root, worker, other].find((r) => r.id === id),
+    listRuns: () => [root, worker, other],
+    canRedactRunHistory: () => redactable,
+  });
+
+  it('enforces root manager, run ref resolution, same tree, and optional redaction coverage', () => {
+    expect(resolveTreeTarget(makeStore(true), worker.id, worker.id)).toMatchObject({ ok: false, status: 403 });
+    expect(resolveTreeTarget(makeStore(true), root.id, 'missing')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTreeTarget(makeStore(true), root.id, other.id)).toMatchObject({ ok: false, status: 409 });
+    expect(resolveTreeTarget(makeStore(false), root.id, worker.id, { requireRedactable: false })).toEqual({
+      ok: true,
+      caller: root,
+      target: worker,
+    });
+    expect(resolveTreeTarget(makeStore(false), root.id, worker.id, { requireRedactable: true })).toEqual({
+      ok: false,
+      denied: REDACTION_UNAVAILABLE_DENIAL,
+      status: 409,
+    });
   });
 });

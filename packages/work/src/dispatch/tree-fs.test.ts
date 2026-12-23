@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -12,6 +12,7 @@ import {
   patchPlanPart,
   planPath,
   readPlan,
+  readReportFullSlice,
   reportFullPath,
   treeEnvelopeLines,
   notesSuggestions,
@@ -129,6 +130,37 @@ describe('the tree directory', () => {
     archiveRevisionReport(dataDir, MISSION, CHILD, 1);
     expect(existsSync(path)).toBe(false);
     expect(existsSync(join(dataDir, 'dispatch', MISSION, 'units', shortId(CHILD), 'report-full-before-revision-1.md'))).toBe(true);
+  });
+
+  it('reads report-full.md in bounded UTF-8 chunks without splitting codepoints and refuses symlinks', () => {
+    expect(readReportFullSlice(dataDir, MISSION, CHILD)).toEqual({ kind: 'missing' });
+
+    // Place a 4-byte emoji right across a 10-byte chunk boundary.
+    writeReportFull(dataDir, MISSION, CHILD, `12345678😀rest`);
+    const first = readReportFullSlice(dataDir, MISSION, CHILD, 0, 10);
+    expect(first.kind).toBe('ok');
+    if (first.kind !== 'ok') return;
+    expect(first.text).toBe('12345678');
+    expect(first.bytes).toBe(8);
+    expect(first.nextOffset).toBe(8);
+
+    const second = readReportFullSlice(dataDir, MISSION, CHILD, first.nextOffset!, 10);
+    expect(second.kind).toBe('ok');
+    if (second.kind !== 'ok') return;
+    expect(second.text).toBe('😀rest\n');
+    expect(second.nextOffset).toBeNull();
+
+    // Symlinked unit directory must be refused.
+    const outside = mkdtempSync(join(tmpdir(), 'onni-outside-'));
+    try {
+      const linkChild = 'cccccccc-1111-2222-3333-444444444444';
+      writeFileSync(join(outside, 'report-full.md'), 'secret', 'utf8');
+      mkdirSync(join(dataDir, 'dispatch', MISSION, 'units'), { recursive: true });
+      symlinkSync(outside, join(dataDir, 'dispatch', MISSION, 'units', shortId(linkChild)), process.platform === 'win32' ? 'junction' : 'dir');
+      expect(readReportFullSlice(dataDir, MISSION, linkChild)).toMatchObject({ kind: 'error' });
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('keeps worker evidence additive for older dispatch lines and writes roster snapshots', () => {

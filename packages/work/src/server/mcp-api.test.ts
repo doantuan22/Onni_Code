@@ -315,4 +315,111 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     expect(existsSync(taskPaths(dataDir, root.id, worker.id).report)).toBe(true);
     expect(readFileSync(reportFullPath(dataDir, root.id, worker.id), 'utf8')).toContain('Full stack trace and benchmarks');
   });
+
+  it('routes manager dispatch_create, dispatch_inspect, and dispatch_decide end-to-end with server gates', async () => {
+    const root = bootStore.createRun({ title: 'manager', workflow: 'quick-task', task: 'manage', runner: 'claude', steps: [] });
+    bootStore.updateRun(root.id, {
+      status: 'running',
+      dispatch: { rootRunId: root.id },
+      roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex', role: 'worker', maxConcurrent: 1 }] },
+    });
+    const servers = bootManager.agentMcpServersFor(root.id, 'claude');
+    expect(servers?.map((s) => s.name)).toEqual(['onni-dispatch']);
+    const auth = { authorization: servers![0]!.headers.Authorization! };
+
+    // 1. tools/list returns manager tools within ~850 tokens.
+    const listRes = await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, auth);
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
+    expect(listBody.result.tools.map((t) => t.name)).toEqual(['dispatch_create', 'dispatch_inspect', 'dispatch_decide']);
+
+    // 2. dispatch_create creates a child through dispatchFromAgent (refuses missing implement criteria, admits investigate).
+    const badCreate = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'dispatch_create', arguments: { objective: 'Write code', backend: 'codex' } },
+    }, auth);
+    expect((await badCreate.json()) as unknown).toMatchObject({ result: { isError: true } });
+
+    const okCreate = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'dispatch_create',
+        arguments: {
+          objective: 'Implement feature',
+          kind: 'implement',
+          backend: 'codex',
+          scope: 'src/a.ts',
+          success_criteria: '1. unit tests pass',
+          required_evidence: 'vitest output',
+        },
+      },
+    }, auth);
+    expect(okCreate.status).toBe(200);
+    const okCreateJson = (await okCreate.json()) as { result: { content: Array<{ text: string }>; isError?: boolean } };
+    expect(okCreateJson.result.isError).toBeUndefined();
+    const created = JSON.parse(okCreateJson.result.content[0]!.text) as { id: string; branch?: string };
+    expect(created.id).toBeTruthy();
+
+    // 3. Cancel/settle child with a tool-error event and report, then inspect and decide via MCP.
+    bootManager.cancel(created.id);
+    await expect.poll(() => {
+      const r = bootStore.getRun(created.id);
+      const isActive = (bootManager as unknown as { active: Map<string, unknown> }).active.has(created.id);
+      return Boolean(r && ['done', 'review', 'failed', 'cancelled'].includes(r.status) && !isActive);
+    }).toBe(true);
+    bootStore.appendEvent(created.id, { type: 'tool-call', id: 'tc1', tool: 'Bash', input: 'npm test' });
+    bootStore.appendEvent(created.id, { type: 'tool-result', toolCallId: 'tc1', result: 'test failed once', isError: true });
+    bootStore.updateRun(created.id, {
+      status: 'done',
+      dispatch: {
+        ...bootStore.getRun(created.id)!.dispatch!,
+        report: { status: 'done', result: 'fixed', evidence: ['npm test'], checks: [], side_effects: [], errors: [], suggestions: [] },
+      },
+    });
+    const inspectSearch = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'dispatch_inspect', arguments: { target: created.id, mode: 'search_transcript', kinds: ['error'] } },
+    }, auth);
+    const searchPayload = JSON.parse(((await inspectSearch.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]!.text);
+    expect(searchPayload.matches).toHaveLength(1);
+    expect(searchPayload.matches[0].kind).toBe('error');
+
+    // 4. dispatch_decide enforces verify/manual and per-criterion gates.
+    const refusedDecide = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'dispatch_decide', arguments: { target: created.id, decision: 'accept', note: 'Checked manually without flags' } },
+    }, auth);
+    expect(await refusedDecide.json()).toMatchObject({ result: { isError: true } });
+
+    const okDecide = await postMcp('onni-dispatch', {
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: {
+        name: 'dispatch_decide',
+        arguments: {
+          target: created.id,
+          decision: 'accept',
+          note: 'Reviewed diff and tests carefully',
+          manual: true,
+          criteria: [{ n: 1, state: 'met', how: 'reviewed test output' }],
+        },
+      },
+    }, auth);
+    const decideBody = (await okDecide.json()) as { result: { content: Array<{ text: string }>; isError?: boolean } };
+    expect(decideBody.result.isError).toBeUndefined();
+    expect(JSON.parse(decideBody.result.content[0]!.text)).toMatchObject({
+      targetId: created.id,
+      decision: 'accept',
+      verified: 'manual',
+    });
+  });
 });

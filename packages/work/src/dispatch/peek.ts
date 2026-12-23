@@ -114,6 +114,31 @@ export interface PeekTranscriptResult {
   text: string;
 }
 
+export type TranscriptSearchKind = 'message' | 'tool' | 'error';
+
+export interface SearchTranscriptOptions {
+  targetId: string;
+  query?: string;
+  kinds?: readonly TranscriptSearchKind[];
+  cursor?: number;
+  maxBytes?: number;
+  maxEntryBytes?: number;
+  redact?: (text: string) => string;
+}
+
+export interface TranscriptSearchMatch {
+  seq: number;
+  kind: TranscriptSearchKind;
+  snippet: string;
+}
+
+export interface SearchTranscriptResult {
+  targetId: string;
+  matches: TranscriptSearchMatch[];
+  next_cursor: number | null;
+  total_events: number;
+}
+
 function stringField(obj: Record<string, unknown>, key: string): string | undefined {
   const value = obj[key];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
@@ -377,6 +402,121 @@ export function peekTranscript(
     maxBytes,
     text,
   };
+}
+
+function classifyTranscriptEntry(entry: string): TranscriptSearchKind {
+  if (entry.startsWith('[error]') || entry.startsWith('[tool-error]') || entry.startsWith('[tool-error ')) {
+    return 'error';
+  }
+  if (entry.startsWith('[tool ') || entry.startsWith('[tool-result]') || entry.startsWith('[tool-result ')) {
+    return 'tool';
+  }
+  return 'message';
+}
+
+function excerptAroundMatch(safe: string, matchPos: number, entryCap: number): string {
+  const suffix = '… (truncated)';
+  if (Buffer.byteLength(safe, 'utf8') <= entryCap) return safe;
+  // Keep the leading prefix when the match is already inside the head slice.
+  const head = truncateUtf8Bytes(safe, entryCap, suffix).text;
+  if (head.toLowerCase().includes(safe.slice(matchPos, matchPos + 1).toLowerCase()) && matchPos + 1 < head.length - suffix.length) {
+    return head;
+  }
+  const lead = Math.max(0, matchPos - Math.floor(entryCap / 4));
+  const window = lead > 0 ? `… ${safe.slice(lead)}` : safe;
+  return truncateUtf8Bytes(window, entryCap, suffix).text;
+}
+
+/**
+ * Search normalized transcript entries (from `extractTranscriptEntries`) with a literal
+ * case-insensitive substring and/or kind filter (`message` | `tool` | `error`). Redacts before
+ * matching or slicing, indexes by normalized entry index, and bounds serialized output to
+ * `maxBytes` (at most `PEEK_TRANSCRIPT_PAGE_MAX_BYTES`).
+ */
+export function searchTranscript(
+  events: readonly RunEvent[],
+  opts: SearchTranscriptOptions,
+): SearchTranscriptResult {
+  const entries = extractTranscriptEntries(events);
+  const totalEvents = entries.length;
+  const start = Math.max(0, Math.trunc(opts.cursor ?? 0));
+  const maxBytes = Math.min(PEEK_TRANSCRIPT_PAGE_MAX_BYTES, Math.max(1, Math.trunc(opts.maxBytes ?? PEEK_TRANSCRIPT_PAGE_MAX_BYTES)));
+  const entryCap = Math.min(maxBytes, Math.max(1, Math.trunc(opts.maxEntryBytes ?? PEEK_TRANSCRIPT_ENTRY_MAX_BYTES)));
+  const redact = opts.redact ?? ((text: string) => text);
+  const needle = opts.query !== undefined && opts.query.length > 0 ? opts.query.toLowerCase() : undefined;
+  const kindSet = opts.kinds?.length ? new Set<TranscriptSearchKind>(opts.kinds) : undefined;
+
+  const matches: TranscriptSearchMatch[] = [];
+  let nextCursor: number | null = null;
+
+  for (let index = start; index < entries.length; index += 1) {
+    const raw = entries[index]!;
+    const kind = classifyTranscriptEntry(raw);
+    if (kindSet && !kindSet.has(kind)) continue;
+
+    const safe = redact(raw).trim();
+    if (!safe) continue;
+
+    let snippet: string;
+    if (needle !== undefined) {
+      const matchPos = safe.toLowerCase().indexOf(needle);
+      if (matchPos < 0) continue;
+      snippet = excerptAroundMatch(safe, matchPos, entryCap);
+    } else {
+      snippet = truncateUtf8Bytes(safe, entryCap, '… (truncated)').text;
+    }
+    if (!snippet) continue;
+
+    const candidate: TranscriptSearchMatch = { seq: index, kind, snippet };
+    const projectedBytes = Buffer.byteLength(
+      JSON.stringify({
+        targetId: opts.targetId,
+        matches: [...matches, candidate],
+        next_cursor: index,
+        total_events: totalEvents,
+      }),
+      'utf8',
+    );
+    if (projectedBytes > maxBytes) {
+      if (matches.length > 0) {
+        nextCursor = index;
+        break;
+      }
+      const overhead = Buffer.byteLength(
+        JSON.stringify({
+          targetId: opts.targetId,
+          matches: [{ seq: index, kind, snippet: '' }],
+          next_cursor: index,
+          total_events: totalEvents,
+        }),
+        'utf8',
+      );
+      const budget = Math.max(32, maxBytes - overhead);
+      candidate.snippet = truncateUtf8Bytes(snippet, budget, '… (truncated)').text;
+    }
+    matches.push(candidate);
+  }
+
+  return {
+    targetId: opts.targetId,
+    matches,
+    next_cursor: nextCursor,
+    total_events: totalEvents,
+  };
+}
+
+/** Last redacted assistant message from normalized transcript entries (covers v1 and v2). */
+export function lastAssistantTranscriptMessage(events: readonly RunEvent[]): string | undefined {
+  const entries = extractTranscriptEntries(events);
+  const prefix = '[assistant] ';
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    if (entry.startsWith(prefix)) {
+      const text = entry.slice(prefix.length).trim();
+      if (text) return text;
+    }
+  }
+  return undefined;
 }
 
 /** The human-readable answer `onni task peek` prints. Compact entries stay within ten lines. */

@@ -1,4 +1,5 @@
 import {
+  isOneAndOneRoster,
   CONFLICTS_FILES_MAX,
   CONFLICTS_MAX_PAIRS,
   CONFLICTS_TRIAL_MAX,
@@ -53,7 +54,7 @@ import { formatBudgetLine, toDispatchBudget } from '../../dispatch/budget-format
 import { orderPeekCandidates, peekTail, peekTranscript, quietMinutesOf } from '../../dispatch/peek.ts';
 import { capOverlaps, findOverlaps, outsideScope, parseScope, scopeOf } from '../../dispatch/conflicts.ts';
 import { readManagerMemory, clampMemoryToTail } from '../../dispatch/memory.ts';
-import { requireRootManager, requireSameTree, resolveRunRef } from '../../dispatch/access.ts';
+import { REDACTION_UNAVAILABLE_DENIAL, requireRootManager, requireSameTree, resolveRunRef, resolveTreeTarget } from '../../dispatch/access.ts';
 import { buildWorkerScorecard, formatWorkerScorecard } from '../../dispatch/scorecard.ts';
 import { appendLedger, readPlan } from '../../dispatch/tree-fs.ts';
 import { isTerminalStatus } from '../../dispatch/engine.ts';
@@ -78,7 +79,7 @@ import {
   type ManagerSessionContext,
   type RemainingBudget,
 } from '../manager-worker.ts';
-import { renderManagerBrief, renderWorkerBrief } from '../../orchestration/render.ts';
+import { renderManagerBrief, renderWorkerBrief, type ManagerSeat } from '../../orchestration/render.ts';
 import type {
   ManagerControlContext,
   ManagerControlSessionState,
@@ -351,7 +352,7 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
           const scores = scorecard.byWorker.get(rosterWorkerKey(worker));
           return scores !== undefined && Object.values(scores).some((score) => score !== undefined && score.settledRuns >= 3);
         });
-        state.dispatchPrompt = renderManagerBrief({
+        const managerSeat: ManagerSeat = {
           roster,
           left: remainingForManager(ctx, runs, dispatch.rootRunId),
           complexityPolicy: ctx.semaphore.safety().managerComplexityPolicy !== false,
@@ -359,7 +360,11 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
           context,
           scorecard: hasHistory ? formatWorkerScorecard(roster.workers, scorecard) : '',
           intensity: runs.find((r) => r.id === dispatch.rootRunId)?.intensity,
-        });
+        };
+        state.dispatchPrompt = renderManagerBrief(managerSeat);
+        if (!isOneAndOneRoster(roster)) {
+          state.mcpManagerPrompt = () => renderManagerBrief({ ...managerSeat, mcp: true });
+        }
       }
       return;
     }
@@ -458,14 +463,12 @@ export async function peekFor(ctx: ManagerControlContext,
 
     const runs = ctx.store.listRuns();
     if (query.target !== undefined) {
-      const target = resolveRunRef(runs, query.target);
-      if (target === 'none') return { denied: `no such run: ${query.target}`, status: 404 };
-      if (target === 'ambiguous') return { denied: `ambiguous id "${query.target}" — give more characters`, status: 409 };
-      const sameTree = requireSameTree(caller, target);
-      if (!sameTree.ok) return { denied: sameTree.denied, status: sameTree.status };
-
-      const unavailable = { denied: 'cannot safely redact worker history after secret teardown or reload', status: 409 } as const;
-      if ((query.transcript || query.diff) && !ctx.store.canRedactRunHistory(target)) return unavailable;
+      const gate = resolveTreeTarget(ctx.store, callerId, query.target, {
+        action: 'peek at this task tree',
+        requireRedactable: Boolean(query.transcript || query.diff),
+      });
+      if (!gate.ok) return { denied: gate.denied, status: gate.status };
+      const { target } = gate;
 
       if (query.transcript) {
         const transcript = peekTranscript(ctx.store.readEvents(target.id), {
@@ -490,7 +493,7 @@ export async function peekFor(ctx: ManagerControlContext,
             })
           : { diff: '', truncated: false, state: 'unavailable' as const, reason: 'worker has no worktree' };
         // Teardown may race the git read, invalidating both the patch and its diagnostic.
-        if (!ctx.store.canRedactRunHistory(target)) return unavailable;
+        if (!ctx.store.canRedactRunHistory(target)) return { denied: REDACTION_UNAVAILABLE_DENIAL, status: 409 };
         return {
           workers: [],
           workersOmitted: 0,

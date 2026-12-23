@@ -44,6 +44,7 @@ export interface WorkerSeat {
 }
 
 export interface ManagerSeat {
+  mcp?: boolean;
   roster: Roster;
   left: RemainingBudget;
   complexityPolicy: boolean;
@@ -106,7 +107,9 @@ function compactManagerBrief(seat: ManagerSeat): string {
     ? '\nMatch a part to tier (heavy = hard or multi-file, light = mechanical) and to what the worker suits.'
     : '';
   const workers = `## Your workers\n${rosterLines(roster, context.antigravityLevel)}${traits}\nThe live roster is authoritative. Do not give test, build, or lint verification work to a worker without verification command grants.`;
-  const commands = `## Commands\nRun as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess })}`;
+  const commands = seat.mcp
+    ? `## Commands\nUse MCP tools dispatch_create, dispatch_inspect (search_transcript/read_full_report), and dispatch_decide; if missing, run node "$ONNI_BIN" task create|decide (--help lists flags).\nOther commands run as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess, mcp: true })}`
+    : `## Commands\nRun as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess })}`;
   const working = `## Orders and waiting
 - A worker sees its order and the tree directory, nothing else you know: give the goal, the context and what finished means. An implement order needs --scope, --success and --evidence.
 - Concurrent edits need separate scopes; a part that needs an earlier result gets --after.

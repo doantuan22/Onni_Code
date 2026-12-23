@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DispatchPeek, DispatchPeekEntry } from '@onni/contract';
 import { dispatchPeekDiffSchema, dispatchPeekTranscriptSchema, PEEK_DIFF_MAX_BYTES, PEEK_TRANSCRIPT_PAGE_MAX_BYTES } from '@onni/contract';
 import type { RunEvent } from '../runs/store.ts';
-import { formatPeek, orderPeekCandidates, peekTail, peekTranscript, quietMinutesOf } from './peek.ts';
+import { formatPeek, lastAssistantTranscriptMessage, orderPeekCandidates, peekTail, peekTranscript, quietMinutesOf, searchTranscript } from './peek.ts';
 
 const event = (seq: number, patch: Record<string, unknown>, ts = '2026-11-03T10:00:00.000Z'): RunEvent =>
   ({ seq, ts, type: 'note', ...patch }) as RunEvent;
@@ -261,5 +261,62 @@ describe('peekTranscript', () => {
     expect(past.bytes).toBe(0);
 
     expect(peekTranscript([])).toMatchObject({ page: 1, totalPages: 0, hasMore: false, bytes: 0, text: '' });
+  });
+});
+
+describe('searchTranscript', () => {
+  it('performs literal case-insensitive substring matching, maps tool-error to error, and paginates by cursor within byte budget', () => {
+    const secret = 'sk-secret-value-999';
+    const events: RunEvent[] = [
+      event(1, { type: 'user-message', text: 'check regex [a-z]+.* literal' }),
+      event(2, { type: 'tool-call', id: 't1', tool: 'Bash', input: 'npm test' }),
+      event(3, { type: 'tool-result', toolCallId: 't1', result: `BOOM ${secret}`, isError: true }),
+      event(4, { type: 'error', message: 'process exited with [a-z]+.*' }),
+      event(5, { type: 'item.completed', item: { id: 'm1', kind: 'message', role: 'assistant', text: `Fixed ${'z'.repeat(200)} tail-marker` } }),
+    ];
+    const redact = (text: string) => text.replace(secret, '[REDACTED]');
+
+    // Literal regex metacharacters match case-insensitively without regex interpretation.
+    const literal = searchTranscript(events, { targetId: 'w-1', query: '[A-Z]+.*', redact });
+    expect(literal.total_events).toBe(5);
+    expect(literal.matches.map((m) => [m.seq, m.kind])).toEqual([
+      [0, 'message'],
+      [3, 'error'],
+    ]);
+    expect(literal.next_cursor).toBeNull();
+
+    // Kind filter treats tool-error as error and never exposes secrets.
+    const errors = searchTranscript(events, { targetId: 'w-1', kinds: ['error'], redact });
+    expect(errors.matches.map((m) => [m.seq, m.kind])).toEqual([
+      [2, 'error'],
+      [3, 'error'],
+    ]);
+    expect(errors.matches[0]!.snippet).toContain('[REDACTED]');
+    expect(errors.matches[0]!.snippet).not.toContain(secret);
+    expect(searchTranscript(events, { targetId: 'w-1', query: 'secret-value', redact }).matches).toEqual([]);
+
+    // Cursor pagination obeys maxBytes <= 8192 without dropping or duplicating entries.
+    const page1 = searchTranscript(events, { targetId: 'w-1', kinds: ['error'], maxBytes: 150, redact });
+    expect(page1.matches).toHaveLength(1);
+    expect(page1.matches[0]!.seq).toBe(2);
+    expect(page1.next_cursor).toBe(3);
+
+    const page2 = searchTranscript(events, { targetId: 'w-1', kinds: ['error'], cursor: page1.next_cursor!, maxBytes: 150, redact });
+    expect(page2.matches).toHaveLength(1);
+    expect(page2.matches[0]!.seq).toBe(3);
+    expect(page2.next_cursor).toBeNull();
+
+    // Match near the end of a long entry remains visible inside the bounded snippet.
+    const tailMatch = searchTranscript(events, { targetId: 'w-1', query: 'tail-marker', maxEntryBytes: 80, redact });
+    expect(tailMatch.matches).toHaveLength(1);
+    expect(tailMatch.matches[0]!.snippet).toContain('tail-marker');
+  });
+
+  it('extracts the last assistant message across v1 and v2 events', () => {
+    expect(lastAssistantTranscriptMessage([
+      event(1, { type: 'text', text: 'first v1' }),
+      event(2, { type: 'item.completed', item: { id: 'm1', kind: 'message', role: 'assistant', text: 'final v2' } }),
+    ])).toBe('final v2');
+    expect(lastAssistantTranscriptMessage([event(1, { type: 'user-message', text: 'hi' })])).toBeUndefined();
   });
 });

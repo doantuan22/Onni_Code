@@ -161,6 +161,82 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     expect(notes(record.id)).toContain('Onni MCP unavailable; using task CLI.');
   });
 
+  it('attaches onni-dispatch and trims compact manager prompt for roster managers, and leaves flag OFF / non-roster / One&One unchanged', async () => {
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    vi.stubEnv('ONNI_BIN', 'onni.js');
+    const roster = {
+      manager: { runner: 'claude' as const },
+      workers: [{ runner: 'codex' as const, role: 'worker', maxConcurrent: 1 }],
+    };
+
+    // Flag OFF: no onni-dispatch server and full compact CLI block.
+    vi.stubEnv('ONNI_AGENT_MCP', '0');
+    const offRun = manager!.startRun(TASK, { task: 'manage', worktree: false, runner: 'claude', roster });
+    const offSpec = await specAt(0);
+    await settled(offRun.id);
+    expect(offSpec.mcpServers).toBeUndefined();
+    expect(offSpec.systemPrompt).toContain('  create "<objective>" --backend');
+    expect(offSpec.systemPrompt).toContain('  decide <worker> accept|leave-out');
+    expect(offSpec.systemPrompt).not.toContain('dispatch_create');
+
+    // Flag ON for roster manager: attaches onni-dispatch on both open and Continue, trims create/decide flags.
+    vi.stubEnv('ONNI_AGENT_MCP', '1');
+    const onRun = manager!.startRun(TASK, { task: 'manage', worktree: false, runner: 'claude', roster });
+    const onOpen = await specAt(1);
+    await settled(onRun.id);
+    expect(manager!.continueRun(onRun.id, { text: 'next', runner: 'claude' })).toEqual({ ok: true });
+    const onResume = await specAt(2);
+    await settled(onRun.id);
+    for (const spec of [onOpen, onResume]) {
+      expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch']);
+      expect(spec.systemPrompt).toContain('dispatch_create');
+      expect(spec.systemPrompt).toContain('dispatch_inspect');
+      expect(spec.systemPrompt).toContain('dispatch_decide');
+      expect(spec.systemPrompt).toContain('if missing, run node "$ONNI_BIN" task create|decide');
+      expect(spec.systemPrompt).not.toContain('  create "<objective>" --backend');
+      expect(spec.systemPrompt).not.toContain('  decide <worker> accept|leave-out');
+      expect(spec.systemPrompt).toContain('ONNI:MONITORING');
+    }
+
+    // Non-roster dispatch root keeps the CLI and gets no MCP server.
+    const nonRoster = manager!.startRun(TASK, { task: 'split', worktree: false, runner: 'claude', dispatchIntent: {} });
+    const nonRosterSpec = await specAt(3);
+    await settled(nonRoster.id);
+    expect(nonRosterSpec.mcpServers).toBeUndefined();
+    expect(nonRosterSpec.systemPrompt).toContain('onni task create');
+    expect(nonRosterSpec.systemPrompt).not.toContain('dispatch_create');
+
+    // One&One pair manager keeps the CLI and gets no MCP server (parks at waiting after a turn).
+    const pairRun = manager!.startRun(TASK, {
+      task: 'pair',
+      worktree: false,
+      runner: 'claude',
+      roster: { ...roster, mode: 'one-and-one' },
+    });
+    const pairSpec = await specAt(4);
+    await expect.poll(() => store.getRun(pairRun.id)?.status, { timeout: 15_000 }).toBe('waiting');
+    expect(pairSpec.mcpServers).toBeUndefined();
+    expect(pairSpec.systemPrompt).toContain('onni task create');
+    expect(pairSpec.systemPrompt).not.toContain('dispatch_create');
+  });
+
+  it('keeps the CLI manager brief when Onni MCP setup fails for a roster manager', async () => {
+    vi.stubEnv('ONNI_AGENT_MCP', '1');
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    vi.spyOn(manager!, 'agentMcpServersFor').mockImplementation(() => { throw Error('unavailable'); });
+    const record = manager!.startRun(TASK, {
+      task: 'manage',
+      worktree: false,
+      runner: 'claude',
+      roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex', role: 'worker', maxConcurrent: 1 }] },
+    });
+    const spec = await specAt(0);
+    await settled(record.id);
+    expect(spec.systemPrompt).toContain('  create "<objective>" --backend');
+    expect(spec.systemPrompt).not.toContain('dispatch_create');
+    expect(notes(record.id)).toContain('Onni MCP unavailable; using task CLI.');
+  });
+
   it('no file → no servers and no note', async () => {
     const record = manager!.startRun(TASK, { task: 'do it', worktree: false, runner: 'claude' });
     expect((await specAt(0)).mcpServers).toBeUndefined();

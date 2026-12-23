@@ -271,9 +271,14 @@ export function clampLines(text: string, maxChars: number): string {
 }
 
 /** Syntax lines for the compact manager brief; `merge` is listed only when the user granted it. */
-export function compactManagerCommands(options: { fullAccess: boolean }, commands: readonly TaskCommand[] = TASK_COMMANDS): string {
+export function compactManagerCommands(options: { fullAccess: boolean; mcp?: boolean }, commands: readonly TaskCommand[] = TASK_COMMANDS): string {
   return commands
-    .filter((command) => command.role !== 'worker' && command.compact && briefed(command) && (command.name !== 'merge' || options.fullAccess))
+    .filter((command) =>
+      command.role !== 'worker'
+      && command.compact
+      && briefed(command)
+      && (command.name !== 'merge' || options.fullAccess)
+      && !(options.mcp && (command.name === 'create' || command.name === 'decide')))
     .map((command) => `  ${command.compact}`)
     .join('\n');
 }

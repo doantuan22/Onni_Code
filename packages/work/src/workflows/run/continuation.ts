@@ -837,7 +837,8 @@ export async function runContinuation(ctx: ContinuationContext,
     const runner = createRunner(continueBackend);
     const continueMcp = await ctx.privateMcpForLaunch(runId, continueBackend, onEvent);
     const dispatchPrompt = continueMcp?.some(s => s.name === 'onni-dispatch')
-      ? state.mcpWorkerPrompt?.(continueBackend) ?? state.dispatchPrompt : state.dispatchPrompt;
+      ? (state.mcpWorkerPrompt?.(continueBackend) ?? state.mcpManagerPrompt?.(continueBackend) ?? state.dispatchPrompt)
+      : state.dispatchPrompt;
     if (state.cancelled) return;
     state.currentStepId = stepId;
     ctx.beginUsageInvocation(runId, state, stepId);

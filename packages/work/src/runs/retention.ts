@@ -218,13 +218,18 @@ export async function reclaimWorktrees(
   // A reclaimed pull-request head run no longer needs its `refs/onni/pr/<n>` (spec
   // 2026-10-06-agentic-e2e-checks Phase 3). Swept here because this runs at startup (after the
   // orphan prune) and after every terminal transition — the paths a worktree disappears by.
-  // Unconditional (one `for-each-ref`): a ref whose every run was deleted is found here too.
+  // Gated on a run still carrying a PR head: a workspace that has none skips the `for-each-ref`
+  // git spawn on every settle. Deleting the last such run sweeps through `sweepPrHeadRefs`.
+  const current = store.listRuns();
+  let hasPrHead = false;
   const needed = new Set<number>();
-  for (const run of store.listRuns()) {
-    if (run.prHead && run.worktreePath && !run.worktreeReclaimedAt && existsSync(run.worktreePath)) {
+  for (const run of current) {
+    if (!run.prHead) continue;
+    hasPrHead = true;
+    if (run.worktreePath && !run.worktreeReclaimedAt && existsSync(run.worktreePath)) {
       needed.add(run.prHead.number);
     }
   }
-  await prunePrHeadRefs(repoRoot, needed).catch(() => undefined);
+  if (hasPrHead) await prunePrHeadRefs(repoRoot, needed).catch(() => undefined);
   return reclaimed;
 }

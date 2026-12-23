@@ -65,10 +65,14 @@ export async function pump<Input, Workflow extends WorkflowDef>(context: QueueCo
     context.pumpAgain = true;
     return;
   }
+  // An empty queue has nothing to start and its git probe is pure overhead: this manager is
+  // pumped on every workspace slot release, including ones that freed nothing for it.
+  if (context.queue.length === 0) return;
   context.pumping = true;
   try {
     do {
       context.pumpAgain = false;
+      if (context.queue.length === 0) break;
       const repo = await getRepoInfo(context.repoRoot, { skipRemote: true });
       const maxParallel = context.semaphore.maxParallel();
       const projectMax = context.semaphore.projectMaxParallel(context.repoRoot);

@@ -174,6 +174,8 @@ export class WorkspaceSemaphore {
   /** A slot freed DURING a sweep. The in-flight sweep may already have pumped
    *  the manager that should get it, so re-run rather than drop the wakeup. */
   private pendingRelease = false;
+  /** A refresh() landed mid-sweep: the replay must include idle-queue managers. */
+  private pendingIncludeEmptyQueues = false;
 
   constructor(options: WorkspaceSemaphoreOptions = {}) {
     this.load = options.load ?? loadResourceLimits;
@@ -295,15 +297,26 @@ export class WorkspaceSemaphore {
    * spec 006 degradation) must never block the rest of the workspace.
    */
   async release(): Promise<void> {
+    // Only managers with queued work can claim a freed slot; an idle queue's pump is a
+    // reconcile with nothing to start (and, before its own empty-queue guard, a git spawn).
+    await this.broadcast(false);
+  }
+
+  private async broadcast(includeEmptyQueues: boolean): Promise<void> {
     if (this.broadcasting) {
       this.pendingRelease = true;
+      this.pendingIncludeEmptyQueues = this.pendingIncludeEmptyQueues || includeEmptyQueues;
       return;
     }
     this.broadcasting = true;
+    let sweepIncludeEmpty = includeEmptyQueues;
     try {
       do {
         this.pendingRelease = false;
+        if (this.pendingIncludeEmptyQueues) sweepIncludeEmpty = true;
+        this.pendingIncludeEmptyQueues = false;
         const ordered = [...this.participants]
+          .filter((participant) => sweepIncludeEmpty || participant.oldestQueuedAt() !== null)
           .map((participant) => ({
             participant,
             // Empty queues sort last — they have nothing to claim the slot with.
@@ -311,9 +324,11 @@ export class WorkspaceSemaphore {
           }))
           .sort((a, b) => a.since - b.since);
         for (const { participant } of ordered) await participant.pump();
+        sweepIncludeEmpty = false;
       } while (this.pendingRelease);
     } finally {
       this.broadcasting = false;
+      this.pendingIncludeEmptyQueues = false;
     }
   }
 
@@ -346,7 +361,8 @@ export class WorkspaceSemaphore {
       // keep the last good snapshot
     }
     this.notifyAccountHoldsChanged();
-    // A raised cap is capacity appearing everywhere at once — same sweep.
-    await this.release();
+    // A raised cap is capacity appearing everywhere at once — same sweep, but every manager
+    // is pumped so config-driven reconciliation (monitoring wake, auto-resume) also applies.
+    await this.broadcast(true);
   }
 }

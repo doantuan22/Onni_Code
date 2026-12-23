@@ -739,6 +739,78 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       // Compact mode: state, files — never a tail.
       expect(outcome.workers.every((worker) => worker.tail.length === 0)).toBe(true);
     }, 60_000);
+
+    it('returns redacted paginated transcript and read-only fork-point diff, and refuses ambiguous worker ids', async () => {
+      const parent = await managerRoot();
+      const worker = store.createRun({
+        id: 'deadbeef0001-0000',
+        title: 'worker one',
+        workflow: 'quick-task',
+        task: 't',
+        steps: [],
+      });
+      const twin = store.createRun({
+        id: 'deadbeef0002-0000',
+        title: 'worker two',
+        workflow: 'quick-task',
+        task: 't',
+        steps: [],
+      });
+      store.updateRun(worker.id, { status: 'running', dispatch: childOf(parent.id) });
+      store.updateRun(twin.id, { status: 'done', dispatch: childOf(parent.id) });
+
+      // Ambiguous prefix refused for summary, transcript and diff alike.
+      expect(await manager.peekFor(parent.id, { target: 'deadbeef' })).toMatchObject({ status: 409 });
+      expect(await manager.peekFor(parent.id, { target: 'deadbeef', transcript: true })).toMatchObject({ status: 409 });
+      expect(await manager.peekFor(parent.id, { target: 'deadbeef', diff: true })).toMatchObject({ status: 409 });
+      expect(await manager.peekFor(worker.id, { target: twin.id, transcript: true })).toMatchObject({ status: 403 });
+      const other = await parkedRoot();
+      expect(await manager.peekFor(parent.id, { target: other.id, diff: true })).toMatchObject({ status: 409 });
+      expect(await manager.peekFor(parent.id, { target: worker.id, diff: true, path: '../secret' })).toMatchObject({ status: 400 });
+
+      const secret = 'ghp_1234567890abcdefWORKERSECRET';
+      store.registerRunSecrets(worker.id, [secret]);
+      store.appendEvent(worker.id, { type: 'user-message', text: `inspect ${secret}` });
+      store.appendEvent(worker.id, {
+        type: 'item.completed',
+        item: { id: 't1', kind: 'tool', name: 'Bash', status: 'completed', input: { command: 'echo ok' }, output: `out ${secret}`, exitCode: 0 },
+      });
+
+      const transcript = await manager.peekFor(parent.id, { target: worker.id, transcript: true, page: 1 });
+      if ('denied' in transcript) throw new Error(transcript.denied);
+      expect(transcript.transcript).toMatchObject({ targetId: worker.id, page: 1, totalPages: 1, hasMore: false });
+      expect(transcript.transcript?.text).toContain('[user] inspect');
+      expect(transcript.transcript?.text).toContain('[tool Bash (completed)]');
+      expect(transcript.transcript?.text).toContain('[tool-result Bash exit=0]');
+      expect(transcript.transcript?.text).not.toContain(secret);
+
+      const live = start('mock:monitoring work', childOf(parent.id), { autonomous: true });
+      await waitFor(live.id, (r) => r?.status === 'running' && r.worktreePath !== undefined);
+      const worktree = store.getRun(live.id)!.worktreePath!;
+      store.registerRunSecrets(live.id, [secret]);
+      writeFileSync(join(worktree, 'committed.txt'), 'committed change\n');
+      await run('git', ['add', 'committed.txt'], { cwd: worktree });
+      await run('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'worker commit'], { cwd: worktree });
+      writeFileSync(join(worktree, 'staged.txt'), `staged ${secret}\n`);
+      await run('git', ['add', 'staged.txt'], { cwd: worktree });
+      writeFileSync(join(worktree, 'untracked.txt'), 'should stay untracked\n');
+      const gitDir = (await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: worktree })).stdout.trim();
+      const indexBefore = readFileSync(join(gitDir, 'index'));
+
+      const diffOutcome = await manager.peekFor(parent.id, { target: live.id, diff: true });
+      if ('denied' in diffOutcome) throw new Error(diffOutcome.denied);
+      expect(diffOutcome.diff?.state).toBe('ok');
+      expect(diffOutcome.diff?.diff).toContain('committed.txt');
+      expect(diffOutcome.diff?.diff).toContain('staged.txt');
+      expect(diffOutcome.diff?.diff).not.toContain(secret);
+      expect(diffOutcome.diff?.diff).not.toContain('untracked.txt');
+      expect(readFileSync(join(gitDir, 'index')).equals(indexBefore)).toBe(true);
+
+      const scopedDiff = await manager.peekFor(parent.id, { target: live.id, diff: true, path: 'committed.txt' });
+      if ('denied' in scopedDiff) throw new Error(scopedDiff.denied);
+      expect(scopedDiff.diff?.diff).toContain('committed.txt');
+      expect(scopedDiff.diff?.diff).not.toContain('staged.txt');
+    }, 60_000);
   });
 
   // ---- onni task verify (wave A1) ------------------------------------------------------------

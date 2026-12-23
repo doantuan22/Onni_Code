@@ -7,9 +7,12 @@ import {
   PEEK_TAIL_MAX_CHARS_PER_ENTRY,
   PEEK_TAIL_MAX_CHARS_PER_LINE,
   PEEK_TAIL_MAX_LINES,
+  PEEK_TRANSCRIPT_ENTRY_MAX_BYTES,
+  PEEK_TRANSCRIPT_PAGE_MAX_BYTES,
   type DispatchPeek,
   type DispatchPeekEntry,
 } from '@onni/contract';
+import { truncateUtf8Bytes } from '../core/utf8-chunks.ts';
 import type { RunEvent } from '../runs/store.ts';
 
 /** The only event fields a tail may show: free text a model or the engine wrote for a human. */
@@ -95,8 +98,279 @@ export function orderPeekCandidates<T extends { status: string; createdAt: strin
   return { chosen: ordered.slice(0, max), omitted: Math.max(0, ordered.length - max) };
 }
 
+export interface PeekTranscriptOptions {
+  page?: number;
+  maxBytes?: number;
+  maxEntryBytes?: number;
+  redact?: (text: string) => string;
+}
+
+export interface PeekTranscriptResult {
+  page: number;
+  totalPages: number;
+  hasMore: boolean;
+  bytes: number;
+  maxBytes: number;
+  text: string;
+}
+
+function stringField(obj: Record<string, unknown>, key: string): string | undefined {
+  const value = obj[key];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function formatToolInput(input: unknown): string {
+  if (input === undefined || input === null) return '';
+  if (typeof input === 'string') return input.replace(/\s+/g, ' ').trim();
+  try {
+    const serialized = JSON.stringify(input);
+    return serialized && serialized !== '{}' ? serialized : '';
+  } catch {
+    return '';
+  }
+}
+
+function normalizeTextForDedup(text: string): string {
+  return text.replace(/\s+/g, '');
+}
+
+function pushV2ItemEntries(item: Record<string, unknown>, out: string[]): void {
+  const kind = stringField(item, 'kind');
+  if (kind === 'message') {
+    const role = item.role === 'user' ? 'user' : 'assistant';
+    const text = stringField(item, 'text')?.trim();
+    if (text) out.push(`[${role}] ${text}`);
+    return;
+  }
+  if (kind !== 'tool') return;
+  const name = stringField(item, 'name')?.trim() || 'tool';
+  const status = stringField(item, 'status')?.trim();
+  const title = stringField(item, 'title')?.replace(/\s+/g, ' ').trim();
+  const inputSummary = formatToolInput(item.input);
+  const detail = title && inputSummary && !title.includes(inputSummary)
+    ? `${title} — ${inputSummary}`
+    : title || inputSummary || '(no input)';
+  out.push(`[tool ${name}${status ? ` (${status})` : ''}] ${detail}`);
+  const err = stringField(item, 'error')?.trim();
+  if (err) out.push(`[tool-error ${name}] ${err}`);
+  const output = stringField(item, 'output')?.trim();
+  const exit = typeof item.exitCode === 'number' ? ` exit=${item.exitCode}` : '';
+  if (output) out.push(`[tool-result ${name}${exit}] ${output}`);
+  else if (exit && !err) out.push(`[tool-result ${name}${exit}]`);
+}
+
+type V1TurnEntry =
+  | { kind: 'text'; text: string; continuation: boolean }
+  | { kind: 'tool-call'; id?: string; tool: string; input: unknown }
+  | { kind: 'tool-result'; toolCallId?: string; result: string; isError: boolean };
+
+/**
+ * Turn persisted run events (v1 and/or v2) into chronological transcript entries covering messages,
+ * tool calls/results and errors, suppressing v1 twins when v2 covers the same turn.
+ */
+export function extractTranscriptEntries(events: readonly RunEvent[]): string[] {
+  const entries: string[] = [];
+  const toolNames = new Map<string, string>();
+  let turnHasV2 = false;
+  const v2Items = new Map<string, Record<string, unknown>>();
+  const v2MessageTexts: string[] = [];
+  const v1Entries: V1TurnEntry[] = [];
+  let lastError: string | undefined;
+
+  const pushError = (message: string | undefined) => {
+    const trimmed = message?.trim();
+    if (!trimmed || trimmed === lastError) return;
+    lastError = trimmed;
+    entries.push(`[error] ${trimmed}`);
+  };
+
+  const flushV1Texts = (blocks: Array<{ text: string; continuation: boolean }>, skipNormalized: Set<string> | null) => {
+    let grouped = '';
+    const emit = () => {
+      const trimmed = grouped.trim();
+      grouped = '';
+      if (!trimmed) return;
+      if (skipNormalized && skipNormalized.has(normalizeTextForDedup(trimmed))) return;
+      entries.push(`[assistant] ${trimmed}`);
+    };
+    for (const block of blocks) {
+      if (!block.text.trim() && !grouped) continue;
+      if (!grouped) grouped = block.text;
+      else if (block.continuation) grouped += block.text;
+      else {
+        emit();
+        grouped = block.text;
+      }
+    }
+    emit();
+  };
+
+  const flushTurn = () => {
+    for (const item of v2Items.values()) pushV2ItemEntries(item, entries);
+
+    const v1Texts: Array<{ text: string; continuation: boolean }> = [];
+    const flushTextsNow = () => {
+      if (v1Texts.length === 0) return;
+      const skip = turnHasV2 && v2MessageTexts.length > 0
+        ? new Set([
+            ...v2MessageTexts.map(normalizeTextForDedup),
+            normalizeTextForDedup(v2MessageTexts.join('')),
+          ])
+        : null;
+      flushV1Texts(v1Texts, skip);
+      v1Texts.length = 0;
+    };
+
+    for (const entry of v1Entries) {
+      if (entry.kind === 'text') {
+        v1Texts.push({ text: entry.text, continuation: entry.continuation });
+        continue;
+      }
+      if (turnHasV2) continue;
+      flushTextsNow();
+      if (entry.kind === 'tool-call') {
+        if (entry.id) toolNames.set(entry.id, entry.tool);
+        const inputSummary = formatToolInput(entry.input);
+        entries.push(`[tool ${entry.tool}] ${inputSummary || '(no input)'}`);
+      } else {
+        const toolName = entry.toolCallId ? toolNames.get(entry.toolCallId) : undefined;
+        const prefix = entry.isError ? 'tool-error' : 'tool-result';
+        entries.push(`[${prefix}${toolName ? ` ${toolName}` : ''}] ${entry.result.trim() || '(empty)'}`);
+      }
+    }
+    flushTextsNow();
+
+    turnHasV2 = false;
+    v2Items.clear();
+    v2MessageTexts.length = 0;
+    v1Entries.length = 0;
+  };
+
+  for (const event of events) {
+    if (event.type === 'user-message') {
+      flushTurn();
+      const text = stringField(event, 'text')?.trim();
+      if (text) entries.push(`[user] ${text}`);
+      continue;
+    }
+    if (event.type === 'turn.started') {
+      flushTurn();
+      continue;
+    }
+    if (event.type === 'item.started' || event.type === 'item.updated' || event.type === 'item.completed') {
+      const raw = event.item;
+      if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+        const item = raw as Record<string, unknown>;
+        const id = stringField(item, 'id');
+        if (id) {
+          turnHasV2 = true;
+          v2Items.set(`${typeof event.stepId === 'string' ? event.stepId : ''}:${id}`, item);
+          if (item.kind === 'message' && typeof item.text === 'string') v2MessageTexts.push(item.text);
+        }
+      }
+      continue;
+    }
+    if (event.type === 'text' && typeof event.text === 'string') {
+      v1Entries.push({ kind: 'text', text: event.text, continuation: event.continuation === true });
+      continue;
+    }
+    if (event.type === 'tool-call') {
+      v1Entries.push({
+        kind: 'tool-call',
+        ...(stringField(event, 'id') ? { id: stringField(event, 'id') } : {}),
+        tool: stringField(event, 'tool') ?? 'tool',
+        input: event.input,
+      });
+      continue;
+    }
+    if (event.type === 'tool-result') {
+      v1Entries.push({
+        kind: 'tool-result',
+        ...(stringField(event, 'toolCallId') ? { toolCallId: stringField(event, 'toolCallId') } : {}),
+        result: typeof event.result === 'string' ? event.result : formatToolInput(event.result),
+        isError: event.isError === true,
+      });
+      continue;
+    }
+    if (event.type === 'error' || event.type === 'session.error') {
+      flushTurn();
+      pushError(stringField(event, 'message'));
+    }
+  }
+  flushTurn();
+  return entries;
+}
+
+/**
+ * Redacted, byte-bounded paginated transcript for `onni task peek <worker> --transcript [--page N]`.
+ * Redacts each entry before byte truncation so secrets cannot leak across a cut boundary.
+ */
+export function peekTranscript(
+  events: readonly RunEvent[],
+  opts: PeekTranscriptOptions = {},
+): PeekTranscriptResult {
+  const maxBytes = Math.max(1, Math.trunc(opts.maxBytes ?? PEEK_TRANSCRIPT_PAGE_MAX_BYTES));
+  const entryCap = Math.min(maxBytes, Math.max(1, Math.trunc(opts.maxEntryBytes ?? PEEK_TRANSCRIPT_ENTRY_MAX_BYTES)));
+  const page = Math.max(1, Math.trunc(opts.page ?? 1));
+  const redact = opts.redact ?? ((text: string) => text);
+
+  const pages: string[][] = [];
+  let current: string[] = [];
+  let currentBytes = 0;
+
+  for (const raw of extractTranscriptEntries(events)) {
+    const safe = redact(raw).trim();
+    if (!safe) continue;
+    const bounded = truncateUtf8Bytes(safe, entryCap, '… (truncated)').text;
+    if (!bounded) continue;
+    const entryBytes = Buffer.byteLength(bounded, 'utf8');
+    const sepBytes = current.length > 0 ? 1 : 0;
+    if (current.length > 0 && currentBytes + sepBytes + entryBytes > maxBytes) {
+      pages.push(current);
+      current = [bounded];
+      currentBytes = entryBytes;
+    } else {
+      current.push(bounded);
+      currentBytes += sepBytes + entryBytes;
+    }
+  }
+  if (current.length > 0) pages.push(current);
+
+  const totalPages = pages.length;
+  const text = (pages[page - 1] ?? []).join('\n');
+  return {
+    page,
+    totalPages,
+    hasMore: page < totalPages,
+    bytes: Buffer.byteLength(text, 'utf8'),
+    maxBytes,
+    text,
+  };
+}
+
 /** The human-readable answer `onni task peek` prints. Compact entries stay within ten lines. */
 export function formatPeek(peek: DispatchPeek): string {
+  if (peek.transcript) {
+    const t = peek.transcript;
+    const id8 = t.targetId.slice(0, 8);
+    if (t.totalPages === 0) return `transcript ${id8}: no messages or tool calls yet`;
+    if (t.page > t.totalPages) return `transcript ${id8} (page ${t.page}/${t.totalPages}): no entries on this page`;
+    const lines = [`transcript ${id8} (page ${t.page}/${t.totalPages}, ${t.bytes}/${t.maxBytes} bytes)`];
+    if (t.text) lines.push(t.text);
+    if (t.hasMore) lines.push(`(more transcript pages — pass --page ${t.page + 1})`);
+    return lines.join('\n');
+  }
+  if (peek.diff) {
+    const d = peek.diff;
+    const id8 = d.targetId.slice(0, 8);
+    const scope = d.path ? ` (${d.path})` : '';
+    if (d.state === 'unavailable') return `diff ${id8}${scope}: unavailable — ${d.reason ?? 'the worktree is gone or unreadable'}`;
+    if (d.state === 'timeout') return `diff ${id8}${scope}: timed out`;
+    if (!d.diff) return `diff ${id8}${scope}: no tracked changes`;
+    const lines = [`diff ${id8}${scope} (${d.bytes}/${d.maxBytes} bytes)`, d.diff];
+    if (d.truncated) lines.push('… (diff truncated)');
+    return lines.join('\n');
+  }
   if (peek.workers.length === 0) return 'no workers in this tree yet';
   const blocks = peek.workers.map(formatEntry);
   if (peek.workersOmitted > 0) {

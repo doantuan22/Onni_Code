@@ -29,6 +29,10 @@ describe('the command table is the one source of help and briefs', () => {
     expect(managerCommandsBlock()).toContain('onni task ask');
     expect(managerCommandsBlock()).toContain('onni task merge');
     expect(managerCommandsBlock()).toContain('onni task peek');
+    const peekCmd = taskCommand('peek');
+    expect(peekCmd?.brief).not.toContain('\n');
+    expect(peekCmd?.brief).toContain('--transcript');
+    expect(peekCmd?.brief).toContain('--diff');
     expect(managerCommandsBlock()).toContain('onni task message');
     expect(managerCommandsBlock()).toContain('onni task cancel');
     expect(managerCommandsBlock()).toContain('onni task redirect <worker> "<instruction>"');

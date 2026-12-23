@@ -16,8 +16,13 @@ import {
   dispatchManagerRedirectInputSchema,
   dispatchManagerRedirectResultSchema,
   dispatchOrderSnapshotSchema,
+  dispatchPeekDiffSchema,
+  dispatchPeekQuerySchema,
   dispatchPeekSchema,
+  dispatchPeekTranscriptSchema,
   dispatchReportSchema,
+  PEEK_DIFF_MAX_BYTES,
+  PEEK_TRANSCRIPT_PAGE_MAX_BYTES,
   dispatchSchema,
   dispatchVerifyInputSchema,
   dispatchVerifyResultSchema,
@@ -231,6 +236,32 @@ describe('a peek answer is bounded at both levels (#1)', () => {
 
   it('requires a known files state — an unknown one would hide "not looked" behind "nothing changed"', () => {
     expect(dispatchPeekSchema.safeParse({ workers: [entry({ filesState: 'unknown' })], workersOmitted: 0 }).success).toBe(false);
+  });
+
+  it('bounds transcript and diff peek payloads and validates peek query combinations', () => {
+    expect(dispatchPeekTranscriptSchema.safeParse({
+      targetId: 'abcd1234', page: 1, totalPages: 2, hasMore: true, bytes: 12, maxBytes: PEEK_TRANSCRIPT_PAGE_MAX_BYTES, text: '[user] hello',
+    }).success).toBe(true);
+    expect(dispatchPeekTranscriptSchema.safeParse({
+      targetId: 'abcd1234', page: 0, totalPages: 1, hasMore: false, bytes: 0, maxBytes: PEEK_TRANSCRIPT_PAGE_MAX_BYTES, text: '',
+    }).success).toBe(false);
+    expect(dispatchPeekTranscriptSchema.safeParse({
+      targetId: 'abcd1234', page: 1, totalPages: 1, hasMore: false, bytes: PEEK_TRANSCRIPT_PAGE_MAX_BYTES + 1, maxBytes: PEEK_TRANSCRIPT_PAGE_MAX_BYTES, text: '',
+    }).success).toBe(false);
+
+    expect(dispatchPeekDiffSchema.safeParse({
+      targetId: 'abcd1234', path: 'src/a.ts', state: 'ok', diff: 'diff --git a/src/a.ts b/src/a.ts', bytes: 32, maxBytes: PEEK_DIFF_MAX_BYTES, truncated: false,
+    }).success).toBe(true);
+    expect(dispatchPeekDiffSchema.safeParse({
+      targetId: 'abcd1234', state: 'ok', diff: '', bytes: PEEK_DIFF_MAX_BYTES + 1, maxBytes: PEEK_DIFF_MAX_BYTES, truncated: false,
+    }).success).toBe(false);
+
+    expect(dispatchPeekQuerySchema.safeParse({ target: 'abcd1234', transcript: '1', page: '2' }).success).toBe(true);
+    expect(dispatchPeekQuerySchema.safeParse({ target: 'abcd1234', diff: '1', path: 'src/a.ts' }).success).toBe(true);
+    expect(dispatchPeekQuerySchema.safeParse({ transcript: '1' }).success).toBe(false);
+    expect(dispatchPeekQuerySchema.safeParse({ target: 'abcd1234', transcript: '1', diff: '1' }).success).toBe(false);
+    expect(dispatchPeekQuerySchema.safeParse({ target: 'abcd1234', page: '1' }).success).toBe(false);
+    expect(dispatchPeekQuerySchema.safeParse({ target: 'abcd1234', path: 'src/a.ts' }).success).toBe(false);
   });
 });
 

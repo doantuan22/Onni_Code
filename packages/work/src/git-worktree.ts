@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { truncateUtf8Bytes } from './core/utf8-chunks.ts';
+import { ONNI_DATA_EXCLUDE } from './data-gitignore.ts';
 import { diskFloorRefusal } from './disk-space.ts';
 import { resolveTaskDiffBase } from './git-diff-base.ts';
 import { isSafeGitRef } from './git-refs.ts';
@@ -1022,6 +1024,99 @@ export async function worktreeChangedFilesReadOnly(
     return { files: all.slice(0, max), omitted: Math.max(0, all.length - max), state: 'ok' };
   } catch {
     return controller.signal.aborted ? timedOut() : { files: [], omitted: 0, state: 'unavailable' };
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', forwardAbort);
+  }
+}
+
+export interface ReadOnlyDiffResult {
+  diff: string;
+  truncated: boolean;
+  state: 'ok' | 'timeout' | 'unavailable';
+  reason?: string;
+}
+
+const DEFAULT_READ_ONLY_DIFF_BYTES = 16_384;
+
+/**
+ * Normalize and validate an optional diff path filter against option injection, git pathspec
+ * magic (`:(exclude)`), absolute paths and `..` traversal. Returns `null` when unsafe.
+ */
+export function normalizeDiffPath(rawPath: string): string | null {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed.includes('\0')) return null;
+  if (trimmed.startsWith('-') || trimmed.startsWith(':')) return null;
+  if (isAbsolute(trimmed) || /^[A-Za-z]:/.test(trimmed) || trimmed.startsWith('/') || trimmed.startsWith('\\')) return null;
+  let normalized = trimmed.replace(/\\/g, '/');
+  while (normalized.startsWith('./')) normalized = normalized.slice(2);
+  normalized = normalized.replace(/\/+$/, '');
+  if (!normalized) return '.';
+  const parts = normalized.split('/');
+  if (parts.some((part) => part === '' || part === '..' || (normalized !== '.' && part === '.'))) return null;
+  return normalized;
+}
+
+/**
+ * Uncommitted + committed tracked diff of `worktreePath` against its fork point (`resolveTaskDiffBase`),
+ * excluding `.ai/onni` paths, strictly read-only (`--no-optional-locks`, never runs `git add -N`, never
+ * writes the index). Redacts before byte-truncation when `redact` is supplied so secrets straddling
+ * the cap cannot leak uncut.
+ */
+export async function worktreeDiffReadOnly(
+  worktreePath: string,
+  baseRef: string,
+  opts: {
+    taskBranch?: string;
+    runStartedAt?: string;
+    path?: string;
+    maxBytes?: number;
+    redact?: (text: string) => string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {},
+): Promise<ReadOnlyDiffResult> {
+  if (!existsSync(worktreePath) || !isSafeGitRef(baseRef) || (opts.taskBranch && !isSafeGitRef(opts.taskBranch))) {
+    return { diff: '', truncated: false, state: 'unavailable', reason: 'worktree or base ref is unavailable' };
+  }
+  const safePath = opts.path !== undefined ? normalizeDiffPath(opts.path) : undefined;
+  if (opts.path !== undefined && safePath === null) {
+    return { diff: '', truncated: false, state: 'unavailable', reason: 'invalid diff path' };
+  }
+  if (safePath === '.ai/onni' || safePath?.startsWith('.ai/onni/')) {
+    return { diff: '', truncated: false, state: 'ok' };
+  }
+
+  const controller = new AbortController();
+  const timeoutMs = opts.timeoutMs ?? 5_000;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const forwardAbort = () => controller.abort();
+  opts.signal?.addEventListener('abort', forwardAbort, { once: true });
+  const runGit = (args: string[]) => gitReadOnly(worktreePath, args, controller.signal);
+  const timedOut = (): ReadOnlyDiffResult => ({ diff: '', truncated: false, state: 'timeout', reason: 'git diff timed out' });
+  try {
+    if (opts.signal?.aborted) return timedOut();
+    const anchor = await resolveTaskDiffBase(runGit, baseRef, {
+      ...(opts.taskBranch ? { taskBranch: opts.taskBranch } : {}),
+      ...(opts.runStartedAt ? { runStartedAt: opts.runStartedAt } : {}),
+    });
+    if (controller.signal.aborted) return timedOut();
+    if (!isSafeGitRef(anchor.base)) {
+      return { diff: '', truncated: false, state: 'unavailable', reason: 'resolved base ref is unsafe' };
+    }
+    const pathspec = safePath && safePath !== '.' ? ['--', safePath, ONNI_DATA_EXCLUDE] : ['--', '.', ONNI_DATA_EXCLUDE];
+    const diff = await runGit(['diff', '--patch', '--no-color', anchor.base, ...pathspec]);
+    if (controller.signal.aborted) return timedOut();
+    if (!diff.ok) {
+      const reason = (diff.stderr.trim() || diff.stdout.trim()).split(/\r?\n/, 1)[0] || 'git diff failed';
+      return { diff: '', truncated: false, state: 'unavailable', reason };
+    }
+    const redacted = opts.redact ? opts.redact(diff.stdout) : diff.stdout;
+    const maxBytes = Math.max(0, opts.maxBytes ?? DEFAULT_READ_ONLY_DIFF_BYTES);
+    const bounded = truncateUtf8Bytes(redacted, maxBytes);
+    return { diff: bounded.text, truncated: bounded.truncated, state: 'ok' };
+  } catch {
+    return controller.signal.aborted ? timedOut() : { diff: '', truncated: false, state: 'unavailable', reason: 'git diff failed' };
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', forwardAbort);

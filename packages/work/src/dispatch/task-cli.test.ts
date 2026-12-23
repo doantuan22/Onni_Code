@@ -396,6 +396,34 @@ describe('onni task', () => {
     expect(await runTaskCommand(['peek', 'abcd1234', '--tail', '5'], env, one.io)).toBe(0);
     expect(one.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/peek?target=abcd1234&tail=5');
     expect(one.out[0]).toContain('recent:\n  | recent line');
+
+    const tr = harness({
+      status: 200,
+      body: {
+        workers: [],
+        workersOmitted: 0,
+        transcript: { targetId: 'abcd1234-0000', page: 2, totalPages: 3, hasMore: true, bytes: 12, maxBytes: 8192, text: '[user] check' },
+      },
+    });
+    expect(await runTaskCommand(['peek', 'abcd1234', '--transcript', '--page', '2'], env, tr.io)).toBe(0);
+    expect(tr.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/peek?target=abcd1234&transcript=1&page=2');
+    expect(tr.out[0]).toContain('transcript abcd1234 (page 2/3, 12/8192 bytes)');
+
+    const df = harness({
+      status: 200,
+      body: {
+        workers: [],
+        workersOmitted: 0,
+        diff: { targetId: 'abcd1234-0000', path: 'src/a.ts', state: 'ok', diff: 'diff --git a/src/a.ts b/src/a.ts', bytes: 32, maxBytes: 16384, truncated: false },
+      },
+    });
+    expect(await runTaskCommand(['peek', 'abcd1234', '--diff', 'src/a.ts'], env, df.io)).toBe(0);
+    expect(df.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/peek?target=abcd1234&diff=1&path=src%2Fa.ts');
+    expect(df.out[0]).toContain('diff abcd1234 (src/a.ts) (32/16384 bytes)');
+
+    const dfEq = harness({ status: 200, body: { workers: [], workersOmitted: 0, diff: { targetId: 'abcd1234-0000', state: 'ok', diff: '', bytes: 0, maxBytes: 16384, truncated: false } } });
+    expect(await runTaskCommand(['peek', 'abcd1234', '--diff=src/b.ts'], env, dfEq.io)).toBe(0);
+    expect(dfEq.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/peek?target=abcd1234&diff=1&path=src%2Fb.ts');
   });
 
   it('message posts one text to the project-scoped manager route and explains its receipt', async () => {
@@ -596,6 +624,18 @@ describe('onni task', () => {
     expect(h.err[0]).toContain('--tail must be 1-');
     expect(await runTaskCommand(['peek', 'abcd1234', '--all'], env, h.io)).toBe(1);
     expect(h.err[1]).toContain('name an id OR pass --all');
+    for (const bad of [
+      ['peek', '--transcript'],
+      ['peek', '--diff'],
+      ['peek', 'abcd1234', '--transcript', '--diff'],
+      ['peek', 'abcd1234', '--page', '2'],
+      ['peek', 'abcd1234', '--transcript', '--page', '0'],
+      ['peek', 'abcd1234', '--transcript', '--all'],
+      ['peek', 'abcd1234', '--diff', '--tail', '5'],
+      ['peek', 'abcd1234', '--diff=src/a.ts', 'extra'],
+    ]) {
+      expect(await runTaskCommand(bad, env, h.io)).toBe(1);
+    }
     expect(h.calls).toHaveLength(0);
   });
 

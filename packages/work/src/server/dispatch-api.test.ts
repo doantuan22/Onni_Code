@@ -225,6 +225,28 @@ describe('the dispatch routes', () => {
     expect(calls).toEqual([]);
   });
 
+  it('passes transcript and diff peek queries through validated and 400s invalid flag combinations', async () => {
+    await apiRequest(app, '/api/v1/runs/root/peek?target=abcd1234&transcript=1&page=2');
+    await apiRequest(app, '/api/v1/runs/root/peek?target=abcd1234&diff=1&path=src%2Fa.ts');
+    expect(calls.map((call) => call.body)).toEqual([
+      { target: 'abcd1234', transcript: true, page: 2 },
+      { target: 'abcd1234', diff: true, path: 'src/a.ts' },
+    ]);
+
+    calls = [];
+    for (const url of [
+      '/api/v1/runs/root/peek?transcript=1',
+      '/api/v1/runs/root/peek?diff=1',
+      '/api/v1/runs/root/peek?target=abcd1234&transcript=1&diff=1',
+      '/api/v1/runs/root/peek?target=abcd1234&page=2',
+      '/api/v1/runs/root/peek?target=abcd1234&path=src/a.ts',
+      '/api/v1/runs/root/peek?target=abcd1234&transcript=1&page=0',
+    ]) {
+      expect((await apiRequest(app, url)).status, url).toBe(400);
+    }
+    expect(calls).toEqual([]);
+  });
+
   it('forwards a non-blocking ask with its options and timeout, and maps a refusal unchanged', async () => {
     const res = await apiRequest(app, '/api/v1/runs/root/ask', json({
       question: 'Postgres or SQLite?',

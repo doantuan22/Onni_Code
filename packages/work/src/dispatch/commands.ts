@@ -123,7 +123,7 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: 'onni task list                       the tree this task belongs to, with status and cost',
     brief: 'onni task list   the tree this task belongs to, with status and cost',
     oneLine: 'see the tree this task belongs to, with status and cost',
-    compact: 'list | peek [<worker>]   (do not poll: reports arrive)',
+    compact: 'list | peek [<worker>] [--transcript | --diff [<path>]]   (do not poll: reports arrive)',
   },
   {
     name: 'budget',
@@ -145,9 +145,11 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
   {
     name: 'peek',
     role: 'manager',
-    usage: 'onni task peek [<worker id>] [--all] [--tail <1-30>]   a worker\'s state, changed files and recent lines (read-only)',
-    brief: 'onni task peek [<worker id>] [--tail N]   worker status, changed files and recent lines; --all for a compact list. Peek after silence or before changing course; do NOT poll, reports arrive by themselves',
-    oneLine: "see where a worker is, what it changed and how long it has been quiet",
+    usage: `onni task peek [<worker id>] [--all] [--tail <1-30>]   a worker's state, changed files and recent lines (read-only)
+  onni task peek <worker id> --transcript [--page N]   paginated, redacted transcript (messages and tool calls/results)
+  onni task peek <worker id> --diff [<path>]           tracked diff against the worker's fork point (read-only)`,
+    brief: 'onni task peek [<worker id>] [--tail N | --transcript [--page N] | --diff [<path>]]   worker status, files and tail, paginated transcript, or tracked diff; --all for list. Peek on silence; do NOT poll',
+    oneLine: "see where a worker is, what it changed, its transcript or diff",
   },
   {
     name: 'message',

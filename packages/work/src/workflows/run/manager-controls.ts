@@ -10,6 +10,7 @@ import {
   MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS,
   MANAGER_MEMORY_MAX_BYTES,
   PEEK_ALL_MAX_CHARS_TOTAL,
+  PEEK_DIFF_MAX_BYTES,
   PEEK_FILES_MAX,
   PEEK_MAX_ENTRIES,
   PEEK_TAIL_MAX_CHARS_PER_LINE,
@@ -46,7 +47,7 @@ import { PairStore } from '../../dispatch/pair-store.ts';
 import { resolveCapabilities } from '../../server/capabilities.ts';
 import { composeDispatchPrompt, DISPATCH_POINTER } from '../../dispatch/prompts.ts';
 import { formatBudgetLine, toDispatchBudget } from '../../dispatch/budget-format.ts';
-import { orderPeekCandidates, peekTail, quietMinutesOf } from '../../dispatch/peek.ts';
+import { orderPeekCandidates, peekTail, peekTranscript, quietMinutesOf } from '../../dispatch/peek.ts';
 import { capOverlaps, findOverlaps, outsideScope, parseScope, scopeOf } from '../../dispatch/conflicts.ts';
 import { readManagerMemory, clampMemoryToTail } from '../../dispatch/memory.ts';
 import { requireRootManager, requireSameTree, resolveRunRef } from '../../dispatch/access.ts';
@@ -60,8 +61,10 @@ import {
   dropOnniDataPaths,
   localBranchAheadReadOnly,
   localBranchExists,
+  normalizeDiffPath,
   trialMergeTree,
   worktreeChangedFilesReadOnly,
+  worktreeDiffReadOnly,
   worktreeHeadShort,
 } from '../../git-worktree.ts';
 import { loadWorkspaceConfig } from '../../workspace/config.ts';
@@ -409,10 +412,37 @@ export function dispatchBudgetFor(ctx: ManagerControlContext, runId: string): Di
    * itself or any member, and turns the tail on (30 lines unless `--tail` says fewer). Only the
    * ROOT may call: a worker looking at other workers is the short path back to a flat swarm.
    */
+export interface PeekQuery {
+  target?: string;
+  all?: boolean;
+  tail?: number;
+  transcript?: boolean;
+  page?: number;
+  diff?: boolean;
+  path?: string;
+}
+
 export async function peekFor(ctx: ManagerControlContext,
     callerId: string,
-    query: { target?: string; all?: boolean; tail?: number },
-  ): Promise<DispatchPeek | { denied: string; status: 403 | 404 | 409 }> {
+    query: PeekQuery,
+  ): Promise<DispatchPeek | { denied: string; status: 400 | 403 | 404 | 409 }> {
+    if (
+      (query.transcript && query.diff) ||
+      (query.target !== undefined && query.all) ||
+      ((query.transcript || query.diff) && (query.target === undefined || query.all || query.tail !== undefined)) ||
+      (query.page !== undefined && !query.transcript) ||
+      (query.path !== undefined && !query.diff)
+    ) {
+      return { denied: 'invalid peek options', status: 400 };
+    }
+    if (query.page !== undefined && (!Number.isInteger(query.page) || query.page < 1)) {
+      return { denied: 'page must be >= 1', status: 400 };
+    }
+    const normalizedPath = query.path !== undefined ? normalizeDiffPath(query.path) : undefined;
+    if (query.path !== undefined && normalizedPath === null) {
+      return { denied: 'invalid diff path', status: 400 };
+    }
+
     const caller = ctx.store.getRun(callerId);
     const callerAccess = requireRootManager(caller, 'peek at this task tree');
     if (!callerAccess.ok) return { denied: callerAccess.denied, status: callerAccess.status };
@@ -420,10 +450,50 @@ export async function peekFor(ctx: ManagerControlContext,
 
     const runs = ctx.store.listRuns();
     if (query.target !== undefined) {
-      const target = runs.find((run) => run.id === query.target || (query.target!.length >= 6 && run.id.startsWith(query.target!)));
-      if (!target) return { denied: `no such run: ${query.target}`, status: 404 };
+      const target = resolveRunRef(runs, query.target);
+      if (target === 'none') return { denied: `no such run: ${query.target}`, status: 404 };
+      if (target === 'ambiguous') return { denied: `ambiguous id "${query.target}" — give more characters`, status: 409 };
       const sameTree = requireSameTree(caller, target);
       if (!sameTree.ok) return { denied: sameTree.denied, status: sameTree.status };
+
+      if (query.transcript) {
+        const transcript = peekTranscript(ctx.store.readEvents(target.id), {
+          ...(query.page !== undefined ? { page: query.page } : {}),
+          redact: (text) => ctx.store.redactRunText(target.id, text),
+        });
+        return {
+          workers: [],
+          workersOmitted: 0,
+          transcript: { targetId: target.id, ...transcript },
+        };
+      }
+
+      if (query.diff) {
+        const diffResult = target.worktreePath
+          ? await worktreeDiffReadOnly(target.worktreePath, target.baseBranch ?? 'HEAD', {
+              ...(target.branch ? { taskBranch: target.branch } : {}),
+              ...(target.startedAt ? { runStartedAt: target.startedAt } : {}),
+              ...(normalizedPath ? { path: normalizedPath } : {}),
+              maxBytes: PEEK_DIFF_MAX_BYTES,
+              redact: (text) => ctx.store.redactRunText(target.id, text),
+            })
+          : { diff: '', truncated: false, state: 'unavailable' as const, reason: 'worker has no worktree' };
+        return {
+          workers: [],
+          workersOmitted: 0,
+          diff: {
+            targetId: target.id,
+            ...(normalizedPath ? { path: normalizedPath } : {}),
+            state: diffResult.state,
+            ...(diffResult.reason ? { reason: ctx.store.redactRunText(target.id, diffResult.reason).slice(0, 300) } : {}),
+            diff: diffResult.diff,
+            bytes: Buffer.byteLength(diffResult.diff, 'utf8'),
+            maxBytes: PEEK_DIFF_MAX_BYTES,
+            truncated: diffResult.truncated,
+          },
+        };
+      }
+
       const entry = await peekEntry(ctx, target, {
         filesMax: PEEK_FILES_MAX,
         tailLines: query.tail ?? PEEK_TAIL_MAX_LINES,

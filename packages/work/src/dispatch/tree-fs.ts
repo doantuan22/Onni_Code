@@ -179,10 +179,24 @@ export function seedNotes(dataDir: string, rootRunId: string, runId: string, tit
   );
 }
 
+/** Path to the optional full redacted worker report (`units/<id8>/report-full.md`). */
+export function reportFullPath(dataDir: string, rootRunId: string, runId: string): string {
+  return join(unitDir(dataDir, rootRunId, runId), 'report-full.md');
+}
+
 /** Keep the prior evidence, including automatic reports, out of the new order's current report. */
 export function archiveRevisionReport(dataDir: string, rootRunId: string, runId: string, revision: number): void {
   const { report } = taskPaths(dataDir, rootRunId, runId);
   if (existsSync(report)) renameSync(report, join(unitDir(dataDir, rootRunId, runId), `report-before-revision-${revision}.md`));
+  const full = reportFullPath(dataDir, rootRunId, runId);
+  if (existsSync(full)) renameSync(full, join(unitDir(dataDir, rootRunId, runId), `report-full-before-revision-${revision}.md`));
+}
+
+/** `units/<id8>/report-full.md` — full redacted worker report when `full_details` or >4000 chars. */
+export function writeReportFull(dataDir: string, rootRunId: string, runId: string, content: string): { path: string; bytes: number } {
+  const normalized = content.endsWith('\n') ? content : `${content}\n`;
+  const path = writeText(reportFullPath(dataDir, rootRunId, runId), normalized);
+  return { path, bytes: Buffer.byteLength(normalized, 'utf8') };
 }
 
 /** `units/<id8>/report.md` — the settle report as the parent received it, plus the structured one. */

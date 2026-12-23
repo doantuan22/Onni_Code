@@ -1,5 +1,6 @@
 import { ensureDataGitignore } from '../data-gitignore.ts';
 import { join } from 'node:path';
+import type { McpTokenRegistry } from '../mcp/index.ts';
 import { AutomationStore } from '../automations/store.ts';
 import { reconcileAutomationReceipts } from '../automations/task-template.ts';
 import { DEFAULT_WORKTREE_RETENTION, resolveWorktreeRetention } from '../config.ts';
@@ -68,6 +69,10 @@ export interface ProjectContextDeps {
    *  When omitted, the map still shares one private instance across the
    *  managers it builds (workspace defaults, never refreshed). */
   semaphore?: WorkspaceSemaphore;
+  /** Optional MCP token registry passed through to lazily built project managers. */
+  mcpRegistry?: McpTokenRegistry;
+  /** Optional environment snapshot seam passed through to lazily built project managers. */
+  env?: () => NodeJS.ProcessEnv;
 }
 
 export type ProjectContextFailure = 'unknown-project' | 'missing-root';
@@ -256,7 +261,7 @@ export class ProjectContexts {
       ?? AutomationStore.open(dataDir);
     reconcileAutomationReceipts(automationStore, store);
     this.notifyStoreCreated(store);
-    const manager = new RunManager(store, project.root, { semaphore: this.semaphore, projectId: project.id, resolveTrackerEnv: resolveTrackerAgentEnv });
+    const manager = new RunManager(store, project.root, { semaphore: this.semaphore, projectId: project.id, resolveTrackerEnv: resolveTrackerAgentEnv, mcpRegistry: this.deps.mcpRegistry, ...(this.deps.env ? { env: this.deps.env } : {}) });
     let context: ProjectContext | undefined;
     try {
       const launchKey = ensureLaunchKey(dataDir);

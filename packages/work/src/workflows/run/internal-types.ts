@@ -357,6 +357,7 @@ export interface LifecycleActiveRun {
   finishedAtWait?: boolean;
   acceptReviewOnDrop?: boolean;
   continueOnDrop?: { opts: LifecycleContinueOptions; deferForCapacity: boolean };
+  mcpTokenHash?: string;
 }
 
 /** The worktree barrier methods used by recovery and cancellation. */
@@ -411,6 +412,7 @@ export interface LifecycleContext {
   finishReview(runId: string): Promise<void>;
   startRetentionPass(): void;
   cancelDescendants(runId: string, seen: Set<string>): void;
+  revokeMcpToken?(runId: string, expectedTokenHash?: string): void;
   cancel(runId: string): boolean;
   cancelOne(runId: string): boolean;
   hasPendingWork(runId: string): boolean;

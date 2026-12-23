@@ -4,6 +4,7 @@ import { basename, join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   appendLedger,
+  archiveRevisionReport,
   findPlanCycle,
   inboxDigest,
   inboxName,
@@ -11,6 +12,7 @@ import {
   patchPlanPart,
   planPath,
   readPlan,
+  reportFullPath,
   treeEnvelopeLines,
   notesSuggestions,
   seedNotes,
@@ -21,6 +23,7 @@ import {
   writeOrder,
   writePlan,
   writeReport,
+  writeReportFull,
 } from './tree-fs.ts';
 
 /**
@@ -114,6 +117,18 @@ describe('the tree directory', () => {
     expect(lines).toHaveLength(2);
     expect(JSON.parse(lines[1]!)).toMatchObject({ type: 'settle', runId: CHILD });
     expect(existsSync(join(dataDir, 'dispatch', MISSION, 'brief.md'))).toBe(false); // nothing is required
+  });
+
+  it('writes report-full.md separately from report.md and archives it on revision', () => {
+    const { path, bytes } = writeReportFull(dataDir, MISSION, CHILD, '# Full\n\ndetails');
+    expect(path).toBe(reportFullPath(dataDir, MISSION, CHILD));
+    expect(bytes).toBeGreaterThan(10);
+    writeReport(dataDir, MISSION, CHILD, 'Summary', { status: 'done' });
+    expect(readFileSync(path, 'utf8')).toContain('details');
+
+    archiveRevisionReport(dataDir, MISSION, CHILD, 1);
+    expect(existsSync(path)).toBe(false);
+    expect(existsSync(join(dataDir, 'dispatch', MISSION, 'units', shortId(CHILD), 'report-full-before-revision-1.md'))).toBe(true);
   });
 
   it('keeps worker evidence additive for older dispatch lines and writes roster snapshots', () => {

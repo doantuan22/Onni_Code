@@ -1,4 +1,5 @@
-﻿import {
+﻿import { buildAgentMcpServers, defaultMcpTokenRegistry, revokeAgentMcpToken, type McpTokenRegistry } from '../mcp/index.ts';
+import {
   agentEnv as buildAgentEnv,
   agentEnvForStep as buildAgentEnvForStep,
   agentPermissionSpec as buildAgentPermissionSpec,
@@ -781,6 +782,8 @@ interface ActiveRun {
     startedTurns: Set<string>;
     recordedTurns: Set<string>;
   };
+  /** Hash of the active per-run MCP session token owned by this ActiveRun. */
+  mcpTokenHash?: string;
 }
 
 /**
@@ -1179,6 +1182,9 @@ export class RunManager {
    *  usage-limit failover entirely. */
   private readonly usableProviders: () => ReadonlySet<RunnerId>;
 
+  /** Per-run MCP session token registry (`docs/design/agent-mcp.md`). */
+  private readonly mcpRegistry: McpTokenRegistry;
+
   constructor(
     private readonly store: RunStore,
     private readonly repoRoot: string,
@@ -1204,6 +1210,8 @@ export class RunManager {
       /** Providers whose default login is connected (see `provider-auth.peekStatus`), consulted by
        *  the usage-limit failover to pick a live hand-off target. Absent = no failover. */
       usableProviders?: () => ReadonlySet<RunnerId>;
+      /** Injectable MCP session token registry; defaults to the process-wide registry. */
+      mcpRegistry?: McpTokenRegistry;
     } = {},
   ) {
     this.verifyDeps = {
@@ -1219,6 +1227,7 @@ export class RunManager {
     this.projectId = options.projectId;
     this.resolveTrackerEnv = options.resolveTrackerEnv;
     this.usableProviders = options.usableProviders ?? (() => new Set<RunnerId>());
+    this.mcpRegistry = options.mcpRegistry ?? defaultMcpTokenRegistry;
     this.secrets = options.secrets ?? new SecretStore();
     this.semaphore = options.semaphore ?? new WorkspaceSemaphore();
     this.offSemaphore = this.semaphore.register({
@@ -1308,6 +1317,7 @@ export class RunManager {
       } else releaseWorktree?.();
       state.releaseRepoRoot?.();
       state.releaseRepoRoot = undefined;
+      this.revokeAgentMcpToken(runId, state.mcpTokenHash);
     }
     for (const timer of this.autoResumeTimers.values()) clearTimeout(timer);
     this.autoResumeTimers.clear();
@@ -1389,6 +1399,44 @@ export class RunManager {
     onEvent: (event: AgentEvent) => void,
   ): Promise<PrivateMcpServer[] | undefined> {
     return buildPrivateMcpForLaunch(this.startContext(), backend, onEvent);
+  }
+
+  /**
+   * Issue a per-run MCP session token and build Streamable HTTP server entries for the wiring
+   * worker (`docs/design/agent-mcp.md`). Returns `undefined` when `ONNI_AGENT_MCP` is off,
+   * dispatch is disabled, the cockpit URL is absent, or the backend lacks MCP support.
+   */
+  agentMcpServersFor(runId: string, backend?: RunnerId): PrivateMcpServer[] | undefined {
+    const run = this.store.getRun(runId);
+    if (!run) return undefined;
+    const env = this.managerEnv();
+    const apiUrl = env.ONNI_API_URL ?? process.env.ONNI_API_URL;
+    return buildAgentMcpServers({
+      run,
+      backend,
+      apiUrl,
+      env,
+      registry: this.mcpRegistry,
+      projectId: this.projectId,
+      repoRoot: this.repoRoot,
+      dataDir: this.dataDir,
+      store: this.store,
+      manager: this,
+      isCancelled: (id) => Boolean(this.active.get(id)?.cancelled),
+      onTokenIssued: (tokenHash) => {
+        const activeState = this.active.get(runId);
+        if (activeState) activeState.mcpTokenHash = tokenHash;
+      },
+    });
+  }
+
+  revokeAgentMcpToken(runId: string, expectedTokenHash?: string): boolean {
+    const revoked = revokeAgentMcpToken(runId, expectedTokenHash, this.mcpRegistry);
+    const activeState = this.active.get(runId);
+    if (revoked && activeState && (expectedTokenHash === undefined || activeState.mcpTokenHash === expectedTokenHash)) {
+      activeState.mcpTokenHash = undefined;
+    }
+    return revoked;
   }
 
   private agentEnvForStep(
@@ -1607,6 +1655,7 @@ export class RunManager {
       finishReview: (runId) => this.finishReview(runId),
       startRetentionPass: () => { this.retentionPass = this.enforceRetention(); },
       cancelDescendants: (runId, seen) => this.cancelDescendants(runId, seen),
+      revokeMcpToken: (runId, expectedTokenHash) => { this.revokeAgentMcpToken(runId, expectedTokenHash); },
       cancel: (runId) => this.cancel(runId),
       cancelOne: (runId) => this.cancelOne(runId),
       hasPendingWork: (runId) => this.hasPendingWork(runId),

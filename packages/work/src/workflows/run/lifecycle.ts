@@ -243,6 +243,7 @@ export async function recover(context: LifecycleContext): Promise<void> {
 export function abandonCancelledStart(context: LifecycleContext, runId: string): boolean {
   if (!context.cancelledStarting.delete(runId)) return false;
   context.starting.delete(runId);
+  context.revokeMcpToken?.(runId);
   stopFailedPairAndPeer(context, runId);
   redeliverDeferred(context, runId, 'the run was cancelled');
   void context.reportSettledChildToParent(runId);
@@ -317,6 +318,7 @@ export function dropActive(context: LifecycleContext, runId: string, expectedSta
   if (state) context.clearMonitoringWakeTimer(state, runId);
   context.active.delete(runId);
   // Session result has settled and its sink has flushed before terminal cleanup.
+  context.revokeMcpToken?.(runId, state?.mcpTokenHash);
   context.store.clearRunSecrets(runId);
   context.memoryPausing.delete(runId);
   context.lastNamerKey.delete(runId);
@@ -640,6 +642,7 @@ export function cancelOne(context: LifecycleContext, runId: string, endPair = fa
     return true;
   }
   state.cancelled = true;
+  context.revokeMcpToken?.(runId, state.mcpTokenHash);
   context.clearIdleTimer(state);
   try {
     state.interrupt();

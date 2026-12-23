@@ -1,0 +1,269 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { reportFullPath, taskPaths } from '../dispatch/tree-fs.ts';
+import { McpTokenRegistry } from '../mcp/index.ts';
+import { RunStore } from '../runs/store.ts';
+import { removeTempDir } from '../test-fixtures/remove-temp-dir.testkit.ts';
+import { RunManager } from '../workflows/run.ts';
+import { clearProjectProbeCache, listProjects, registerProject } from '../workspace/projects.ts';
+import { apiRequest } from './loopback-request.testkit.ts';
+import { ProjectContexts } from './project-context.ts';
+import { connectedProviderAuth } from './provider-auth.testkit.ts';
+import { createApp } from './server.ts';
+
+describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
+  const savedHome = process.env.ONNI_HOME;
+  const savedDryRun = process.env.ONNI_DRY_RUN;
+  let home: string;
+  let bootRoot: string;
+  let otherRoot: string;
+  let bootStore: RunStore;
+  let bootManager: RunManager;
+  let contexts: ProjectContexts;
+  let mcpRegistry: McpTokenRegistry;
+  let serverEnv: NodeJS.ProcessEnv;
+  let app: Hono;
+
+  beforeEach(async () => {
+    home = mkdtempSync(join(tmpdir(), 'onni-mcp-api-home-'));
+    bootRoot = mkdtempSync(join(tmpdir(), 'onni-mcp-api-boot-'));
+    otherRoot = mkdtempSync(join(tmpdir(), 'onni-mcp-api-other-'));
+    process.env.ONNI_HOME = home;
+    process.env.ONNI_DRY_RUN = '1';
+    for (const root of [bootRoot, otherRoot]) {
+      mkdirSync(join(root, '.ai/onni'), { recursive: true });
+      writeFileSync(join(root, '.ai/onni', 'config.json'), '{"skillsRepos": []}\n', 'utf8');
+    }
+    clearProjectProbeCache();
+    mcpRegistry = new McpTokenRegistry();
+    serverEnv = {
+      ONNI_DRY_RUN: '1',
+      ONNI_DISPATCH: '1',
+      ONNI_AGENT_MCP: '1',
+      ONNI_API_URL: 'http://127.0.0.1:4321',
+    };
+    bootStore = RunStore.open(join(bootRoot, '.ai/onni'), { keepLive: true });
+    bootManager = new RunManager(bootStore, bootRoot, { env: () => serverEnv, mcpRegistry });
+    contexts = new ProjectContexts({ listProjects, mcpRegistry, env: () => serverEnv });
+    await registerProject(bootRoot);
+    app = createApp({
+      repoRoot: bootRoot,
+      store: bootStore,
+      manager: bootManager,
+      version: '0.0.0-test',
+      env: serverEnv,
+      contexts,
+      mcpRegistry,
+      providerAuth: connectedProviderAuth(),
+    });
+  });
+
+  afterEach(async () => {
+    contexts.disposeAll();
+    bootManager.dispose();
+    bootStore.flush();
+    for (const dir of [home, bootRoot, otherRoot]) await removeTempDir(dir);
+    if (savedHome === undefined) delete process.env.ONNI_HOME;
+    else process.env.ONNI_HOME = savedHome;
+    if (savedDryRun === undefined) delete process.env.ONNI_DRY_RUN;
+    else process.env.ONNI_DRY_RUN = savedDryRun;
+  });
+
+  const postMcp = (server: string, body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) =>
+    apiRequest(app, `/api/v1/mcp/${server}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+      signal,
+    });
+
+  function setupTree(store: RunStore, manager: RunManager) {
+    const root = store.createRun({ title: 'manager', workflow: 'quick-task', task: 'manage', runner: 'claude', steps: [] });
+    store.updateRun(root.id, {
+      status: 'running',
+      dispatch: { rootRunId: root.id },
+      roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex', role: 'worker', maxConcurrent: 1 }] },
+    });
+    const worker = store.createRun({ title: 'worker', workflow: 'quick-task', task: 'implement', runner: 'codex', steps: [] });
+    store.updateRun(worker.id, {
+      status: 'running',
+      dispatch: { rootRunId: root.id, parentRunId: root.id, workerKey: 'codex' },
+    });
+    const servers = manager.agentMcpServersFor(worker.id, 'codex');
+    const token = servers![0]!.headers.Authorization!.slice('Bearer '.length);
+    return { root, worker, token };
+  }
+
+  it('requires a valid session token (401), exempts /api/v1/mcp/* from ONNI_AUTH_TOKEN, and keeps Host/Origin guards', async () => {
+    serverEnv.ONNI_AUTH_TOKEN = 'cockpit-secret';
+    const { token } = setupTree(bootStore, bootManager);
+
+    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
+    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'ping' }, { authorization: 'Bearer cockpit-secret' })).status).toBe(401);
+    expect((await apiRequest(app, '/api/v1/mcp/onni-dispatch')).status).toBe(401);
+    expect((await apiRequest(app, '/api/v1/mcp/onni-dispatch', { method: 'DELETE' })).status).toBe(401);
+
+    // Other /api/* routes still require ONNI_AUTH_TOKEN.
+    expect((await apiRequest(app, '/api/v1/runs', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
+
+    // Valid MCP session token works even while ONNI_AUTH_TOKEN is set.
+    const ok = await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'ping' }, { authorization: `Bearer ${token}` });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ jsonrpc: '2.0', id: 1, result: {} });
+
+    // Host and Origin guards remain active on /api/v1/mcp/*.
+    const badHost = await app.request('/api/v1/mcp/onni-dispatch', {
+      method: 'POST',
+      headers: { host: 'evil.com', authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    });
+    expect(badHost.status).toBe(403);
+
+    const badOrigin = await app.request('/api/v1/mcp/onni-dispatch', {
+      method: 'POST',
+      headers: {
+        host: '127.0.0.1:4321',
+        origin: 'http://evil.com',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    });
+    expect(badOrigin.status).toBe(403);
+  });
+
+  it('returns 405 for GET/DELETE, 404 for unknown server, and 409 for onni-dispatch when ONNI_DISPATCH=0', async () => {
+    const { token } = setupTree(bootStore, bootManager);
+    const auth = { authorization: `Bearer ${token}` };
+
+    const getRes = await apiRequest(app, '/api/v1/mcp/onni-dispatch', { headers: auth });
+    expect(getRes.status).toBe(405);
+    expect(getRes.headers.get('allow')).toBe('POST');
+
+    const delRes = await apiRequest(app, '/api/v1/mcp/onni-workspace', { method: 'DELETE', headers: auth });
+    expect(delRes.status).toBe(405);
+
+    const unknownRes = await postMcp('nope', { jsonrpc: '2.0', id: 1, method: 'ping' }, auth);
+    expect(unknownRes.status).toBe(404);
+
+    serverEnv.ONNI_DISPATCH = '0';
+    const disabledRes = await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, auth);
+    expect(disabledRes.status).toBe(409);
+    expect(((await disabledRes.json()) as { error: string }).error).toContain('ONNI_DISPATCH=0');
+
+    // Workspace server remains unaffected by ONNI_DISPATCH=0.
+    const wsRes = await postMcp('onni-workspace', { jsonrpc: '2.0', id: 2, method: 'tools/list' }, auth);
+    expect(wsRes.status).toBe(200);
+    expect(await wsRes.json()).toEqual({ jsonrpc: '2.0', id: 2, result: { tools: [] } });
+  });
+
+  it('routes dispatch_report and dispatch_ask_manager for non-boot projects and preserves report-full.md on settle', async () => {
+    const other = await registerProject(otherRoot);
+    const otherCtx = await contexts.context(other.id);
+    const { root, worker, token } = setupTree(otherCtx.store, otherCtx.manager);
+    const auth = { authorization: `Bearer ${token}` };
+
+    // 1. dispatch_ask_manager send (non-blocking proposal/question with wait_seconds=0) + manager answer + check
+    const sendRes = await postMcp(
+      'onni-dispatch',
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'dispatch_ask_manager',
+          arguments: { action: 'send', text: 'Which schema version?', wait_seconds: 0 },
+        },
+      },
+      auth,
+    );
+    expect(sendRes.status).toBe(200);
+    const sendBody = (await sendRes.json()) as { result: { content: Array<{ text: string }>; isError?: boolean } };
+    expect(sendBody.result.isError).toBeUndefined();
+    const sent = JSON.parse(sendBody.result.content[0]!.text) as { request_id: string; state: string };
+    expect(sent.state).toBe('open');
+
+    // AbortSignal cancels a long-poll cleanly without hanging.
+    const abortController = new AbortController();
+    setTimeout(() => abortController.abort(), 30);
+    const abortedCheck = await postMcp(
+      'onni-dispatch',
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'dispatch_ask_manager',
+          arguments: { action: 'check', request_id: sent.request_id, wait_seconds: 10 },
+        },
+      },
+      auth,
+      abortController.signal,
+    );
+    expect(abortedCheck.status).toBe(200);
+
+    // Manager answers via the same server assist store on the non-boot project.
+    const answered = otherCtx.manager.assistAnswerFor(root.id, sent.request_id, { text: 'Use v2' });
+    expect('request' in answered).toBe(true);
+
+    const checkRes = await postMcp(
+      'onni-dispatch',
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'dispatch_ask_manager',
+          arguments: { action: 'check', request_id: sent.request_id, wait_seconds: 0 },
+        },
+      },
+      auth,
+    );
+    const checkBody = (await checkRes.json()) as { result: { content: Array<{ text: string }> } };
+    expect(JSON.parse(checkBody.result.content[0]!.text)).toEqual({
+      request_id: sent.request_id,
+      state: 'answered',
+      answer: 'Use v2',
+    });
+
+    // 2. dispatch_report with full_details + settle preserves report-full.md alongside report.md
+    const reportRes = await postMcp(
+      'onni-dispatch',
+      {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'dispatch_report',
+          arguments: {
+            status: 'done',
+            result: 'Implemented v2 parser',
+            full_details: 'Full stack trace and benchmarks',
+            evidence: ['parser.test.ts: 12 passed'],
+          },
+        },
+      },
+      auth,
+    );
+    expect(reportRes.status).toBe(200);
+    const reportBody = (await reportRes.json()) as { result: { content: Array<{ text: string }> } };
+    expect(JSON.parse(reportBody.result.content[0]!.text)).toMatchObject({
+      recorded: true,
+      status: 'done',
+      truncated_for_parent: true,
+    });
+    expect(bootStore.getRun(worker.id)).toBeUndefined();
+    expect(otherCtx.store.getRun(worker.id)?.dispatch?.report?.result).toBe('Implemented v2 parser');
+
+    otherCtx.store.updateRun(worker.id, { status: 'done' });
+    const internals = otherCtx.manager as unknown as { reportSettledChildToParent: (id: string) => Promise<void> };
+    await internals.reportSettledChildToParent(worker.id);
+
+    const dataDir = join(otherRoot, '.ai/onni');
+    expect(existsSync(taskPaths(dataDir, root.id, worker.id).report)).toBe(true);
+    expect(readFileSync(reportFullPath(dataDir, root.id, worker.id), 'utf8')).toContain('Full stack trace and benchmarks');
+  });
+});

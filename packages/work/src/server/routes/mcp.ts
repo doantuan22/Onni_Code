@@ -1,0 +1,78 @@
+import type { Capabilities } from '@onni/contract';
+import { Hono, type Context } from 'hono';
+import {
+  handleMcpJsonRpc,
+  isMcpServerName,
+  type McpTokenRegistry,
+  type McpTokenResolution,
+} from '../../mcp/index.ts';
+
+export interface McpRoutesDeps {
+  mcpRegistry: McpTokenRegistry;
+  capabilities: () => Capabilities;
+  dispatchOff: string;
+  version: string;
+  env: NodeJS.ProcessEnv;
+}
+
+function authenticateMcp(
+  c: Context,
+  registry: McpTokenRegistry,
+): Extract<McpTokenResolution, { ok: true }> | Response {
+  const resolved = registry.resolve(c.req.header('authorization'));
+  if (!resolved.ok) {
+    return c.json(
+      { error: 'unauthorized: missing or invalid bearer token' },
+      401,
+      { 'www-authenticate': 'Bearer' },
+    );
+  }
+  return resolved;
+}
+
+/**
+ * Streamable HTTP MCP route family (`/api/v1/mcp/:server`).
+ * Mounted in `workspaceV1` so every project (boot and non-boot) resolves through the
+ * session token registry without a project-scoped URL spelling.
+ */
+export function createMcpRoutes(deps: McpRoutesDeps) {
+  const gateRequest = (c: Context) => {
+    const auth = authenticateMcp(c, deps.mcpRegistry);
+    if (auth instanceof Response) return auth;
+    const server = c.req.param('server');
+    if (!server || !isMcpServerName(server)) {
+      return c.json({ error: `unknown mcp server: ${server ?? ''}` }, 404);
+    }
+    if (server === 'onni-dispatch' && !deps.capabilities().dispatch) {
+      return c.json({ error: deps.dispatchOff }, 409);
+    }
+    return { entry: auth.entry, server };
+  };
+
+  return new Hono()
+    .post('/mcp/:server', async (c) => {
+      const gate = gateRequest(c);
+      if (gate instanceof Response) return gate;
+      const rawText = await c.req.text();
+      const outcome = await handleMcpJsonRpc(rawText, {
+        server: gate.server,
+        entry: gate.entry,
+        version: deps.version,
+        env: deps.env,
+        signal: c.req.raw.signal,
+        dispatchEnabled: deps.capabilities().dispatch,
+      });
+      if (outcome.status === 202) return c.body(null, 202);
+      return c.json(outcome.body, outcome.status);
+    })
+    .get('/mcp/:server', (c) => {
+      const gate = gateRequest(c);
+      if (gate instanceof Response) return gate;
+      return c.text('Method Not Allowed', 405, { Allow: 'POST' });
+    })
+    .delete('/mcp/:server', (c) => {
+      const gate = gateRequest(c);
+      if (gate instanceof Response) return gate;
+      return c.text('Method Not Allowed', 405, { Allow: 'POST' });
+    });
+}

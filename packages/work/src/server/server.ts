@@ -77,6 +77,8 @@ import { createRepoRoutes } from './routes/repo.ts';
 import { createGithubRoutes } from './routes/github.ts';
 import { createTrackerRoutes } from './routes/tracker.ts';
 import { createDispatchRoutes } from './routes/dispatch.ts';
+import { createMcpRoutes } from './routes/mcp.ts';
+import { defaultMcpTokenRegistry, type McpTokenRegistry } from '../mcp/index.ts';
 import { createMemoryRoutes } from './routes/memory.ts';
 import { createRunsRoutes } from './routes/runs.ts';
 import { createChangesPublisher, type ChangesResult } from './git-changes.ts';
@@ -315,6 +317,8 @@ export interface ServerDeps {
   hostSampler?: HostSampler;
   /** Re-arm the workspace automation timer after definition mutations. */
   automationsChanged?: () => void;
+  /** Per-run MCP session token registry (`/api/v1/mcp/:server`). */
+  mcpRegistry?: McpTokenRegistry;
 }
 
 /** Legacy destructive callers must opt into the recoverable operation API before mutation. */
@@ -1062,6 +1066,8 @@ export function createApp(deps: ServerDeps) {
       return listProjects(sel);
     },
     semaphore: deps.semaphore,
+    mcpRegistry: deps.mcpRegistry,
+    ...(deps.env ? { env: () => deps.env! } : {}),
   });
   // Workspace-level SSE bus (step 2.8) — the registry mutators and the
   // checkout flow (Phase 4) emit here; /api/workspace/events relays.
@@ -1140,9 +1146,11 @@ export function createApp(deps: ServerDeps) {
   const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
   const isHostedMode = () => !resolveCapabilities(env, bindHost).localHandoff;
   app.use('/api/*', async (c, next) => {
-    // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes.
+    // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes and
+    // `/api/v1/mcp/*` enforces its own per-run session token while keeping Host/Origin guards.
     const authToken = configuredAuthToken(env);
-    if (authToken && c.req.path !== `${V1_PREFIX}/health` && !bearerMatches(c.req.header('authorization'), authToken)) {
+    const isMcpEndpoint = c.req.path.startsWith(`${V1_PREFIX}/mcp/`);
+    if (authToken && c.req.path !== `${V1_PREFIX}/health` && !isMcpEndpoint && !bearerMatches(c.req.header('authorization'), authToken)) {
       return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
     }
     const hostName = hostnameOfHost(c.req.header('host'));
@@ -2225,6 +2233,14 @@ export function createApp(deps: ServerDeps) {
   });
   deps.onDispose?.(() => { offDashboardRegistry(); dashboard.dispose(); });
 
+  const mcpRoutes = createMcpRoutes({
+    mcpRegistry: deps.mcpRegistry ?? defaultMcpTokenRegistry,
+    capabilities,
+    dispatchOff: DISPATCH_OFF,
+    version: deps.version,
+    env,
+  });
+
   // Workspace-level families answer for the whole workspace, so they are single-mount: never a
   // project-scoped spelling, which would be a second surface to protect with no consumer.
   const workspaceV1 = new Hono()
@@ -2244,6 +2260,7 @@ export function createApp(deps: ServerDeps) {
     .route('/', createMeetingsRoutes({ service: meetingService, topics: meetingTopics }))
     .route('/', dashboardRoutes(dashboard, () => ({ tokens: capabilities().tokenUsageMetrics, cost: capabilities().costMetrics }), () => capabilities().automations))
     .route('/', workspaceEventsRoutes)
+    .route('/', mcpRoutes)
 
   // ---- mount ---------------------------------------------------------------
   // Scoped first, then the unscoped alias bound to the boot project. The paths are disjoint (no

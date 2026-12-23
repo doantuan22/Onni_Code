@@ -158,7 +158,8 @@ export async function handleMcpJsonRpc(
       return { status: 200, body: { jsonrpc: '2.0', id, result: {} } };
 
     case 'tools/list': {
-      const tools = listToolsForRole(options.server, options.entry.role, options.env);
+      const { entry } = options;
+      const tools = listToolsForRole(options.server, entry.role, options.env, Boolean(entry.project.store.getRun(entry.rootRunId)?.roster));
       return { status: 200, body: { jsonrpc: '2.0', id, result: { tools } } };
     }
 

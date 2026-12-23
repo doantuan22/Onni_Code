@@ -187,18 +187,22 @@ export function reportFullPath(dataDir: string, rootRunId: string, runId: string
 
 /** Keep the prior evidence, including automatic reports, out of the new order's current report. */
 export function archiveRevisionReport(dataDir: string, rootRunId: string, runId: string, revision: number): void {
+  const full = checkedReportPath(dataDir, rootRunId, runId);
   const { report } = taskPaths(dataDir, rootRunId, runId);
   if (existsSync(report)) renameSync(report, join(unitDir(dataDir, rootRunId, runId), `report-before-revision-${revision}.md`));
-  const full = reportFullPath(dataDir, rootRunId, runId);
-  if (existsSync(full)) renameSync(full, join(unitDir(dataDir, rootRunId, runId), `report-full-before-revision-${revision}.md`));
+  if (full) renameSync(full, join(unitDir(dataDir, rootRunId, runId), `report-full-before-revision-${revision}.md`));
+}
+
+export function removeReportFull(dataDir: string, rootRunId: string, runId: string): void {
+  const path = checkedReportPath(dataDir, rootRunId, runId);
+  if (path) rmSync(path, { force: true });
 }
 
 /** `units/<id8>/report-full.md` — full redacted worker report when `full_details` or >4000 chars. */
 export function writeReportFull(dataDir: string, rootRunId: string, runId: string, content: string): { path: string; bytes: number } {
   const normalized = content.endsWith('\n') ? content : `${content}\n`;
-  const path = reportFullPath(dataDir, rootRunId, runId);
+  const path = checkedReportPath(dataDir, rootRunId, runId, true)!;
   const tmp = `${path}.${randomUUID()}.tmp`;
-  mkdirSync(join(path, '..'), { recursive: true });
   try {
     writeFileSync(tmp, normalized, { mode: 0o600, flag: 'wx' });
     renameSync(tmp, path);
@@ -214,7 +218,8 @@ export function writeReportFull(dataDir: string, rootRunId: string, runId: strin
  */
 export function utf8SafeSliceLength(buf: Buffer, hasMore: boolean): number {
   const len = buf.length;
-  if (!hasMore || len === 0) return len;
+  if (len === 0 || (buf[0]! & 0xc0) === 0x80) return 0;
+  if (!hasMore) return len;
   let i = len - 1;
   while (i > 0 && len - 1 - i < 3 && (buf[i]! & 0xc0) === 0x80) {
     i -= 1;
@@ -226,7 +231,31 @@ export function utf8SafeSliceLength(buf: Buffer, hasMore: boolean): number {
   else if ((lead & 0xe0) === 0xc0) expected = 2;
   else if ((lead & 0xf0) === 0xe0) expected = 3;
   else if ((lead & 0xf8) === 0xf0) expected = 4;
-  return len - i < expected && i > 0 ? i : len;
+  return len - i < expected ? i : len;
+}
+
+/** Check existing segments before creating a directory or touching a report through it. */
+function checkedReportPath(dataDir: string, rootRunId: string, runId: string, create = false): string | undefined {
+  const segments = ['dispatch', rootRunId, 'units', shortId(runId), 'report-full.md'];
+  let cursor = dataDir;
+  for (let i = -1; i < segments.length; i++) {
+    if (i >= 0) cursor = join(cursor, segments[i]!);
+    const last = i === segments.length - 1;
+    let st = lstatSync(cursor, { throwIfNoEntry: false });
+    if (!st) {
+      if (!create) return undefined;
+      if (last) return cursor;
+      mkdirSync(cursor, { recursive: i === -1 });
+      st = lstatSync(cursor);
+    }
+    if (st.isSymbolicLink() || (last ? !st.isFile() : !st.isDirectory())) {
+      throw new Error('Unsafe report-full.md path');
+    }
+    if (process.platform === 'win32' && realpathSync(cursor) !== join(realpathSync(dataDir), ...segments.slice(0, i + 1))) {
+      throw new Error('Linked report-full.md path');
+    }
+  }
+  return cursor;
 }
 
 export type ReportFullSliceResult =
@@ -247,50 +276,12 @@ export function readReportFullSlice(
 ): ReportFullSliceResult {
   const startOffset = Math.max(0, Math.trunc(offset));
   const limit = Math.min(8_192, Math.max(1, Math.trunc(maxBytes)));
-  const segments = ['dispatch', rootRunId, 'units', shortId(runId), 'report-full.md'] as const;
-
-  let rootStat;
+  let cursor;
   try {
-    rootStat = lstatSync(dataDir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' };
-    return { kind: 'error', message: 'could not inspect tree storage' };
-  }
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    cursor = checkedReportPath(dataDir, rootRunId, runId);
+    if (!cursor) return { kind: 'missing' };
+  } catch {
     return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
-  }
-
-  let cursor = dataDir;
-  for (let i = 0; i < segments.length; i += 1) {
-    cursor = join(cursor, segments[i]!);
-    let st;
-    try {
-      st = lstatSync(cursor);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' };
-      return { kind: 'error', message: 'could not inspect report-full.md' };
-    }
-    if (st.isSymbolicLink()) {
-      return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
-    }
-    const isLast = i === segments.length - 1;
-    if (!isLast && !st.isDirectory()) {
-      return { kind: 'error', message: 'report-full.md parent is not a directory' };
-    }
-    if (isLast && !st.isFile()) {
-      return { kind: 'error', message: 'report-full.md is not a regular file' };
-    }
-  }
-
-  if (process.platform === 'win32') {
-    try {
-      const expectedReal = join(realpathSync(dataDir), ...segments);
-      if (realpathSync(cursor) !== expectedReal) {
-        return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
-      }
-    } catch {
-      return { kind: 'error', message: 'could not verify report-full.md path' };
-    }
   }
 
   const flags = constants.O_NOFOLLOW !== undefined && process.platform !== 'win32'
@@ -325,6 +316,7 @@ export function readReportFullSlice(
     }
     const slice = buf.subarray(0, read);
     const validLen = utf8SafeSliceLength(slice, startOffset + read < totalBytes);
+    if (!validLen) return { kind: 'error', message: 'Use a UTF-8 boundary offset and enough max_bytes for one character' };
     const text = slice.subarray(0, validLen).toString('utf8');
     const nextOffset = startOffset + validLen < totalBytes ? startOffset + validLen : null;
     return { kind: 'ok', text, bytes: validLen, totalBytes, nextOffset };

@@ -385,11 +385,11 @@ function workerDelivery(handoff: WorkerHandoff): { commit: string; report: strin
 }
 
 /** What a worker in a roster tree is told: report-only, no dispatching. */
-function composeWorkerBrief(handoff: WorkerHandoff): string {
+function composeWorkerBrief(handoff: WorkerHandoff, mcp = false): string {
   const delivery = workerDelivery(handoff);
   return `Worker mode. A manager task dispatched you. Do the assignment in your task order, inside the scope it names, on your own branch (onni/<id8>); ${delivery.commit} You cannot dispatch further tasks, so do not look for a way to: do the work yourself or report that it is blocked.
 
-${delivery.report}${handoff.startsWith('autosave') ? `\n\n${ANTIGRAVITY_DENIAL_RULE}` : ''}
+${mcp ? MCP_WORKER_REPORT : delivery.report}${handoff.startsWith('autosave') ? `\n\n${ANTIGRAVITY_DENIAL_RULE}` : ''}
 
 Be honest: a done that is not done costs your manager a whole extra round trip. Evidence is commands you ran and what they printed, files you changed, tests that passed. The tree directory (ONNI_TREE_DIR) holds brief.md (the manager's objective) and your order.md; write your running notes in notes.md.
 
@@ -419,13 +419,13 @@ export function reviewAddendum(runner: string | undefined): string {
     .replace('The verdict is required.', 'The verdict is required in that summary.');
 }
 
-export function workerPrompt(kind: string | undefined, runner?: string, mcp = false): string {
+export function workerPrompt(kind: string | undefined, runner?: string, mcp = false, env: NodeJS.ProcessEnv = process.env): string {
   const agy = runner === 'antigravity';
-  const base = kind === 'investigate'
-    ? composeWorkerBrief(agy ? 'autosave-investigate' : 'cli-investigate')
-    : !agy ? WORKER_PROMPT : composeWorkerBrief(kind === 'review' ? 'autosave-review' : 'autosave');
-  const exchange = mcp ? MCP_WORKER_ASK : workerExchangeBlock(runner);
-  const delivery = mcp ? base.replace(workerDelivery(kind === 'investigate' ? 'cli-investigate' : 'cli').report, MCP_WORKER_REPORT) : base;
+  const handoff = kind === 'investigate'
+    ? (agy ? 'autosave-investigate' : 'cli-investigate')
+    : !agy ? 'cli' : kind === 'review' ? 'autosave-review' : 'autosave';
+  const exchange = mcp ? (assistEnabled(env) || exchangeEnabled(env) ? MCP_WORKER_ASK : undefined) : workerExchangeBlock(runner);
+  const delivery = composeWorkerBrief(handoff, mcp);
   const prompt = exchange ? `${delivery}\n\n${exchange}` : delivery;
   if (kind === 'investigate') return `${prompt}\n\n${INVESTIGATE_PROMPT}`;
   if (kind !== 'review') return prompt;

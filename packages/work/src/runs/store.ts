@@ -2083,6 +2083,20 @@ export class RunStore extends EventEmitter {
   /** Capture safe text before asynchronous derived work can outlive this run's registry. */
   redactRunText(runId: string, text: string): string { return this.redactText(text, runId); }
 
+  /** Cross-run writes must not disclose registered credentials even when transcript redaction is off. */
+  containsRunSecret(runId: string, value: unknown): boolean {
+    const secrets = this.secretsForRun(runId);
+    const pending = [value];
+    while (pending.length) {
+      const item = pending.pop();
+      if (typeof item === 'string' && secrets.some(secret => item.includes(secret))) return true;
+      if (item && typeof item === 'object') {
+        for (const child of Object.values(item)) pending.push(child);
+      }
+    }
+    return false;
+  }
+
   private readonly runSecrets = new Map<string, readonly string[]>();
   // Only runs observed from creation have known coverage. Reload or a cleared registry
   // loses that guarantee permanently, even if Continue registers new credentials.

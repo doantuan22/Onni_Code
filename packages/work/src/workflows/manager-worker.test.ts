@@ -12,6 +12,7 @@ import { COMPLEXITY, managerDoingComplexAlone, managerPrompt, resolveWorker } fr
 import { RunManager } from './run.ts';
 import type { WorkflowDef } from './types.ts';
 import { seedRepo } from '../git-seed.testkit.ts';
+import { writeReportFull } from '../dispatch/tree-fs.ts';
 
 const run = promisify(execFile);
 const GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
@@ -443,8 +444,11 @@ describe('manager–worker engine (dry-run)', () => {
       expect(record.dispatch?.kind).toBeUndefined();
       expect(record.task).toContain('Kind: investigate');
       const report = { status: 'done' as const, result: 'found it', evidence: [], side_effects: [], errors: [], checks: [], suggestions: [] };
+      const full = writeReportFull(join(repoRoot, '.ai/onni'), m.id, w.id, 'prior MCP report');
       expect(manager.recordReport(w.id, report)).toMatchObject({ denied: expect.stringContaining('--evidence') });
+      expect(existsSync(full.path)).toBe(true);
       expect(manager.recordReport(w.id, { ...report, evidence: ['src/a.ts:4'] })).toBe(true);
+      expect(existsSync(full.path)).toBe(false);
     }, 120_000);
 
     it('refuses a decision on a live worker or from a worker, and never traps the session', async () => {

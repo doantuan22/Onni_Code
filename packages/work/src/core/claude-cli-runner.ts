@@ -468,11 +468,11 @@ export function buildClaudeArgs(
 /** Claude's tool-call timeout (ms); rides `extraEnv` because agent-env filters MCP_TOOL_TIMEOUT. */
 export const CLAUDE_MCP_TOOL_TIMEOUT_MS = 60_000;
 
-/** Per-run env for a claude launch: carries the MCP tool timeout only when servers are attached. */
+/** Claude's timeout is process-wide, so a mixed launch must keep the user's default. */
 export function claudeMcpEnv(
   spec: Pick<AgentRunSpec, 'env' | 'mcpServers'>,
 ): Record<string, string> | undefined {
-  if (!spec.mcpServers?.length) return spec.env;
+  if (!spec.mcpServers?.length || !spec.mcpServers.every(server => server.onni)) return spec.env;
   return { MCP_TOOL_TIMEOUT: String(CLAUDE_MCP_TOOL_TIMEOUT_MS), ...(spec.env ?? {}) };
 }
 

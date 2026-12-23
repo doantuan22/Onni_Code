@@ -13,6 +13,7 @@ import {
   planPath,
   readPlan,
   readReportFullSlice,
+  removeReportFull,
   reportFullPath,
   treeEnvelopeLines,
   notesSuggestions,
@@ -143,6 +144,8 @@ describe('the tree directory', () => {
     expect(first.text).toBe('12345678');
     expect(first.bytes).toBe(8);
     expect(first.nextOffset).toBe(8);
+    expect(readReportFullSlice(dataDir, MISSION, CHILD, 8, 1)).toMatchObject({ kind: 'error' });
+    expect(readReportFullSlice(dataDir, MISSION, CHILD, 9, 8)).toMatchObject({ kind: 'error' });
 
     const second = readReportFullSlice(dataDir, MISSION, CHILD, first.nextOffset!, 10);
     expect(second.kind).toBe('ok');
@@ -150,7 +153,9 @@ describe('the tree directory', () => {
     expect(second.text).toBe('😀rest\n');
     expect(second.nextOffset).toBeNull();
 
-    // Symlinked unit directory must be refused.
+  });
+
+  it('refuses read, write and delete through a linked worker directory', () => {
     const outside = mkdtempSync(join(tmpdir(), 'onni-outside-'));
     try {
       const linkChild = 'cccccccc-1111-2222-3333-444444444444';
@@ -158,6 +163,9 @@ describe('the tree directory', () => {
       mkdirSync(join(dataDir, 'dispatch', MISSION, 'units'), { recursive: true });
       symlinkSync(outside, join(dataDir, 'dispatch', MISSION, 'units', shortId(linkChild)), process.platform === 'win32' ? 'junction' : 'dir');
       expect(readReportFullSlice(dataDir, MISSION, linkChild)).toMatchObject({ kind: 'error' });
+      expect(() => writeReportFull(dataDir, MISSION, linkChild, 'replacement')).toThrow();
+      expect(() => removeReportFull(dataDir, MISSION, linkChild)).toThrow();
+      expect(readFileSync(join(outside, 'report-full.md'), 'utf8')).toBe('secret');
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }

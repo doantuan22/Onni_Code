@@ -265,6 +265,13 @@ describe('peekTranscript', () => {
 });
 
 describe('searchTranscript', () => {
+  it('budgets JSON escapes and the final null cursor', () => {
+    const events = [event(1, { type: 'user-message', text: '"\\\n😀'.repeat(80) })];
+    const page = searchTranscript(events, { targetId: 'worker', maxBytes: 180 });
+    expect(page.matches).toHaveLength(1);
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(180);
+  });
+
   it('performs literal case-insensitive substring matching, maps tool-error to error, and paginates by cursor within byte budget', () => {
     const secret = 'sk-secret-value-999';
     const events: RunEvent[] = [

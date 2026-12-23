@@ -26,7 +26,7 @@ import { DEFAULT_ALLOWED_TOOLS, stepKind, type WorkflowStepDef } from '../types.
 import { stripVerdictMarker } from '../graph.ts';
 import { UiEventSink } from '../../runs/ui-event-sink.ts';
 import { freshContinuationContext } from '../continuation-context.ts';
-import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, dispatchPromptPart, handoffOptionsForRun, pastedAttachmentsText } from './preparation.ts';
+import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
 import { withWorkerRepoMap } from '../../dispatch/worker-context.ts';
 import { applyTemplate, currentCheckExclusions, expandRegistrySlashSkillText, leadingSlashSkillName, skillSystemPrompt } from './check-steps.ts';
 import { isPairWorkerHandoffTurn } from './pair-coordinator.ts';
@@ -476,9 +476,10 @@ export async function runAgentStep(
 
   const runner = createRunner(stepBackend);
   const stepMcp = await ctx.privateMcpForLaunch(runId, stepBackend, onEvent);
-  const dispatchPrompt = stepMcp?.some(s => s.name === 'onni-dispatch')
+  const dispatchPrompt = stepMcp?.some(s => s.onni && s.name === 'onni-dispatch')
     ? (state.mcpWorkerPrompt?.(stepBackend) ?? state.mcpManagerPrompt?.(stepBackend) ?? state.dispatchPrompt)
     : state.dispatchPrompt;
+  const launchExtra = launchExtraPrompt(extraSystemPrompt, state.dispatchPrompt, dispatchPrompt);
   let session: AgentSession;
   state.currentStepId = step.id;
   ctx.beginUsageInvocation(runId, state, step.id);
@@ -494,9 +495,9 @@ export async function runAgentStep(
         // handoff contract — every agent step.
         systemPrompt: composeSystemPrompt(
           systemPrompt,
-          dispatchPromptPart(dispatchPrompt, extraSystemPrompt),
+          dispatchPromptPart(dispatchPrompt, launchExtra),
           state.automationsPrompt,
-          extraSystemPrompt,
+          launchExtra,
           handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(attachments.length || images?.length))),
         ),
         userPrompt: resume ? prompt : withWorkerRepoMap(prompt, state.workerRepoMap),

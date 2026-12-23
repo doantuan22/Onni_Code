@@ -26,3 +26,20 @@ it('redacts per-run literal and Basic secrets at persistence and live boundaries
     expect(store.appendEvent(run.id, { type: 'note', message: token }).message).toBe(token);
   } finally { store.flush(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('clearing only a revocable secret keeps the run history redactable', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'run-secrets-'));
+  const store = RunStore.open(dir);
+  try {
+    const run = store.createRun({ title: 'test', task: 'test', workflow: 'test', steps: [{ id: 'work', name: 'work', kind: 'agent' }] });
+    const token = 'synthetic-session-token';
+    store.registerRunSecrets(run.id, [token], { revocable: true });
+    expect(store.appendEvent(run.id, { type: 'note', message: token }).message).not.toContain(token);
+    store.clearRunSecrets(run.id);
+    expect(store.canRedactRunHistory(store.getRun(run.id)!)).toBe(true);
+
+    store.registerRunSecrets(run.id, ['a-real-credential']);
+    store.clearRunSecrets(run.id);
+    expect(store.canRedactRunHistory(store.getRun(run.id)!)).toBe(false);
+  } finally { store.flush(); rmSync(dir, { recursive: true, force: true }); }
+});

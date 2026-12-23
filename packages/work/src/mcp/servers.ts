@@ -66,7 +66,7 @@ export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpS
       isCancelled: options.isCancelled,
     },
   });
-  options.store.registerRunSecrets(options.run.id, [issued.token]);
+  options.store.registerRunSecrets(options.run.id, [issued.token], { revocable: true });
   options.onTokenIssued?.(issued.tokenHash);
 
   const headers = { Authorization: `Bearer ${issued.token}` };

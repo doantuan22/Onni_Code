@@ -2092,21 +2092,34 @@ export class RunStore extends EventEmitter {
     return this.completeRedactionHistory.has(run);
   }
 
+  // Per-run credentials onni itself mints and revokes (agent MCP tokens): dead once cleared, so
+  // losing them does not invalidate the run's redaction coverage.
+  private readonly revocableSecrets = new Map<string, readonly string[]>();
+
   /** Memory only: register before spawn; retain through the final event drain. */
-  registerRunSecrets(runId: string, values: readonly string[]): void {
+  registerRunSecrets(runId: string, values: readonly string[], options: { revocable?: boolean } = {}): void {
     if (values.length === 0) return;
+    if (options.revocable) {
+      this.revocableSecrets.set(runId, [...(this.revocableSecrets.get(runId) ?? []), ...values.filter(Boolean)]);
+      return;
+    }
     this.runSecrets.set(runId, [...new Set([...(this.runSecrets.get(runId) ?? []), ...values.filter(Boolean)])]
       .sort((a, b) => b.length - a.length));
   }
 
   clearRunSecrets(runId: string): void {
     const run = this.runs.get(runId);
+    this.revocableSecrets.delete(runId);
     if (this.runSecrets.delete(runId) && run) this.completeRedactionHistory.delete(run);
     this.streamRedaction.clear(runId);
   }
 
   private secretsForRun(runId?: string): readonly string[] {
-    return [...this.hostSecrets(), ...(runId ? this.runSecrets.get(runId) ?? [] : [])]
+    return [
+      ...this.hostSecrets(),
+      ...(runId ? this.runSecrets.get(runId) ?? [] : []),
+      ...(runId ? this.revocableSecrets.get(runId) ?? [] : []),
+    ]
       .sort((a, b) => b.length - a.length);
   }
 

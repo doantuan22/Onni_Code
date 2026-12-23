@@ -477,7 +477,8 @@ export async function runAgentStep(
   const runner = createRunner(stepBackend);
   const stepMcp = await ctx.privateMcpForLaunch(runId, stepBackend, onEvent);
   const dispatchPrompt = stepMcp?.some(s => s.name === 'onni-dispatch')
-    ? state.mcpWorkerPrompt?.(stepBackend) ?? state.dispatchPrompt : state.dispatchPrompt;
+    ? (state.mcpWorkerPrompt?.(stepBackend) ?? state.mcpManagerPrompt?.(stepBackend) ?? state.dispatchPrompt)
+    : state.dispatchPrompt;
   let session: AgentSession;
   state.currentStepId = step.id;
   ctx.beginUsageInvocation(runId, state, step.id);

@@ -2,15 +2,27 @@ import { rmSync } from 'node:fs';
 import {
   ASSIST_TEXT_MAX_CHARS,
   ASSIST_WAIT_MAX_SECONDS,
+  CRITERIA_MAX,
+  CRITERION_TEXT_MAX_CHARS,
+  PEEK_TRANSCRIPT_PAGE_MAX_BYTES,
+  WORKER_DECISION_NOTE_MAX_CHARS,
+  WORKER_DECISION_NOTE_MIN_CHARS,
+  WORKER_DECISIONS,
   assistCreateInputSchema,
   dispatchCheckSchema,
+  dispatchInputSchema,
   dispatchReportSchema,
+  isOneAndOneRoster,
+  workerDecisionInputSchema,
   type AssistRequest,
   type DispatchReport,
 } from '@onni/contract';
 import { z } from 'zod';
+import { RUNNER_IDS } from '../core/agent-runner.ts';
+import { REDACTION_UNAVAILABLE_DENIAL, requireRootManager, resolveTreeTarget } from '../dispatch/access.ts';
 import { assistEnabled } from '../dispatch/assist.ts';
-import { reportFullPath, shortId, writeReportFull } from '../dispatch/tree-fs.ts';
+import { lastAssistantTranscriptMessage, searchTranscript } from '../dispatch/peek.ts';
+import { readReportFullSlice, reportFullPath, shortId, utf8SafeSliceLength, writeReportFull } from '../dispatch/tree-fs.ts';
 import type { McpRole, McpTokenEntry } from './tokens.ts';
 
 export const MCP_SERVERS = ['onni-dispatch', 'onni-workspace'] as const;
@@ -80,6 +92,27 @@ const dispatchAskManagerToolInputSchema = z.strictObject({
   request_id: z.string().trim().min(1).max(40).optional(),
   wait_seconds: z.number().int().min(0).max(ASSIST_WAIT_MAX_SECONDS).optional(),
 });
+
+const dispatchInspectToolInputSchema = z
+  .strictObject({
+    target: z.string().trim().min(1).max(200),
+    mode: z.enum(['search_transcript', 'read_full_report']),
+    query: z.string().min(1).max(200).optional(),
+    kinds: z.array(z.enum(['message', 'tool', 'error'])).min(1).max(3).optional(),
+    cursor: z.number().int().min(0).optional(),
+    offset: z.number().int().min(0).optional(),
+    max_bytes: z.number().int().min(1).max(PEEK_TRANSCRIPT_PAGE_MAX_BYTES).optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (input.mode === 'search_transcript' && input.offset !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['offset'], message: 'offset is only valid with mode="read_full_report"' });
+    }
+    if (input.mode === 'read_full_report') {
+      if (input.query !== undefined) ctx.addIssue({ code: 'custom', path: ['query'], message: 'query is only valid with mode="search_transcript"' });
+      if (input.kinds !== undefined) ctx.addIssue({ code: 'custom', path: ['kinds'], message: 'kinds is only valid with mode="search_transcript"' });
+      if (input.cursor !== undefined) ctx.addIssue({ code: 'custom', path: ['cursor'], message: 'cursor is only valid with mode="search_transcript"' });
+    }
+  });
 
 const DISPATCH_REPORT_SCHEMA: JsonSchemaObject = {
   type: 'object',
@@ -157,9 +190,75 @@ function askManagerSchema(env: NodeJS.ProcessEnv): JsonSchemaObject {
   };
 }
 
+const DISPATCH_CREATE_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['objective'],
+  properties: {
+    objective: { type: 'string', maxLength: 4_000, description: 'Full assignment, context, and done state.' },
+    title: { type: 'string', maxLength: 120 },
+    kind: { type: 'string', enum: ['implement', 'review', 'investigate'] },
+    review_of: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 120 } },
+    scope: { type: 'string', maxLength: 1_000, description: 'Disjoint paths it may touch.' },
+    max_cost: { type: 'number' },
+    success_criteria: { type: 'string', maxLength: 1_000 },
+    required_evidence: { type: 'string', maxLength: 1_000 },
+    allowed_tools: { type: 'array', maxItems: 16, items: { type: 'string', maxLength: 80 } },
+    backend: { type: 'string', enum: [...RUNNER_IDS] },
+    model: { type: 'string', maxLength: 200 },
+    retry_limit: { type: 'integer', minimum: 0, maximum: 3 },
+    after: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 120 } },
+    partId: { type: 'string', maxLength: 40 },
+  },
+};
+
+const DISPATCH_INSPECT_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['target', 'mode'],
+  properties: {
+    target: { type: 'string', maxLength: 200, description: 'Worker run id or prefix.' },
+    mode: { type: 'string', enum: ['search_transcript', 'read_full_report'] },
+    query: { type: 'string', maxLength: 200, description: 'Case-insensitive substring (search_transcript).' },
+    kinds: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', enum: ['message', 'tool', 'error'] } },
+    cursor: { type: 'integer', minimum: 0, description: 'Normalized entry index (search_transcript).' },
+    offset: { type: 'integer', minimum: 0, description: 'Byte offset (read_full_report).' },
+    max_bytes: { type: 'integer', minimum: 1, maximum: PEEK_TRANSCRIPT_PAGE_MAX_BYTES },
+  },
+};
+
+const DISPATCH_DECIDE_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['target', 'decision', 'note'],
+  properties: {
+    target: { type: 'string', maxLength: 200 },
+    decision: { type: 'string', enum: [...WORKER_DECISIONS] },
+    note: { type: 'string', minLength: WORKER_DECISION_NOTE_MIN_CHARS, maxLength: WORKER_DECISION_NOTE_MAX_CHARS },
+    manual: { type: 'boolean' },
+    criteria: {
+      type: 'array',
+      maxItems: CRITERIA_MAX,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['n', 'state'],
+        properties: {
+          n: { type: 'integer', minimum: 1, maximum: CRITERIA_MAX },
+          state: { type: 'string', enum: ['met', 'not-met', 'unchecked'] },
+          how: { type: 'string', maxLength: CRITERION_TEXT_MAX_CHARS },
+        },
+      },
+    },
+  },
+};
+
 const TOOL_ROLES: Record<string, readonly McpRole[]> = {
   dispatch_report: ['worker'],
   dispatch_ask_manager: ['worker'],
+  dispatch_create: ['manager'],
+  dispatch_inspect: ['manager'],
+  dispatch_decide: ['manager'],
 };
 
 export function listToolsForRole(
@@ -168,7 +267,25 @@ export function listToolsForRole(
   env: NodeJS.ProcessEnv = process.env,
 ): McpToolDefinition[] {
   if (server === 'onni-workspace') return [];
-  if (role !== 'worker') return [];
+  if (role === 'manager') {
+    return [
+      {
+        name: 'dispatch_create',
+        description: 'Dispatch one child task (commits manager WIP first).',
+        inputSchema: DISPATCH_CREATE_SCHEMA,
+      },
+      {
+        name: 'dispatch_inspect',
+        description: 'Search a worker transcript or read its full report.',
+        inputSchema: DISPATCH_INSPECT_SCHEMA,
+      },
+      {
+        name: 'dispatch_decide',
+        description: 'Record accept or leave-out verdict for a settled worker.',
+        inputSchema: DISPATCH_DECIDE_SCHEMA,
+      },
+    ];
+  }
   return [
     {
       name: 'dispatch_report',
@@ -386,6 +503,135 @@ async function handleDispatchAskManager(
   return { kind: 'result', result: toolJsonResult(formatAskManagerResult(polled.request)) };
 }
 
+async function handleDispatchCreate(entry: McpTokenEntry, args: unknown): Promise<McpToolDispatchResult> {
+  const parsed = dispatchInputSchema.safeParse(args ?? {});
+  if (!parsed.success) {
+    return { kind: 'invalid-params', message: `Invalid arguments for dispatch_create: ${formatZodIssues(parsed.error)}` };
+  }
+  const caller = entry.project.store.getRun(entry.runId);
+  const access = requireRootManager(caller, 'create a subtask');
+  if (!access.ok) {
+    return { kind: 'result', result: toolErrorText(access.denied) };
+  }
+  if (caller?.roster && isOneAndOneRoster(caller.roster)) {
+    return { kind: 'result', result: toolErrorText('One & One pair seats use the CLI, not MCP dispatch_create') };
+  }
+  const outcome = await entry.project.manager.dispatchFromAgent(entry.runId, parsed.data);
+  if ('refused' in outcome) {
+    return { kind: 'result', result: toolErrorText(outcome.refused) };
+  }
+  return { kind: 'result', result: toolJsonResult(outcome) };
+}
+
+function handleDispatchInspect(entry: McpTokenEntry, args: unknown): McpToolDispatchResult {
+  const parsed = dispatchInspectToolInputSchema.safeParse(args ?? {});
+  if (!parsed.success) {
+    return { kind: 'invalid-params', message: `Invalid arguments for dispatch_inspect: ${formatZodIssues(parsed.error)}` };
+  }
+  const input = parsed.data;
+  const { store, dataDir } = entry.project;
+  const gate = resolveTreeTarget(store, entry.runId, input.target, {
+    action: 'inspect this task tree',
+    requireRedactable: input.mode === 'search_transcript',
+  });
+  if (!gate.ok) {
+    return { kind: 'result', result: toolErrorText(gate.denied) };
+  }
+  const { caller, target } = gate;
+  if (caller.roster && isOneAndOneRoster(caller.roster)) {
+    return { kind: 'result', result: toolErrorText('One & One pair seats use the CLI, not MCP dispatch_inspect') };
+  }
+
+  if (input.mode === 'search_transcript') {
+    const result = searchTranscript(store.readEvents(target.id), {
+      targetId: target.id,
+      ...(input.query !== undefined ? { query: input.query } : {}),
+      ...(input.kinds !== undefined ? { kinds: input.kinds } : {}),
+      ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+      ...(input.max_bytes !== undefined ? { maxBytes: input.max_bytes } : {}),
+      redact: (text) => store.redactRunText(target.id, text),
+    });
+    return { kind: 'result', result: toolJsonResult(result) };
+  }
+
+  const rootRunId = target.dispatch?.rootRunId ?? caller.id;
+  const offset = input.offset ?? 0;
+  const maxBytes = input.max_bytes ?? PEEK_TRANSCRIPT_PAGE_MAX_BYTES;
+  const fileSlice = readReportFullSlice(dataDir, rootRunId, target.id, offset, maxBytes);
+  if (fileSlice.kind === 'error') {
+    return { kind: 'result', result: toolErrorText(fileSlice.message) };
+  }
+  if (fileSlice.kind === 'ok') {
+    return {
+      kind: 'result',
+      result: toolJsonResult({
+        targetId: target.id,
+        source: 'report-full.md',
+        text: fileSlice.text,
+        bytes: fileSlice.bytes,
+        total_bytes: fileSlice.totalBytes,
+        next_offset: fileSlice.nextOffset,
+      }),
+    };
+  }
+
+  // Fallback to raw event history is allowed only when redaction coverage is intact.
+  if (!store.canRedactRunHistory(target)) {
+    return { kind: 'result', result: toolErrorText(REDACTION_UNAVAILABLE_DENIAL) };
+  }
+  const rawLast = lastAssistantTranscriptMessage(store.readEvents(target.id));
+  if (!rawLast) {
+    return {
+      kind: 'result',
+      result: toolErrorText(`no full report or assistant message found for ${shortId(target.id)}`),
+    };
+  }
+  const redacted = store.redactRunText(target.id, rawLast);
+  const buf = Buffer.from(redacted, 'utf8');
+  const totalBytes = buf.length;
+  if (offset >= totalBytes) {
+    return {
+      kind: 'result',
+      result: toolJsonResult({
+        targetId: target.id,
+        source: 'last-assistant-message',
+        text: '',
+        bytes: 0,
+        total_bytes: totalBytes,
+        next_offset: null,
+      }),
+    };
+  }
+  const end = Math.min(totalBytes, offset + maxBytes);
+  const slice = buf.subarray(offset, end);
+  const validLen = utf8SafeSliceLength(slice, end < totalBytes);
+  const text = slice.subarray(0, validLen).toString('utf8');
+  const nextOffset = offset + validLen < totalBytes ? offset + validLen : null;
+  return {
+    kind: 'result',
+    result: toolJsonResult({
+      targetId: target.id,
+      source: 'last-assistant-message',
+      text,
+      bytes: validLen,
+      total_bytes: totalBytes,
+      next_offset: nextOffset,
+    }),
+  };
+}
+
+async function handleDispatchDecide(entry: McpTokenEntry, args: unknown): Promise<McpToolDispatchResult> {
+  const parsed = workerDecisionInputSchema.safeParse(args ?? {});
+  if (!parsed.success) {
+    return { kind: 'invalid-params', message: `Invalid arguments for dispatch_decide: ${formatZodIssues(parsed.error)}` };
+  }
+  const outcome = await entry.project.manager.decideWorkerFor(entry.runId, parsed.data);
+  if ('denied' in outcome) {
+    return { kind: 'result', result: toolErrorText(outcome.denied) };
+  }
+  return { kind: 'result', result: toolJsonResult(outcome) };
+}
+
 export async function callMcpTool(
   server: McpServerName,
   entry: McpTokenEntry,
@@ -417,6 +663,15 @@ export async function callMcpTool(
   }
   if (toolName === 'dispatch_ask_manager') {
     return handleDispatchAskManager(entry, args, options.signal);
+  }
+  if (toolName === 'dispatch_create') {
+    return handleDispatchCreate(entry, args);
+  }
+  if (toolName === 'dispatch_inspect') {
+    return handleDispatchInspect(entry, args);
+  }
+  if (toolName === 'dispatch_decide') {
+    return handleDispatchDecide(entry, args);
   }
   return { kind: 'invalid-params', message: `Unknown tool "${toolName}" on server "${server}"` };
 }

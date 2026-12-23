@@ -73,4 +73,43 @@ describe('compact briefs', () => {
     expect(renderWorkerBrief(worker, legacy)).toContain('Worker mode.');
     expect(renderManagerBrief(seat, legacy)).toContain('Manager mode.');
   });
+
+  it('trims create and decide CLI flags and names fallback only when MCP is enabled on compact roster briefs', () => {
+    const cli = renderManagerBrief(seat, {});
+    const mcp = renderManagerBrief({ ...seat, mcp: true }, {});
+
+    expect(mcp.length).toBeLessThan(cli.length);
+    expect(mcp).toContain('dispatch_create');
+    expect(mcp).toContain('dispatch_inspect');
+    expect(mcp).toContain('dispatch_decide');
+    expect(mcp).toContain('if missing, run node "$ONNI_BIN" task create|decide');
+    expect(mcp).not.toContain('  create "<objective>" --backend');
+    expect(mcp).not.toContain('  decide <worker> accept|leave-out');
+
+    // Keeps every rule and CLI for remaining commands.
+    for (const kept of [
+      '## Your role',
+      '## Your workers',
+      '## Orders and waiting',
+      'ONNI:MONITORING',
+      'ONNI:ASK',
+      '--scope, --success and --evidence',
+      'ask "<question>"',
+      'verify <worker>',
+      'plan set --json @file',
+      'conflicts | budget | memory add',
+    ]) {
+      expect(mcp).toContain(kept);
+    }
+
+    // Full (non-compact) and One&One pair manager briefs stay byte-identical.
+    expect(renderManagerBrief({ ...seat, mcp: true }, legacy)).toBe(renderManagerBrief(seat, legacy));
+    const pairRoster = rosterSchema.parse({
+      manager: { runner: 'claude' },
+      workers: [{ runner: 'codex', role: 'pair', maxConcurrent: 1 }],
+      mode: 'one-and-one',
+    });
+    const pairSeat: ManagerSeat = { ...seat, roster: pairRoster };
+    expect(renderManagerBrief({ ...pairSeat, mcp: true }, {})).toBe(renderManagerBrief(pairSeat, {}));
+  });
 });

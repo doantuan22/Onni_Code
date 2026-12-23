@@ -4,10 +4,16 @@
  *
  * This is an ORCHESTRATION FENCE, not a sandbox: an agent can still call the HTTP API directly.
  */
-import type { RunRecord } from '../runs/store.ts';
+import type { RunRecord, RunStore } from '../runs/store.ts';
 
 export type AccessDenial = { ok: false; denied: string; status: 403 | 404 | 409 };
 export type Access = { ok: true } | AccessDenial;
+
+export const REDACTION_UNAVAILABLE_DENIAL = 'cannot safely redact worker history after secret teardown or reload';
+
+export type TreeTargetResolution =
+  | { ok: true; caller: RunRecord; target: RunRecord }
+  | AccessDenial;
 
 /** The root of the tree a run belongs to; a plain task is its own root. */
 export function treeRootOf(run: Pick<RunRecord, 'id' | 'dispatch'>): string {
@@ -48,4 +54,32 @@ export function requireSameTree(caller: RunRecord, target: RunRecord): Access {
     denied: `run ${target.id.slice(0, 8)} belongs to another task tree`,
     status: 409,
   };
+}
+
+/**
+ * Shared target gate for read-only tree inspection (`peek` and `dispatch_inspect`): checks that
+ * `callerId` is the root manager, resolves `targetRef`, enforces same-tree membership, and
+ * optionally ensures run history can still be safely redacted.
+ */
+export function resolveTreeTarget(
+  store: Pick<RunStore, 'getRun' | 'listRuns' | 'canRedactRunHistory'>,
+  callerId: string,
+  targetRef: string,
+  options: { action?: string; requireRedactable?: boolean } = {},
+): TreeTargetResolution {
+  const caller = store.getRun(callerId);
+  const callerAccess = requireRootManager(caller, options.action ?? 'manage this task tree');
+  if (!callerAccess.ok) return callerAccess;
+  if (!caller) return { ok: false, denied: `no such run: ${callerId}`, status: 404 };
+
+  const target = resolveRunRef(store.listRuns(), targetRef);
+  if (target === 'none') return { ok: false, denied: `no such run: ${targetRef}`, status: 404 };
+  if (target === 'ambiguous') return { ok: false, denied: `ambiguous id "${targetRef}" — give more characters`, status: 409 };
+  const sameTree = requireSameTree(caller, target);
+  if (!sameTree.ok) return sameTree;
+
+  if (options.requireRedactable && !store.canRedactRunHistory(target)) {
+    return { ok: false, denied: REDACTION_UNAVAILABLE_DENIAL, status: 409 };
+  }
+  return { ok: true, caller, target };
 }

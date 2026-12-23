@@ -1,3 +1,4 @@
+import { isOneAndOneRoster } from '@onni/contract';
 import type { RunnerId } from '../core/agent-runner.ts';
 import { supportsPrivateMcp, type PrivateMcpServer } from '../core/private-mcp.ts';
 import { resolveCapabilities } from '../server/capabilities.ts';
@@ -24,7 +25,7 @@ export interface AgentMcpBuildOptions {
 
 export function mcpRoleForRun(run: Pick<RunRecord, 'dispatch' | 'roster'>): McpRole | undefined {
   if (run.dispatch?.parentRunId) return 'worker';
-  if (run.roster || run.dispatch) return 'manager';
+  if (run.roster && !isOneAndOneRoster(run.roster) && !run.dispatch?.pair) return 'manager';
   return undefined;
 }
 

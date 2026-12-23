@@ -227,6 +227,7 @@ export interface ManagerControlSessionState {
   currentStepId?: string;
   dispatchPrompt?: string;
   mcpWorkerPrompt?: (runner: RunnerId) => string;
+  mcpManagerPrompt?: (runner: RunnerId) => string;
   cwd?: string;
   workerRepoMap?: string | undefined;
   workerRtk?: boolean;
@@ -765,6 +766,7 @@ export interface ContinuationActiveRun {
   grantedAttachmentLibrary?: string;
   dispatchPrompt?: string;
   mcpWorkerPrompt?: (runner: RunnerId) => string;
+  mcpManagerPrompt?: (runner: RunnerId) => string;
   automationsPrompt?: string;
   workerRepoMap?: string | undefined;
   releaseWorktree?: () => void;

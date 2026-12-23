@@ -20,7 +20,7 @@
  * there" on a missing directory, and deleting the tree loses history, not function.
  */
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { treePlanSchema, type TreePlan, type TreePlanPart } from '@onni/contract';
 import type { WorkerKind, WorkerTier } from '@onni/contract';
@@ -206,6 +206,131 @@ export function writeReportFull(dataDir: string, rootRunId: string, runId: strin
     rmSync(tmp, { force: true });
   }
   return { path, bytes: Buffer.byteLength(normalized, 'utf8') };
+}
+
+/**
+ * Compute a safe UTF-8 prefix length of `buf` when more bytes follow (`hasMore=true`),
+ * backing up past any incomplete trailing multi-byte sequence so slices never split a codepoint.
+ */
+export function utf8SafeSliceLength(buf: Buffer, hasMore: boolean): number {
+  const len = buf.length;
+  if (!hasMore || len === 0) return len;
+  let i = len - 1;
+  while (i > 0 && len - 1 - i < 3 && (buf[i]! & 0xc0) === 0x80) {
+    i -= 1;
+  }
+  const lead = buf[i]!;
+  if ((lead & 0xc0) === 0x80) return len;
+  let expected = 1;
+  if (lead < 0x80) expected = 1;
+  else if ((lead & 0xe0) === 0xc0) expected = 2;
+  else if ((lead & 0xf0) === 0xe0) expected = 3;
+  else if ((lead & 0xf8) === 0xf0) expected = 4;
+  return len - i < expected && i > 0 ? i : len;
+}
+
+export type ReportFullSliceResult =
+  | { kind: 'ok'; text: string; bytes: number; totalBytes: number; nextOffset: number | null }
+  | { kind: 'missing' }
+  | { kind: 'error'; message: string };
+
+/**
+ * Symlink-safe, bounded UTF-8 byte-offset read of `units/<id8>/report-full.md`.
+ * Rejects symbolic links/junctions anywhere under `dataDir` and uses `O_NOFOLLOW` on POSIX.
+ */
+export function readReportFullSlice(
+  dataDir: string,
+  rootRunId: string,
+  runId: string,
+  offset = 0,
+  maxBytes = 8_192,
+): ReportFullSliceResult {
+  const startOffset = Math.max(0, Math.trunc(offset));
+  const limit = Math.min(8_192, Math.max(1, Math.trunc(maxBytes)));
+  const segments = ['dispatch', rootRunId, 'units', shortId(runId), 'report-full.md'] as const;
+
+  let rootStat;
+  try {
+    rootStat = lstatSync(dataDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' };
+    return { kind: 'error', message: 'could not inspect tree storage' };
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
+  }
+
+  let cursor = dataDir;
+  for (let i = 0; i < segments.length; i += 1) {
+    cursor = join(cursor, segments[i]!);
+    let st;
+    try {
+      st = lstatSync(cursor);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' };
+      return { kind: 'error', message: 'could not inspect report-full.md' };
+    }
+    if (st.isSymbolicLink()) {
+      return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
+    }
+    const isLast = i === segments.length - 1;
+    if (!isLast && !st.isDirectory()) {
+      return { kind: 'error', message: 'report-full.md parent is not a directory' };
+    }
+    if (isLast && !st.isFile()) {
+      return { kind: 'error', message: 'report-full.md is not a regular file' };
+    }
+  }
+
+  if (process.platform === 'win32') {
+    try {
+      const expectedReal = join(realpathSync(dataDir), ...segments);
+      if (realpathSync(cursor) !== expectedReal) {
+        return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
+      }
+    } catch {
+      return { kind: 'error', message: 'could not verify report-full.md path' };
+    }
+  }
+
+  const flags = constants.O_NOFOLLOW !== undefined && process.platform !== 'win32'
+    ? constants.O_RDONLY | constants.O_NOFOLLOW
+    : constants.O_RDONLY;
+  let fd: number;
+  try {
+    fd = openSync(cursor, flags);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return { kind: 'missing' };
+    if (code === 'ELOOP') return { kind: 'error', message: 'refusing to read report-full.md through a symbolic link' };
+    return { kind: 'error', message: 'could not open report-full.md' };
+  }
+
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) {
+      return { kind: 'error', message: 'report-full.md is not a regular file' };
+    }
+    const totalBytes = st.size;
+    if (startOffset >= totalBytes) {
+      return { kind: 'ok', text: '', bytes: 0, totalBytes, nextOffset: null };
+    }
+    const toRead = Math.min(limit, totalBytes - startOffset);
+    const buf = Buffer.alloc(toRead);
+    let read = 0;
+    while (read < toRead) {
+      const n = readSync(fd, buf, read, toRead - read, startOffset + read);
+      if (n === 0) break;
+      read += n;
+    }
+    const slice = buf.subarray(0, read);
+    const validLen = utf8SafeSliceLength(slice, startOffset + read < totalBytes);
+    const text = slice.subarray(0, validLen).toString('utf8');
+    const nextOffset = startOffset + validLen < totalBytes ? startOffset + validLen : null;
+    return { kind: 'ok', text, bytes: validLen, totalBytes, nextOffset };
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** `units/<id8>/report.md` — the settle report as the parent received it, plus the structured one. */

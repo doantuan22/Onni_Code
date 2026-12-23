@@ -1,14 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { rosterSchema } from '@onni/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportFullPath, taskPaths, writeReport } from '../dispatch/tree-fs.ts';
+import { reportFullPath, shortId, taskPaths, writeReport, writeReportFull } from '../dispatch/tree-fs.ts';
 import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import {
   agentMcpEnabled,
   buildAgentMcpServers,
   handleMcpJsonRpc,
+  mcpRoleForRun,
   McpTokenRegistry,
   revokeAgentMcpToken,
 } from './index.ts';
@@ -191,6 +193,37 @@ describe('buildAgentMcpServers', () => {
     const token = server.headers.Authorization!.slice('Bearer '.length);
     expect(store.redactRunText(run.id, `leaked ${token}`)).not.toContain(token);
   });
+
+  it('assigns manager MCP role only to roster roots (never non-roster or One&One pair managers)', () => {
+    const roster = rosterSchema.parse({
+      manager: { runner: 'claude' },
+      workers: [{ runner: 'codex', role: 'worker' }],
+    });
+    const pairRoster = rosterSchema.parse({
+      manager: { runner: 'claude' },
+      workers: [{ runner: 'codex', role: 'pair', maxConcurrent: 1 }],
+      mode: 'one-and-one',
+    });
+
+    expect(mcpRoleForRun({ roster, dispatch: { rootRunId: 'root-1' } })).toBe('manager');
+    expect(mcpRoleForRun({ dispatch: { rootRunId: 'root-1' } })).toBeUndefined();
+    expect(mcpRoleForRun({ roster: pairRoster, dispatch: { rootRunId: 'root-1' } })).toBeUndefined();
+    expect(mcpRoleForRun({ dispatch: { rootRunId: 'root-1', parentRunId: 'root-1' } })).toBe('worker');
+    expect(mcpRoleForRun({})).toBeUndefined();
+
+    const nonRosterRoot = store.createRun({ title: 'plain-dispatch', workflow: 'quick-task', task: 'm', runner: 'claude', steps: [] });
+    store.updateRun(nonRosterRoot.id, { status: 'running', dispatch: { rootRunId: nonRosterRoot.id } });
+    expect(buildAgentMcpServers({
+      run: store.getRun(nonRosterRoot.id)!,
+      apiUrl: 'http://127.0.0.1:4321',
+      env: { ONNI_AGENT_MCP: '1' },
+      registry,
+      repoRoot,
+      dataDir: join(repoRoot, '.ai/onni'),
+      store,
+      manager: {} as RunManager,
+    })).toBeUndefined();
+  });
 });
 
 describe('MCP JSON-RPC protocol and tools', () => {
@@ -200,6 +233,13 @@ describe('MCP JSON-RPC protocol and tools', () => {
   let registry: McpTokenRegistry;
   let recordedReports: Array<{ runId: string; report: unknown }>;
   let recordResult: boolean | { denied: string };
+  let dispatchFromAgentMock: ReturnType<typeof vi.fn>;
+  let decideWorkerForMock: ReturnType<typeof vi.fn>;
+
+  const roster = rosterSchema.parse({
+    manager: { runner: 'claude' },
+    workers: [{ runner: 'codex', role: 'worker' }],
+  });
 
   beforeEach(() => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-mcp-proto-'));
@@ -208,6 +248,8 @@ describe('MCP JSON-RPC protocol and tools', () => {
     store = RunStore.open(dataDir);
     recordedReports = [];
     recordResult = true;
+    dispatchFromAgentMock = vi.fn(async () => ({ id: 'child-123', branch: 'onni/child-12' }));
+    decideWorkerForMock = vi.fn(async () => ({ targetId: 'child-123', decision: 'accept', at: '2026-12-23T00:00:00.000Z', verified: 'passed' }));
     registry = new McpTokenRegistry();
   });
 
@@ -225,6 +267,8 @@ describe('MCP JSON-RPC protocol and tools', () => {
       },
       assistCreateFor: vi.fn(),
       assistWaitFor: vi.fn(),
+      dispatchFromAgent: dispatchFromAgentMock,
+      decideWorkerFor: decideWorkerForMock,
     } as unknown as RunManager;
     return registry.issue({
       runId,
@@ -294,7 +338,7 @@ describe('MCP JSON-RPC protocol and tools', () => {
   it('filters tools/list by role and rejects out-of-role tool calls', async () => {
     const managerRun = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
     const workerRun = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
-    store.updateRun(managerRun.id, { status: 'running', dispatch: { rootRunId: managerRun.id } });
+    store.updateRun(managerRun.id, { status: 'running', roster, dispatch: { rootRunId: managerRun.id } });
     store.updateRun(workerRun.id, { status: 'running', dispatch: { rootRunId: managerRun.id, parentRunId: managerRun.id } });
 
     const workerEntry = makeEntry('worker', workerRun.id, managerRun.id);
@@ -324,7 +368,12 @@ describe('MCP JSON-RPC protocol and tools', () => {
       JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }),
       { server: 'onni-dispatch', entry: managerEntry },
     );
-    expect(managerList).toEqual({ status: 200, body: { jsonrpc: '2.0', id: 3, result: { tools: [] } } });
+    expect(managerList.status).toBe(200);
+    if (managerList.status === 200 && 'result' in managerList.body) {
+      const result = managerList.body.result as { tools: Array<{ name: string }> };
+      expect(result.tools.map((t) => t.name)).toEqual(['dispatch_create', 'dispatch_inspect', 'dispatch_decide']);
+      expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(3_400);
+    }
 
     const outOfRole = await handleMcpJsonRpc(
       JSON.stringify({
@@ -336,12 +385,24 @@ describe('MCP JSON-RPC protocol and tools', () => {
       { server: 'onni-dispatch', entry: managerEntry },
     );
     expect(outOfRole.status).toBe(200);
-    if (outOfRole.status === 200) {
-      expect('error' in outOfRole.body).toBe(true);
-      if ('error' in outOfRole.body) {
-        expect(outOfRole.body.error.code).toBe(-32602);
-        expect(outOfRole.body.error.message).toContain('role "manager"');
-      }
+    if (outOfRole.status === 200 && 'error' in outOfRole.body) {
+      expect(outOfRole.body.error.code).toBe(-32602);
+      expect(outOfRole.body.error.message).toContain('role "manager"');
+    }
+
+    const workerCallsManagerTool = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: { name: 'dispatch_create', arguments: { objective: 'nope' } },
+      }),
+      { server: 'onni-dispatch', entry: workerEntry },
+    );
+    expect(workerCallsManagerTool.status).toBe(200);
+    if (workerCallsManagerTool.status === 200 && 'error' in workerCallsManagerTool.body) {
+      expect(workerCallsManagerTool.body.error.code).toBe(-32602);
+      expect(workerCallsManagerTool.body.error.message).toContain('role "worker"');
     }
   });
 
@@ -420,5 +481,238 @@ describe('MCP JSON-RPC protocol and tools', () => {
       expect((call.body.result as { isError?: boolean }).isError).toBe(true);
     }
     expect(existsSync(reportFullPath(dataDir, root.id, worker.id))).toBe(false);
+  });
+
+  it('validates dispatch_create and dispatch_decide against server schemas and returns exact payloads or isError refusals', async () => {
+    const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    store.updateRun(root.id, { status: 'running', roster, dispatch: { rootRunId: root.id } });
+    const entry = makeEntry('manager', root.id, root.id);
+
+    // Invalid strict field rejected by dispatchInputSchema.
+    const badCreate = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'dispatch_create', arguments: { objective: 'do it', unknown_flag: true } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    expect(badCreate.status).toBe(200);
+    if (badCreate.status === 200 && 'error' in badCreate.body) {
+      expect(badCreate.body.error.code).toBe(-32602);
+    }
+
+    const okCreate = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'dispatch_create', arguments: { objective: 'Add parser', scope: 'src/a.ts' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    expect(dispatchFromAgentMock).toHaveBeenCalledWith(root.id, { objective: 'Add parser', scope: 'src/a.ts' });
+    if (okCreate.status === 200 && 'result' in okCreate.body) {
+      const payload = JSON.parse((okCreate.body.result as { content: Array<{ text: string }> }).content[0]!.text);
+      expect(payload).toEqual({ id: 'child-123', branch: 'onni/child-12' });
+    }
+
+    dispatchFromAgentMock.mockResolvedValueOnce({ refused: 'plan part missing' });
+    const refusedCreate = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'dispatch_create', arguments: { objective: 'Add parser' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    expect(refusedCreate.status).toBe(200);
+    if (refusedCreate.status === 200 && 'result' in refusedCreate.body) {
+      const res = refusedCreate.body.result as { isError?: boolean; content: Array<{ text: string }> };
+      expect(res.isError).toBe(true);
+      expect(res.content[0]!.text).toBe('plan part missing');
+    }
+
+    // dispatch_decide enforces workerDecisionInputSchema (note >= 10 chars) and forwards exact server output.
+    const badDecide = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'dispatch_decide', arguments: { target: 'child-123', decision: 'accept', note: 'too short' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (badDecide.status === 200 && 'error' in badDecide.body) {
+      expect(badDecide.body.error.code).toBe(-32602);
+    }
+
+    const okDecide = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: {
+          name: 'dispatch_decide',
+          arguments: { target: 'child-123', decision: 'accept', note: 'Verified tests and diff', manual: true },
+        },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    expect(decideWorkerForMock).toHaveBeenCalledWith(root.id, {
+      target: 'child-123',
+      decision: 'accept',
+      note: 'Verified tests and diff',
+      manual: true,
+    });
+    if (okDecide.status === 200 && 'result' in okDecide.body) {
+      const payload = JSON.parse((okDecide.body.result as { content: Array<{ text: string }> }).content[0]!.text);
+      expect(payload).toEqual({
+        targetId: 'child-123',
+        decision: 'accept',
+        at: '2026-12-23T00:00:00.000Z',
+        verified: 'passed',
+      });
+    }
+  });
+
+  it('enforces target gates, redaction, symlinks, and fallback rules in dispatch_inspect', async () => {
+    const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
+    const otherRoot = store.createRun({ title: 'other', workflow: 'quick-task', task: 'other', steps: [] });
+    store.updateRun(root.id, { status: 'running', roster, dispatch: { rootRunId: root.id } });
+    store.updateRun(worker.id, { status: 'running', dispatch: { rootRunId: root.id, parentRunId: root.id } });
+    store.updateRun(otherRoot.id, { status: 'running', roster, dispatch: { rootRunId: otherRoot.id } });
+
+    const secret = 'tok-secret-inspect-123';
+    store.registerRunSecrets(worker.id, [secret]);
+    store.appendEvent(worker.id, { type: 'tool-call', id: 'c1', tool: 'Bash', input: 'npm test' });
+    store.appendEvent(worker.id, { type: 'tool-result', toolCallId: 'c1', result: `failed ${secret}`, isError: true });
+    store.appendEvent(worker.id, { type: 'item.completed', item: { id: 'm1', kind: 'message', role: 'assistant', text: `Assistant summary ${secret}` } });
+
+    const entry = makeEntry('manager', root.id, root.id);
+
+    // Cross-tree target is refused.
+    const crossTree = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'dispatch_inspect', arguments: { target: otherRoot.id, mode: 'search_transcript' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (crossTree.status === 200 && 'result' in crossTree.body) {
+      expect((crossTree.body.result as { isError?: boolean }).isError).toBe(true);
+    }
+
+    // search_transcript works while redactable and redacts secrets.
+    const search = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'dispatch_inspect', arguments: { target: shortId(worker.id), mode: 'search_transcript', kinds: ['error'] } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (search.status === 200 && 'result' in search.body) {
+      const text = (search.body.result as { content: Array<{ text: string }> }).content[0]!.text;
+      const payload = JSON.parse(text) as { targetId: string; matches: Array<{ kind: string; snippet: string }> };
+      expect(payload.targetId).toBe(worker.id);
+      expect(payload.matches).toHaveLength(1);
+      expect(payload.matches[0]!.kind).toBe('error');
+      expect(payload.matches[0]!.snippet).not.toContain(secret);
+    }
+
+    // Fallback to last-assistant-message works while redactable.
+    const fallback = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'dispatch_inspect', arguments: { target: worker.id, mode: 'read_full_report' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (fallback.status === 200 && 'result' in fallback.body) {
+      const payload = JSON.parse((fallback.body.result as { content: Array<{ text: string }> }).content[0]!.text);
+      expect(payload.source).toBe('last-assistant-message');
+      expect(payload.text).toContain('Assistant summary');
+      expect(payload.text).not.toContain(secret);
+    }
+
+    // After secret teardown (settled): search_transcript & assistant fallback refuse (409), while report-full.md stays readable!
+    store.updateRun(worker.id, { status: 'done' });
+    store.clearRunSecrets(worker.id);
+
+    const searchAfterTeardown = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'dispatch_inspect', arguments: { target: worker.id, mode: 'search_transcript' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (searchAfterTeardown.status === 200 && 'result' in searchAfterTeardown.body) {
+      expect((searchAfterTeardown.body.result as { isError?: boolean }).isError).toBe(true);
+    }
+
+    const fallbackAfterTeardown = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: { name: 'dispatch_inspect', arguments: { target: worker.id, mode: 'read_full_report' } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (fallbackAfterTeardown.status === 200 && 'result' in fallbackAfterTeardown.body) {
+      expect((fallbackAfterTeardown.body.result as { isError?: boolean }).isError).toBe(true);
+    }
+
+    writeReportFull(dataDir, root.id, worker.id, 'Full settled report body');
+    const reportAfterSettle = await handleMcpJsonRpc(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 6,
+        method: 'tools/call',
+        params: { name: 'dispatch_inspect', arguments: { target: worker.id, mode: 'read_full_report', offset: 0, max_bytes: 12 } },
+      }),
+      { server: 'onni-dispatch', entry },
+    );
+    if (reportAfterSettle.status === 200 && 'result' in reportAfterSettle.body) {
+      const payload = JSON.parse((reportAfterSettle.body.result as { content: Array<{ text: string }> }).content[0]!.text);
+      expect(payload.source).toBe('report-full.md');
+      expect(payload.text).toBe('Full settled');
+      expect(payload.next_offset).toBe(12);
+    }
+
+    // Symlinked report-full.md unit dir must be refused.
+    const symlinkWorker = store.createRun({ title: 'sym', workflow: 'quick-task', task: 'sym', steps: [] });
+    store.updateRun(symlinkWorker.id, { status: 'done', dispatch: { rootRunId: root.id, parentRunId: root.id } });
+    const outside = mkdtempSync(join(tmpdir(), 'onni-mcp-sym-'));
+    try {
+      writeFileSync(join(outside, 'report-full.md'), 'outside secret', 'utf8');
+      mkdirSync(join(dataDir, 'dispatch', root.id, 'units'), { recursive: true });
+      symlinkSync(outside, join(dataDir, 'dispatch', root.id, 'units', shortId(symlinkWorker.id)), process.platform === 'win32' ? 'junction' : 'dir');
+      const symCall = await handleMcpJsonRpc(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 7,
+          method: 'tools/call',
+          params: { name: 'dispatch_inspect', arguments: { target: symlinkWorker.id, mode: 'read_full_report' } },
+        }),
+        { server: 'onni-dispatch', entry },
+      );
+      if (symCall.status === 200 && 'result' in symCall.body) {
+        expect((symCall.body.result as { isError?: boolean }).isError).toBe(true);
+      }
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

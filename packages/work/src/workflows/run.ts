@@ -736,6 +736,7 @@ interface ActiveRun {
    */
   dispatchPrompt?: string;
   mcpWorkerPrompt?: (runner: RunnerId) => string;
+  mcpManagerPrompt?: (runner: RunnerId) => string;
   workerRepoMap?: string | undefined;
   /**
    * The GitHub-automations prompt part this session runs under (spec
@@ -1402,7 +1403,7 @@ export class RunManager {
   ): Promise<PrivateMcpServer[] | undefined> {
     const local = await buildPrivateMcpForLaunch(this.startContext(), backend, onEvent);
     const state = this.active.get(runId);
-    if (!state || state.cancelled || !state.mcpWorkerPrompt) return local;
+    if (!state || state.cancelled || (!state.mcpWorkerPrompt && !state.mcpManagerPrompt)) return local;
     try {
       const servers = this.agentMcpServersFor(runId, backend);
       return servers ? [...(local ?? []), ...servers] : local;

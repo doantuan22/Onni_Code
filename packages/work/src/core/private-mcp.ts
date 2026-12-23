@@ -37,6 +37,8 @@ export function privateMcpPath(repoRoot: string): string {
 export type PrivateMcpTransport = 'stdio' | 'http' | 'sse';
 
 export interface PrivateMcpServer {
+  /** Set only by Onni's session builder, never by mcp.local.json. */
+  onni?: boolean;
   name: string;
   transport: PrivateMcpTransport;
   /** stdio only. */
@@ -180,8 +182,8 @@ export function toCodexConfigOverrides(servers: readonly PrivateMcpServer[]): {
     }
     config[`mcp_servers.${s.name}`] =
       s.transport === 'stdio'
-        ? { command: s.command, args: s.args, ...(Object.keys(s.env).length ? { env: s.env } : {}), tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC }
-        : { url: s.url, ...(Object.keys(s.headers).length ? { http_headers: s.headers } : {}), tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC };
+        ? { command: s.command, args: s.args, ...(Object.keys(s.env).length ? { env: s.env } : {}) }
+        : { url: s.url, ...(Object.keys(s.headers).length ? { http_headers: s.headers } : {}), ...(s.onni ? { tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC } : {}) };
   }
   return { config, skipped };
 }

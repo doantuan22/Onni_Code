@@ -448,6 +448,8 @@ export function searchTranscript(
 
   const matches: TranscriptSearchMatch[] = [];
   let nextCursor: number | null = null;
+  // A later match may have a wider index; the last page serializes null (four bytes).
+  const cursorBudget = totalEvents >= 10_000 ? totalEvents : null;
 
   for (let index = start; index < entries.length; index += 1) {
     const raw = entries[index]!;
@@ -472,7 +474,7 @@ export function searchTranscript(
       JSON.stringify({
         targetId: opts.targetId,
         matches: [...matches, candidate],
-        next_cursor: index,
+        next_cursor: cursorBudget,
         total_events: totalEvents,
       }),
       'utf8',
@@ -486,23 +488,34 @@ export function searchTranscript(
         JSON.stringify({
           targetId: opts.targetId,
           matches: [{ seq: index, kind, snippet: '' }],
-          next_cursor: index,
+          next_cursor: cursorBudget,
           total_events: totalEvents,
         }),
         'utf8',
       );
-      const budget = Math.max(32, maxBytes - overhead);
-      candidate.snippet = truncateUtf8Bytes(snippet, budget, '… (truncated)').text;
+      let remaining = maxBytes - overhead;
+      let prefix = '';
+      for (const char of snippet) {
+        remaining -= Buffer.byteLength(JSON.stringify(char)) - 2;
+        if (remaining < 0) break;
+        prefix += char;
+      }
+      if (!prefix) throw new RangeError('max_bytes is too small for a transcript match');
+      candidate.snippet = prefix;
     }
     matches.push(candidate);
   }
 
-  return {
+  const page = {
     targetId: opts.targetId,
     matches,
     next_cursor: nextCursor,
     total_events: totalEvents,
   };
+  if (!matches.length && Buffer.byteLength(JSON.stringify(page)) > maxBytes) {
+    throw new RangeError('max_bytes is too small for a transcript page');
+  }
+  return page;
 }
 
 /** Last redacted assistant message from normalized transcript entries (covers v1 and v2). */

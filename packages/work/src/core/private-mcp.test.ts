@@ -119,18 +119,23 @@ describe('per-agent translation', () => {
     expect(buildClaudeArgs({ userPrompt: 'x', cwd: '/r' }, {})).not.toContain('--mcp-config');
   });
 
-  it('codex: one dotted override per server with a tool timeout; SSE is skipped', () => {
+  it('codex: one dotted override per server; only Onni gets a timeout and SSE is skipped', () => {
     const { config, skipped } = toCodexConfigOverrides(servers());
     expect(config).toEqual({
-      'mcp_servers.tracker': { command: 'npx', args: ['-y', 'tracker-mcp'], env: { TOKEN: 's3cret' }, tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC },
-      'mcp_servers.docs': { url: 'https://mcp.example.com/mcp', http_headers: { Authorization: 'Bearer t' }, tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC },
+      'mcp_servers.tracker': { command: 'npx', args: ['-y', 'tracker-mcp'], env: { TOKEN: 's3cret' } },
+      'mcp_servers.docs': { url: 'https://mcp.example.com/mcp', http_headers: { Authorization: 'Bearer t' } },
     });
     expect(skipped).toEqual(['legacy']);
+    const own = { ...servers()[1]!, name: 'onni-dispatch', onni: true };
+    expect(toCodexConfigOverrides([own]).config['mcp_servers.onni-dispatch']).toMatchObject({ tool_timeout_sec: CODEX_MCP_TOOL_TIMEOUT_SEC });
   });
 
   it('claude: MCP_TOOL_TIMEOUT rides extraEnv so agent-env does not filter it away', () => {
     expect(claudeMcpEnv({})).toBeUndefined();
-    const extraEnv = claudeMcpEnv({ mcpServers: servers(), env: { ONNI_HANDOFF_FILE: 'h' } });
+    const own = { ...servers()[1]!, name: 'onni-dispatch', onni: true };
+    expect(claudeMcpEnv({ mcpServers: servers() })).toBeUndefined();
+    expect(claudeMcpEnv({ mcpServers: [own, ...servers()] })).toBeUndefined();
+    const extraEnv = claudeMcpEnv({ mcpServers: [own], env: { ONNI_HANDOFF_FILE: 'h' } });
     expect(extraEnv).toMatchObject({ MCP_TOOL_TIMEOUT: '60000', ONNI_HANDOFF_FILE: 'h' });
     // The host value is dropped by the allowlist; the per-run value still reaches the child.
     const child = buildChildEnv({ backend: 'claude', extraEnv, source: { MCP_TOOL_TIMEOUT: '5000', PATH: 'x' } });

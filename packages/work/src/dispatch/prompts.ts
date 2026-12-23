@@ -78,7 +78,7 @@ export function composeDispatchPrompt(kind: OrderKind | undefined, intent?: Disp
   if (mcp) {
     const cli = composeDispatchPrompt(kind, intent);
     const reporting = CHILD_DISPATCH_SHARED.slice(CHILD_DISPATCH_SHARED.indexOf('Be honest:'));
-    return cli.replace(CHILD_DISPATCH_SHARED, `${MCP_WORKER_ASK}\n\n${MCP_WORKER_REPORT}\n\n${reporting}`);
+    return cli.replace(CHILD_DISPATCH_SHARED, `${MCP_WORKER_REPORT}\n\n${reporting}`);
   }
   if (kind === 'investigate' && !intent) return NON_ROSTER_INVESTIGATE_PROMPT;
   const addendum = kind === 'review' ? REVIEW_PROMPT : kind === 'investigate' ? INVESTIGATE_PROMPT : undefined;

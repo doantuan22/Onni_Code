@@ -64,6 +64,11 @@ export function dispatchPromptPart(prompt: string | undefined, extra: string | u
   return extra?.includes(part) ? undefined : part;
 }
 
+/** Replace the persisted CLI seed in place, preserving any surrounding instructions and the no-channel fallback. */
+export function launchExtraPrompt(extra: string | undefined, seed: string | undefined, selected: string | undefined): string | undefined {
+  return seed && selected && seed !== selected ? extra?.replace(seed, () => selected) : extra;
+}
+
 /**
  * Scope handoff contract markers by run role (roster workers cannot dispatch or
  * declare PR/issue refs, and get a short Guard ONNI:ASK note) and omit the

@@ -6,6 +6,8 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, AgentRunResult, AgentRunSpec } from '../core/agent-runner.ts';
 import { privateMcpPath } from '../core/private-mcp.ts';
+import { composeDispatchPrompt } from '../dispatch/prompts.ts';
+import { renderWorkerBrief } from '../orchestration/render.ts';
 import { RunStore } from '../runs/store.ts';
 import { RunManager } from './run.ts';
 import type { WorkflowDef } from './types.ts';
@@ -111,6 +113,48 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const resumed = await specAt(1);
     expect(resumed.mcpServers?.map((s) => s.name)).toEqual(['tracker', 'docs']);
     await settled(record.id);
+  });
+
+  it('keeps private names and CLI prompts with agent MCP off', async () => {
+    vi.stubEnv('ONNI_AGENT_MCP', '0');
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    writePrivateMcp({ 'onni-dispatch': { command: 'private' } });
+    const record = manager!.startRun(TASK, { task: 'do it', worktree: false, runner: 'claude', dispatch: { rootRunId: 'root', parentRunId: 'root' } });
+    const spec = await specAt(0);
+    await settled(record.id);
+    expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }]);
+    expect(spec.systemPrompt).not.toContain('dispatch_report');
+  });
+
+  it('replaces a non-roster CLI seed once on open and Continue without advertising ask', async () => {
+    vi.stubEnv('ONNI_AGENT_MCP', '1');
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    const record = manager!.startRun(TASK, {
+      task: 'do it', worktree: false, runner: 'claude', systemPrompt: `guidance\n${composeDispatchPrompt('implement')}`,
+      dispatch: { rootRunId: 'root', parentRunId: 'root' },
+    });
+    const opening = await specAt(0);
+    await settled(record.id);
+    expect(manager!.continueRun(record.id, { text: 'more', runner: 'claude' })).toEqual({ ok: true });
+    const resumed = await specAt(1);
+    await settled(record.id);
+    for (const spec of [opening, resumed]) {
+      expect(spec.systemPrompt).toContain('guidance');
+      expect(spec.systemPrompt).toContain('dispatch_report');
+      expect(spec.systemPrompt).not.toContain('dispatch_ask_manager');
+      expect(spec.systemPrompt).not.toContain('Reporting. When YOUR assignment');
+      expect(spec.systemPrompt?.match(/Dispatching tasks\./g)).toHaveLength(1);
+    }
+  });
+
+  it('omits ask from compact and legacy MCP briefs with exchange and assist disabled', () => {
+    vi.stubEnv('ONNI_EXCHANGE', '0');
+    vi.stubEnv('ONNI_MANAGER_ASSIST', '0');
+    for (const compact of ['0', '1']) {
+      const prompt = renderWorkerBrief({ runner: 'claude', kind: 'implement', mcp: true }, { ...process.env, ONNI_COMPACT_BRIEF: compact });
+      expect(prompt).not.toMatch(/dispatch_ask_manager|ask-manager/);
+      expect(prompt).toContain('dispatch_report');
+    }
   });
 
   it('selects the worker prompt and rotates the reserved server on Continue while retaining the CLI', async () => {

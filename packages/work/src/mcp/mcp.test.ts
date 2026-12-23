@@ -492,12 +492,52 @@ describe('MCP JSON-RPC protocol and tools', () => {
     }
   });
 
-  it('writes redacted report-full.md on >4000 chars or full_details and preserves it across report.md settle', async () => {
+  it('advertises no ask tool without a roster or an open worker channel', async () => {
+    const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
+    const entry = makeEntry('worker', worker.id, root.id);
+    const list = (env: NodeJS.ProcessEnv) => handleMcpJsonRpc(
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), { server: 'onni-dispatch', entry, env },
+    );
+    const reportOnly = { body: { result: { tools: [{ name: 'dispatch_report' }] } } };
+    expect(await list({})).toMatchObject(reportOnly);
+    store.updateRun(root.id, { roster });
+    expect(await list({ ONNI_EXCHANGE: '0' })).toMatchObject(reportOnly);
+  });
+
+  it('rejects caller and recipient secrets before any dispatch mutation', async () => {
+    const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
+    store.updateRun(root.id, { status: 'running', roster, dispatch: { rootRunId: root.id } });
+    store.updateRun(worker.id, { status: 'running', dispatch: { rootRunId: root.id, parentRunId: root.id } });
+    const manager = makeEntry('manager', root.id, root.id);
+    const child = makeEntry('worker', worker.id, root.id);
+    const a = 'manager-"secret"';
+    const b = 'worker-secret';
+    store.registerRunSecrets(root.id, [a], { revocable: true });
+    store.registerRunSecrets(worker.id, [b]);
+    for (const [entry, name, args] of [
+      [manager, 'dispatch_create', { objective: `write ${a}` }],
+      [manager, 'dispatch_decide', { target: shortId(worker.id), decision: 'accept', note: 'reviewed the changes', criteria: [{ n: 1, state: 'met', how: b }] }],
+      [child, 'dispatch_ask_manager', { action: 'send', text: `question ${a}`, wait_seconds: 0 }],
+      [child, 'dispatch_report', { status: 'done', result: 'ok', checks: [{ command: b, exitCode: 0 }] }],
+      [child, 'dispatch_report', { status: 'done', result: 'ok', full_details: a }],
+    ] as const) {
+      expect(await callMcpTool('onni-dispatch', entry, name, args)).toMatchObject({ kind: 'invalid-params', message: expect.stringContaining('secret') });
+    }
+    expect(dispatchFromAgentMock).not.toHaveBeenCalled();
+    expect(decideWorkerForMock).not.toHaveBeenCalled();
+    expect(child.project.manager.assistCreateFor).not.toHaveBeenCalled();
+    expect(recordedReports).toEqual([]);
+    expect(existsSync(reportFullPath(dataDir, root.id, worker.id))).toBe(false);
+  });
+
+  it('writes report-full.md on >4000 chars or full_details and preserves it across report.md settle', async () => {
     const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
     const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
     store.updateRun(worker.id, { status: 'running', dispatch: { rootRunId: root.id, parentRunId: root.id } });
-    const secret = 'super-secret-mcp-token-xyz';
-    store.registerRunSecrets(worker.id, [secret]);
+    // Unregistered token shapes still receive the existing pattern-based redaction.
+    const secret = `ghp_${'a'.repeat(25)}`;
     const entry = makeEntry('worker', worker.id, root.id);
 
     const longResult = `${'A'.repeat(4_100)} ${secret}`;
@@ -567,6 +607,39 @@ describe('MCP JSON-RPC protocol and tools', () => {
       expect((call.body.result as { isError?: boolean }).isError).toBe(true);
     }
     expect(existsSync(reportFullPath(dataDir, root.id, worker.id))).toBe(false);
+  });
+
+  it('invalidates completed verification when only the worktree HEAD changes', async () => {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd: repoRoot, timeout: 5_000 });
+    git('init', '-q');
+    git('commit', '--allow-empty', '-qm', 'initial');
+    const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
+    store.updateRun(root.id, { status: 'running', roster });
+    store.updateRun(worker.id, { status: 'done', worktreePath: repoRoot, dispatch: { rootRunId: root.id, parentRunId: root.id } });
+    const entry = makeEntry('manager', root.id, root.id);
+    const verify = vi.fn().mockResolvedValueOnce({ state: 'passed' }).mockResolvedValue({ state: 'failed' });
+    Object.assign(entry.project.manager, { verifyFor: verify });
+    const call = () => callMcpTool('onni-dispatch', entry, 'dispatch_verify', { target: worker.id });
+    await call();
+    git('commit', '--allow-empty', '-qm', 'new work');
+    expect(await call()).toMatchObject({ result: { content: [{ text: '{"state":"failed"}' }] } });
+  });
+
+  it('never restores an obsolete verification after a denied rerun', async () => {
+    const root = store.createRun({ title: 'm', workflow: 'quick-task', task: 'm', steps: [] });
+    const worker = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', steps: [] });
+    store.updateRun(root.id, { status: 'running', roster });
+    store.updateRun(worker.id, { status: 'done', dispatch: { rootRunId: root.id, parentRunId: root.id } });
+    const entry = makeEntry('manager', root.id, root.id);
+    const verify = vi.fn().mockResolvedValueOnce({ state: 'passed' }).mockResolvedValueOnce({ denied: 'busy' }).mockResolvedValue({ state: 'failed' });
+    Object.assign(entry.project.manager, { verifyFor: verify });
+    const call = (rerun = false) => callMcpTool('onni-dispatch', entry, 'dispatch_verify', { target: worker.id, rerun });
+    await call();
+    store.updateRun(worker.id, { dispatch: { ...worker.dispatch!, revision: { count: 1, stepId: 'work', prompt: 'fix' } } });
+    expect(await call(true)).toMatchObject({ result: { isError: true } });
+    expect(await call()).toMatchObject({ result: { content: [{ text: '{"state":"failed"}' }] } });
+    expect(verify).toHaveBeenCalledTimes(3);
   });
 
   it('keeps one verify attempt through disconnects, prefix polls and completion until explicit rerun or revocation', async () => {

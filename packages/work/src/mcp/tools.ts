@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs';
 import {
   ASSIST_TEXT_MAX_CHARS,
   ASSIST_WAIT_MAX_SECONDS,
@@ -21,11 +20,12 @@ import {
 } from '@onni/contract';
 import { z } from 'zod';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { REDACTION_UNAVAILABLE_DENIAL, requireRootManager, resolveTreeTarget } from '../dispatch/access.ts';
-import { assistEnabled } from '../dispatch/assist.ts';
+import { REDACTION_UNAVAILABLE_DENIAL, requireRootManager, resolveRunRef, resolveTreeTarget } from '../dispatch/access.ts';
+import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { lastAssistantTranscriptMessage, searchTranscript } from '../dispatch/peek.ts';
 import { TOKEN_BUDGET, workspaceRepoMap } from '../dispatch/repo-map.ts';
-import { readReportFullSlice, reportFullPath, shortId, utf8SafeSliceLength, writeReportFull } from '../dispatch/tree-fs.ts';
+import { readReportFullSlice, removeReportFull, shortId, utf8SafeSliceLength, writeReportFull } from '../dispatch/tree-fs.ts';
+import { worktreeHeadShort } from '../git-worktree.ts';
 import type { McpRole, McpTokenEntry } from './tokens.ts';
 
 export const MCP_SERVERS = ['onni-dispatch', 'onni-workspace'] as const;
@@ -280,6 +280,7 @@ export function listToolsForRole(
   server: McpServerName,
   role: McpRole,
   env: NodeJS.ProcessEnv = process.env,
+  hasRoster = true,
 ): McpToolDefinition[] {
   if (server === 'onni-workspace') return [{
     name: 'repo_map',
@@ -338,11 +339,11 @@ export function listToolsForRole(
       description: 'Record this worker task report for the parent manager. Summaries over 4000 chars or full_details are saved to units/<id8>/report-full.md.',
       inputSchema: DISPATCH_REPORT_SCHEMA,
     },
-    {
+    ...(hasRoster && (assistEnabled(env) || exchangeEnabled(env)) ? [{
       name: 'dispatch_ask_manager',
       description: 'Send a question, objection, proposal, or command request to the manager, or check an open request.',
       inputSchema: askManagerSchema(env),
-    },
+    }] : []),
   ];
 }
 
@@ -470,7 +471,7 @@ function handleDispatchReport(entry: McpTokenEntry, args: unknown): McpToolDispa
       );
       fullReportBytes = writeReportFull(dataDir, rootRunId, entry.runId, content).bytes;
     } else {
-      rmSync(reportFullPath(dataDir, rootRunId, entry.runId), { force: true });
+      removeReportFull(dataDir, rootRunId, entry.runId);
     }
   });
   if (!recorded) {
@@ -589,15 +590,20 @@ function handleDispatchInspect(entry: McpTokenEntry, args: unknown): McpToolDisp
   }
 
   if (input.mode === 'search_transcript') {
-    const result = searchTranscript(store.readEvents(target.id), {
-      targetId: target.id,
-      ...(input.query !== undefined ? { query: input.query } : {}),
-      ...(input.kinds !== undefined ? { kinds: input.kinds } : {}),
-      ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
-      ...(input.max_bytes !== undefined ? { maxBytes: input.max_bytes } : {}),
-      redact: (text) => store.redactRunText(target.id, text),
-    });
-    return { kind: 'result', result: toolJsonResult(result) };
+    try {
+      const result = searchTranscript(store.readEvents(target.id), {
+        targetId: target.id,
+        ...(input.query !== undefined ? { query: input.query } : {}),
+        ...(input.kinds !== undefined ? { kinds: input.kinds } : {}),
+        ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+        ...(input.max_bytes !== undefined ? { maxBytes: input.max_bytes } : {}),
+        redact: (text) => store.redactRunText(target.id, text),
+      });
+      return { kind: 'result', result: toolJsonResult(result) };
+    } catch (error) {
+      if (error instanceof RangeError) return { kind: 'result', result: toolErrorText('Increase max_bytes for the transcript page') };
+      throw error;
+    }
   }
 
   const rootRunId = target.dispatch?.rootRunId ?? caller.id;
@@ -651,6 +657,7 @@ function handleDispatchInspect(entry: McpTokenEntry, args: unknown): McpToolDisp
   const end = Math.min(totalBytes, offset + maxBytes);
   const slice = buf.subarray(offset, end);
   const validLen = utf8SafeSliceLength(slice, end < totalBytes);
+  if (!validLen) return { kind: 'result', result: toolErrorText('Use a UTF-8 boundary offset and enough max_bytes for one character') };
   const text = slice.subarray(0, validLen).toString('utf8');
   const nextOffset = offset + validLen < totalBytes ? offset + validLen : null;
   return {
@@ -679,8 +686,20 @@ async function handleDispatchVerify(entry: McpTokenEntry, args: unknown): Promis
   }
 
   const id = gate.target.id;
+  const revision = gate.target.dispatch?.revision?.count ?? 0;
+  const worktree = gate.target.worktreePath;
+  const head = worktree ? await worktreeHeadShort(worktree) : undefined;
+  const revisionChanged = () => {
+    const current = entry.project.store.getRun(id);
+    return !current || current.worktreePath !== worktree || (current.dispatch?.revision?.count ?? 0) !== revision;
+  };
+  if (revisionChanged()) return { kind: 'result', result: toolErrorText('Worker revised; verify again') };
   const jobs = entry.verifyJobs;
   let job = jobs.get(id);
+  if (job && (job.revision !== revision || job.head !== head)) {
+    jobs.delete(id);
+    job = undefined;
+  }
   if (!job || (rerun && job.finished)) {
     // Evicting a completed job would turn a late poll into another charged attempt.
     if (!job && jobs.size >= MAX_VERIFY_TARGETS_PER_TOKEN) {
@@ -690,12 +709,12 @@ async function handleDispatchVerify(entry: McpTokenEntry, args: unknown): Promis
     const result = entry.project.manager.verifyFor(entry.runId, { ...input, target: id })
       .catch(() => ({ denied: 'Verification failed unexpectedly', status: 409 as const }));
     const previous = job;
-    const started = { result, finished: false };
+    const started = { result, finished: false, revision, head };
     jobs.set(id, started);
     void result.then((outcome) => {
       started.finished = true;
       if ('denied' in outcome && jobs.get(id) === started) {
-        if (previous) jobs.set(id, previous);
+        if (previous && !revisionChanged()) jobs.set(id, previous);
         else jobs.delete(id);
       }
     });
@@ -708,6 +727,9 @@ async function handleDispatchVerify(entry: McpTokenEntry, args: unknown): Promis
       job.result,
       new Promise<void>((resolve) => { timer = setTimeout(resolve, MCP_WAIT_SECONDS * 1000); }),
     ]);
+    if ((worktree && head !== await worktreeHeadShort(worktree)) || revisionChanged()) {
+      return { kind: 'result', result: toolErrorText('Worker changed during verification; verify again') };
+    }
     if (!outcome) return { kind: 'result', result: toolJsonResult({ state: 'running', targetId: id }) };
     if ('denied' in outcome) return { kind: 'result', result: toolErrorText(outcome.denied) };
     return { kind: 'result', result: toolJsonResult(outcome) };
@@ -721,12 +743,18 @@ async function handleDispatchDecide(entry: McpTokenEntry, args: unknown): Promis
   if (!parsed.success) {
     return { kind: 'invalid-params', message: `Invalid arguments for dispatch_decide: ${formatZodIssues(parsed.error)}` };
   }
+  const target = resolveRunRef(entry.project.store.listRuns(), parsed.data.target);
+  if (typeof target !== 'string' && target.dispatch?.rootRunId === entry.rootRunId && entry.project.store.containsRunSecret(target.id, args)) {
+    return secretRefusal;
+  }
   const outcome = await entry.project.manager.decideWorkerFor(entry.runId, parsed.data);
   if ('denied' in outcome) {
     return { kind: 'result', result: toolErrorText(outcome.denied) };
   }
   return { kind: 'result', result: toolJsonResult(outcome) };
 }
+
+const secretRefusal = { kind: 'invalid-params', message: 'Remove registered secrets from dispatch arguments' } as const;
 
 export async function callMcpTool(
   server: McpServerName,
@@ -762,6 +790,13 @@ export async function callMcpTool(
       kind: 'result',
       result: toolErrorText('dispatch is disabled on this cockpit (ONNI_DISPATCH=0)'),
     };
+  }
+  if (['dispatch_create', 'dispatch_decide', 'dispatch_ask_manager', 'dispatch_report'].includes(toolName)) {
+    const { store } = entry.project;
+    const recipients = new Set([entry.runId, entry.rootRunId, store.getRun(entry.runId)?.dispatch?.parentRunId]);
+    for (const id of recipients) {
+      if (id && store.containsRunSecret(id, args)) return secretRefusal;
+    }
   }
   if (toolName === 'dispatch_report') {
     return handleDispatchReport(entry, args);

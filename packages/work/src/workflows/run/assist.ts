@@ -171,7 +171,11 @@ export function createAssistFor(ctx: AssistContext, workerId: string, input: Ass
     ...(input.command ? { command: input.command } : {}),
     ...(isExchangeKind(kind) ? { blocking: blocking(), expiresAt: exchangeDeadline(Date.now(), blocking(), rules) } : {}),
     ...(input.evidence ? { evidence: input.evidence.map(safe) } : {}),
-    ...(input.options ? { options: input.options } : {}),
+    ...(input.options ? { options: input.options.map(option => ({
+      ...option,
+      title: safe(option.title),
+      ...(option.detail ? { detail: safe(option.detail) } : {}),
+    })) } : {}),
     ...(input.recommendation ? { recommendation: input.recommendation } : {}),
   });
   return 'denied' in made ? made : { request: made };

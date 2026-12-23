@@ -235,6 +235,14 @@ describe('worker exchange', () => {
     expect(Date.parse(blocking.expiresAt!)).toBeGreaterThan(Date.parse(aside.expiresAt!));
   });
 
+  it('redacts option titles and details before writing proposals', () => {
+    const { ctx } = setup();
+    ctx.store.redactRunText = (_, text) => text.replaceAll('private', '[redacted]');
+    made(ctx, { ...proposal, options: proposal.options.map(o => ({ ...o, title: 'private title', detail: 'private detail' })) });
+    expect(JSON.stringify(openOnes(ctx))).not.toContain('private');
+    expect(JSON.stringify(openOnes(ctx))).toContain('[redacted] detail');
+  });
+
   it('answers a proposal only by choosing or declining', () => {
     const { ctx, delivered } = setup();
     const request = made(ctx, proposal);

@@ -75,6 +75,7 @@ export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpS
   if (dispatchTools.length > 0) {
     servers.push({
       name: 'onni-dispatch',
+      onni: true,
       transport: 'http',
       url: `${baseUrl}/api/v1/mcp/onni-dispatch`,
       args: [],
@@ -85,6 +86,7 @@ export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpS
   if (workspaceTools.length > 0) {
     servers.push({
       name: 'onni-workspace',
+      onni: true,
       transport: 'http',
       url: `${baseUrl}/api/v1/mcp/onni-workspace`,
       args: [],

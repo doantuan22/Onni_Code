@@ -21,7 +21,7 @@ export interface McpTokenEntry {
   role: McpRole;
   issuedAt: string;
   project: McpTokenProject;
-  verifyJobs: Map<string, { result: ReturnType<RunManager['verifyFor']>; finished: boolean }>;
+  verifyJobs: Map<string, { revision: number; head: string | undefined; result: ReturnType<RunManager['verifyFor']>; finished: boolean }>;
 }
 
 export interface McpTokenIssueInput {

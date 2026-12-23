@@ -10,7 +10,7 @@ import { requireRootManager } from '../../dispatch/access.ts';
 import { deepInvestigateGate, fastPlanGate, fastScopeAdvice, implementOrderGate, unplannedAfterAdvice } from '../../orchestration/gates.ts';
 import { compactBriefEnabled } from '../../orchestration/mode.ts';
 import { reportPlaybook } from '../../orchestration/playbooks.ts';
-import { appendLedger, notesSuggestions, readPlan, seedNotes, taskPaths, treeEnvelopeLines, writeBrief, writeInboxMessage, writeOrder, writeReport } from '../../dispatch/tree-fs.ts';
+import { appendLedger, notesSuggestions, readPlan, removeReportFull, seedNotes, taskPaths, treeEnvelopeLines, writeBrief, writeInboxMessage, writeOrder, writeReport } from '../../dispatch/tree-fs.ts';
 import { objectionsSection } from '../../orchestration/exchange.ts';
 import { settleAssist } from './assist.ts';
 import { MAX_CHILDREN_IN_FLIGHT, childSettleReport, childTaskEnvelope, childrenOf, dispatchDepth, handoffSectionExcerpt, inFlightChildren, isTerminalStatus, IN_FLIGHT_STATUSES, remainingBudgetUsd, usd, withPendingReport } from '../../dispatch/engine.ts';
@@ -562,7 +562,8 @@ export function recordReport(context: DispatchContext, runId: string, report: Di
   }
   // Only accepted reports may replace details, and the summary must never point to a failed write.
   try {
-    persistDetails?.();
+    if (persistDetails) persistDetails();
+    else removeReportFull(context.dataDir, dispatch.rootRunId, runId);
   } catch {
     return { denied: 'Could not update report-full.md; report not recorded. Retry after checking tree storage.' };
   }

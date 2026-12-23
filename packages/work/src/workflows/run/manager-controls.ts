@@ -344,7 +344,7 @@ export function prepareDispatchSession(ctx: ManagerControlContext, runId: string
         state.workerRtk = workerRtk;
         const suffix = workerRtk ? `\n\n${RTK_WORKER_GUIDANCE}` : '';
         state.dispatchPrompt = renderWorkerBrief(seat) + suffix;
-        state.mcpWorkerPrompt = (runner) => renderWorkerBrief({ ...seat, runner, mcp: true }) + suffix;
+        state.mcpWorkerPrompt = (runner) => renderWorkerBrief({ ...seat, runner, mcp: true }, ctx.managerEnv()) + suffix;
         state.workerRepoMap = context.workerRepoMap;
       } else {
         const scorecard = buildWorkerScorecard(runs);

@@ -115,7 +115,7 @@ describe('the dispatch prompt', () => {
 describe('the MCP worker prompt', () => {
   it('replaces the CLI report block with dispatch_report and keeps the CLI fallback', () => {
     const mcp = composeDispatchPrompt('implement', undefined, true);
-    expect(mcp).toContain(MCP_WORKER_ASK);
+    expect(mcp).not.toContain(MCP_WORKER_ASK);
     expect(mcp).toContain(MCP_WORKER_REPORT);
     expect(mcp).toContain('If dispatch_report is not in your tool list');
     expect(mcp).toContain('node "$ONNI_BIN" task report');

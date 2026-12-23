@@ -57,9 +57,9 @@ export interface ManagerSeat {
 
 export function renderWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv = process.env): string {
   if (seat.pairOrder) return oneAndOneWorkerPrompt(seat.pairOrder) + (seat.mcp ? `\n${MCP_WORKER_REPORT}` : '');
-  if (compactBriefEnabled(env)) return compactWorkerBrief(seat);
+  if (compactBriefEnabled(env)) return compactWorkerBrief(seat, env);
   const section = intensitySection('worker', seat.intensity);
-  const prompt = workerPrompt(seat.kind, seat.runner, seat.mcp);
+  const prompt = workerPrompt(seat.kind, seat.runner, seat.mcp, env);
   return section ? `${prompt}
 
 ${section}` : prompt;
@@ -128,13 +128,13 @@ function askManagerLine(runner: string | undefined): string | undefined {
   return `Your manager, with onni task ask-manager: a question, an objection with evidence, or options with your recommendation (3 per order; --blocking only when nothing else can proceed).${command} Keep working meanwhile.`;
 }
 
-function compactWorkerBrief(seat: WorkerSeat): string {
+function compactWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv): string {
   const card = workerCard({
     runner: seat.runner,
     kind: seat.kind,
     tree: seat.tree,
     userRequest: seat.userRequest,
-    askManager: seat.mcp ? MCP_WORKER_ASK : askManagerLine(seat.runner),
+    askManager: seat.mcp ? (assistEnabled(env) || exchangeEnabled(env) ? MCP_WORKER_ASK : undefined) : askManagerLine(seat.runner),
     left: seat.left ? [`${seat.left}; you cannot dispatch.`] : [],
     mode: intensityLines('worker', seat.intensity),
   });

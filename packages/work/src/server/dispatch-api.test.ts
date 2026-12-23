@@ -19,7 +19,7 @@ describe('the dispatch routes', () => {
   let repoRoot: string;
   let store: RunStore;
   let app: Hono;
-  let calls: Array<{ kind: 'dispatch' | 'report' | 'peek' | 'verify' | 'conflicts' | 'memory' | 'ask' | 'plan' | 'message' | 'cancel' | 'redirect' | 'roster'; runId: string; body: unknown }>;
+  let calls: Array<{ kind: 'dispatch' | 'report' | 'peek' | 'verify' | 'conflicts' | 'memory' | 'ask' | 'plan' | 'message' | 'cancel' | 'redirect' | 'revise' | 'roster'; runId: string; body: unknown }>;
   let outcome: { id: string; branch?: string } | { refused: string };
   let reportOk: boolean;
   let budget: Record<string, unknown> | undefined;
@@ -108,6 +108,10 @@ describe('the dispatch routes', () => {
       cancelFor: (runId: string, body: unknown) => {
         calls.push({ kind: 'cancel', runId, body });
         return cancel;
+      },
+      reviseFor: async (runId: string, body: { target: string }) => {
+        calls.push({ kind: 'revise', runId, body });
+        return body.target === 'busy' ? { denied: 'still active', status: 409 } : { targetId: body.target, revision: 1 };
       },
       redirectFor: async (runId: string, body: unknown) => {
         calls.push({ kind: 'redirect', runId, body });
@@ -445,6 +449,19 @@ describe('the dispatch routes', () => {
     expect(calls).toEqual([]);
   });
 
+  it('validates revisions before dispatch and returns the manager refusal or queued revision', async () => {
+    const path = '/api/v1/runs/root/worker-revise';
+    const body = { target: 'worker', instruction: 'fix it', scope: 'src', successCriteria: 'green' };
+    expect((await apiRequest(app, path, json({ ...body, raiseLimits: true }))).status).toBe(400);
+    expect(calls).toEqual([]);
+    const result = await apiRequest(app, path, json(body));
+    expect(await result.json()).toEqual({ targetId: 'worker', revision: 1 });
+    expect(calls).toEqual([{ kind: 'revise', runId: 'root', body }]);
+    const refused = await apiRequest(app, path, json({ ...body, target: 'busy' }));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'still active' });
+  });
+
   it('returns manager redirect success and the distinct post-cancel refusal shape', async () => {
     const body = { target: 'worker-1', instruction: 'Keep the parser streaming' };
     const success = await apiRequest(app, '/api/v1/runs/root/worker-redirect', json(body));
@@ -480,7 +497,7 @@ describe('the dispatch routes', () => {
   it('answers 409 on both routes while ONNI_DISPATCH=0, before touching the manager', async () => {
     serverEnv.ONNI_DISPATCH = '0';
     app = createApp({ repoRoot, store, manager: {} as RunManager, version: '0.0.0-test', env: serverEnv, providerAuth: connectedProviderAuth() });
-    for (const path of ['/api/v1/runs/p/dispatch', '/api/v1/runs/p/report', '/api/v1/runs/p/budget', '/api/v1/runs/p/peek', '/api/v1/runs/p/verify', '/api/v1/runs/p/conflicts', '/api/v1/runs/p/worker-message', '/api/v1/runs/p/worker-cancel', '/api/v1/runs/p/worker-redirect', '/api/v1/runs/p/ask', '/api/v1/runs/p/roster']) {
+    for (const path of ['/api/v1/runs/p/dispatch', '/api/v1/runs/p/report', '/api/v1/runs/p/budget', '/api/v1/runs/p/peek', '/api/v1/runs/p/verify', '/api/v1/runs/p/conflicts', '/api/v1/runs/p/worker-message', '/api/v1/runs/p/worker-cancel', '/api/v1/runs/p/worker-redirect', '/api/v1/runs/p/worker-revise', '/api/v1/runs/p/ask', '/api/v1/runs/p/roster']) {
       const res = await apiRequest(app, path, json({ objective: 'x', status: 'done', result: 'r', question: 'q' }));
       expect(res.status).toBe(409);
       expect(((await res.json()) as { error: string }).error).toMatch(/^dispatch is disabled on this cockpit \(ONNI_DISPATCH=0\).*stop and report/);

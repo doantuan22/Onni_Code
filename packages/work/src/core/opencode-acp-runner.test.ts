@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AcpClient } from './acp-client.ts';
 
 import type { AgentEvent, AgentSession } from './agent-runner.ts';
 import { AcpSession } from './acp-session.ts';
@@ -290,6 +291,43 @@ describe('OpencodeAcpRunner — session lifecycle', () => {
     await session.result;
     expect(session.open).toBe(false);
     expect(session.sendMessage([{ type: 'text', text: 'too late' }])).toBe(false);
+  });
+
+  it('never creates a replacement session when strict load fails; ordinary Continue still falls back', async () => {
+    const load = vi.spyOn(AcpClient.prototype, 'loadSession').mockRejectedValue(new Error('expired session'));
+    const fresh = vi.spyOn(AcpClient.prototype, 'newSession');
+    try {
+      const c = collect();
+      const start = (strictResume: boolean) => new OpencodeAcpRunner({ bin: MOCK }).startSession(
+        { userPrompt: 'continue', cwd, resume: true, strictResume, sessionId: 'expired' },
+        c.onEvent, { autoEndAfterFirstTurn: true },
+      ).result;
+      await start(true);
+      expect(c.events).toContainEqual({ type: 'error', message: expect.stringMatching(/could not resume.*expired session/) });
+      expect(fresh).not.toHaveBeenCalled();
+      await start(false);
+      expect(fresh).toHaveBeenCalledOnce();
+    } finally {
+      load.mockRestore();
+      fresh.mockRestore();
+    }
+  });
+
+  it('refuses strict resume when the peer cannot load sessions', async () => {
+    const init = vi.spyOn(AcpClient.prototype, 'initialize').mockResolvedValue({ agentCapabilities: {} });
+    const fresh = vi.spyOn(AcpClient.prototype, 'newSession');
+    const c = collect();
+    try {
+      await new OpencodeAcpRunner({ bin: MOCK }).startSession(
+        { userPrompt: 'continue', cwd, resume: true, strictResume: true, sessionId: 'old' },
+        c.onEvent, { autoEndAfterFirstTurn: true },
+      ).result;
+      expect(c.events).toContainEqual({ type: 'error', message: expect.stringContaining('session/load is unavailable') });
+      expect(fresh).not.toHaveBeenCalled();
+    } finally {
+      init.mockRestore();
+      fresh.mockRestore();
+    }
   });
 
   it('resumes an existing session with session/load instead of minting a new one', async () => {

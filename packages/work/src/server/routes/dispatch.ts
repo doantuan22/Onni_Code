@@ -11,6 +11,7 @@ import {
   dispatchPeekQuerySchema,
   dispatchReportSchema,
   dispatchVerifyInputSchema,
+  workerReviseInputSchema,
   managerAskInputSchema,
   managerRosterUpdateInputSchema,
   mergeInputSchema,
@@ -48,6 +49,7 @@ export function createDispatchRoutes(deps: {
     .use('/runs/:id/peek', deps.requireDispatch)
     .use('/runs/:id/verify', deps.requireDispatch)
     .use('/runs/:id/worker-decision', deps.requireDispatch)
+    .use('/runs/:id/worker-revise', deps.requireDispatch)
     .use('/runs/:id/conflicts', deps.requireDispatch)
     .use('/runs/:id/worker-message', deps.requireDispatch)
     .use('/runs/:id/worker-cancel', deps.requireDispatch)
@@ -275,6 +277,13 @@ export function createDispatchRoutes(deps: {
     .post('/runs/:id/verify', jsonZodValidator(dispatchVerifyInputSchema), async (c) => {
       const { manager } = c.get('project');
       const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'));
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+
+    .post('/runs/:id/worker-revise', jsonZodValidator(workerReviseInputSchema), async (c) => {
+      const { manager } = c.get('project');
+      const outcome = await manager.reviseFor(c.req.param('id'), c.req.valid('json'));
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);
     })

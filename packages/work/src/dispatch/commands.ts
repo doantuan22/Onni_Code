@@ -174,6 +174,14 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     oneLine: 'replace a worker with a fresh run using the same order and a new direction',
   },
   {
+    name: 'revise',
+    role: 'manager',
+    usage: 'onni task revise <worker> "<instruction>" [--success "..."] [--scope "..."]   resume settled work; verify and decide again',
+    brief: 'onni task revise <worker> "<instruction>" [--success "..."] [--scope "..."]   resume settled work',
+    oneLine: 'resume a settled worker in its session and worktree',
+    compact: 'revise <settled worker> "<instruction>" [--success ...] [--scope ...]',
+  },
+  {
     name: 'verify',
     role: 'manager',
     usage: 'onni task verify <worker id> [--only "<command>"]… [--baseline]   run checks in a SETTLED worker\'s worktree; --baseline compares failures to the base (heuristic)',

@@ -478,6 +478,21 @@ describe('onni task', () => {
     expect(old.err[0]).toContain('server does not support this command yet');
   });
 
+  it('revise posts only the follow-up and requested order edits, surfacing refusals', async () => {
+    const h = harness({ status: 200, body: { targetId: 'worker-1', revision: 2 } });
+    expect(await runTaskCommand(['revise', 'worker-1', 'retry', '--scope', 'src', '--success', 'green'], env, h.io)).toBe(0);
+    expect(h.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/worker-revise');
+    expect(JSON.parse(String(h.calls[0]?.init?.body))).toEqual({ target: 'worker-1', instruction: 'retry', scope: 'src', successCriteria: 'green' });
+    expect(h.out[0]).toContain('queued revision 2');
+    for (const args of [['worker'], ['worker', ' '], ['worker', 'retry', '--backend', 'other']]) {
+      expect(await runTaskCommand(['revise', ...args], env, h.io)).toBe(1);
+    }
+    expect(h.calls).toHaveLength(1);
+    const refused = harness({ status: 409, body: { error: 'worker is busy' } });
+    expect(await runTaskCommand(['revise', 'worker', 'retry'], env, refused.io)).toBe(1);
+    expect(refused.err[0]).toContain('worker is busy');
+  });
+
   it('redirect posts one instruction and prints the replacement and repointed dependent count', async () => {
     const h = harness({
       status: 200,

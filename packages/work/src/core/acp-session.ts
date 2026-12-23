@@ -279,12 +279,16 @@ export class AcpSession implements AgentSession {
         } catch (error) {
           this.replayDone = null;
           this.ui = endAcpReplay(this.ui);
+          if (this.spec.strictResume) {
+            throw new Error(`${this.profile.name} could not resume session: ${error instanceof Error ? error.message : String(error)}`);
+          }
           this.emit({
             type: 'note',
             message: `${this.profile.name} could not resume session ${this.spec.sessionId} (${error instanceof Error ? error.message : String(error)}) — starting a fresh session`,
           });
         }
       } else {
+        if (this.spec.strictResume) throw new Error(`${this.profile.cliName} cannot resume: session/load is unavailable`);
         this.emit({ type: 'note', message: `${this.profile.cliName} does not advertise session/load — starting a fresh session` });
       }
     }

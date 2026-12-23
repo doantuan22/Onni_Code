@@ -265,7 +265,9 @@ describe('the tree plan through RunManager (#6A)', () => {
     const root = rootRecord();
     await put(root.id, [part('p1', { worker: 'codex:gpt-5' }), part('p2')]);
 
-    const outcome = await manager.dispatchFromAgent(root.id, { objective: 'take p1', backend: 'codex', title: 'P one', partId: 'p1' });
+    const outcome = await manager.dispatchFromAgent(root.id, {
+      objective: 'take p1', backend: 'codex', title: 'P one', partId: 'p1', scope: 'src/a', success_criteria: 'done', required_evidence: 'tests pass',
+    });
     if ('refused' in outcome) throw new Error(outcome.refused);
 
     expect(store.getRun(outcome.id)?.dispatch).toMatchObject({ rootRunId: root.id, parentRunId: root.id });
@@ -307,7 +309,9 @@ describe('the tree plan through RunManager (#6A)', () => {
   it('dispatches without --part exactly as before, leaving the plan alone', async () => {
     const root = rootRecord();
     const written = await put(root.id, [part('p1')]);
-    const outcome = await manager.dispatchFromAgent(root.id, { objective: 'unplanned', backend: 'codex', title: 'U' });
+    const outcome = await manager.dispatchFromAgent(root.id, {
+      objective: 'unplanned', backend: 'codex', title: 'U', scope: 'src/a', success_criteria: 'done', required_evidence: 'tests pass',
+    });
     if ('refused' in outcome) throw new Error(outcome.refused);
     expect(store.getRun(outcome.id)?.dispatch).toMatchObject({ rootRunId: root.id, parentRunId: root.id });
     expect(await get(root.id)).toEqual(written);

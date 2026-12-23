@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { appendHandoffHeartbeat, HANDOFF_INSTRUCTIONS, handoffPath } from './handoff.ts';
+import { appendHandoffHeartbeat, handoffInstructions, HANDOFF_INSTRUCTIONS, handoffPath } from './handoff.ts';
 
 const RUN_ID = 'run-1215';
 
@@ -189,5 +189,27 @@ describe('HANDOFF_INSTRUCTIONS — the ask card answers an agent must handle', (
 
   it('asks for an explanation and a re-ask on a request for more information', () => {
     expect(paragraph).toContain('ask it again with ONNI:ASK');
+  });
+});
+
+describe('handoffInstructions — role scoping and conditional attachments', () => {
+  it('omits Pasted attachments when hasAttachments is false and includes it when true', () => {
+    expect(handoffInstructions({ role: 'default', hasAttachments: false })).not.toContain('## Pasted attachments');
+    expect(handoffInstructions({ role: 'default', hasAttachments: true })).toContain('## Pasted attachments');
+  });
+
+  it('gives a roster worker the journal, ONNI:DONE, and short Guard ONNI:ASK without monitoring or task-ref markers', () => {
+    const worker = handoffInstructions({ role: 'roster-worker', hasAttachments: false });
+    expect(worker).toContain('ONNI_HANDOFF_FILE');
+    expect(worker).toContain('## Progress log');
+    expect(worker).toContain('## Resume notes');
+    expect(worker).toContain('ONNI:DONE');
+    expect(worker).toContain('ONNI:ASK');
+    expect(worker).not.toContain('ONNI:MONITORING');
+    expect(worker).not.toContain('ONNI:PR=');
+    expect(worker).not.toContain('ONNI:ISSUE=');
+    expect(worker).not.toContain('ONNI:TITLE=');
+    expect(worker).not.toContain('## Pasted attachments');
+    expect(worker.length).toBeLessThan(1_200);
   });
 });

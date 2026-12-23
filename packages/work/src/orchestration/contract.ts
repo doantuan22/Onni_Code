@@ -20,13 +20,15 @@ export interface RoleCard {
   mode?: string[];
 }
 
-export const USER_REQUEST_MAX_CHARS = 1_500;
+export const USER_REQUEST_MAX_CHARS = 400;
 
 /** The user's own words as a quote block, so no line of it can pose as a heading or a rule. */
 export function quoteRequest(request: string | undefined, maxChars = USER_REQUEST_MAX_CHARS): string | undefined {
   const text = request?.trim();
   if (!text) return undefined;
-  const clipped = text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
+  const clipped = text.length > maxChars
+    ? `${text.slice(0, maxChars - 1)}… (truncated; full request in brief.md)`
+    : text;
   return clipped.split(/\r?\n/).map((line) => `> ${line}`).join('\n');
 }
 
@@ -94,7 +96,7 @@ export function workerCard(facts: WorkerCardFacts): RoleCard {
       review
         ? 'Review the work your order names and give a verdict; do not implement it.'
         : investigate
-          ? 'Find out what your order asks and report it; change and commit nothing. It serves this request from the user:'
+          ? 'Answer the investigation order below for this request:'
           : 'Do your order below, inside the scope it names. It serves this request from the user:',
       ...(!review && request ? [request] : []),
       'brief.md (the manager\'s objective) and order.md are in ONNI_TREE_DIR; notes.md there is yours.',
@@ -112,7 +114,6 @@ export function workerCard(facts: WorkerCardFacts): RoleCard {
       ...(commits ? [] : ['git commit and git push: Onni autosaves your worktree.']),
     ],
     returns: [
-      ...(investigate ? ['Findings, each with its evidence (file and line, or command and output), and what you could not establish.'] : []),
       ...(commits && !readOnly ? ['COMMIT before you finish: the manager merges your branch, not your working tree.'] : []),
       'An honest outcome with evidence (commands and what they printed, files, tests). "done" that is not done costs a round trip.',
       'Time-limit anything that could hang, and stop processes you started (by pid) before you report.',

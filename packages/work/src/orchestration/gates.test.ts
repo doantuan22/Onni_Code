@@ -45,10 +45,10 @@ describe('event playbooks', () => {
   beforeEach(() => vi.unstubAllEnvs());
   const root = { id: 'root', roster: { manager: { runner: 'claude' }, workers: [] } } as unknown as RunRecord;
 
-  it('arrive with events only under the compact brief, and never for One & One', () => {
-    expect(reportPlaybook(root, {})).toBeUndefined();
-    expect(reportPlaybook(root, { ONNI_COMPACT_BRIEF: '1' })).toContain('onni task verify');
-    expect(reportPlaybook({ ...root, roster: { ...root.roster!, mode: 'one-and-one' } } as RunRecord, { ONNI_COMPACT_BRIEF: '1' })).toBeUndefined();
+  it('arrive with events by default (compact brief ON), unless opted out or One & One', () => {
+    expect(reportPlaybook(root, {})).toContain('onni task verify');
+    expect(reportPlaybook(root, { ONNI_COMPACT_BRIEF: '0' })).toBeUndefined();
+    expect(reportPlaybook({ ...root, roster: { ...root.roster!, mode: 'one-and-one' } } as RunRecord, {})).toBeUndefined();
     expect(mergePlaybook('task', 'merged')).toBeTruthy();
   });
 });

@@ -102,7 +102,7 @@ function compactManagerBrief(seat: ManagerSeat): string {
   const traits = roster.workers.some((w) => w.tier || w.kinds?.length)
     ? '\nMatch a part to tier (heavy = hard or multi-file, light = mechanical) and to what the worker suits.'
     : '';
-  const workers = `## Your workers\n${rosterLines(roster, context.antigravityLevel)}${traits}\nThe live roster is authoritative. Never give shell work to a worker that cannot run commands.`;
+  const workers = `## Your workers\n${rosterLines(roster, context.antigravityLevel)}${traits}\nThe live roster is authoritative. Do not give test, build, or lint verification work to a worker without verification command grants.`;
   const commands = `## Commands\nRun as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess })}`;
   const working = `## Orders and waiting
 - A worker sees its order and the tree directory, nothing else you know: give the goal, the context and what finished means. An implement order needs --scope, --success and --evidence.
@@ -132,9 +132,12 @@ function compactWorkerBrief(seat: WorkerSeat): string {
     left: seat.left ? [`${seat.left}; you cannot dispatch.`] : [],
     mode: intensityLines('worker', seat.intensity),
   });
+  const investigateEvidence = seat.kind === 'investigate' && seat.runner !== 'antigravity'
+    ? '\nFor --kind investigate, `onni task report --status done` without `--evidence` is refused.'
+    : '';
   const report = seat.runner === 'antigravity'
-    ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : seat.kind === 'investigate' ? ' of your findings and their evidence' : ''}. Onni builds the manager's report from the run.\n${ANTIGRAVITY_DENIAL_RULE}`
-    : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}`;
+    ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : ''}. Onni builds the manager's report from the run.\n${ANTIGRAVITY_DENIAL_RULE}`
+    : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}${investigateEvidence}`;
   const review = seat.kind === 'review' ? reviewAddendum(seat.runner) : seat.kind === 'investigate' ? INVESTIGATE_PROMPT : '';
   return [renderCard(card), report, review].filter(Boolean).join('\n\n');
 }

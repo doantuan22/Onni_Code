@@ -16,7 +16,7 @@ import { loadConfig } from '../../config.ts';
 import { isUnattended } from '../unattended.ts';
 import { generateRunName, autoNamingActive } from '../../runs/auto-name.ts';
 import { uniqueBranchName } from '../../git-worktree.ts';
-import { HANDOFF_INSTRUCTIONS, appendHandoffHeartbeat } from '../../handoff.ts';
+import { appendHandoffHeartbeat, handoffInstructions } from '../../handoff.ts';
 import { TrackerAgentBindingError } from '../../server/tracker/agent-credentials.ts';
 import { withWorkerRtkPath } from '../../dispatch/worker-context.ts';
 import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
@@ -26,7 +26,7 @@ import { DEFAULT_ALLOWED_TOOLS, stepKind, type WorkflowStepDef } from '../types.
 import { stripVerdictMarker } from '../graph.ts';
 import { UiEventSink } from '../../runs/ui-event-sink.ts';
 import { freshContinuationContext } from '../continuation-context.ts';
-import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, dispatchPromptPart, pastedAttachmentsText } from './preparation.ts';
+import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, dispatchPromptPart, handoffOptionsForRun, pastedAttachmentsText } from './preparation.ts';
 import { withWorkerRepoMap } from '../../dispatch/worker-context.ts';
 import { applyTemplate, currentCheckExclusions, expandRegistrySlashSkillText, leadingSlashSkillName, skillSystemPrompt } from './check-steps.ts';
 import { isPairWorkerHandoffTurn } from './pair-coordinator.ts';
@@ -494,7 +494,7 @@ export async function runAgentStep(
           dispatchPromptPart(state.dispatchPrompt, extraSystemPrompt),
           state.automationsPrompt,
           extraSystemPrompt,
-          HANDOFF_INSTRUCTIONS,
+          handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(attachments.length || images?.length))),
         ),
         userPrompt: resume ? prompt : withWorkerRepoMap(prompt, state.workerRepoMap),
         images,

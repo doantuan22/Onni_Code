@@ -8,13 +8,13 @@ const roster = rosterSchema.parse({ manager: { runner: 'claude', model: 'opus' }
 const left: RemainingBudget = { unlimited: false, costUsd: 5, tokens: 2_000_000, minutes: 120, steps: 200, subtasks: 12, subtaskCap: 20, maxDepth: 1, inFlight: 4 };
 const seat: ManagerSeat = { roster, left, complexityPolicy: true, fullAccess: false, context: {}, scorecard: '' };
 const worker: WorkerSeat = { kind: undefined, runner: 'codex', tree: 'abcd1234', userRequest: 'Fix it', left: '$2.00 left' };
-const COMPACT = { ONNI_COMPACT_BRIEF: '1' };
+const LEGACY = { ONNI_COMPACT_BRIEF: '0' };
 
 describe('work mode in the briefs (docs/design/work-intensity-modes.md §7)', () => {
   beforeEach(() => vi.unstubAllEnvs());
 
   it('no intensity renders exactly the brief it rendered before, in both paths', () => {
-    for (const env of [{}, COMPACT]) {
+    for (const env of [LEGACY, {}]) {
       expect(renderManagerBrief({ ...seat, intensity: undefined }, env)).toBe(renderManagerBrief(seat, env));
       expect(renderManagerBrief(seat, env)).not.toContain('Work mode');
       expect(renderWorkerBrief({ ...worker, intensity: undefined }, env)).toBe(renderWorkerBrief(worker, env));
@@ -25,7 +25,7 @@ describe('work mode in the briefs (docs/design/work-intensity-modes.md §7)', ()
   });
 
   it('adds the mode to the long and the compact manager brief', () => {
-    for (const env of [{}, COMPACT]) {
+    for (const env of [LEGACY, {}]) {
       const fast = renderManagerBrief({ ...seat, intensity: 'fast' }, env);
       expect(fast).toContain('Work mode');
       expect(fast).toContain('@nhanh');
@@ -37,15 +37,15 @@ describe('work mode in the briefs (docs/design/work-intensity-modes.md §7)', ()
   });
 
   it('adds the mode to the worker brief, and the compact manager brief stays under its target', () => {
-    for (const env of [{}, COMPACT]) {
+    for (const env of [LEGACY, {}]) {
       expect(renderWorkerBrief({ ...worker, intensity: 'deep' }, env)).toContain('Manager directive');
       expect(renderWorkerBrief({ ...worker, intensity: 'fast' }, env)).toContain('expires in 5 minutes');
     }
-    expect(renderManagerBrief({ ...seat, intensity: 'deep' }, COMPACT).length).toBeLessThanOrEqual(5_000);
+    expect(renderManagerBrief({ ...seat, intensity: 'deep' }, {}).length).toBeLessThanOrEqual(5_000);
   });
 
   it('fast lowers the sizing the compact card states', () => {
-    expect(renderManagerBrief({ ...seat, intensity: 'fast' }, COMPACT)).toContain('For 2+ files');
-    expect(renderManagerBrief(seat, COMPACT)).toContain('For 3+ files');
+    expect(renderManagerBrief({ ...seat, intensity: 'fast' }, {})).toContain('For 2+ files');
+    expect(renderManagerBrief(seat, {})).toContain('For 3+ files');
   });
 });

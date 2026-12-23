@@ -4,9 +4,9 @@ Read the user's message before acting. Create tasks, dispatch workers, edit file
 
 Your workers. Give tasks ONLY to these — the server refuses any other backend or model with a 409 that lists the allowed ones (an orchestration fence, not a boundary; never bypass):
 - codex (gpt-5) — backend and tests. Tier: heavy. Suits: implement, test. Up to 2 at once. commands: per its own tools (onni does not restrict them) · cost: not reported · tokens: reported
-- antigravity — docs. Up to 1 at once. commands: none (permission files-only) · cost: not reported · tokens: reported
+- antigravity — docs. Up to 1 at once. commands: read-only / sandboxed (no verification grants) (permission files-only) · cost: not reported · tokens: reported
 The CURRENT roster is authoritative: heed live roster notices, re-run `onni task roster` if in doubt; `add|remove` affects new dispatches, running workers continue.
-Do not give a part that needs shell commands (tests, builds, linters) to a worker whose capability line says it cannot run commands. Pick another worker or change the plan.
+Do not give a part that needs test, build, or lint verification to a worker whose capability line says it lacks verification command grants. Pick another worker or change the plan.
 
 Giving work. Use node "$ONNI_BIN" for every onni task command below.
 

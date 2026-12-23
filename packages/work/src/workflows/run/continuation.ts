@@ -13,7 +13,7 @@ import type { AgentEvent, ContentBlock, RunnerId } from '../../core/agent-runner
 import { modelConflictsWithRunner, modelNativeToRunner } from '../../core/model-presets.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../../core/agent-model-policy.ts';
 import { ModelIdentityError, formatModelIdentity, normalizeModelForBackend } from '../../core/model-identity.ts';
-import { appendHandoffHeartbeat, HANDOFF_INSTRUCTIONS, seedHandoffFile } from '../../handoff.ts';
+import { appendHandoffHeartbeat, handoffInstructions, seedHandoffFile } from '../../handoff.ts';
 import { discoverSkills, type Skill } from '../../skills.ts';
 import { loadConfig } from '../../config.ts';
 import { READ_ONLY_TOOLS } from '../landing.ts';
@@ -32,7 +32,7 @@ import { withRequiredRepositoryLock } from '../../git-repository-lock.ts';
 import { currentCheckExclusions } from './check-steps.ts';
 import { isPairMember, isPairRoot } from './pair-runtime.ts';
 import { isPairWorkerHandoffTurn, preparePairContinuation } from './pair-coordinator.ts';
-import { agentDirectories, composeSystemPrompt, contentBlocksOf, dispatchPromptPart, pastedAttachmentsText } from './preparation.ts';
+import { agentDirectories, composeSystemPrompt, contentBlocksOf, dispatchPromptPart, handoffOptionsForRun, pastedAttachmentsText } from './preparation.ts';
 import type { PersistedAttachment, PastedContent } from './preparation.ts';
 import type { ContinuationActiveRun, ContinuationContext, ContinuationOptions, PairWorkerTurnResult } from './internal-types.ts';
 export function finish(ctx: ContinuationContext, runId: string): boolean {
@@ -453,7 +453,7 @@ export async function runContinuation(ctx: ContinuationContext,
     // that skipped this would resume a task with no dispatch prompt and no way to dispatch:
     // a run that quietly degrades into an ordinary task.
     ctx.prepareDispatchSession(runId, state, await ctx.loadManagerSessionContext(runId, state));
-    ctx.prepareAutomationsSession(state);
+    ctx.prepareAutomationsSession(state, runId);
 
     // Cancellation may have retired this continuation while its async preparation was running.
     // Do not let the late promise make a durably cancelled run look active again.
@@ -848,7 +848,7 @@ export async function runContinuation(ctx: ContinuationContext,
             dispatchPromptPart(state.dispatchPrompt, record?.systemPrompt),
             state.automationsPrompt,
             record?.systemPrompt,
-            HANDOFF_INSTRUCTIONS,
+            handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(opened.attachments.length || opened.openingImages.length))),
           ),
           userPrompt: opened.attachments.length
             ? `${contextualOpeningPrompt}\n\n${pastedAttachmentsText(opened.attachments, ctx.attachmentLibraryHint(opened.attachments, state.grantedAttachmentLibrary))}`

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AUTOMATIONS_POINTER } from '../automations/prompts.ts';
 import { composeDispatchPrompt, DISPATCH_POINTER } from '../dispatch/prompts.ts';
-import { HANDOFF_INSTRUCTIONS } from '../handoff.ts';
+import { handoffInstructions, HANDOFF_INSTRUCTIONS } from '../handoff.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { CLAUDE_HEADLESS_GUIDANCE } from '../core/claude-cli-runner.ts';
@@ -223,7 +223,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
   };
 
   async function runToEnd(
-    input: { task: string; systemPrompt?: string },
+    input: { task: string; systemPrompt?: string; images?: Array<{ type: 'image'; source: { type: 'base64'; media_type: string; data: string } }> },
     selectedWorkflow: WorkflowDef = workflow,
   ): Promise<string> {
     writeFileSync(argsFile, '', 'utf8'); // fresh capture per run
@@ -300,8 +300,53 @@ describe('systemPrompt end-to-end (dry run)', () => {
     expect(prompt).toContain(CONFIG_PROMPT);
     // Dispatch is off in this suite, so the automations part is the only cockpit part composed —
     // ahead of the extra prompt, which may amend it.
-    expect(prompt).toBe(composeSystemPrompt(AUTOMATIONS_POINTER, CONFIG_PROMPT, HANDOFF_INSTRUCTIONS));
+    expect(prompt).toBe(composeSystemPrompt(AUTOMATIONS_POINTER, CONFIG_PROMPT, handoffInstructions({ hasAttachments: false })));
   });
+
+  it('dispatched children do not get AUTOMATIONS_POINTER, and roster workers get scoped handoff instructions', async () => {
+    process.env.ONNI_AUTOMATIONS = '1';
+    process.env.ONNI_API_URL = 'http://127.0.0.1:4321';
+    delete process.env.ONNI_DISPATCH;
+    try {
+      const root = manager.startRun(workflow, {
+        task: 'mock:monitoring manage',
+        roster: { manager: { runner: 'claude' }, workers: [{ runner: 'claude', role: 'worker', maxConcurrent: 1 }] },
+      });
+      const deadline = Date.now() + 50_000;
+      while (store.getRun(root.id)?.activity !== 'monitoring') {
+        if (Date.now() > deadline) throw new Error('manager did not park');
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      writeFileSync(argsFile, '', 'utf8');
+      const dispatched = await manager.dispatchFromAgent(root.id, {
+        objective: 'mock:done worker task',
+        backend: 'claude',
+        scope: 'a.txt',
+        success_criteria: 'done',
+        required_evidence: 'ok',
+      });
+      if ('refused' in dispatched) throw new Error(dispatched.refused);
+      while (!['done', 'review', 'failed', 'cancelled'].includes(store.getRun(dispatched.id)?.status ?? '')) {
+        if (Date.now() > deadline) throw new Error('worker did not finish');
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const workerPromptText = capturedSystemPrompt();
+      expect(workerPromptText).not.toContain('onni automation');
+      expect(workerPromptText).not.toContain('ONNI:MONITORING');
+      expect(workerPromptText).not.toContain('ONNI:PR=');
+      expect(workerPromptText).not.toContain('## Pasted attachments');
+      expect(workerPromptText).toContain('ONNI:ASK');
+      expect(workerPromptText).toContain('ONNI:DONE');
+      manager.cancel(root.id);
+      while ((manager.isActive(root.id) || manager.isActive(dispatched.id)) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    } finally {
+      process.env.ONNI_DISPATCH = '0';
+      delete process.env.ONNI_AUTOMATIONS;
+      delete process.env.ONNI_API_URL;
+    }
+  }, 60_000);
 
   it('automations on but unreachable (headless), or opted out: no task is taught the CLI', async () => {
     delete process.env.ONNI_AUTOMATIONS;
@@ -327,7 +372,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     expect(record?.systemPrompt).toBe(CONFIG_PROMPT);
     const prompt = capturedSystemPrompt();
     // Composition: extra prompt first (no skill on this step), contract last.
-    expect(prompt).toBe(composeSystemPrompt(CONFIG_PROMPT, HANDOFF_INSTRUCTIONS));
+    expect(prompt).toBe(composeSystemPrompt(CONFIG_PROMPT, handoffInstructions({ hasAttachments: false })));
   }, 60_000);
 
 
@@ -461,8 +506,23 @@ describe('systemPrompt end-to-end (dry run)', () => {
     const record = store.getRun(id);
     expect(record?.systemPrompt).toBe(OVERRIDE_PROMPT);
     const prompt = capturedSystemPrompt();
-    expect(prompt).toBe(composeSystemPrompt(OVERRIDE_PROMPT, HANDOFF_INSTRUCTIONS));
+    expect(prompt).toBe(composeSystemPrompt(OVERRIDE_PROMPT, handoffInstructions({ hasAttachments: false })));
     expect(prompt).not.toContain(CONFIG_PROMPT);
+  }, 60_000);
+
+  it('includes Pasted attachments in handoff instructions only when the run has attachments', async () => {
+    await runToEnd({
+      task: 'inspect attached image mock:done',
+      images: [{
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: 'image/png',
+          data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        },
+      }],
+    });
+    expect(capturedSystemPrompt()).toContain('## Pasted attachments');
   }, 60_000);
 
   it('sends skill identity, description, instructions, and numeric task context to the runner', async () => {
@@ -494,7 +554,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
       source: 'ai',
     });
     expect(capturedSystemPrompt()).toBe(
-      composeSystemPrompt(skillPrompt, CONFIG_PROMPT, HANDOFF_INSTRUCTIONS),
+      composeSystemPrompt(skillPrompt, CONFIG_PROMPT, handoffInstructions({ hasAttachments: false })),
     );
 
     // The mock writes the actual first user message it received into the run
@@ -507,7 +567,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
 
   it('writes the per-task handoff journal and keeps its contract across a continuation', async () => {
     const id = await runToEnd({ task: 'do the thing' });
-    const expected = composeSystemPrompt(CONFIG_PROMPT, HANDOFF_INSTRUCTIONS);
+    const expected = composeSystemPrompt(CONFIG_PROMPT, handoffInstructions({ hasAttachments: false }));
     expect(capturedSystemPrompt()).toBe(expected);
     expect(capturedSystemPrompt()).toContain('ONNI_HANDOFF_FILE');
     expect(capturedSystemPrompt()).toContain('ONNI:DONE');

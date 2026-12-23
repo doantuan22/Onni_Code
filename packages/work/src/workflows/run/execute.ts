@@ -383,7 +383,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     // role's prompt a spawn will need). This is the FIRST of the two construction sites; the
     // twin is in `runContinuation`.
     ctx.prepareDispatchSession(runId, state, await ctx.loadManagerSessionContext(runId, state));
-    ctx.prepareAutomationsSession(state);
+    ctx.prepareAutomationsSession(state, runId);
     let runError: string | null = null;
     let idleFailed = false;
     // `startRun` already persisted the task's attachments so a queued bubble can render them

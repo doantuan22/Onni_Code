@@ -103,14 +103,18 @@ describe('manager–worker engine (dry-run)', () => {
     await waitFor(r.id, (x) => x?.activity === 'monitoring');
     return r;
   };
+  const withImplementContract = (extra: Record<string, unknown>) =>
+    extra.kind && extra.kind !== 'implement'
+      ? extra
+      : { scope: 'a.txt', success_criteria: 'done', required_evidence: 'tests pass', ...extra };
   const ok = async (parentId: string, objective: string, extra: Record<string, unknown> = {}) => {
-    const out = await manager.dispatchFromAgent(parentId, { objective, ...extra });
+    const out = await manager.dispatchFromAgent(parentId, { objective, ...withImplementContract(extra) });
     if ('refused' in out) throw new Error(`refused: ${out.refused}`);
     started.push(out.id);
     return out;
   };
   const refused = async (parentId: string, objective: string, extra: Record<string, unknown> = {}) => {
-    const out = await manager.dispatchFromAgent(parentId, { objective, ...extra });
+    const out = await manager.dispatchFromAgent(parentId, { objective, ...withImplementContract(extra) });
     if (!('refused' in out)) throw new Error('expected a refusal');
     return out.refused;
   };
@@ -366,7 +370,7 @@ describe('manager–worker engine (dry-run)', () => {
     const branch = store.getRun(w.id)!.branch!;
     expect(manager.sendMessage(w.id, [{ type: 'text', text: 'mock:done finished' }])).toBe(true);
     await waitFor(w.id, (x) => x?.status === 'done' && !manager.isActive(w.id));
-    expect(await manager.decideWorkerFor(m.id, { target: w.id, decision: 'accept', note: 'read the diff by hand', manual: true }))
+    expect(await manager.decideWorkerFor(m.id, { target: w.id, decision: 'accept', note: 'read the diff by hand', manual: true, criteria: [{ n: 1, state: 'met', how: 'checked' }] }))
       .toMatchObject({ decision: 'accept' });
     await run('git', [...GIT_ID, 'merge', '--no-ff', '--no-edit', branch], { cwd: store.getRun(m.id)!.worktreePath! });
 

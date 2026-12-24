@@ -69,7 +69,7 @@ export const viGit: Record<string, string> = {
   'Nothing is tracked in this repository. Files show up here once git knows about them.':
     'Kho mã này chưa theo dõi gì. Tệp sẽ xuất hiện ở đây khi Git ghi nhận chúng.',
   'Open pull requests': 'Pull request đang mở',
-  'Publish branch': 'Publish nhánh',
+  'Publish branch': 'Đẩy nhánh lên remote',
   'Pull': 'Pull',
   'Push': 'Push',
   'remote only': 'chỉ có trên remote',

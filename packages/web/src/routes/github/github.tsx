@@ -1384,7 +1384,7 @@ function GithubPrChanges({ item }: { item: GithubItem }) {
             {files.map((file) => <option key={file.path}>{file.path}</option>)}
           </AppSelect>
           <ul className="mt-2 hidden max-h-[60vh] overflow-auto lg:block">
-            {files.map((file) => <li key={file.path}><button type="button" onClick={() => setSelected(file.path)} className={cn('min-h-11 w-full truncate rounded px-2 text-left text-xs', selected === file.path && 'bg-muted font-medium')} title={file.path}>{file.status} · {file.path} <span className="text-success">+{file.additions}</span> <span className="text-danger">−{file.deletions}</span></button></li>)}
+            {files.map((file) => <li key={file.path}><button type="button" onClick={() => setSelected(file.path)} className={cn('min-h-11 w-full truncate rounded px-2 text-left text-xs', selected === file.path && 'bg-muted font-medium')} title={file.path}>{t(file.status)} · {file.path} <span className="text-success">+{file.additions}</span> <span className="text-danger">−{file.deletions}</span></button></li>)}
           </ul>
         </aside>
         <div className="min-w-0">
@@ -1394,7 +1394,7 @@ function GithubPrChanges({ item }: { item: GithubItem }) {
           </div>
           {files.length === 0 ? <p className="text-[12.5px] text-muted-foreground">{t('No changed files match this filter.')}</p> : <>
             <Diff files={diffFiles.filter((file) => file.path === selected)} wrap className="min-w-0" />
-            {active && !active.patch ? <p className="rounded-b border border-border p-3 text-xs text-muted-foreground">{t('Patch unavailable: {reason}.', { reason: active.patchUnavailableReason ?? t('not provided') })}</p> : null}
+            {active && !active.patch ? <p className="rounded-b border border-border p-3 text-xs text-muted-foreground">{t('Patch unavailable: {reason}.', { reason: t(PATCH_REASON[active.patchUnavailableReason ?? 'not-provided']) })}</p> : null}
           </>}
         </div>
       </div>
@@ -1737,12 +1737,13 @@ function EventPhrase({ event, colors }: { event: GithubTimelineEvent; colors: Re
  *  query failed or was skipped). The two are deliberately distinct values on the wire even though
  *  they look identical here — absence of a glyph should not have to mean "we know there is no CI". */
 function CommitChecks({ checks }: { checks: GithubTimelineEvent['checks'] }) {
+  const { t } = useI18n()
   if (!checks) return null
   return (
     <span
       data-slot="gh-commit-checks"
       data-checks={checks}
-      aria-label={`checks ${checks}`}
+      aria-label={t(`checks ${checks}`)}
       className={cn('shrink-0', CHECKS_TONE[checks])}
     >
       {CHECKS_GLYPH[checks]}
@@ -1828,6 +1829,9 @@ function Avatar({ url, login }: { url?: string; login: string }) {
 /** Glyph + tone shared by the list row's compact indicator and the detail pane's full badge
  *  (#400) — one source of truth so the two surfaces can't drift out of sync. */
 type Checks = NonNullable<GithubItem['checks']>
+/** Why GitHub's answer carries no patch for a file, as the sentence around it reads it. */
+const PATCH_REASON = { binary: 'binary file', 'too-large': 'file too large', 'not-provided': 'not provided' } as const
+
 const CHECKS_GLYPH: Record<Checks, string> = { passing: '✓', failing: '✗', pending: '○' }
 const CHECKS_TONE: Record<Checks, string> = {
   passing: 'text-success',
@@ -1857,8 +1861,9 @@ function CommentCount({ count }: { count: number }) {
 /** The checks badge — the legacy tab's three phrases, tinted by outcome. Links out
  *  to the PR's checks tab on GitHub (issue #415) when a URL is available. */
 function ChecksBadge({ checks, url }: { checks: Checks; url?: string }) {
+  const { t } = useI18n()
   const className = cn('text-[11px] font-medium', CHECKS_TONE[checks], url && 'hover:underline')
-  const label = `${CHECKS_GLYPH[checks]} checks ${checks}`
+  const label = `${CHECKS_GLYPH[checks]} ${t(`checks ${checks}`)}`
 
   if (!url) {
     return (
@@ -1886,12 +1891,13 @@ function ChecksBadge({ checks, url }: { checks: Checks; url?: string }) {
  *  (the row is too narrow for the full phrase). Issues never have `checks`, so this only ever
  *  shows up on PR rows. */
 function ChecksGlyph({ checks }: { checks: Checks }) {
+  const { t } = useI18n()
   return (
     <span
       data-slot="gh-row-checks"
       data-checks={checks}
-      title={`checks ${checks}`}
-      aria-label={`checks ${checks}`}
+      title={t(`checks ${checks}`)}
+      aria-label={t(`checks ${checks}`)}
       className={cn('shrink-0 font-sans text-[11px] font-semibold', CHECKS_TONE[checks])}
     >
       {CHECKS_GLYPH[checks]}

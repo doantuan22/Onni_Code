@@ -127,7 +127,7 @@ function HostUsageWidgetRow() {
         // to each other however wide `sampling…` renders. `leading-[14px]` is load-bearing: the
         // default `normal` line box for 11px text is ~13px, and pinning it keeps the row's height
         // a property of this file rather than of the font the browser happened to pick.
-        'grid grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-md border border-border px-2 py-1 text-[11px] leading-[14px] text-soft-foreground transition-colors hover:bg-muted hover:text-foreground',
+        'grid grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-md border border-border px-2 py-1 text-[11px] leading-[14px] text-soft-foreground transition-colors duration-micro motion-reduce:transition-none outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
         stale ? 'opacity-70' : null,
       )}
     >
@@ -165,6 +165,7 @@ interface MeterProps {
  */
 function Meter({ label, pct, valueSlot, value, gutter }: MeterProps) {
   const level = meterLevel(pct)
+  const clamped = pct === undefined ? 0 : clampPct(pct)
   return (
     <>
       <span
@@ -182,15 +183,15 @@ function Meter({ label, pct, valueSlot, value, gutter }: MeterProps) {
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={pct === undefined ? undefined : Math.round(clampPct(pct))}
+        aria-valuenow={pct === undefined ? undefined : Math.round(clamped)}
         className="h-1.5 overflow-hidden rounded-full bg-muted"
       >
         <span
           className={cn(
-            'block h-full rounded-full transition-[width] duration-500',
+            'block h-full w-full rounded-full transition-transform duration-base ease-[var(--ease-out)] motion-reduce:transition-none',
             level === 'critical' ? 'bg-destructive' : level === 'warn' ? 'bg-pending' : 'bg-primary',
           )}
-          style={{ width: `${pct === undefined ? 0 : clampPct(pct)}%` }}
+          style={{ transform: `translateX(${clamped - 100}%)` }}
         />
       </span>
       <span

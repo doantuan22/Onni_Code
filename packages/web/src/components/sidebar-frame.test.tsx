@@ -102,4 +102,25 @@ describe('useSidebarWidth — one width for every sidebar, live', () => {
     expect(frame('sidebar').querySelector('[data-slot="sidebar-resize-handle"]')).toBeNull()
     expect(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBeNull()
   })
+
+  it('animates width only when animateWidth is enabled and never while dragging the resize handle', () => {
+    render(
+      <SidebarFrame slot="sidebar" width={264} expandedWidth={264} onWidthChange={() => {}} animateWidth>
+        <span>nav</span>
+      </SidebarFrame>,
+    )
+
+    const sidebar = frame('sidebar')
+    expect(sidebar.className).toContain('motion-safe:transition-[width]')
+    expect(sidebar.className).toContain('motion-safe:duration-base')
+    expect(sidebar.className).toContain('motion-reduce:transition-none')
+    expect(sidebar.querySelector('.overflow-hidden')).not.toBeNull()
+
+    fireEvent.pointerDown(handle('sidebar'), { button: 0, pointerId: 1 })
+    expect(sidebar.className).toContain('transition-none')
+    expect(sidebar.className).not.toContain('motion-safe:transition-[width]')
+
+    fireEvent.pointerUp(handle('sidebar'), { pointerId: 1 })
+    expect(sidebar.className).toContain('motion-safe:transition-[width]')
+  })
 })

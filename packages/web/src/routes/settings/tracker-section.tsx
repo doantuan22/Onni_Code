@@ -151,7 +151,7 @@ export function TrackerSection() {
       {savedAssociation && currentConnection && !connection.isError && !connection.data?.demo && !scopeConnected ? <p className="text-[12.5px] text-warning">{t("This scope needs reconnection with this project's credentials. Configure a connection, then browse and select its scope again.")}</p> : null}
       {connection.data?.error ? <p role="alert" className="text-[12.5px] text-danger">{connection.data.error}</p> : null}
       <p className="text-xs text-muted-foreground">{t('For local credential cleanup, run')} <code>onni tracker-connections list</code>{t(', then')} <code>onni tracker-connections remove &lt;id&gt;</code>{t('. Local deletion does not revoke the vendor token.')}</p>
-      {connection.isError ? <p className="text-[12.5px] text-danger">{t('Could not load project connection.')} <button onClick={() => void connection.refetch()}>{t('Retry')}</button></p> : null}
+      {connection.isError ? <p className="text-[12.5px] text-danger">{t('Could not load project connection.')} <Button type="button" size="xs" variant="outline" className="ml-2" onClick={() => void connection.refetch()}>{t('Retry')}</Button></p> : null}
       <section className="rounded-md border border-border bg-card p-4">
         <h2 className="text-[12.5px] font-semibold">{t('Connect a provider')}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -210,7 +210,7 @@ export function TrackerSection() {
               <button
                 key={candidate.id}
                 type="button"
-                className={`block w-full rounded-md border px-3 py-2 text-left text-[12.5px] ${selected?.id === candidate.id ? 'border-violet bg-violet/10' : 'border-border'}`}
+                className={`block w-full rounded-md border px-3 py-2 text-left text-[12.5px] transition-colors duration-micro motion-reduce:transition-none outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 ${selected?.id === candidate.id ? 'border-violet bg-violet/10' : 'border-border'}`}
                 onClick={() => setSelected(candidate)}
               >{candidate.name}</button>
             ))}

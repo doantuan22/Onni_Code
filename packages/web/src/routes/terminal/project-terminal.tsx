@@ -21,6 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { CenteredState } from '@/components/centered-state'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -201,7 +202,7 @@ export function ProjectTerminalRoute() {
                 aria-selected={session.id === activeId}
                 data-session={session.id}
                 onClick={() => setActiveId(session.id)}
-                className="flex max-w-48 items-center gap-1.5 truncate font-mono"
+                className="flex max-w-48 items-center gap-1.5 truncate rounded-sm font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <SquareTerminalIcon className="size-3.5 shrink-0" />
                 <span className="truncate">{session.label}</span>
@@ -213,7 +214,7 @@ export function ProjectTerminalRoute() {
                 type="button"
                 aria-label={t('Close terminal')}
                 onClick={() => requestClose(session)}
-                className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="rounded p-0.5 text-muted-foreground transition-colors duration-micro motion-reduce:transition-none outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <XIcon className="size-3.5" />
               </button>
@@ -274,9 +275,23 @@ export function ProjectTerminalRoute() {
         ) : unavailable ? (
           <p className="p-6 text-[12.5px] text-muted-foreground">{unavailable}</p>
         ) : sessions.length === 0 ? (
-          <p className="p-6 text-[12.5px] text-muted-foreground">
-            {t('No terminals yet. Use “New terminal” to open a shell or start an agent.')}
-          </p>
+          <CenteredState
+            icon={<SquareTerminalIcon />}
+            heading="h2"
+            title={t('No terminals yet. Use “New terminal” to open a shell or start an agent.')}
+            actions={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={opening}
+                onClick={() => void open()}
+              >
+                <PlusIcon className="size-4" />
+                {t('Shell')}
+              </Button>
+            }
+          />
         ) : (
           sessions.map((session) => (
             <div key={session.id} className={cn('absolute inset-0', session.id !== activeId && 'hidden')}>

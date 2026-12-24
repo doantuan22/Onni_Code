@@ -988,7 +988,7 @@ export function NewTaskSurface({
               <p>{t('The original task may already be scheduled. Recover it before starting another task.')}</p>
               <p className="mt-2 whitespace-pre-wrap font-mono text-[11.5px] text-muted-foreground">{scheduleRecovery.task.task}</p>
               <p className="mt-2 text-muted-foreground">{t('Restores the original prompt, settings, and start time without submitting your new edits. If scheduling is disabled, re-enable it and retry recovery. Once recovered, you can manage the task under Scheduled.')}</p>
-              <button type="button" className="mt-3 text-[12px] font-medium text-foreground underline underline-offset-4" disabled={recovering} onClick={() => void recoverSchedule()}>
+              <button type="button" className="mt-3 rounded-sm text-[12px] font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50" disabled={recovering} onClick={() => void recoverSchedule()}>
                 {recovering ? t('Recovering original schedule…') : t('Recover original schedule')}
               </button>
             </div>
@@ -1063,7 +1063,7 @@ export function NewTaskSurface({
                 {startChoice && scheduleLabel && !scheduleBlocked ? (
                   <button type="button" data-slot="schedule-summary" title={scheduleLabel.title}
                     onClick={() => setScheduleOpen(true)}
-                    className="flex max-w-[16rem] items-center gap-1 truncate rounded-sm px-1.5 py-1 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground">
+                    className="flex max-w-[16rem] items-center gap-1 truncate rounded-sm px-1.5 py-1 font-mono text-[11px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
                     <Clock3Icon aria-hidden="true" className="size-3.5 shrink-0" />
                     <span className="truncate">{scheduleLabel.text}</span>
                   </button>
@@ -1440,7 +1440,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
         {label}
         {hint ? (
           <IconTooltip label={hint}>
-            <button type="button" aria-label={hint} className="inline-flex text-soft-foreground hover:text-foreground">
+            <button type="button" aria-label={hint} className="inline-flex rounded-sm text-soft-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
               <InfoIcon aria-hidden="true" className="size-3" />
             </button>
           </IconTooltip>
@@ -1479,7 +1479,7 @@ function WhereOption({
       title={disabled ? disabledReason : description}
       onClick={onSelect}
       className={cn(
-        'flex w-full flex-col items-start gap-1 rounded-md border px-3 py-2 text-left transition-colors',
+        'flex w-full flex-col items-start gap-1 rounded-md border px-3 py-2 text-left transition-colors duration-micro motion-reduce:transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
         checked ? 'border-primary/60 bg-primary/[0.05]' : 'border-border bg-background hover:bg-muted/50',
         disabled && 'cursor-not-allowed opacity-60',
       )}
@@ -1786,7 +1786,7 @@ function SuggestedChips({ onPick }: { onPick: (text: string) => void }) {
           type="button"
           data-slot="suggested-chip"
           onClick={() => onPick(suggestion)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-border bg-transparent px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+          className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-border bg-transparent px-2.5 text-[12px] font-medium text-muted-foreground transition-colors duration-micro motion-reduce:transition-none outline-none hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <SparklesIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
           {t(suggestion)}

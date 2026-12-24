@@ -653,7 +653,7 @@ function CommandGroups({
                       data-slot="task-palette-record"
                       aria-label={`Set a shortcut for ${command.label}`}
                       title={t('Set a shortcut (⇧↵)')}
-                      className="hidden shrink-0 rounded p-0.5 text-soft-foreground group-hover/command:inline-flex hover:text-foreground"
+                      className="inline-flex shrink-0 rounded p-0.5 text-soft-foreground opacity-0 transition-opacity duration-micro motion-reduce:transition-none group-hover/command:opacity-100 group-data-[selected=true]/command:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none no-hover:opacity-100 hover:text-foreground"
                       onPointerDown={(event) => event.preventDefault()}
                       onClick={(event) => {
                         event.stopPropagation()

@@ -343,7 +343,7 @@ function SavedComment({
       // around it; the lines it covers carry the accent bar in their gutter edge.
       role="group"
       aria-label={`Comment on ${describeLines(comment, comment.start)}`}
-      className="flex flex-col gap-1.5 rounded-md border border-primary/40 bg-card px-3 py-2.5 text-[13px] leading-normal shadow-sm transition-shadow duration-500 data-[flash=true]:ring-2 data-[flash=true]:ring-primary"
+      className="flex flex-col gap-1.5 rounded-md border border-primary/40 bg-card px-3 py-2.5 text-[13px] leading-normal shadow-sm transition-shadow duration-slow motion-reduce:transition-none data-[flash=true]:ring-2 data-[flash=true]:ring-primary"
     >
       {outdated ? (
         // The line under this card is not the one the note was about: say so, and show the code it

@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toaster'
 import { useI18n } from '@/lib/i18n'
 import { Link } from '@/lib/project-router'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { isSubmitShortcut } from '@/lib/use-submit-shortcut'
 import { isHttpUrl } from '@/lib/utils'
 
@@ -339,7 +340,7 @@ function ManualMergeLine({ command }: { command: string }) {
           .then(() => toast(t('Command copied to clipboard.')))
           .catch(() => toast(t('Run manually: {command}', { command })))
       }}
-      className="flex w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left font-mono text-[11px] text-soft-foreground hover:bg-muted hover:text-foreground"
+      className="flex w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left font-mono text-[11px] text-soft-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <CopyIcon className="size-3 shrink-0" aria-hidden="true" />
       <span className="truncate">{t('Manual command: {command}', { command })}</span>
@@ -348,16 +349,6 @@ function ManualMergeLine({ command }: { command: string }) {
 }
 
 // ---- the accept celebration -----------------------------------------------------------------
-
-/** True when the OS asks for reduced motion — the celebration renders nothing at all then
- *  (spec: "reduced-motion-safe"). False where `matchMedia` is missing (old jsdom, SSR). */
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
 
 const CELEBRATION_MS = 1500
 
@@ -370,20 +361,24 @@ const CELEBRATION_MS = 1500
  */
 export function AcceptCelebration({ status }: { status: RunStatus }) {
   const { t } = useI18n()
+  const reducedMotion = usePrefersReducedMotion()
   const previous = useRef(status)
   const [celebrating, setCelebrating] = useState(false)
 
   useEffect(() => {
     const before = previous.current
     previous.current = status
+    if (reducedMotion) {
+      setCelebrating(false)
+      return
+    }
     if (before !== 'review' || status !== 'done') return
-    if (prefersReducedMotion()) return
     setCelebrating(true)
     const timer = setTimeout(() => setCelebrating(false), CELEBRATION_MS)
     return () => clearTimeout(timer)
-  }, [status])
+  }, [status, reducedMotion])
 
-  if (!celebrating) return null
+  if (!celebrating || reducedMotion) return null
   return (
     <div
       data-slot="accept-celebration"

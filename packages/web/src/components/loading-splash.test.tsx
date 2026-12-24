@@ -17,4 +17,12 @@ describe('LoadingSplash', () => {
     const { container } = render(<LoadingSplash as="span" wordmark={false} title="Loading skills…" />)
     expect(container.querySelector('[data-slot="loading-track"]')).not.toBeNull()
   })
+
+  it('keeps DOM mounted immediately while delaying visual reveal under motion-safe', () => {
+    const { container } = render(<LoadingSplash title="Loading the cockpit…" />)
+    const status = container.querySelector('[role="status"]')!
+    expect(status.className).toContain('motion-safe:animate-in')
+    expect(status.className).toContain('motion-safe:delay-150')
+    expect(status.className).toContain('motion-safe:fill-mode-backwards')
+  })
 })

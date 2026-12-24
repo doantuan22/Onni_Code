@@ -556,7 +556,11 @@ describe('the accept celebration', () => {
     stubFetch()
     vi.stubGlobal(
       'matchMedia',
-      vi.fn((query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' })),
+      vi.fn((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
     )
     const { rerenderWithProviders } = renderWithProviders(<AcceptCelebration status="review" />)
     rerenderWithProviders(<AcceptCelebration status="done" />)

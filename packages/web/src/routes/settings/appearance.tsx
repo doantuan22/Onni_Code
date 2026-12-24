@@ -91,7 +91,7 @@ function Segmented<V extends string>({
       role="radiogroup"
       aria-label={label}
       data-slot={slot}
-      className="inline-flex w-fit gap-0.5 rounded-md border border-border bg-card p-0.5"
+      className="inline-flex w-fit gap-0.5 rounded-sm bg-muted p-0.5"
     >
       {options.map((option) => {
         const checked = option.value === value
@@ -106,9 +106,9 @@ function Segmented<V extends string>({
             onKeyDown={(event) => handleKeyDown(event, options.indexOf(option))}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex items-center gap-2 rounded-sm px-3 py-1.5 text-[12.5px] font-medium transition-colors',
+              'flex h-6 items-center justify-center gap-1.5 rounded-sm px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-micro motion-reduce:transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
               checked
-                ? 'bg-muted text-foreground'
+                ? 'bg-card-2 font-semibold text-foreground'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >

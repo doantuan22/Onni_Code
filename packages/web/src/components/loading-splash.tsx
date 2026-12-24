@@ -33,7 +33,10 @@ export function LoadingSplash({
         data-variant="mark"
         className={cn('flex flex-1 flex-col items-center justify-center px-6 py-12 text-center', className)}
       >
-        <div role="status" className="flex flex-col items-center">
+        <div
+          role="status"
+          className="flex flex-col items-center motion-safe:animate-in motion-safe:fade-in-0 motion-safe:delay-150 motion-safe:fill-mode-backwards motion-safe:duration-fast"
+        >
           <span className="loading-mark">
             <BrandMark height={56} />
           </span>
@@ -50,7 +53,10 @@ export function LoadingSplash({
       data-slot="loading-splash"
       className={cn('flex flex-1 flex-col items-center justify-center px-6 py-12 text-center', className)}
     >
-      <div role="status" className="flex w-full max-w-[320px] flex-col items-center">
+      <div
+        role="status"
+        className="flex w-full max-w-[320px] flex-col items-center motion-safe:animate-in motion-safe:fade-in-0 motion-safe:delay-150 motion-safe:fill-mode-backwards motion-safe:duration-fast"
+      >
         <BrandMark height={40} />
         <Heading
           data-slot="loading-title"

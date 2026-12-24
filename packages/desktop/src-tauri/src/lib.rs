@@ -1390,7 +1390,10 @@ fn write_support_bundle(root: &Path, sources: &[PathBuf]) -> std::io::Result<Pat
     std::fs::create_dir_all(&dir)?;
     for source in sources {
         if let (true, Some(name)) = (source.is_file(), source.file_name()) {
-            std::fs::copy(source, dir.join(name))?;
+            // Scrubbed again: an older build may have written these lines as they came.
+            let text = String::from_utf8_lossy(&std::fs::read(source)?).into_owned();
+            let clean: String = text.split_inclusive('\n').map(scrub_secrets).collect();
+            std::fs::write(dir.join(name), clean)?;
         }
     }
     std::fs::write(
@@ -1416,7 +1419,43 @@ fn append_diagnostic_line(path: &Path, line: &str) -> std::io::Result<()> {
     }
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    writeln!(file, "[{timestamp}] {line}")
+    writeln!(file, "[{timestamp}] {}", scrub_secrets(line))
+}
+
+/// The engine's own output and panic messages reach the log as they come, and the log is made to be
+/// attached to a bug report. Hides values with a well-known credential prefix, what follows
+/// `Bearer`, and a URL's `user:password@`. Anchored to those shapes so paths and ids stay readable.
+fn scrub_secrets(line: &str) -> String {
+    const PREFIXES: [&str; 14] = [
+        "sk-", "sk_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "xox", "AKIA", "AIza", "eyJ", "lin_api_",
+    ];
+    let is_break = |c: char| c.is_whitespace() || "\"'`=,;:()[]{}<>&?".contains(c);
+    let mut out = String::with_capacity(line.len());
+    let mut after_bearer = false;
+    for piece in line.split_inclusive(is_break) {
+        let word = piece.trim_end_matches(is_break);
+        let tail = &piece[word.len()..];
+        // `//user` … `password@host/path` once a URL is split at its colons.
+        let userinfo = word.rfind('@').filter(|_| out.ends_with(':') && out.rfind("://").is_some_and(|at| !out[at + 3..].contains(['/', ' '])));
+        let authority = word.strip_prefix("//").and_then(|rest| rest.split('/').next()).and_then(|host| host.rfind('@'));
+        if let Some(at) = authority.filter(|_| out.ends_with(':')) {
+            // A token alone: `https://TOKEN@host`.
+            out.push_str("//<redacted>");
+            out.push_str(&word[at + 2..]);
+        } else if let Some(at) = userinfo {
+            out.push_str("<redacted>");
+            out.push_str(&word[at..]);
+        } else if !word.is_empty() && (after_bearer || (word.len() >= 16 && PREFIXES.iter().any(|prefix| word.starts_with(prefix)))) {
+            out.push_str("<redacted>");
+        } else {
+            out.push_str(word);
+        }
+        out.push_str(tail);
+        if !word.is_empty() {
+            after_bearer = word.eq_ignore_ascii_case("bearer");
+        }
+    }
+    out
 }
 
 #[cfg(any(windows, test))]
@@ -2510,6 +2549,22 @@ mod tests {
         std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
         std::fs::write(&entry, "// entry").unwrap();
         assert_eq!(bundled_engine_in(&scratch.0), Some(engine));
+    }
+
+    #[test]
+    fn log_lines_lose_credentials_and_keep_everything_else() {
+        assert_eq!(scrub_secrets("Authorization: Bearer abc.def-123 sent"), "Authorization: Bearer <redacted> sent");
+        assert_eq!(scrub_secrets("token=ghp_0123456789abcdefABCDEF, retry"), "token=<redacted>, retry");
+        assert_eq!(scrub_secrets("{\"key\":\"sk-ant-0123456789abcdef\"}"), "{\"key\":\"<redacted>\"}");
+        assert_eq!(scrub_secrets("clone https://me:hunter2@github.com/a/b.git"), "clone https://me:<redacted>@github.com/a/b.git");
+        assert_eq!(scrub_secrets("push https://s3cr3t@github.com/a/b"), "push https://<redacted>@github.com/a/b");
+        for plain in [
+            r"entry=C:\Users\Ngọc\onni\dist\index.js pid=12",
+            "GET http://127.0.0.1:4321/p/default/ 200",
+            "run 5ef89d03-846d-4fdd-9018-df147f83ebd8 sk-ip failed: a@b.c",
+        ] {
+            assert_eq!(scrub_secrets(plain), plain);
+        }
     }
 
     #[test]

@@ -132,7 +132,7 @@ describe('the review gate on the thread', () => {
       <ThreadView run={run('review')} thread={reduceThread([])} />,
     )
     expect(document.querySelector('[data-slot="review-banner"]')?.textContent).toContain(
-      'Review the changes before anything lands',
+      'Review changes before merging.',
     )
     expect(document.querySelector('[data-slot="review-panel"]')).not.toBeNull()
 
@@ -411,7 +411,7 @@ describe('the review gate on the thread', () => {
     fireEvent.click(screen.getByRole('button', { name: /Draft PR/ }))
     await waitFor(() => {
       expect(document.querySelector('[data-slot="review-manual"]')?.textContent).toContain(
-        'manual path: git merge onni/r1',
+        'Manual command: git merge onni/r1',
       )
     })
     const toastEl = document.querySelector('[data-slot="toast"]')

@@ -1169,7 +1169,7 @@ describe('global tasks page', () => {
     stubFetch({ truncated: ['api'] })
     renderPage()
 
-    const notice = await screen.findByText(/Showing the 200 most recently active tasks per project/)
+    const notice = await screen.findByText(/Showing the 200 most recent tasks per project/)
     // Named by its registry name, not its slug.
     expect(notice.textContent).toContain('API')
   })
@@ -1198,7 +1198,7 @@ describe('global tasks page', () => {
     stubFetch({ projects: PROJECTS.map((project) => ({ ...project, tags: undefined })) })
     renderPage()
 
-    const hint = await screen.findByText(/Tag connected repositories in/)
+    const hint = await screen.findByText(/Add tags in/)
     // …and it is a real door, not a sentence naming a place the reader has to go find.
     expect(
       hint.querySelector('a[href="/settings/global/projects"]')?.textContent,
@@ -1369,7 +1369,7 @@ describe('global tasks page — who started a task', () => {
   it('says why a view is empty when only the origin split hides its rows', async () => {
     stubFetch({ runs: AUTOMATED.filter((run) => run.projectId === 'api' && run.id !== 'a1') })
     renderPage()
-    await screen.findByText('No regular tasks here')
+    await screen.findByText('No manual tasks here')
     fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }))
     await waitFor(() => expect(rowIds()).toEqual(['a2']))
   })

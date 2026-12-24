@@ -58,7 +58,7 @@ export const viTasks: Record<string, string> = {
   'Worker queued': 'Worker đang chờ',
   'Worker working': 'Worker đang làm việc',
 
-  ' — #{position} in queue': ' — #{position} trong hàng đợi',
+  ' — Queue #{position}': ' — Hàng đợi #{position}',
   ' · No measured value': ' · Không có giá trị đo được',
   '— the task went on without it': '— nhiệm vụ vẫn tiếp tục mà không có nó',
   '— the task went on without them': '— nhiệm vụ vẫn tiếp tục mà không có chúng',
@@ -121,7 +121,7 @@ export const viTasks: Record<string, string> = {
   '{shown} of {total}': '{shown} trên {total}',
   '{title} — {status}': '{title} — {status}',
   '{view} — change view': '{view} — đổi chế độ xem',
-  '#{position} in queue': '#{position} trong hàng đợi',
+  'Queue #{position}': 'Hàng đợi #{position}',
   '+ {count} comment on the diff — sent back with these notes.':
     '+ {count} bình luận trên diff — được gửi lại kèm các ghi chú này.',
   '+ {count} comments on the diff — sent back with these notes.':
@@ -132,7 +132,9 @@ export const viTasks: Record<string, string> = {
   'account: {account}': 'tài khoản: {account}',
   Acknowledge: 'Ghi nhận',
   Active: 'Đang hoạt động',
-  'Add to the prompt — sent when the run starts…': 'Thêm vào prompt — gửi khi lượt chạy bắt đầu…',
+  'Add tags in': 'Gắn thẻ trong',
+  'Add to the prompt — sent when the task starts…': 'Thêm vào prompt — gửi khi nhiệm vụ bắt đầu…',
+  'agent: {runner}': 'agent: {runner}',
   'Agent permissions': 'Quyền của agent',
   'Agent transcript': 'Bản ghi phiên của agent',
   'Agent: {runner}, account {account}, model {model}': 'Agent: {runner}, tài khoản {account}, model {model}',
@@ -155,7 +157,7 @@ export const viTasks: Record<string, string> = {
   'Auto-resume settings': 'Cài đặt tự tiếp tục',
   'Automatic checks paused — 40/40 reached': 'Đã tạm dừng kiểm tra tự động — đạt 40/40',
   'Automations are disabled in this workspace.': 'Tự động hoá đã bị tắt trong workspace này.',
-  'Automations are off on this server (ONNI_AUTOMATIONS)': 'Tự động hoá đang tắt trên server này (ONNI_AUTOMATIONS)',
+  'Automations are disabled in this app.': 'Tự động hoá đang tắt trong ứng dụng này.',
   'Back to tasks': 'Quay lại nhiệm vụ',
   'Bar lengths compare reported values; the largest is the reference.':
     'Độ dài thanh biểu diễn giá trị được báo cáo; thanh lớn nhất là mốc tham chiếu.',
@@ -177,12 +179,13 @@ export const viTasks: Record<string, string> = {
   'Clear ({count})': 'Xoá bộ lọc ({count})',
   'Clear filters': 'Xoá bộ lọc',
   'Close {label}': 'Đóng {label}',
+  'Close {title}': 'Đóng {title}',
   'Close {view}': 'Đóng {view}',
   'Close anyway': 'Vẫn đóng',
   'Close layout {name}': 'Đóng bố cục {name}',
   'Close new window': 'Đóng cửa sổ mới',
-  'Close the session — the task finishes (or goes to review if it changed files)':
-    'Đóng phiên — nhiệm vụ sẽ hoàn tất (hoặc chuyển sang đánh giá nếu có thay đổi tệp)',
+  'End the conversation and finish this task (or review changes if files were modified).':
+    'Kết thúc cuộc trò chuyện và hoàn tất nhiệm vụ (hoặc xem lại thay đổi nếu có tệp được sửa).',
   'Close this tab?': 'Đóng tab này?',
   'Close view': 'Đóng chế độ xem',
   'Collapse header': 'Thu gọn thanh tiêu đề',
@@ -209,7 +212,8 @@ export const viTasks: Record<string, string> = {
   'Could not prepare the export. Please try again.': 'Không chuẩn bị được bản xuất. Vui lòng thử lại.',
   'Could not remove the message': 'Không xoá được tin nhắn',
   'Could not save the message': 'Không lưu được tin nhắn',
-  'Couldn’t load earlier items · Retry': 'Không tải được các mục trước đó · Thử lại',
+  'Connect a coding agent': 'Kết nối một agent lập trình',
+  'Could not load earlier messages · Retry': 'Không tải được các tin nhắn trước đó · Thử lại',
   CPU: 'CPU',
   'Dashboard PDF report': 'Báo cáo PDF của bảng điều khiển',
   declined: 'đã từ chối',
@@ -219,8 +223,8 @@ export const viTasks: Record<string, string> = {
   'Delete the task, its worktree and its branch': 'Xoá nhiệm vụ, worktree và branch của nó',
   'Delete this One & One pair?': 'Xoá cặp One & One này?',
   'Delete this task?': 'Xoá nhiệm vụ này?',
-  'Denied by the “{level}” level: the agent cannot ask for approval when Onni runs it, so it is refused outright.':
-    'Bị từ chối bởi mức “{level}”: agent không thể xin phê duyệt khi Onni chạy nó, nên bị từ chối thẳng.',
+  'Blocked by the “{level}” level — the agent cannot ask for approval here, so this action requires a higher permission setting.':
+    'Bị chặn bởi mức quyền “{level}” — agent không thể xin phê duyệt ở chế độ này, hãy chọn mức quyền cao hơn nếu cần.',
   'Denied by the agent’s permission level.': 'Bị từ chối bởi mức quyền của agent.',
   'Describe a task to get started.': 'Mô tả một nhiệm vụ để bắt đầu.',
   'Detected addresses': 'Địa chỉ phát hiện được',
@@ -294,8 +298,8 @@ export const viTasks: Record<string, string> = {
   'in progress': 'đang thực hiện',
   'Interrupt the command (Ctrl-C)': 'Ngắt lệnh (Ctrl-C)',
   'Issue ↗': 'Issue ↗',
-  "It leaves onni in a new tab. The words of a link in a transcript are the agent's — the address below is where it actually goes.":
-    'Liên kết sẽ mở trong tab mới và rời khỏi onni. Chữ của liên kết trong bản ghi là do agent viết — địa chỉ bên dưới mới là nơi nó thực sự dẫn đến.',
+  'Opens an external link in a new tab. Link text may not match the target, so verify the destination address below before continuing.':
+    'Liên kết sẽ mở trang ngoài trong tab mới. Chữ hiển thị có thể không khớp địa chỉ thật, hãy kiểm tra địa chỉ đích bên dưới trước khi tiếp tục.',
   'Jump to latest': 'Đến mục mới nhất',
   'Last 7 days': '7 ngày qua',
   Layout: 'Bố cục',
@@ -305,15 +309,18 @@ export const viTasks: Record<string, string> = {
   'Layouts — open a saved one, or save what is on screen':
     'Bố cục — mở một bố cục đã lưu, hoặc lưu những gì đang hiển thị',
   left: 'trái',
-  'Load 100 earlier items': 'Tải 100 mục trước đó',
-  'Loading 100 earlier items…': 'Đang tải 100 mục trước đó…',
+  'Load earlier messages': 'Tải các tin nhắn trước đó',
+  'Loading earlier messages…': 'Đang tải các tin nhắn trước đó…',
+  'Live view only': 'Chỉ xem trực tiếp',
+  'Live view only — new updates aren’t being saved and may disappear after a reload.':
+    'Chỉ xem trực tiếp — cập nhật mới hiện chưa được lưu và có thể mất sau khi tải lại trang.',
   'Loading earlier session history': 'Đang tải lịch sử phiên trước đó',
   'Loading notes…': 'Đang tải ghi chú…',
   'Loading task…': 'Đang tải nhiệm vụ…',
   "Local file: {href}. Open it from the task's Files tab.":
     'Tệp cục bộ: {href}. Mở từ tab Tệp của nhiệm vụ.',
   'Manage automations by project': 'Quản lý tự động hoá theo dự án',
-  'manual path: {command}': 'đường dẫn thủ công: {command}',
+  'Manual command: {command}': 'Lệnh thủ công: {command}',
   'Mark {title} read': 'Đánh dấu {title} đã đọc',
   'Mark {title} unread': 'Đánh dấu {title} chưa đọc',
   'Mark all read': 'Đánh dấu tất cả đã đọc',
@@ -323,8 +330,8 @@ export const viTasks: Record<string, string> = {
     'Đánh dấu chưa đọc — đưa lại vào danh sách chưa đọc của bạn',
   Mem: 'Bộ nhớ',
   'Message the agent — / for skills, @ for files…': 'Nhắn cho agent — / để chọn skill, @ để chọn tệp…',
-  'Messages you add now are folded into the prompt before the run starts.':
-    'Tin nhắn bạn thêm bây giờ sẽ được gộp vào prompt trước khi lượt chạy bắt đầu.',
+  'Messages you add now are added to the prompt before the task starts.':
+    'Tin nhắn bạn thêm lúc này sẽ được gộp vào prompt trước khi nhiệm vụ bắt đầu.',
   'model: {model}': 'model: {model}',
   'More actions': 'Thêm hành động',
   'More views': 'Thêm chế độ xem',
@@ -335,7 +342,7 @@ export const viTasks: Record<string, string> = {
   'Move to bottom — under every view': 'Chuyển xuống dưới cùng — bên dưới mọi chế độ xem',
   'Move to column': 'Chuyển sang cột',
   'Move to column — beside the current view': 'Chuyển sang cột — bên cạnh chế độ xem hiện tại',
-  'naming branch': 'đang đặt tên branch',
+  'Naming branch…': 'Đang đặt tên nhánh…',
   'Need more info': 'Cần thêm thông tin',
   'needs you': 'cần bạn',
   'Needs you · {count}': 'Cần bạn · {count}',
@@ -361,12 +368,18 @@ export const viTasks: Record<string, string> = {
   'No notes yet — the handoff file is seeded when the task starts.':
     'Chưa có ghi chú — tệp bàn giao được tạo khi nhiệm vụ bắt đầu.',
   'No projects to compare in this cohort.': 'Không có dự án nào để so sánh trong nhóm này.',
-  'No regular tasks here': 'Không có nhiệm vụ thường ở đây',
+  'No manual tasks here': 'Không có nhiệm vụ thủ công nào ở đây',
   'No room to open it here — this layout has three columns, or its Preview is out of tabs.':
     'Không còn chỗ để mở ở đây — bố cục này đã có ba cột, hoặc Preview đã hết tab.',
   'No run has this id. It may have been deleted, or the link is from another machine.':
     'Không có lượt chạy nào mang id này. Có thể nó đã bị xoá, hoặc liên kết đến từ máy khác.',
-  'No session events yet.': 'Chưa có sự kiện phiên nào.',
+  'No activity yet.': 'Chưa có hoạt động nào.',
+  'Nothing merges automatically — you always approve changes before merging.':
+    'Không có gì tự động gộp — bạn luôn là người duyệt trước khi gộp.',
+  'Onni runs the coding agents installed on your machine using your account.':
+    'Onni chạy các agent lập trình đã cài trên máy bằng tài khoản của bạn.',
+  'This task could not be found. It may have been deleted or created on another machine.':
+    'Không tìm thấy nhiệm vụ này. Nhiệm vụ có thể đã bị xoá hoặc được tạo trên máy khác.',
   'No task in any project matches these filters.':
     'Không có nhiệm vụ nào trong bất kỳ dự án nào khớp với bộ lọc này.',
   'No tasks have started yet.': 'Chưa có nhiệm vụ nào bắt đầu.',
@@ -388,7 +401,7 @@ export const viTasks: Record<string, string> = {
     'Có một bình luận về các thay đổi chưa được gửi đi.',
   'One project has incomplete coverage.': 'Một dự án chưa có đủ dữ liệu.',
   'One project is unavailable.': 'Một dự án không khả dụng.',
-  'Only tasks started by automations are shown.': 'Chỉ hiển thị các nhiệm vụ do tự động hoá khởi chạy.',
+  'Showing only tasks started by automations.': 'Chỉ đang hiển thị các nhiệm vụ do tự động hoá khởi chạy.',
   'Open {path} on the Changes tab': 'Mở {path} trong tab Thay đổi',
   'Open {url} in Browser': 'Mở {url} trong Browser',
   'Open {url} in Preview': 'Mở {url} trong Preview',
@@ -431,8 +444,8 @@ export const viTasks: Record<string, string> = {
   'Projects ranked by {metric}': 'Các dự án xếp hạng theo {metric}',
   'Push the branch and open a draft PR': 'Push branch và mở draft PR',
   Questions: 'Câu hỏi',
-  'Read the diff, send notes back, draft a PR — or accept. Nothing merges on its own.':
-    'Đọc diff, gửi ghi chú lại, tạo draft PR — hoặc chấp nhận. Không có gì tự merge.',
+  'Inspect the changes, send notes back, create a draft PR, or accept. Nothing merges automatically.':
+    'Kiểm tra các thay đổi, gửi lại ghi chú, tạo PR nháp hoặc chấp nhận. Không có gì tự động gộp.',
   'Recent checks failed': 'Các lần kiểm tra gần đây thất bại',
   'Recent results': 'Kết quả gần đây',
   'Recent results & GitHub': 'Kết quả gần đây & GitHub',
@@ -457,13 +470,14 @@ export const viTasks: Record<string, string> = {
   'Retry automations': 'Thử lại tự động hoá',
   'Review {provider} settings before retrying.': 'Kiểm tra cài đặt {provider} trước khi thử lại.',
   'Review the changes': 'Đánh giá các thay đổi',
-  'Review the changes before anything lands.': 'Đánh giá các thay đổi trước khi bất cứ thứ gì được đưa vào.',
+  'Review changes before merging.': 'Xem lại thay đổi trước khi gộp.',
   Reviews: 'Đánh giá',
   right: 'phải',
   Run: 'Chạy',
   'Run actions': 'Hành động của lượt chạy',
   'Run manually: {command}': 'Chạy thủ công: {command}',
-  'runner: {runner}': 'runner: {runner}',
+  implement: 'thực hiện',
+  review: 'đánh giá',
   running: 'đang chạy',
   Running: 'Đang chạy',
   'Save current view as layout…': 'Lưu chế độ xem hiện tại thành bố cục…',
@@ -481,10 +495,15 @@ export const viTasks: Record<string, string> = {
   'Send back': 'Gửi lại',
   "Send the notes back into the agent's session": 'Gửi ghi chú trở lại phiên của agent',
   Session: 'Phiên',
-  'Session closed — no session to resume.': 'Phiên đã đóng — không có phiên để tiếp tục.',
+  'This task cannot be resumed.': 'Không thể tiếp tục phiên của nhiệm vụ này.',
+  'Session closed': 'Phiên đã đóng',
+  'Session closed — waiting for your review': 'Phiên đã đóng — đang chờ bạn đánh giá',
+  'Session closed — waiting for your answer, which reopens it':
+    'Phiên đã đóng — đang chờ câu trả lời của bạn để mở lại',
+  'Session failed': 'Phiên thất bại',
   'Session failed — {error}': 'Phiên thất bại — {error}',
-  'sets what it may do; a widened level applies to the next run, not this one.':
-    'quy định những gì agent được làm; mức nới rộng chỉ áp dụng cho lượt chạy sau, không phải lượt này.',
+  'sets what it may do; a higher level applies to future tasks, not this one.':
+    'quy định những gì agent được làm; mức cao hơn áp dụng cho các nhiệm vụ sau, không áp dụng cho nhiệm vụ này.',
   'Settings → Projects': 'Cài đặt → Dự án',
   'Show {count} more {group}': 'Hiện thêm {count} {group}',
   'Show all {count} enabled': 'Hiện tất cả {count} mục đang bật',
@@ -495,8 +514,8 @@ export const viTasks: Record<string, string> = {
   'Show fewer': 'Hiện ít hơn',
   'Show run details': 'Hiện chi tiết lượt chạy',
   'Show tasks started by': 'Hiện nhiệm vụ khởi chạy bởi',
-  'Showing the {limit} most recently active tasks per project — older ones in {projects} are only in that project’s own Tasks page.':
-    'Đang hiện {limit} nhiệm vụ hoạt động gần đây nhất mỗi dự án — các nhiệm vụ cũ hơn trong {projects} chỉ có ở trang Nhiệm vụ riêng của dự án đó.',
+  'Showing the {limit} most recent tasks per project. Open {projects} directly to see older tasks.':
+    'Đang hiển thị {limit} nhiệm vụ gần đây nhất mỗi dự án. Mở trực tiếp {projects} để xem các nhiệm vụ cũ hơn.',
   'Sign that account in again before retrying.': 'Đăng nhập lại tài khoản đó trước khi thử lại.',
   'Some automation data could not be refreshed. Available results are shown.':
     'Không làm mới được một phần dữ liệu tự động hoá. Đang hiển thị các kết quả hiện có.',
@@ -525,9 +544,8 @@ export const viTasks: Record<string, string> = {
   'Stop this task?': 'Dừng nhiệm vụ này?',
   Subtask: 'Nhiệm vụ con',
   Subtasks: 'Nhiệm vụ con',
-  'Tag connected repositories in': 'Gắn thẻ các kho đã kết nối trong',
   Tags: 'Thẻ',
-  'take over interactively: {hint}': 'tiếp quản tương tác: {hint}',
+  'Take over interactively: {hint}': 'Tiếp quản tương tác: {hint}',
   Task: 'Nhiệm vụ',
   'Task not found': 'Không tìm thấy nhiệm vụ',
   'Task removed': 'Nhiệm vụ đã bị xoá',
@@ -537,8 +555,8 @@ export const viTasks: Record<string, string> = {
   'Task views': 'Các chế độ xem nhiệm vụ',
   'Tasks across projects did not load': 'Không tải được nhiệm vụ từ các dự án',
   'Tasks started by automations are hidden.': 'Các nhiệm vụ do tự động hoá khởi chạy đang bị ẩn.',
-  'Temporary provider failure — this task retries automatically at':
-    'Nhà cung cấp tạm thời gặp lỗi — nhiệm vụ này sẽ tự thử lại lúc',
+  'Temporary connection issue — retrying automatically at':
+    'Lỗi kết nối tạm thời — tự động thử lại lúc',
   Terminal: 'Terminal',
   'Terminal (resume session)': 'Terminal (tiếp tục phiên)',
   'Terminal disabled': 'Đã tắt terminal',
@@ -553,7 +571,7 @@ export const viTasks: Record<string, string> = {
     'Dừng agent và đánh dấu nhiệm vụ là đã huỷ. Worktree vẫn được giữ lại.',
   'The manager is asking': 'Quản lý đang hỏi',
   'The PR for this task is already open': 'PR cho nhiệm vụ này đã được mở',
-  'the session has ended — sending reopens it': 'phiên đã kết thúc — gửi sẽ mở lại phiên',
+  'Session ended — sending reopens it.': 'Phiên đã kết thúc — gửi sẽ mở lại phiên.',
   'The session has ended — your answer reopens it and goes to the agent.':
     'Phiên đã kết thúc — câu trả lời của bạn sẽ mở lại phiên và được gửi đến agent.',
   'The session’s engine — pick another when you continue it':
@@ -594,12 +612,12 @@ export const viTasks: Record<string, string> = {
   'This task will not resume itself': 'Nhiệm vụ này sẽ không tự tiếp tục',
   "This task's saved layouts could not be loaded yet — retrying. Changes made meanwhile are not saved.":
     'Chưa tải được các bố cục đã lưu của nhiệm vụ này — đang thử lại. Các thay đổi thực hiện trong lúc đó sẽ không được lưu.',
-  'to group their tasks together here.': 'để nhóm nhiệm vụ của chúng lại ở đây.',
+  'to group related projects here.': 'để nhóm các dự án liên quan tại đây.',
   'Too long with the diff comments attached — shorten the notes or remove some comments.':
     'Quá dài khi kèm bình luận diff — hãy rút ngắn ghi chú hoặc bỏ bớt bình luận.',
   'Top {shown} of {total} projects.': 'Top {shown} trên {total} dự án.',
   'Type your own answer': 'Nhập câu trả lời của bạn',
-  'unanswered: {list}': 'chưa trả lời: {list}',
+  'Unanswered: {list}': 'Chưa trả lời: {list}',
   Unarchive: 'Bỏ lưu trữ',
   Unpin: 'Bỏ ghim',
   'Unread — mark it read': 'Chưa đọc — đánh dấu đã đọc',
@@ -838,4 +856,17 @@ export const viTasks: Record<string, string> = {
   'Unavailable': 'Không có dữ liệu',
   'Loading graph…': 'Đang tải biểu đồ…',
   'Loading terminal…': 'Đang tải terminal…',
+  // View picker hints
+  'The conversation with the agent': 'Cuộc trò chuyện với agent',
+  'The workflow, live, step by step': 'Quy trình trực tiếp, từng bước một',
+  'What this task changed, as a diff': 'Các thay đổi của nhiệm vụ dưới dạng diff',
+  'The commits on the task branch': 'Các commit trên nhánh của nhiệm vụ',
+  'The worktree, file by file': 'Từng tệp trong worktree',
+  'The worktree directory tree': 'Cây thư mục của worktree',
+  'Open and read worktree files': 'Mở và đọc các tệp trong worktree',
+  'Live app preview and design notes': 'Xem trước ứng dụng trực tiếp và ghi chú thiết kế',
+  'The task and subagent hierarchy': 'Cây nhiệm vụ và các agent con',
+  'What the agent did and what is left': 'Những gì agent đã làm và phần còn lại',
+  'The One & One pair: orders, messages, decisions': 'Cặp One & One: yêu cầu, tin nhắn, quyết định',
+  'A shell in the task worktree': 'Shell trong worktree của nhiệm vụ',
 }

@@ -34,7 +34,7 @@ import {
 } from '@/lib/task-groups'
 import { filterRunsByOrigin } from '@/lib/task-filters'
 import { useTaskOrigin } from '@/lib/task-origin'
-import { buildTaskTree, dispatchKindLabel, flattenTaskTree, subtaskLabel, type TaskTreeNode } from '@/lib/task-tree'
+import { buildTaskTree, dispatchKindLabel, flattenTaskTree, type TaskTreeNode } from '@/lib/task-tree'
 import { formatCost, taskReference, taskReferences } from '@/lib/tasks-table'
 import { usageMetricVisibility } from '@/lib/token-metrics'
 import { useNow } from '@/lib/use-now'
@@ -534,7 +534,7 @@ const RunRow = React.memo(function RunRow({
   openRunIds?: ReadonlySet<string>
   onCloseRun?: (runId: string) => void
 }) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   // The header's rule (`runActionFlags`): a run the engine still owns is not archivable.
   const canArchive = Boolean(onToggleArchive) && (Boolean(run.archived) || !isRunActive(run.status))
   const hasActions = Boolean(onTogglePin) || canArchive
@@ -557,7 +557,7 @@ const RunRow = React.memo(function RunRow({
   const readDone = isReadDoneItem(run, isActive)
   const age = queuePosition !== null ? `#${queuePosition}` : shortAge(lastActivityAt(run), now)
 
-  const subtasks = subtaskLabel(childCount)
+  const subtasks = childCount > 0 ? tn(childCount, '{count} subtask', '{count} subtasks') : null
   const navigate = useNavigate()
   const openGraph = (event: React.SyntheticEvent) => {
     event.preventDefault()
@@ -643,7 +643,7 @@ const RunRow = React.memo(function RunRow({
                 data-slot="dispatch-kind"
                 className="shrink-0 rounded-sm bg-muted px-1.5 py-px font-mono text-[10px] font-medium text-muted-foreground"
               >
-                {dispatchKind}
+                {t(dispatchKind)}
               </span>
             ) : null}
             {/* The diff numbers, once a turn has produced any (R2 #389). Nothing before that — a
@@ -726,7 +726,7 @@ const RunRow = React.memo(function RunRow({
             <button
               type="button"
               data-slot="close-open-run"
-              aria-label={t(`Close ${title}`)}
+              aria-label={t('Close {title}', { title })}
               onClick={() => onCloseRun(run.id)}
               className={ROW_ACTION_BUTTON_CLASS}
             >

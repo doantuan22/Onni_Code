@@ -61,7 +61,7 @@ export function AutoResumeHint({ run }: { run: ApiRun }) {
       <StatusDot tone="pending" pulse />
       <span>
         {run.autoResumeReason === 'transient'
-          ? t('Temporary provider failure — this task retries automatically at')
+          ? t('Temporary connection issue — retrying automatically at')
           : t('Usage limit reached — this task resumes automatically at')}{' '}
         <time dateTime={run.autoResumeAt} className="font-medium text-foreground">
           {label}

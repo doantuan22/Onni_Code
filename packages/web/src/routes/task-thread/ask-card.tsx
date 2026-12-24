@@ -177,7 +177,7 @@ function PendingAsk({ ask, run }: { ask: ThreadAsk; run: ApiRun }) {
             className="text-[11.5px] text-soft-foreground"
           >
             {resuming
-              ? t('the session has ended — sending reopens it')
+              ? t('Session ended — sending reopens it.')
               : t('{mode} — or type a reply below', {
                   mode:
                     questions.length > 1
@@ -191,7 +191,7 @@ function PendingAsk({ ask, run }: { ask: ThreadAsk; run: ApiRun }) {
           long card scrolls its earlier questions out of sight (#1247). */}
       {!oneTap && unanswered.length > 0 ? (
         <p data-slot="ask-unanswered" className="mt-2 text-[11.5px] text-soft-foreground">
-          {t('unanswered: {list}', { list: unanswered.join(', ') })}
+          {t('Unanswered: {list}', { list: unanswered.join(', ') })}
         </p>
       ) : null}
       {delivery.blockedBy === 'provider' ? (

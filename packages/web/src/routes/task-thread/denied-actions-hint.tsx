@@ -55,7 +55,7 @@ export function DeniedActionsHint({ run }: { run: Pick<ApiRun, 'deniedActions'> 
             <span>
               {item.level
                 ? t(
-                    'Denied by the “{level}” level: the agent cannot ask for approval when Onni runs it, so it is refused outright.',
+                    'Blocked by the “{level}” level — the agent cannot ask for approval here, so this action requires a higher permission setting.',
                     { level: item.level },
                   )
                 : t('Denied by the agent’s permission level.')}
@@ -72,7 +72,7 @@ export function DeniedActionsHint({ run }: { run: Pick<ApiRun, 'deniedActions'> 
         >
           {t('Agent permissions')}
         </GlobalLink>{' '}
-        {t('sets what it may do; a widened level applies to the next run, not this one.')}
+        {t('sets what it may do; a higher level applies to future tasks, not this one.')}
       </p>
     </details>
   )

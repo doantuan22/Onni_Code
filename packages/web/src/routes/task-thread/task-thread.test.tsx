@@ -8,6 +8,7 @@ import { ProjectScopeProvider } from '@/api/project-scope-context'
 import { lifecycleQueryKeys } from '@/api/worktree-lifecycle'
 import { queryKeys } from '@/api/queries'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
+import { I18nProvider } from '@/lib/i18n'
 import { createQueryClient } from '@/api/query-client'
 import type {
   ApiRun,
@@ -26,6 +27,8 @@ import { reduceThread, type ThreadTurn } from './thread-state'
 afterEach(() => {
   act(() => resetToasts())
   cleanup()
+  localStorage.clear()
+  document.documentElement.lang = 'en'
   vi.unstubAllGlobals()
 })
 
@@ -316,7 +319,7 @@ describe('ThreadView', () => {
       />,
     )
     const hint = document.querySelector('[data-slot="thread-dock"] [data-slot="auto-resume-hint"]')
-    expect(hint?.textContent).toContain('Temporary provider failure — this task retries automatically at')
+    expect(hint?.textContent).toContain('Temporary connection issue — retrying automatically at')
     expect(hint?.textContent).not.toContain('Usage limit')
   })
 
@@ -497,7 +500,7 @@ describe('ThreadView', () => {
 
     const textarea = screen.getByLabelText('Reply to the agent') as HTMLTextAreaElement
     await waitFor(() => expect(textarea.disabled).toBe(false))
-    expect(textarea.placeholder).toBe('Add to the prompt — sent when the run starts…')
+    expect(textarea.placeholder).toBe('Add to the prompt — sent when the task starts…')
     expect(screen.queryByRole('link', { name: 'Configure providers' })).toBeNull()
   })
 
@@ -717,6 +720,71 @@ describe('ThreadView', () => {
     )
     expect(document.querySelector('[data-slot="footer-continue"]')).toBeNull()
     expect(document.querySelector('[data-slot="thread-footer"]')?.textContent).toContain('continue to resume it')
+  })
+
+  it('in Vietnamese, renders the translated Continue button without splicing English "to"', async () => {
+    localStorage.setItem('onni-language', 'vi')
+    renderView(
+      <I18nProvider>
+        <ThreadView
+          run={run('failed', {
+            error: 'the session closed after inactivity before the task declared completion — continue to resume it',
+            steps: [
+              { id: 'task', name: 'Do the task', kind: 'agent', status: 'failed', iterations: 1, tokensUsed: 0, sessionId: 's-1' },
+            ],
+          })}
+          thread={reduceThread(EVENTS)}
+        />
+      </I18nProvider>,
+    )
+
+    const button = await waitFor(() => {
+      const el = document.querySelector('[data-slot="footer-continue"]') as HTMLButtonElement | null
+      expect(el).not.toBeNull()
+      expect(el!.textContent).toBe('Tiếp tục')
+      expect(el!.disabled).toBe(false)
+      return el!
+    })
+    const footer = document.querySelector('[data-slot="thread-footer"]') as HTMLElement
+    expect(footer.textContent).toContain('Phiên thất bại —')
+    expect(footer.textContent).not.toContain('to resume it')
+
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(
+        vi.mocked(fetch).mock.calls.some(
+          ([input, init]) => String(input) === '/api/v1/runs/r1/continue' && init?.method === 'POST',
+        ),
+      ).toBe(true),
+    )
+  })
+
+  it('in Vietnamese, matches Vietnamese "— tiếp tục để " advice and turns it into the Continue button', async () => {
+    localStorage.setItem('onni-language', 'vi')
+    renderView(
+      <I18nProvider>
+        <ThreadView
+          run={run('failed', {
+            error: 'phiên đã đóng sau thời gian không hoạt động — tiếp tục để mở lại phiên',
+            steps: [
+              { id: 'task', name: 'Do the task', kind: 'agent', status: 'failed', iterations: 1, tokensUsed: 0, sessionId: 's-1' },
+            ],
+          })}
+          thread={reduceThread(EVENTS)}
+        />
+      </I18nProvider>,
+    )
+
+    const button = await waitFor(() => {
+      const el = document.querySelector('[data-slot="footer-continue"]') as HTMLButtonElement | null
+      expect(el).not.toBeNull()
+      expect(el!.textContent).toBe('Tiếp tục')
+      expect(el!.disabled).toBe(false)
+      return el!
+    })
+    expect(document.querySelector('[data-slot="thread-footer"]')?.textContent).toBe(
+      'Phiên thất bại — phiên đã đóng sau thời gian không hoạt động — Tiếp tục để mở lại phiên',
+    )
   })
 
   it('closed but resumable → the composer stays enabled, and sending is Continue', async () => {
@@ -1419,9 +1487,9 @@ describe('ThreadView', () => {
     renderView(<ThreadView run={run('queued')} thread={reduceThread(EVENTS)} />)
     const textarea = screen.getByLabelText('Reply to the agent') as HTMLTextAreaElement
     expect(textarea.disabled).toBe(false)
-    expect(textarea.placeholder).toBe('Add to the prompt — sent when the run starts…')
+    expect(textarea.placeholder).toBe('Add to the prompt — sent when the task starts…')
     expect(document.querySelector('[data-slot="queued-hint"]')?.textContent).toContain(
-      'folded into the prompt before the run starts',
+      'added to the prompt before the task starts',
     )
     // Continue is meaningless for a run that has not run, so no engine pills either.
     expect(document.querySelector('[data-slot="follow-up-engine"]')).toBeNull()
@@ -1437,7 +1505,7 @@ describe('ThreadView', () => {
     renderView(<ThreadView run={run('done')} thread={reduceThread(EVENTS)} />)
     const textarea = screen.getByLabelText('Reply to the agent') as HTMLTextAreaElement
     expect(textarea.disabled).toBe(true)
-    expect(textarea.placeholder).toBe('Session closed — no session to resume.')
+    expect(textarea.placeholder).toBe('This task cannot be resumed.')
     expect(document.querySelector('[data-slot="follow-up-engine"]')).toBeNull()
     expect(document.querySelector('[data-slot="queued-hint"]')).toBeNull()
   })
@@ -1544,7 +1612,7 @@ describe('ThreadView', () => {
 
   it('an eventless run says so instead of rendering blank space', () => {
     renderView(<ThreadView run={run('running')} thread={reduceThread([])} />)
-    expect(document.querySelector('[data-slot="thread-empty"]')?.textContent).toBe('No session events yet.')
+    expect(document.querySelector('[data-slot="thread-empty"]')?.textContent).toBe('No activity yet.')
   })
 
   it('an eventless QUEUED run gets the queued placeholder, not the generic empty line (#351)', () => {

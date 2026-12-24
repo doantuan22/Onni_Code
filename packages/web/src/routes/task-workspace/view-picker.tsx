@@ -123,7 +123,7 @@ const VIEW_HINTS: Record<ViewId, string> = {
   files: 'The worktree, file by file',
   'files-tree': 'The worktree directory tree',
   editor: 'Open and read worktree files',
-  browser: "The task's app, with Design Mode",
+  browser: 'Live app preview and design notes',
   tree: 'The task and subagent hierarchy',
   notes: 'What the agent did and what is left',
   pair: 'The One & One pair: orders, messages, decisions',

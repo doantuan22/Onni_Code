@@ -612,8 +612,8 @@ function OnboardingSteps({ providerConnected }: { providerConnected?: boolean })
     {
       id: 'agent',
       done: providerConnected === true,
-      label: t('Sign in to an agent CLI'),
-      hint: t('OnniCode runs the agent CLIs you already have, as you.'),
+      label: t('Connect a coding agent'),
+      hint: t('Onni runs the coding agents installed on your machine using your account.'),
       to: '/settings/global/accounts',
     },
     {
@@ -627,7 +627,7 @@ function OnboardingSteps({ providerConnected }: { providerConnected?: boolean })
       id: 'review',
       done: false,
       label: t('Review the diff'),
-      hint: t('Nothing merges itself — landing is always your click.'),
+      hint: t('Nothing merges automatically — you always approve changes before merging.'),
       to: undefined,
     },
   ]
@@ -714,11 +714,11 @@ function TasksEmptyState({
           heading="h2"
           icon={<WorkflowIcon />}
           tone="neutral"
-          title={origin === 'regular' ? t('No regular tasks here') : t('No automation tasks here')}
+          title={origin === 'regular' ? t('No manual tasks here') : t('No automation tasks here')}
           subtitle={
             origin === 'regular'
               ? t('Tasks started by automations are hidden.')
-              : t('Only tasks started by automations are shown.')
+              : t('Showing only tasks started by automations.')
           }
           actions={
             <Button type="button" variant="outline" onClick={onShowAll}>
@@ -1128,7 +1128,7 @@ const TableRow = React.memo(function TableRow({
               colSpan={2}
               className={cn(TD_BASE, 'text-right font-mono text-[11.5px] text-soft-foreground')}
             >
-              {t('#{position} in queue', { position: queuePosition })}
+              {t('Queue #{position}', { position: queuePosition })}
             </td>
           ) : (
             <UsageTds
@@ -1574,7 +1574,7 @@ const TaskCard = React.memo(function TaskCard({
         {queuePosition !== null ? (
           <>
             <Sep />
-            <span data-slot="queue-note">{t('#{position} in queue', { position: queuePosition })}</span>
+            <span data-slot="queue-note">{t('Queue #{position}', { position: queuePosition })}</span>
           </>
         ) : (
           <>
@@ -1664,7 +1664,7 @@ function BranchSkeleton() {
     <Skeleton
       data-slot="branch-skeleton"
       role="status"
-      aria-label={t('naming branch')}
+      aria-label={t('Naming branch…')}
       className="inline-block h-4 w-24 align-middle"
     />
   )

@@ -149,7 +149,7 @@ export function TaskThreadRoute() {
           title={notFound ? t('Task not found') : t('Could not load this task')}
           subtitle={
             notFound
-              ? t('No run has this id. It may have been deleted, or the link is from another machine.')
+              ? t('This task could not be found. It may have been deleted or created on another machine.')
               : run.error.message
           }
           actions={
@@ -392,7 +392,7 @@ export function ThreadView({
             <QueuedPlaceholder run={run} />
           ) : (
             <p data-slot="thread-empty" className="py-6 text-center text-xs text-soft-foreground">
-              {t('No session events yet.')}
+              {t('No activity yet.')}
             </p>
           )
         ) : null}
@@ -572,7 +572,7 @@ export function ThreadView({
             className="flex items-center gap-2 px-1 text-xs text-muted-foreground"
           >
             <StatusDot tone="pending" />
-            {t('Messages you add now are folded into the prompt before the run starts.')}
+            {t('Messages you add now are added to the prompt before the task starts.')}
           </div>
         ) : null}
 
@@ -590,7 +590,8 @@ export function ThreadView({
 
 /** The server's own advice — "… — continue to resume it" — names an action, so where that
  *  action is on offer the word IS the action: the same one-click Continue as an empty send. */
-const CONTINUE_ADVICE = /— continue to /i
+const CONTINUE_ADVICE_EN = /— continue to /i
+const CONTINUE_ADVICE_VI = /— tiếp tục để /i
 
 function FooterLabel({
   label,
@@ -606,7 +607,10 @@ function FooterLabel({
   /** Why it cannot run yet (provider loading or disconnected): the button shows, disabled. */
   blockedReason?: string
 }) {
-  const match = onContinue ? CONTINUE_ADVICE.exec(label) : null
+  const { language } = useI18n()
+  const enMatch = onContinue ? CONTINUE_ADVICE_EN.exec(label) : null
+  const viMatch = onContinue && !enMatch ? CONTINUE_ADVICE_VI.exec(label) : null
+  const match = enMatch ?? viMatch
   if (!onContinue) return <span>{label}</span>
   if (!match) {
     if (!offerContinue) return <span>{label}</span>
@@ -619,10 +623,19 @@ function FooterLabel({
   }
   const before = label.slice(0, match.index)
   const after = label.slice(match.index + match[0].length)
+  if (enMatch && language === 'vi') {
+    return (
+      <span>
+        {before.trimEnd()} <span aria-hidden="true">·</span>{' '}
+        <FooterContinueButton onContinue={onContinue} blockedReason={blockedReason} />
+      </span>
+    )
+  }
   return (
     <span>
       {before}—{' '}
-      <FooterContinueButton onContinue={onContinue} blockedReason={blockedReason} /> to {after}
+      <FooterContinueButton onContinue={onContinue} blockedReason={blockedReason} />{' '}
+      {viMatch ? 'để' : 'to'} {after}
     </span>
   )
 }
@@ -669,7 +682,7 @@ function EndSessionButton({ runId }: { runId: string }) {
     <button
       type="button"
       data-slot="end-session"
-      title={t('Close the session — the task finishes (or goes to review if it changed files)')}
+      title={t('End the conversation and finish this task (or review changes if files were modified).')}
       disabled={finish.isPending}
       onClick={() => finish.mutate()}
       className="rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
@@ -743,10 +756,10 @@ function HistoryBoundary({
         className="rounded-md px-3 py-1.5 font-medium hover:bg-muted disabled:cursor-wait"
       >
         {loading ?
-          t('Loading 100 earlier items…')
+          t('Loading earlier messages…')
         : error ?
-          t('Couldn’t load earlier items · Retry')
-        : t('Load 100 earlier items')}
+          t('Could not load earlier messages · Retry')
+        : t('Load earlier messages')}
       </button>
       <span className="sr-only" aria-live="polite">
         {loading ? t('Loading earlier session history') : error ? error : ''}
@@ -777,7 +790,7 @@ function QueuedPlaceholder({ run }: { run: ApiRun }) {
   const waitLabel =
     wait === undefined
       ? t('Waiting for a free agent slot') +
-        (position !== undefined ? t(' — #{position} in queue', { position }) : '')
+        (position !== undefined ? t(' — Queue #{position}', { position }) : '')
       : wait.startsWith('Waiting for usage limit reset · ')
         ? t('Waiting for usage limit reset · {time}', {
             time: wait.slice('Waiting for usage limit reset · '.length),

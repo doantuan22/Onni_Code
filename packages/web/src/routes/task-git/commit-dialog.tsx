@@ -81,11 +81,15 @@ export function CommitDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-slot="commit-dialog">
         <DialogHeader>
-          <DialogTitle>{andPush ? 'Commit and push' : 'Commit changes'}</DialogTitle>
+          <DialogTitle>{t(andPush ? 'Commit and push' : 'Commit changes')}</DialogTitle>
           <DialogDescription>
-            Stages everything in the task&apos;s worktree (git add -A) and commits to{' '}
-            {run.branch ? <span className="font-mono">{run.branch}</span> : 'its branch'}
-            {andPush ? ', then pushes it' : ''}.
+            {andPush
+              ? t('Stages all changes in this task’s worktree, commits to {branch}, and pushes.', {
+                  branch: run.branch ?? t('its branch'),
+                })
+              : t('Stages all changes in this task’s worktree and commits to {branch}.', {
+                  branch: run.branch ?? t('its branch'),
+                })}
           </DialogDescription>
         </DialogHeader>
         <Textarea
@@ -121,7 +125,7 @@ export function CommitDialog({
             disabled={message.trim().length === 0 || commit.isPending}
             onClick={submit}
           >
-            {commit.isPending ? 'Committing…' : andPush ? 'Commit and push' : 'Commit'}
+            {commit.isPending ? t('Committing…') : andPush ? t('Commit and push') : t('Commit')}
           </Button>
         </DialogFooter>
       </DialogContent>

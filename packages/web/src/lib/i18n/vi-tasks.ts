@@ -579,6 +579,7 @@ export const viTasks: Record<string, string> = {
   'The task leaves the queue before it starts and completes as cancelled.':
     'Nhiệm vụ rời hàng đợi trước khi bắt đầu và kết thúc ở trạng thái đã huỷ.',
   'The terminal is not available in this cockpit.': 'Terminal không khả dụng trong cockpit này.',
+  'The terminal is not available in this app.': 'Terminal không khả dụng trong ứng dụng này.',
   'New terminal': 'Terminal mới',
   'Close terminal': 'Đóng terminal',
   Shell: 'Shell',
@@ -631,7 +632,7 @@ export const viTasks: Record<string, string> = {
     'Đang cập nhật {provider} trong terminal. Tiếp tục nhiệm vụ khi xong.',
   'Usage limit reached — this task resumes automatically at':
     'Chạm giới hạn sử dụng — nhiệm vụ này sẽ tự tiếp tục lúc',
-  'View unavailable {kind}': 'Chế độ xem không khả dụng {kind}',
+  'View unavailable {kind}': 'Xem {kind} không khả dụng',
   'Visible modules, current filters and loaded rows. Hidden metrics are excluded.':
     'Các mô-đun hiển thị, bộ lọc hiện tại và các dòng đã tải. Chỉ số bị ẩn sẽ không được tính.',
   'Waiting for a free agent slot': 'Đang chờ chỗ agent trống',
@@ -656,9 +657,8 @@ export const viTasks: Record<string, string> = {
   'Automation outcomes': 'Kết quả tự động hoá',
   'Avg cycle': 'Chu kỳ TB',
   'Avg cycle {avg} · Median {median}': 'Chu kỳ TB {avg} · Trung vị {median}',
-  'Backend': 'Backend',
-  'Backend comparison': 'So sánh backend',
-  'Backends & models': 'Backend & model',
+  'Agent comparison': 'So sánh agent',
+  'Agents & models': 'Agent & model',
   'capped': 'bị giới hạn',
   'Checking…': 'Đang kiểm tra…',
   'checked {age}': 'kiểm tra {age}',
@@ -726,7 +726,8 @@ export const viTasks: Record<string, string> = {
   'Median cycle time': 'Thời gian chu kỳ trung vị',
   'Missing reports are excluded, not treated as zero. Calendar days use your current UTC offset, including today.':
     'Các báo cáo thiếu sẽ bị loại trừ, không tính là 0. Ngày dương lịch dùng độ lệch UTC hiện tại của bạn, bao gồm hôm nay.',
-  'Mixed backends': 'Nhiều backend',
+  'Mixed agents': 'Nhiều agent',
+  'Unknown agent': 'Agent không xác định',
   'Needs you': 'Cần bạn',
   'Newer usage data is available; displayed values use the previous snapshot.': 'Đã có dữ liệu sử dụng mới hơn; các giá trị hiển thị dùng bản chụp trước đó.',
   'Next': 'Tiếp',
@@ -795,7 +796,7 @@ export const viTasks: Record<string, string> = {
   'Some automation details could not be loaded. Their outcomes are shown by id.':
     'Không tải được một số chi tiết tự động hoá. Kết quả của chúng được hiển thị theo id.',
   'Source details': 'Chi tiết nguồn',
-  'steps ran on different backends': 'các bước chạy trên nhiều backend khác nhau',
+  'steps ran on different agents': 'các bước chạy trên nhiều agent khác nhau',
   'Success': 'Thành công',
   'Tasks behind the selected metric. Includes subtasks. Snapshot keeps counts and rows consistent.':
     'Các nhiệm vụ đứng sau chỉ số đã chọn. Bao gồm nhiệm vụ con. Bản chụp giữ số lượng và các dòng nhất quán.',
@@ -805,8 +806,8 @@ export const viTasks: Record<string, string> = {
   'Tasks disconnected · Last updated {age} ago': 'Nhiệm vụ mất kết nối · Cập nhật lần cuối {age} trước',
   'Tasks each automation created in the period and how they ended. Active means still running, queued, waiting on you, or waiting to resume after a usage limit.':
     'Số nhiệm vụ mỗi tự động hoá tạo ra trong kỳ và cách chúng kết thúc. Đang hoạt động nghĩa là vẫn đang chạy, đang xếp hàng, đang chờ bạn, hoặc chờ tiếp tục sau khi chạm giới hạn sử dụng.',
-  'Tasks that finished done or failed in the period, by the backend and model their steps ran on. Includes subtasks. Cost is reported USD only.':
-    'Các nhiệm vụ đã xong hoặc thất bại trong kỳ, theo backend và model mà các bước của chúng chạy trên. Bao gồm nhiệm vụ con. Chi phí chỉ là USD được báo cáo.',
+  'Tasks completed or failed in the period, grouped by agent and model. Includes subtasks. Cost is reported USD only.':
+    'Các nhiệm vụ đã xong hoặc thất bại trong kỳ, theo agent và model đã chạy. Bao gồm nhiệm vụ con. Chi phí chỉ là USD được báo cáo.',
   'Technical details': 'Chi tiết kỹ thuật',
   'This snapshot may have expired or become unavailable.': 'Bản chụp này có thể đã hết hạn hoặc không còn khả dụng.',
   'Top projects': 'Dự án hàng đầu',

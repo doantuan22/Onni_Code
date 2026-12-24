@@ -30,7 +30,7 @@ export function CopyAsCliCard({ definition }: { definition: CliDefinition }) {
         {line}
       </pre>
       <p className="mt-2 mb-0 text-[11.5px] leading-[1.5] text-soft-foreground">
-        {t('The same definition the cockpit saves —')}{' '}<code className="text-[11px]">onni automation schema</code> {t('prints its shape.')}
+        {t('The same definition Onni saves —')}{' '}<code className="text-[11px]">onni automation schema</code> {t('prints its shape.')}
       </p>
     </Card>
   )

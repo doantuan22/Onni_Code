@@ -174,9 +174,9 @@ it('says so when nothing failed', () => {
   expect(screen.getByText('No failed outcomes in this period')).toBeTruthy()
 })
 
-it('compares backends with success rate and per-completed cost', () => {
+it('compares agents with success rate and per-completed cost', () => {
   show(<BackendComparison />)
-  const table = screen.getByRole('region', { name: 'Backend comparison' })
+  const table = screen.getByRole('region', { name: 'Agent comparison' })
   expect(within(table).getByText('Claude Code')).toBeTruthy()
   expect(within(table).getByText('claude-opus-5-5')).toBeTruthy()
   expect(within(table).getByText('default model')).toBeTruthy()

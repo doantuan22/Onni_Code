@@ -80,11 +80,11 @@ export function CommitsView({
           icon={<GitCommitHorizontalIcon />}
           tone={commits.error instanceof ApiError && commits.error.status === 409 ? 'neutral' : 'danger'}
           heading="h2"
-          title={
+          title={t(
             commits.error instanceof ApiError && commits.error.status === 409
               ? 'No commits to show'
-              : 'Could not load the commits'
-          }
+              : 'Could not load the commits',
+          )}
           subtitle={commits.error.message}
         />
       ) : commits.data.commits.length === 0 ? (
@@ -146,7 +146,7 @@ function CommitDiffView({ runId, sha }: { runId: string; sha: string }) {
           icon={refused ? <SearchXIcon /> : <TriangleAlertIcon />}
           tone={refused ? 'neutral' : 'danger'}
           heading="h2"
-          title={refused ? 'Commit not found' : 'Could not load the commit'}
+          title={t(refused ? 'Commit not found' : 'Could not load the commit')}
           subtitle={commit.error.message}
         />
       ) : (

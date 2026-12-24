@@ -23,7 +23,7 @@ describe('the Preview tab on a hosted cockpit', () => {
     expect(document.querySelector('iframe')).toBeNull()
     const toggle = document.querySelector('[data-slot=browser-design-toggle]') as HTMLButtonElement
     expect(toggle.disabled).toBe(true)
-    expect(toggle.getAttribute('title')).toMatch(/needs a local cockpit/)
+    expect(toggle.getAttribute('title')).toMatch(/requires a local Onni app/)
   })
 
   it('leaves an empty tab to the address bar: there is no local app to run from here', () => {

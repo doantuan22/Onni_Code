@@ -7,7 +7,7 @@ export function RepoGitLoading() {
   const { t } = useI18n()
   return (
     <div data-route="repo-git" className="flex min-h-full flex-col">
-      <LoadingSplash title={t('Loading repository…')} detail={t("Fetching the repo's git state.")} />
+      <LoadingSplash title={t('Loading repository…')} detail={t("Fetching the repository's Git status.")} />
     </div>
   )
 }

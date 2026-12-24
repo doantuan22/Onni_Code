@@ -62,7 +62,7 @@ describe('Automations', () => {
 
     browser.goto(`${baseUrl}/p/${bootProject}/automations`)
     browser.waitForFunction(`document.body.textContent.includes('Automations are off')`)
-    expect(browser.text('main')).toContain('ONNI_AUTOMATIONS=0')
+    expect(browser.text('main')).toContain('Automations are turned off')
     browser.screenshot(`${artifactsDir}/automations-disabled.png`)
 
     const refused = await api('/automations')

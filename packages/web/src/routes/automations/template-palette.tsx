@@ -59,7 +59,7 @@ export function TemplatePalette({ onPick }: { onPick: (template: TemplatePick) =
           <PaletteTab active={tab === 'mine'} onClick={() => setTab('mine')}>{t('From your other projects')}</PaletteTab>
         </div>
         <span className="ml-auto min-w-0 overflow-hidden pb-2 text-xs text-ellipsis whitespace-nowrap text-soft-foreground">
-          {tab === 'builtin' ? t('Built-in') : t('Registered in ~/.onni/config.json')}
+          {tab === 'builtin' ? t('Built-in') : t('Saved in your global configuration')}
         </span>
       </div>
       {tab === 'mine' && others.isPending ? (

@@ -68,7 +68,7 @@ export function ChangesView({
   embedded?: boolean
   stateKey?: string
 }) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   const health = useHealth()
   // The remote that decides whether Push is offered comes from the PROJECT-scoped `/repo`, not
   // from `/api/health.repo`: health is bound to the boot folder, so a onni booted outside a git
@@ -263,7 +263,7 @@ export function ChangesView({
           icon={changesRefused ? <FileDiffIcon /> : <GitCommitHorizontalIcon />}
           tone={changesRefused ? 'neutral' : 'danger'}
           heading="h2"
-          title={changesRefused ? 'No changes to show' : 'Could not load the changes'}
+          title={t(changesRefused ? 'No changes to show' : 'Could not load the changes')}
           subtitle={changes.error.message}
         />
       ) : files.length === 0 ? (
@@ -314,7 +314,9 @@ export function ChangesView({
           >
             {diffFiles.length === 0 ? (
               <p data-slot="diff-rendering" className="px-1 pt-4 text-xs text-soft-foreground">
-                Rendering {files.length.toLocaleString()} {files.length === 1 ? 'file' : 'files'}…
+                {tn(files.length, 'Rendering {count} file…', 'Rendering {count} files…', {
+                  count: files.length.toLocaleString(),
+                })}
               </p>
             ) : (
               <Diff

@@ -174,7 +174,7 @@ describe('WorkflowEditorRoute', () => {
     })
     renderAt('/workflows')
     await box()
-    fireEvent.change(screen.getByPlaceholderText(/implement, run the tests/), { target: { value: 'fix it and test' } })
+    fireEvent.change(screen.getByPlaceholderText(/Implement, run the tests/), { target: { value: 'fix it and test' } })
     fireEvent.click(screen.getByRole('button', { name: 'Build workflow' }))
     await waitFor(async () => expect((await box()).value).toContain('command: npm test'))
     expect(sentTo(sent, 'POST', '/api/v1/plan')[0]?.body).toEqual({ task: 'fix it and test' })

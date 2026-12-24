@@ -164,7 +164,7 @@ export function nodeDetail(node: WorkflowGraphNode, loopCount: number | undefine
     case 'loop':
       return loopCount ? `${loopCount} / ${node.max}` : t('max {max}', { max: node.max })
     case 'end':
-      return node.status === 'failed' ? t('fails the run') : t('succeeds')
+      return node.status === 'failed' ? t('fails the task') : t('succeeds')
     case 'gate.human':
       return node.message
     case 'ask-user':

@@ -49,12 +49,12 @@ export function ModelPickerField({
     <PickerPill
       slot="roster-model"
       ariaLabel={ariaLabel}
-      label={runner ? (selected?.label || value || t('auto')) : t('Choose a backend first')}
+      label={runner ? (selected?.label || value || t('auto')) : t('Choose an agent first')}
       value={value}
       onPick={onChange}
       options={models.map((model) => ({ value: model.id, label: model.label, desc: model.desc }))}
       disabled={disabled || runner === ''}
-      disabledHint={runner === '' ? t('Choose a backend first') : undefined}
+      disabledHint={runner === '' ? t('Choose an agent first') : undefined}
       onOpenChange={(open) => {
         if (open) setRequested(true)
       }}

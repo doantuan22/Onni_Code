@@ -5,8 +5,8 @@ export const viGithub: Record<string, string> = {
   '— tap a workflow or skill to start.': '— chạm vào một quy trình hoặc skill để bắt đầu.',
   '(no body)': '(không có nội dung)',
   '(no description)': '(không có mô tả)',
-  '), and a repo with a GitHub remote. Everything else in the cockpit works without it.':
-    '), và một repo có remote GitHub. Mọi thứ khác trong cockpit vẫn hoạt động mà không cần nó.',
+  '), and a repository with a GitHub remote. Everything else in Onni works without it.':
+    '), và một repository có remote GitHub. Mọi thứ khác trong Onni vẫn hoạt động bình thường.',
   'The tab needs the': 'Tab này cần',
   'CLI, logged in (': 'CLI, đã đăng nhập (',
   'Could not load GitHub': 'Không tải được GitHub',
@@ -39,7 +39,7 @@ export const viGithub: Record<string, string> = {
   'synced {age} ago': 'đã đồng bộ {age} trước',
   'refresh': 'làm mới',
   'Refresh from GitHub': 'Làm mới từ GitHub',
-  '↗ run queued': '↗ lượt chạy đã xếp hàng',
+  '↗ task queued': '↗ đã xếp hàng',
 
   // Empty states and filters
   'No {kind} match your filter — open, closed or merged.': 'Không có {kind} nào khớp bộ lọc của bạn — dù đang mở, đã đóng hay đã hợp nhất.',
@@ -93,7 +93,7 @@ export const viGithub: Record<string, string> = {
   'required': 'bắt buộc',
   'requiredness unknown': 'không rõ có bắt buộc',
   'details': 'chi tiết',
-  'No checks configured': 'Chưa cấu hình check nào.',
+  'No checks configured': 'Chưa cấu hình check nào',
   'Only the rolled-up check state is readable here — per-check detail is not.':
     'Ở đây chỉ đọc được trạng thái check tổng hợp — không có chi tiết từng check.',
   'This token cannot read the checks on this pull request.': 'Token này không đọc được các check trên pull request này.',
@@ -143,4 +143,19 @@ export const viGithub: Record<string, string> = {
   'Run agent on {kind} #{number}': 'Chạy agent trên {kind} #{number}',
   'Filter workflows and skills': 'Lọc quy trình và skill',
   'Filter workflows and skills…': 'Lọc quy trình và skill…',
+  'No merge method is available.': 'Không có phương thức hợp nhất nào khả dụng.',
+  'not provided': 'không được cung cấp',
+  'committed': 'đã commit',
+  'force-pushed': 'đã force-push',
+  'Squash and merge': 'Squash và hợp nhất',
+  'Create a merge commit': 'Tạo commit hợp nhất',
+  'Rebase and merge': 'Rebase và hợp nhất',
+  'approved': 'đã duyệt',
+  'changes requested': 'yêu cầu sửa',
+  'commented': 'đã bình luận',
+  'dismissed': 'đã bỏ qua',
+  'added the': 'đã thêm',
+  'removed the': 'đã gỡ',
+  'assigned': 'đã giao cho',
+  'unassigned': 'đã bỏ giao',
 }

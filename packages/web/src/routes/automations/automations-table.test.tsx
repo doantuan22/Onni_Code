@@ -96,7 +96,7 @@ describe('AutomationsTable', () => {
 
     const runsAs = cells(NIGHTLY.id)[3]
     expect(runsAs?.textContent).toBe('fix-and-verify·claude·')
-    expect(runsAs?.querySelector('[data-slot="autonomous-mark"]')?.getAttribute('title')).toBe('autonomous')
+    expect(runsAs?.querySelector('[data-slot="autonomous-mark"]')?.getAttribute('title')).toBe('Autonomous')
     expect(runsAs?.className).toContain('cz-auto-wide')
     // The weekly changelog is not autonomous — no mark.
     expect(cells('a5')[3]?.querySelector('[data-slot="autonomous-mark"]')).toBeNull()

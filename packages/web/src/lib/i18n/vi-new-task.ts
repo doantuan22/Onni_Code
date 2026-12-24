@@ -255,14 +255,14 @@ export const viNewTask: Record<string, string> = {
   'Max time (minutes)': 'Thời gian tối đa (phút)',
   'Max steps': 'Số bước tối đa',
   'Applies only to agents that report cost in USD.': 'Chỉ áp dụng cho agent có báo cáo chi phí theo USD.',
-  'Estimated token limit for this task.': 'Giới hạn token ước tính cho nhiệm vụ này.',
+  'Weighted by cost: tokens read from cache count as 10%.': 'Tính theo chi phí: token đọc từ bộ nhớ đệm chỉ tính 10%.',
   'Active running time, kept across restarts.': 'Thời gian chạy thực tế, được giữ qua các lần khởi động lại.',
   'Agent steps and continuations.': 'Số bước và lượt tiếp nối của agent.',
   '∞ No cost, token, time, or step limits. Timeout and subtask safety limits still apply.':
     '∞ Không giới hạn chi phí, token, thời gian hay số bước. Giới hạn chống treo và nhiệm vụ con vẫn áp dụng.',
   'Remove all ceilings?': 'Bỏ mọi giới hạn?',
-  'Removes cost, token, time, and step limits for this task. Unattended tasks will keep running until you stop them (timeout and subtask safety limits remain active).':
-    'Bỏ giới hạn chi phí, token, thời gian và số bước cho nhiệm vụ này. Nhiệm vụ tự động sẽ tiếp tục chạy đến khi bạn dừng (các giới hạn chống treo và nhiệm vụ con vẫn giữ).',
+  'Removes cost, token, time, and step limits. An unattended task can keep running and spending until you stop it. Timeout and subtask safety limits stay on.':
+    'Bỏ giới hạn chi phí, token, thời gian và số bước. Nhiệm vụ tự chủ có thể tiếp tục chạy và tốn chi phí cho đến khi bạn dừng. Giới hạn chống treo và giới hạn nhiệm vụ con vẫn áp dụng.',
   'Choose Unlimited': 'Chọn Không giới hạn',
 
   // ---- manager–worker roster --------------------------------------------------------------

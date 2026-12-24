@@ -8,7 +8,7 @@ import { AppSelect, type AppSelectChangeEvent } from '@/components/ui/app-select
 
 /** Shown before "Unlimited" is accepted — anywhere it can be chosen. */
 export const UNLIMITED_WARNING =
-  'Removes cost, token, time, and step limits for this task. Unattended tasks will keep running until you stop them (timeout and subtask safety limits remain active).'
+  'Removes cost, token, time, and step limits. An unattended task can keep running and spending until you stop it. Timeout and subtask safety limits stay on.'
 
 /**
  * The mode selector plus the four ceilings, shared by Settings (workspace default) and the
@@ -72,7 +72,7 @@ export function RunLimitsFields({
       {draft.mode === 'capped' ? (
         <div className="grid grid-cols-2 gap-3">
           {field('cost', t('Max cost (USD)'), t('Applies only to agents that report cost in USD.'))}
-          {field('tokens', t('Max tokens'), t('Estimated token limit for this task.'))}
+          {field('tokens', t('Max tokens'), t('Weighted by cost: tokens read from cache count as 10%.'))}
           {field('time', t('Max time (minutes)'), t('Active running time, kept across restarts.'))}
           {field('iterations', t('Max steps'), t('Agent steps and continuations.'))}
         </div>

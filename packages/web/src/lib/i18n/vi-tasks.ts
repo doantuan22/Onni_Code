@@ -555,8 +555,8 @@ export const viTasks: Record<string, string> = {
   'Task views': 'Các chế độ xem nhiệm vụ',
   'Tasks across projects did not load': 'Không tải được nhiệm vụ từ các dự án',
   'Tasks started by automations are hidden.': 'Các nhiệm vụ do tự động hoá khởi chạy đang bị ẩn.',
-  'Temporary connection issue — retrying automatically at':
-    'Lỗi kết nối tạm thời — tự động thử lại lúc',
+  'The agent’s service is temporarily unavailable — retrying automatically at':
+    'Dịch vụ của agent tạm gián đoạn — tự động thử lại lúc',
   Terminal: 'Terminal',
   'Terminal (resume session)': 'Terminal (tiếp tục phiên)',
   'Terminal disabled': 'Đã tắt terminal',

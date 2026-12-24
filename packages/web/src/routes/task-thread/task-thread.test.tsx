@@ -319,7 +319,7 @@ describe('ThreadView', () => {
       />,
     )
     const hint = document.querySelector('[data-slot="thread-dock"] [data-slot="auto-resume-hint"]')
-    expect(hint?.textContent).toContain('Temporary connection issue — retrying automatically at')
+    expect(hint?.textContent).toContain('The agent’s service is temporarily unavailable — retrying automatically at')
     expect(hint?.textContent).not.toContain('Usage limit')
   })
 

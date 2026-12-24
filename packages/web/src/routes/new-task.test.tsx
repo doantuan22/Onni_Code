@@ -509,7 +509,7 @@ describe('the hero surface', () => {
     serve()
     renderNewTask()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('What should the agent work on?')
-    expect(screen.getByText('Runs in an isolated worktree — review everything before it lands.')).toBeTruthy()
+    expect(screen.getByText('Runs in an isolated worktree — review all changes before merging.')).toBeTruthy()
     expect(document.querySelector('[data-route="new"] [data-slot="twinkle-backdrop"]')).not.toBeNull()
     // Asserted here for the DEFAULT run mode only. #793: this line used to be printed
     // unconditionally, so it also claimed isolation for runs that had opted out of it — the
@@ -699,14 +699,14 @@ describe('picker data flows', () => {
       serve()
       renderNewTask()
       await pillReady()
-      expect(note()).toBe('Runs in an isolated worktree — review everything before it lands.')
+      expect(note()).toBe('Runs in an isolated worktree — review all changes before merging.')
 
       // Picking the direct-checkout state changes where the work lands, so it has to change what
       // the header says. This is the regression: the line was printed unconditionally, so it kept
       // promising isolation for a run that was about to edit the user's checkout directly.
       fireEvent.click(document.querySelector('[data-slot="direct-checkout"]') as HTMLButtonElement)
       await waitFor(() => expect(note())
-        .toBe('Runs in the repo working tree — your checkout is modified directly.'))
+        .toBe('Edits your working folder directly.'))
     })
 
     it('explains a non-git folder rather than warning about a checkout', async () => {
@@ -716,7 +716,7 @@ describe('picker data flows', () => {
       renderNewTask()
       await pillReady()
       expect(note())
-        .toBe('Runs in place — no git repository detected, so there is no worktree to isolate in.')
+        .toBe('Runs in place — no Git repository detected, so there is no worktree to isolate in.')
     })
 
     it('follows the workspace Worktree-off policy, not just an explicit click', async () => {
@@ -731,7 +731,7 @@ describe('picker data flows', () => {
       renderNewTask()
       await pillReady()
       await waitFor(() => expect(note())
-        .toBe('Runs in the repo working tree — your checkout is modified directly.'))
+        .toBe('Edits your working folder directly.'))
     })
   })
 
@@ -1696,7 +1696,7 @@ describe('bookmarklet auto-start', () => {
     renderNewTask('/new?skill=deploy&ref=hello&auto=1&key=wrong')
     // The panel is deliberately not opened: it would take focus, and this case is about Start's focus.
     await waitFor(() => expect(textarea().disabled).toBe(false))
-    await screen.findByText('Auto-start blocked (bad key) — review and press Start')
+    await screen.findByText('Automatic launch blocked — review the task and click Start task.')
 
     expect(keyFetched()).toBe(true)
     expect(runsPosted()).toHaveLength(0)
@@ -1712,7 +1712,7 @@ describe('bookmarklet auto-start', () => {
     serve()
     renderNewTask('/new?skill=deploy&ref=hello&auto=1')
     await pillReady('deploy')
-    await screen.findByText('Auto-start blocked (bad key) — review and press Start')
+    await screen.findByText('Automatic launch blocked — review the task and click Start task.')
     expect(runsPosted()).toHaveLength(0)
     expect(textarea().value).toBe('hello')
   })
@@ -1721,7 +1721,7 @@ describe('bookmarklet auto-start', () => {
     serve()
     renderNewTask('/new?skill=deploy&ref=hello&key=k-real')
     await pillReady('deploy')
-    await screen.findByText('Prefilled from link — review and press Start')
+    await screen.findByText('Prefilled from link — review the task and click Start task.')
     expect(keyFetched()).toBe(false)
     expect(runsPosted()).toHaveLength(0)
     expect(textarea().value).toBe('hello')
@@ -1733,7 +1733,7 @@ describe('bookmarklet auto-start', () => {
     serve()
     renderNewTask('/new?auto=0&key=k-real&ref=hello')
     await pillReady()
-    await screen.findByText('Prefilled from link — review and press Start')
+    await screen.findByText('Prefilled from link — review the task and click Start task.')
     expect(textarea().value).toBe('hello')
     expect(runsPosted()).toHaveLength(0)
     expect(keyFetched()).toBe(false)
@@ -1742,7 +1742,7 @@ describe('bookmarklet auto-start', () => {
   it('an unknown skill on the prefill path → honest toast + the legacy quick-task embedding', async () => {
     serve()
     renderNewTask('/new?skill=ghost&ref=hello')
-    await screen.findByText('Unknown skill "ghost" — prefilled for quick-task; review and press Start')
+    await screen.findByText('Skill “ghost” was not found — prefilled as a standard task. Review and click Start task.')
     // Legacy initFromQuery verbatim: the intent goes into the text, quick-task resolves it.
     expect(textarea().value).toBe('Use the "ghost" skill on: hello')
     // "quick-task" IS the empty picker now — the prefill lands on it by picking nothing.
@@ -1754,7 +1754,7 @@ describe('bookmarklet auto-start', () => {
   it('a failed unattended POST falls back to the prefilled composer with the reason', async () => {
     serve({ createRun: { error: 'boom' }, createRunStatus: 500 })
     renderNewTask('/new?skill=deploy&ref=hello&auto=1&key=k-real')
-    await screen.findByText('Auto-start failed: boom — review and press Start')
+    await screen.findByText('Automatic launch failed: boom — review the task and click Start task.')
     expect(runsPosted()).toHaveLength(1)
     expect(textarea().value).toBe('hello')
     expect(location()).toBe('/new')
@@ -2196,8 +2196,8 @@ describe('the Dispatch toggle', () => {
 
     // The hint line under the composer, and the header's one-liner, both say what changed.
     expect(hint()?.textContent).toContain('Dispatch is on.')
-    expect(hint()?.textContent).toContain('Its own limits are in Advanced.')
-    expect(note()).toBe('Runs on its own and fans work out to subtasks — it will not pause for you.')
+    expect(hint()?.textContent).toContain('and subtask limits are under Advanced.')
+    expect(note()).toBe('Runs autonomously and splits work into subtasks — it will not pause for you.')
 
     // Subtasks fork off this task's commits, so the worktree is no longer the user's call.
     const direct = document.querySelector('[data-slot="direct-checkout"]') as HTMLButtonElement
@@ -2219,14 +2219,14 @@ describe('the Dispatch toggle', () => {
     fireEvent.click(toggle)
     fireEvent.click(autonomousToggle())
     expect(autonomousToggle().getAttribute('aria-checked')).toBe('false')
-    expect(note()).toBe('Fans work out to subtasks in isolated worktrees.')
+    expect(note()).toBe('Splits work into subtasks in isolated worktrees.')
 
     // Off again: the ordinary note and an enabled direct-checkout option come back.
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(hint()).toBeNull()
     expect((document.querySelector('[data-slot="direct-checkout"]') as HTMLButtonElement).disabled).toBe(false)
-    expect(note()).toBe('Runs in an isolated worktree — review everything before it lands.')
+    expect(note()).toBe('Runs in an isolated worktree — review all changes before merging.')
   })
 
   it('on desktop the chevron opens the settings without toggling; limits set there turn it on and ride the body', async () => {
@@ -2254,7 +2254,7 @@ describe('the Dispatch toggle', () => {
     fireEvent.click(settingsTrigger()!)
     await waitFor(() => expect(settings()).not.toBeNull())
 
-    const runner = screen.getByLabelText('Subtask runner')
+    const runner = screen.getByLabelText('Subtask agent')
     expect((await optionValues(runner))).toEqual(['', 'claude', 'codex'])
     // "same as parent" resolves against the parent's (claude) catalog — the live one.
     const model = () => screen.getByLabelText('Subtask model')
@@ -2290,7 +2290,7 @@ describe('the Dispatch toggle', () => {
     await waitFor(() => expect(settings()).not.toBeNull())
 
     // The composer itself stays on claude — only the SUBTASKS run as codex.
-    await pickOption(screen.getByLabelText('Subtask runner'), 'codex')
+    await pickOption(screen.getByLabelText('Subtask agent'), 'codex')
     const model = () => screen.getByLabelText('Subtask model')
     await waitFor(async () => expect((await optionValues(model()))).toEqual(['', 'gpt-future']))
     await pickOption(model(), 'gpt-future')
@@ -2371,7 +2371,7 @@ describe('trunk-based projects (spec 2026-10-20-trunk-based-projects)', () => {
     serve({ config: TRUNK_CONFIG, skills: TRUNK_SKILLS })
     renderNewTask()
     await pillReady('ingest')
-    expect(note()).toContain('review the changes, then Commit lands them on the base branch')
+    expect(note()).toContain('review the changes, then click Commit to merge into the base branch')
     fireEvent.change(textarea(), { target: { value: '1on1 with Bjorn, I owe him the deck by Friday' } })
     await startTask()
     expect(postedBody()).toMatchObject({
@@ -2828,8 +2828,8 @@ describe('Task settings panel on /new', () => {
     // On: the manager and worker settings are on screen — no popover to open — and the fields
     // the server would override (agent, model) are gone rather than left to mislead.
     await waitFor(() => expect(document.querySelector('[data-slot="roster-editor"]')).not.toBeNull())
-    expect(screen.getByLabelText('Manager backend')).not.toBeNull()
-    expect(screen.getByLabelText('Worker 1 backend')).not.toBeNull()
+    expect(screen.getByLabelText('Manager agent')).not.toBeNull()
+    expect(screen.getByLabelText('Worker 1 agent')).not.toBeNull()
     expect(slot('manager-worker')?.getAttribute('data-active')).toBe('true')
     expect(slot('single-agent')?.getAttribute('data-active')).toBe('false')
     expect(slot('single-agent-replaced')).not.toBeNull()

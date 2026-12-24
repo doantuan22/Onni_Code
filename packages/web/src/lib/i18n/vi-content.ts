@@ -35,7 +35,7 @@ export const viContent: Record<string, string> = {
   '. Global (~/.onni/skills, ~/.agents/skills) and team-repo skills appear here too — try Refresh.':
     '. Skill toàn cục (~/.onni/skills, ~/.agents/skills) và skill từ repo nhóm cũng xuất hiện ở đây — thử Làm mới.',
   '“{name}” already exists': '“{name}” đã tồn tại',
-  '“{name}” isn’t registered here': '“{name}” chưa được đăng ký ở đây',
+  'Project “{name}” wasn’t found': 'Không tìm thấy dự án “{name}”',
   '(agent mirrors like': '(các bản mirror của agent như',
   '(or a global/team-repo skill source).': '(hoặc một nguồn skill toàn cục/repo nhóm).',
   '{action} {name}': '{action} {name}',
@@ -256,8 +256,8 @@ export const viContent: Record<string, string> = {
   'This repo': 'Repo này',
   'This task has no stored workflow definition to draw.':
     'Nhiệm vụ này không có định nghĩa quy trình nào được lưu để vẽ.',
-  'This workspace doesn’t serve a project by that id. The link may come from another machine’s workspace — these are the projects this one can open:':
-    'Workspace này không phục vụ dự án nào với id đó. Liên kết có thể đến từ workspace của máy khác — đây là các dự án mà workspace này mở được:',
+  'This link may be from another machine or a removed project. Available projects:':
+    'Liên kết này có thể thuộc về máy khác hoặc dự án đã bị gỡ. Các dự án hiện có:',
   'This worktree has no dependencies yet. {services} starts as soon as they are installed.':
     'Worktree này chưa có gói phụ thuộc nào. {services} sẽ khởi động ngay khi cài xong.',
   "This worktree's setup needs attention — retry it from the task's Chat, or start the app anyway.":

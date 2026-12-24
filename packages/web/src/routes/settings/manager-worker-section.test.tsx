@@ -181,7 +181,7 @@ describe('Settings → Manager–Worker', () => {
     fireEvent.click(document.querySelector('[data-slot="mw-new"]')!)
     await waitFor(() => expect(document.querySelector('[data-slot="mw-editor"]')).not.toBeNull())
     await waitFor(async () => {
-      const options = (await optionValues(screen.getByLabelText('Worker 1 backend')))
+      const options = (await optionValues(screen.getByLabelText('Worker 1 agent')))
       expect(options).toEqual(['', 'claude', 'codex'])
     })
     fireEvent.change(screen.getByLabelText('Preset name'), { target: { value: 'Duo' } })

@@ -1,5 +1,6 @@
 import type { CreateRunInput, Runner } from '@onni/api-client'
 
+import { translate, type Translate } from '@/lib/i18n'
 import { buildCreateRunBody, type TaskSource } from './new-task-form'
 import type { NewTaskParams } from './new-task-params'
 
@@ -50,26 +51,42 @@ export type DeepLinkNotice =
   | { kind: 'blocked' }
   | { kind: 'failed'; message: string }
 
+const english: Translate = (text, vars) => translate('en', text, vars)
+
 /** The one toast the deep-link handling shows (legacy `alertBar` had exactly one line too).
  *  `unknownSkill` is the skill param when it matches nothing installed here — the honest case
  *  legacy papered over by embedding the name in the task text. */
 export function deepLinkToast(
   notice: DeepLinkNotice,
   unknownSkill: string,
+  t: Translate = english,
 ): { message: string; tone: 'default' | 'danger' } {
   if (notice.kind === 'failed') {
-    return { message: `Auto-start failed: ${notice.message} — review and press Start`, tone: 'danger' }
-  }
-  if (notice.kind === 'blocked') {
-    return { message: 'Auto-start blocked (bad key) — review and press Start', tone: 'danger' }
-  }
-  if (unknownSkill !== '') {
     return {
-      message: `Unknown skill "${unknownSkill}" — prefilled for quick-task; review and press Start`,
+      message: t('Automatic launch failed: {message} — review the task and click Start task.', {
+        message: notice.message,
+      }),
       tone: 'danger',
     }
   }
-  return { message: 'Prefilled from link — review and press Start', tone: 'default' }
+  if (notice.kind === 'blocked') {
+    return {
+      message: t('Automatic launch blocked — review the task and click Start task.'),
+      tone: 'danger',
+    }
+  }
+  if (unknownSkill !== '') {
+    return {
+      message: t('Skill “{skill}” was not found — prefilled as a standard task. Review and click Start task.', {
+        skill: unknownSkill,
+      }),
+      tone: 'danger',
+    }
+  }
+  return {
+    message: t('Prefilled from link — review the task and click Start task.'),
+    tone: 'default',
+  }
 }
 
 /** Legacy's prefill for a skill the picker cannot select: the intent goes into the task text

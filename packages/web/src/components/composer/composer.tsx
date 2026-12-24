@@ -177,7 +177,7 @@ export function Composer({
   stop,
   disabled = false,
   submitDisabled = false,
-  disabledReason = 'Session closed — Continue to reopen.',
+  disabledReason = 'Session closed — click Continue to reopen.',
   allowEmptySubmit = false,
   placeholder = 'Reply — / for skills, @ for files…',
   ariaLabel = 'Reply to the agent',
@@ -796,7 +796,7 @@ export function Composer({
             {candidates.length === 0 ? (
               <p className="px-3 py-4 text-center text-xs text-muted-foreground">
                 {trigger?.trigger === '@'
-                  ? t('No files seen in this session yet — full file search arrives with the Files tab.')
+                  ? t('No files referenced in this session yet.')
                   : skills.isPending
                     ? t('Loading skills…')
                     : t('No matching skills.')}

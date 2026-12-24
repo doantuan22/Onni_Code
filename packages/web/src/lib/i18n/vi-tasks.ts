@@ -549,8 +549,8 @@ export const viTasks: Record<string, string> = {
     'Agent đã đặt câu hỏi. Mở phiên chính để trả lời.',
   'The agent is asking': 'Agent đang hỏi',
   'The agent is paused, waiting for your reply': 'Agent đang tạm dừng, chờ bạn trả lời',
-  'The agent is stopped and the run completes as cancelled. The worktree stays.':
-    'Agent sẽ bị dừng và lượt chạy kết thúc ở trạng thái đã huỷ. Worktree vẫn được giữ lại.',
+  'Stops the agent and marks the task as cancelled. The worktree stays.':
+    'Dừng agent và đánh dấu nhiệm vụ là đã huỷ. Worktree vẫn được giữ lại.',
   'The manager is asking': 'Quản lý đang hỏi',
   'The PR for this task is already open': 'PR cho nhiệm vụ này đã được mở',
   'the session has ended — sending reopens it': 'phiên đã kết thúc — gửi sẽ mở lại phiên',
@@ -585,8 +585,8 @@ export const viTasks: Record<string, string> = {
     'Không lưu được bố cục này trên máy này — nó vẫn dùng được trong tab này, nhưng sẽ mất sau khi tải lại trang.',
   'This removes both One & One tasks and their local pair and dispatch history. The shared checkout and checkpoint commits stay. There is no undo.':
     'Thao tác này xoá cả hai nhiệm vụ One & One cùng lịch sử cặp và dispatch cục bộ. Checkout dùng chung và các checkpoint commit vẫn được giữ lại. Không thể hoàn tác.',
-  'This removes the run, its transcript, its worktree and its branch. There is no undo.':
-    'Thao tác này xoá lượt chạy, bản ghi phiên, worktree và branch của nó. Không thể hoàn tác.',
+  'Permanently deletes this task, its conversation history, worktree, and branch. This cannot be undone.':
+    'Xoá vĩnh viễn nhiệm vụ này cùng lịch sử trò chuyện, worktree và nhánh của nó. Thao tác này không thể hoàn tác.',
   'This run needed {provider} account “{account}” to be signed in':
     'Lượt chạy này cần tài khoản {provider} “{account}” được đăng nhập',
   'This run needed {provider} authorization': 'Lượt chạy này cần uỷ quyền {provider}',

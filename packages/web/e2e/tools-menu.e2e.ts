@@ -29,10 +29,10 @@ const RUNNERS = new Set(['claude', 'codex', 'opencode', 'copilot'])
 function blockerFor(health: Health): string | null {
   const runners = health.checks.filter((check) => RUNNERS.has(check.name))
   if (runners.length > 0 && !runners.some((check) => check.available)) {
-    return 'no agent CLI found — install one to run tasks'
+    return 'No coding agent installed — install one to run tasks.'
   }
   const preferred = runners.find((check) => check.name === health.defaultRunner)
-  if (preferred && !preferred.available) return `default runner (${health.defaultRunner}) not found`
+  if (preferred && !preferred.available) return `Default agent (${health.defaultRunner}) was not found`
   return null
 }
 
@@ -73,9 +73,9 @@ describe('tools menu', () => {
 
     const blocker = blockerFor(health)
     const missing = health.checks.filter((c) => !c.available).map((c) => c.name)
-    let expectedTitle = `onni v${health.version}`
+    let expectedTitle = `Onni v${health.version}`
     if (blocker) expectedTitle += ` · ${blocker}`
-    else if (missing.length > 0) expectedTitle += ` · optional: ${missing.join(', ')} not installed`
+    else if (missing.length > 0) expectedTitle += ` · optional tools missing: ${missing.join(', ')}`
     expect(browser.evaluate(`document.querySelector('${TRIGGER}').getAttribute('title')`)).toBe(expectedTitle)
 
     // Aggregate dot: amber only when something genuinely stops a task from starting — a missing

@@ -65,25 +65,25 @@ describe('bookmarkletRunBody', () => {
 describe('deepLinkToast', () => {
   it('failed carries the server reason, as danger', () => {
     expect(deepLinkToast({ kind: 'failed', message: 'boom' }, '')).toEqual({
-      message: 'Auto-start failed: boom — review and press Start',
+      message: 'Automatic launch failed: boom — review the task and click Start task.',
       tone: 'danger',
     })
   })
   it('blocked names the bad key, as danger — and wins over an unknown skill', () => {
     expect(deepLinkToast({ kind: 'blocked' }, 'ghost')).toEqual({
-      message: 'Auto-start blocked (bad key) — review and press Start',
+      message: 'Automatic launch blocked — review the task and click Start task.',
       tone: 'danger',
     })
   })
   it('an unknown skill on a plain prefill is called out honestly', () => {
     expect(deepLinkToast({ kind: 'prefill' }, 'ghost')).toEqual({
-      message: 'Unknown skill "ghost" — prefilled for quick-task; review and press Start',
+      message: 'Skill “ghost” was not found — prefilled as a standard task. Review and click Start task.',
       tone: 'danger',
     })
   })
   it('a plain prefill is a quiet nudge', () => {
     expect(deepLinkToast({ kind: 'prefill' }, '')).toEqual({
-      message: 'Prefilled from link — review and press Start',
+      message: 'Prefilled from link — review the task and click Start task.',
       tone: 'default',
     })
   })

@@ -19,7 +19,7 @@ describe('RunLimitsFields', () => {
     expect(onChange).toHaveBeenCalledWith({ ...capped, cost: '' })
     rerender(<RunLimitsFields draft={{ ...capped, mode: 'none' }} onChange={onChange} allowDefault={false} />)
     expect(screen.queryByLabelText('Max cost (USD)')).toBeNull()
-    expect(screen.getByText(/No cost, token, time or step ceiling/)).toBeTruthy()
+    expect(screen.getByText(/No cost, token, time, or step limits/)).toBeTruthy()
   })
 
   it('asks once before choosing Unlimited, and does not switch until confirmed', async () => {

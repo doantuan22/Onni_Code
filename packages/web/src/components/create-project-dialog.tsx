@@ -146,7 +146,7 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
         <DialogHeader>
           <DialogTitle>{t('New project')}</DialogTitle>
           <DialogDescription>
-            {t('onni creates a new git repository in your checkout root and adds it as a project.')}
+            {t('Onni creates a new Git repository in your projects folder and adds it as a project.')}
           </DialogDescription>
         </DialogHeader>
 
@@ -241,9 +241,9 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
 
               {github ? (
                 <p className="text-[12px] text-muted-foreground">
-                  {t('Created as')} <strong>{t('private')}</strong> {t('under')}{' '}
-                  <strong>{effectiveOwner}</strong>{' '}
-                  {t('— you can change its visibility on GitHub.')}
+                  {t('Created as private under {owner} (you can change visibility later on GitHub).', {
+                    owner: effectiveOwner,
+                  })}
                 </p>
               ) : null}
             </div>
@@ -289,7 +289,7 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
 
             {create.isError ? (
               <p data-slot="create-error" className="whitespace-pre-line text-[13px] text-danger">
-                {create.error instanceof Error ? create.error.message : t('could not create the project')}
+                {create.error instanceof Error ? create.error.message : t('Could not create the project.')}
               </p>
             ) : null}
           </div>

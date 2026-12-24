@@ -355,7 +355,7 @@ function DispatchSettings({
             ))}
           </AppSelect>
         </Row>
-        <Row label={t('Subtask runner')} htmlFor={`${id}-runner`}>
+        <Row label={t('Subtask agent')} htmlFor={`${id}-runner`}>
           <AppSelect
             id={`${id}-runner`}
             data-slot="dispatch-runner"

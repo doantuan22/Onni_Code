@@ -716,7 +716,7 @@ function RailSidebarContent({
       </nav>
 
       {settings ? (
-        <nav aria-label={t('Sidebar settings')} className="mt-auto flex flex-col items-center">
+        <nav aria-label={t('Project settings')} className="mt-auto flex flex-col items-center">
           {railLink(settings)}
         </nav>
       ) : null}

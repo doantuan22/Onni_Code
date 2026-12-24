@@ -387,7 +387,7 @@ export function taskSummarySegments(input: {
     })
   }
   if (!oneAndOne && input.managerWorkers !== null && input.managerFullAccess) {
-    segments.push({ key: 'manager-access', label: 'manager: full quyền', tone: 'danger', section: 'who' })
+    segments.push({ key: 'manager-access', label: 'manager: can merge', tone: 'danger', section: 'who' })
   }
   if (input.baseBranch) {
     segments.push({ key: 'base', label: `base ${input.baseBranch}`, tone: 'normal', section: 'where' })

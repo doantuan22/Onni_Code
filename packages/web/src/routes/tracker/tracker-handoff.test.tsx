@@ -53,7 +53,7 @@ describe('Tracker handoff', () => {
     for (const skill of skills.slice(0, 8)) fireEvent.click(document.querySelector(`[data-skill="${skill.name}"]`)!)
     const ninth = document.querySelector(`[data-skill="${skills[8]!.name}"]`)!
     expect(ninth.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.keyDown(screen.getByPlaceholderText('search skills…'), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByPlaceholderText('Search skills…'), { key: 'Escape' })
     expect(screen.getByText(/at most 8 skills/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Run agent/i }))
 

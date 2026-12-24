@@ -46,14 +46,14 @@ export function WorkflowPicker({
           className={cn(chipClass, value && 'border-foreground/60 font-mono text-[11.5px] font-semibold text-foreground')}
         >
           <WorkflowIcon aria-hidden="true" className="size-3 shrink-0 text-violet" />
-          <span className="max-w-44 truncate">{value ?? t('workflow')}</span>
+          <span className="max-w-44 truncate">{value ?? t('Workflow')}</span>
           <ChevronDownIcon aria-hidden="true" className="size-2.5 shrink-0 text-soft-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={8} className="w-[320px] max-w-[calc(100vw-2rem)] p-0">
         <Command label={t('Choose a workflow')} shouldFilter={false}>
           <CommandInput
-            placeholder={t('search workflows…')}
+            placeholder={t('Search workflows…')}
             value={search}
             onValueChange={setSearch}
             onInput={() => listRef.current?.scrollTo(0, 0)}
@@ -182,14 +182,14 @@ export function SkillsPicker({
             className={cn(chipClass, selected.length > 0 && 'border-foreground/60 font-semibold text-foreground')}
           >
             <SparklesIcon aria-hidden="true" className="size-3 shrink-0 text-violet" />
-            {t('skills')}{selected.length > 0 ? ` · ${selected.length}` : ''}
+            {t('Skills')}{selected.length > 0 ? ` · ${selected.length}` : ''}
             <ChevronDownIcon aria-hidden="true" className="size-2.5 shrink-0 text-soft-foreground" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" sideOffset={8} className="w-[336px] max-w-[calc(100vw-2rem)] p-0">
           <Command label={t('Choose skills')} shouldFilter={false}>
             <CommandInput
-              placeholder={t('search skills…')}
+              placeholder={t('Search skills…')}
               value={search}
               onValueChange={setSearch}
               onInput={() => listRef.current?.scrollTo(0, 0)}

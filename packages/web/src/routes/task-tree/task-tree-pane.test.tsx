@@ -100,7 +100,7 @@ describe('TaskTreePane', () => {
     const { client } = renderTree({ runs: [manager], subagents: [] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit workers' }))
-    expect(screen.getByLabelText('Manager backend')).toHaveProperty('disabled', true)
+    expect(screen.getByLabelText('Manager agent')).toHaveProperty('disabled', true)
     fireEvent.change(screen.getByLabelText('Worker 1 role'), { target: { value: 'docs' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save workers' }))
 

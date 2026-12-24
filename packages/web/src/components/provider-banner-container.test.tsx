@@ -75,7 +75,7 @@ describe('ProviderBannerContainer', () => {
     const view = renderContainer(client)
 
     fireEvent.click(screen.getByRole('button', {
-      name: 'Dismiss provider authentication alert',
+      name: 'Dismiss agent sign-in alert',
     }))
 
     expect(client.getQueryData<WorkspaceUiState>(workspaceQueryKeys.uiState)).toMatchObject({
@@ -125,7 +125,7 @@ describe('ProviderBannerContainer', () => {
     renderContainer(client)
 
     fireEvent.click(screen.getByRole('button', {
-      name: 'Dismiss provider authentication alert',
+      name: 'Dismiss agent sign-in alert',
     }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 
@@ -160,7 +160,7 @@ describe('ProviderBannerContainer', () => {
     renderContainer(client)
 
     fireEvent.click(screen.getByRole('button', {
-      name: 'Dismiss provider authentication alert',
+      name: 'Dismiss agent sign-in alert',
     }))
     await waitFor(() => expect(answerPuts).toHaveLength(1))
 
@@ -177,10 +177,10 @@ describe('ProviderBannerContainer', () => {
     await waitFor(() => expect(bannerAlert()).toBeTruthy())
     const secondAlert = bannerAlert()!
     expect(secondAlert.textContent).toContain(
-      'Provider authentication failed during a task: OpenCode.',
+      'Sign-in failed for OpenCode while running a task.',
     )
     fireEvent.click(screen.getByRole('button', {
-      name: 'Dismiss provider authentication alert',
+      name: 'Dismiss agent sign-in alert',
     }))
 
     expect(answerPuts).toHaveLength(1)
@@ -191,7 +191,7 @@ describe('ProviderBannerContainer', () => {
     await screen.findByText('second dismissal failed')
     await waitFor(() =>
       expect(bannerAlert()?.textContent).toContain(
-        'Provider authentication failed during a task: Claude Code, OpenCode.',
+        'Sign-in failed for Claude Code, OpenCode while running a task.',
       ),
     )
     expect(client.getQueryData<WorkspaceUiState>(workspaceQueryKeys.uiState)).toEqual(confirmed)

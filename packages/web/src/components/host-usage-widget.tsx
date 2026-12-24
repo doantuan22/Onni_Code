@@ -119,7 +119,7 @@ function HostUsageWidgetRow() {
       data-state={stale ? 'stale' : 'live'}
       // How many frames the store holds - the e2e proof that the root writer keeps feeding it.
       data-frames={history.length}
-      aria-label={t('Machine usage: {summary}. Open Settings, Resources.', { summary })}
+      aria-label={t('System usage: {summary}. Open Resource settings.', { summary })}
       title={summary}
       className={cn(
         // Six columns on ONE 14px line: label · bar · value, twice. The two `minmax(0,1fr)`

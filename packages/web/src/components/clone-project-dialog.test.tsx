@@ -109,8 +109,8 @@ describe('CloneProjectDialog', () => {
     await waitFor(() => expect(slot('clone-target')?.textContent).toBe('~/onni/projects/onni'))
     expect(rootSettingsControl().tagName).toBe('A')
     expect(rootSettingsControl().getAttribute('href')).toBe('/settings/global/projects')
-    expect(rootSettingsControl().getAttribute('aria-label')).toBe('Edit checkout root')
-    expect(rootSettingsControl().getAttribute('title')).toBe('Edit checkout root')
+    expect(rootSettingsControl().getAttribute('aria-label')).toBe('Change default projects folder')
+    expect(rootSettingsControl().getAttribute('title')).toBe('Change default projects folder')
 
     fireEvent.click(cloneButton())
     await waitFor(() => expect(posted).toHaveLength(1))
@@ -148,7 +148,7 @@ describe('CloneProjectDialog', () => {
     // and becomes a disabled button rather than an active global navigation link (#561).
     expect(rootSettingsControl().tagName).toBe('BUTTON')
     expect((rootSettingsControl() as HTMLButtonElement).disabled).toBe(true)
-    expect(rootSettingsControl().getAttribute('aria-label')).toBe('Edit checkout root')
+    expect(rootSettingsControl().getAttribute('aria-label')).toBe('Change default projects folder')
     fireEvent.click(rootSettingsControl())
     expect(document.querySelector('[data-testid="location"]')?.textContent).toBe('/p/onni/')
 

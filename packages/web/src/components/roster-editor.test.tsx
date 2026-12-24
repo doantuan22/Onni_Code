@@ -45,12 +45,12 @@ describe('RosterEditor', () => {
   })
   it('offers only the connected backends', async () => {
     renderEditor(<RosterEditor draft={draft} onChange={vi.fn()} connected={['claude', 'codex']} />)
-    const options = await optionValues(screen.getByLabelText('Worker 1 backend'))
+    const options = await optionValues(screen.getByLabelText('Worker 1 agent'))
     expect(options).toEqual(['', 'claude', 'codex'])
   })
   it('flags a chosen backend that has gone away rather than hiding it', () => {
     renderEditor(<RosterEditor draft={{ ...draft, workers: [{ ...draft.workers[0]!, runner: 'opencode' }] }} onChange={vi.fn()} connected={['claude']} />)
-    expect(screen.getByLabelText('Worker 1 backend').textContent).toContain('opencode (not connected)')
+    expect(screen.getByLabelText('Worker 1 agent').textContent).toContain('opencode (not connected)')
   })
   it('edits a worker role, adds workers, and keeps at least one', () => {
     const onChange = vi.fn()
@@ -75,7 +75,7 @@ describe('RosterEditor', () => {
     renderEditor(<RosterEditor draft={withReview} onChange={onChange} connected={['claude', 'codex']} />)
     const group = screen.getByRole('group', { name: 'Worker 1 suits' })
     const review = group.querySelector('[data-kind="review"]')!
-    expect(screen.getByLabelText('Worker 1 backend').className).toContain('rounded-sm')
+    expect(screen.getByLabelText('Worker 1 agent').className).toContain('rounded-sm')
     expect(screen.getByLabelText('Worker 1 model').className).toContain('h-8')
     expect(review.className).toContain('h-8')
     expect(review.className).toContain('rounded-sm')
@@ -98,7 +98,7 @@ describe('RosterEditor', () => {
   })
   it('keeps the manager fixed while allowing worker edits for an active task', () => {
     renderEditor(<RosterEditor draft={draft} onChange={vi.fn()} connected={['claude', 'codex']} managerLocked />)
-    expect((screen.getByLabelText('Manager backend') as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Manager agent') as HTMLSelectElement).disabled).toBe(true)
     expect((screen.getByLabelText('Manager model') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByLabelText('Worker 1 role') as HTMLInputElement).disabled).toBe(false)
     expect(screen.getByText('The manager is fixed for a running task.')).toBeTruthy()
@@ -134,8 +134,8 @@ describe('RosterEditor', () => {
   })
   it('offers antigravity as a worker but never as the manager, and says why', async () => {
     renderEditor(<RosterEditor draft={draft} onChange={vi.fn()} connected={['claude', 'codex', 'antigravity']} />)
-    const manager = await optionValues(screen.getByLabelText('Manager backend'))
-    const worker = await optionValues(screen.getByLabelText('Worker 1 backend'))
+    const manager = await optionValues(screen.getByLabelText('Manager agent'))
+    const worker = await optionValues(screen.getByLabelText('Worker 1 agent'))
     expect(manager).toEqual(['', 'claude', 'codex'])
     expect(worker).toEqual(['', 'claude', 'codex', 'antigravity'])
     const note = document.querySelector('[data-slot="roster-worker-only"][data-backend="antigravity"]')

@@ -126,7 +126,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .activity-node,
-  .activity-node[data-state] {
+  .activity-node[data-state],
+  .activity-node[data-state][data-fresh] {
     animation: none;
   }
   .react-flow__edge.activity-edge {

@@ -592,6 +592,8 @@ export function ThreadView({
  *  action is on offer the word IS the action: the same one-click Continue as an empty send. */
 const CONTINUE_ADVICE_EN = /— continue to /i
 const CONTINUE_ADVICE_VI = /— tiếp tục để /i
+/** The engine's own endings, which the Continue button says by itself. Anything longer is kept. */
+const PLAIN_ADVICE_END = /^(reply|answer|answer it|resume it|resume)\.?$/i
 
 function FooterLabel({
   label,
@@ -626,7 +628,7 @@ function FooterLabel({
   if (enMatch && language === 'vi') {
     return (
       <span>
-        {before.trimEnd()} <span aria-hidden="true">·</span>{' '}
+        {PLAIN_ADVICE_END.test(after.trim()) ? before.trimEnd() : label} <span aria-hidden="true">·</span>{' '}
         <FooterContinueButton onContinue={onContinue} blockedReason={blockedReason} />
       </span>
     )

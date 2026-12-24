@@ -11,6 +11,7 @@ import type { Capabilities, ProjectListEntry } from '@onni/api-client'
 
 import { useHealth, useProjects, useWorkspaceConfig } from '@/api/queries'
 import { VersionChip } from '@/components/app-shell'
+import { appVersion } from '@/lib/app-version'
 import { BrandLockup } from '@/components/brand-mark'
 import { CommandPaletteHint } from '@/components/command-palette-hint'
 import { SidebarDrawer, SidebarFrame, useSidebarWidth } from '@/components/sidebar-frame'
@@ -472,7 +473,7 @@ function SettingsSidebarContent({
   const globalActive = scope === 'global'
   const [only] = tree.projects
   const health = useHealth().data
-  const version = health?.version ?? null
+  const version = appVersion(health?.version)
   // White-label branding (main): the same name and logo the app sidebar's lockup and chips show.
   const branding = useWorkspaceConfig().data?.branding
   const brandName = branding?.name ?? 'onni'

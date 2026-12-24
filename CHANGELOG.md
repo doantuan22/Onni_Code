@@ -3,6 +3,11 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
+## 2026-12-25 — Release preparation
+
+- **Version.** Package numbering restarts: the next desktop package is `0.1`. The version shown in
+  the cockpit is now the installed package's, not the engine's.
+
 ## 2026-12-03 — Background scenes removed
 
 - **Removed.** The pixel-art background scenes: renderer, the eight landscapes, the sidebar and

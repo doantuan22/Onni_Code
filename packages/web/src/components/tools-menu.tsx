@@ -3,6 +3,7 @@ import { Link as RouterLink } from 'react-router'
 
 import type { BackendCheck, ForgeInfo, HealthResponse, Runner } from '@onni/api-client'
 import { StatusDot } from '@/components/status-dot'
+import { appVersion } from '@/lib/app-version'
 import { formatMem } from '@/lib/tasks-table'
 import { Link } from '@/lib/project-router'
 import { translate, useI18n, type Translate } from '@/lib/i18n'
@@ -94,7 +95,7 @@ export function diskNote(health: HealthResponse, t: Translate = english): string
 /** The trigger's hover tooltip: the onni version, then the blocker if there is one — else
  *  the optional tools still worth knowing about. Exported for the tests. */
 export function toolsTooltip(health: HealthResponse, t: Translate = english): string {
-  const base = `onni v${health.version}`
+  const base = `onni v${appVersion(health.version)}`
   const blocker = toolsBlocker(health, t)
   if (blocker) return `${base} · ${blocker}`
   const low =

@@ -76,8 +76,10 @@ copies the final installer to:
 `build:windows` owns desktop version increments: each successful build advances one tenth
 (`0.4.0` to `0.5.0`, for example). It updates the desktop npm manifests, Tauri config and Cargo
 manifests together and restores the previous version if packaging fails. Do not edit versions
-by hand. The engine's `@onni/work` version is separate; the cockpit footer reports the running
-engine's version. `-dev` identifies an engine running from a source checkout.
+by hand. The source was reset to `0.0.0` for the first release, so the next package is `0.1`.
+Inside the desktop app the cockpit shows the installed package's version, also when it runs a
+linked checkout. The bundled engine carries the same number. In a browser the cockpit shows the
+engine's version; `-dev` identifies an engine running from a source checkout.
 
 An installer built from uncommitted source carries `-dirty` in its artifact directory. Record
 the revision, working-tree status, gate results and installer SHA-256 with that build. This is

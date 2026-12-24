@@ -17,6 +17,7 @@ import { ToolsMenu } from '@/components/tools-menu'
 import { useDocumentTitle } from '@/lib/use-document-title'
 import { useActiveProjectId } from '@/lib/project-router'
 import { withServedBootProject } from '@/lib/served-boot-project'
+import { appVersion } from '@/lib/app-version'
 import { useActiveForge } from '@/lib/active-forge'
 import { unreadDoneCount } from '@/lib/read-state'
 import { runTitle } from '@/lib/task-groups'
@@ -205,7 +206,7 @@ export const AppShellContainer = memo(function AppShellContainer({ children }: {
         repo={repo}
         brandName={workspaceConfig.data?.branding.name ?? 'onni'}
         brandLogoUrl={workspaceConfig.data?.branding.logoUrl ?? null}
-        version={health.data?.version ?? null}
+        version={appVersion(health.data?.version)}
         // `?? null` rather than `?? 0`: no badge while the list is unknown; a loaded list with none
         // unread is 0, which AppShell also renders as no badge.
         unreadCount={runs.data ?? null}

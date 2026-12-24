@@ -94,7 +94,8 @@ const INIT_SCRIPT: &str = r#"
     var platform = "__PLATFORM__";
     // `microphone`: this shell is entitled to it. An older macOS shell refuses every
     // dictation, so the cockpit disables the mic there instead.
-    window.__ONNI_DESKTOP__ = { platform: platform, microphone: true };
+    // `version`: the installed package's own version — what the cockpit's version chip shows.
+    window.__ONNI_DESKTOP__ = { platform: platform, microphone: true, version: "__APP_VERSION__" };
     // At document start the root element may not exist yet; the flag is a convenience, the
     // rest of this script is not.
     if (document.documentElement) document.documentElement.dataset.onniDesktop = platform;
@@ -195,6 +196,13 @@ const INIT_SCRIPT: &str = r#"
   })();
 "#;
 
+/// `INIT_SCRIPT` for this build: the platform and the packaged version filled in.
+fn init_script() -> String {
+    INIT_SCRIPT
+        .replace("__PLATFORM__", platform_name())
+        .replace("__APP_VERSION__", env!("CARGO_PKG_VERSION"))
+}
+
 /// Runs in every frame; acts only in a DIRECT child of the cockpit — the task Preview's page. It
 /// reports where that page is after it moves without a load (`pushState`, `replaceState`, a hash
 /// change), so the Preview's address bar and Reload follow it. Same protocol as the Design Mode
@@ -255,7 +263,7 @@ fn build_main_window(app: &AppHandle, shell: &Arc<Shell>) -> tauri::Result<Webvi
         // Hidden until the saved geometry is applied, so the window never flashes at the
         // default size and position before jumping to where the user left it.
         .visible(false)
-        .initialization_script(INIT_SCRIPT.replace("__PLATFORM__", platform_name()))
+        .initialization_script(init_script())
         .initialization_script_for_all_frames(FRAME_SCRIPT)
         // The cockpit's own drag-and-drop (view tabs onto the workspace, column headers, files into
         // the composer) is HTML5; Tauri's native file-drop handler swallows those events on macOS.
@@ -2369,6 +2377,15 @@ mod tests {
         assert!(info.contains("NSMicrophoneUsageDescription"));
         assert!(info.contains("NSSpeechRecognitionUsageDescription"));
         assert!(INIT_SCRIPT.contains("microphone: true"));
+    }
+
+    /// The cockpit's version chip reads this. A placeholder left in, or the engine's version, would
+    /// show a number that is not the installed package's.
+    #[test]
+    fn the_page_gets_the_packaged_version() {
+        let script = init_script();
+        assert!(script.contains(&format!("version: \"{}\"", env!("CARGO_PKG_VERSION"))));
+        assert!(!script.contains("__APP_VERSION__") && !script.contains("__PLATFORM__"));
     }
 
     /// The legacy inset rule matches `div`s under the app shell, and the strip and the row this

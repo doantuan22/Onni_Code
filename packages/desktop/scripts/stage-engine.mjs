@@ -4,7 +4,7 @@
 //   <stage>/engine/node_modules/@onni/work/dist/index.js     the engine, production dependencies only
 // The shell finds it next to its own executable (`bundled_engine_dir` in src-tauri/src/lib.rs) when
 // no `ONNI_DESKTOP_ENTRY` and no `onni link` version is present.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +50,15 @@ export function assertBuildIsFresh(repo = repoRoot) {
   }
 }
 
+/** Gives the staged engine the desktop package's version, so every surface that reads the engine's
+ *  own version (health, `onni --version`, the cockpit in a browser) names the installed build. */
+export function stampEngineVersion(engineManifest, desktopManifest = path.join(packageRoot, 'package.json')) {
+  const { version } = JSON.parse(readFileSync(desktopManifest, 'utf8'));
+  const manifest = JSON.parse(readFileSync(engineManifest, 'utf8'));
+  writeFileSync(engineManifest, `${JSON.stringify({ ...manifest, version }, null, 2)}\n`);
+  return version;
+}
+
 /** Stages `<stageRoot>/engine` from the built `packages/work`; returns the engine folder. */
 export async function stageEngine(stageRoot) {
   const npmExecpath = process.env.npm_execpath;
@@ -85,6 +94,7 @@ export async function stageEngine(stageRoot) {
   if (!existsSync(entry)) throw new Error(`stage-engine: the installed engine has no ${entry}`);
 
   const installedWork = path.dirname(path.dirname(entry));
+  console.log(`Engine version set to ${stampEngineVersion(path.join(installedWork, 'package.json'))}.`);
   const bundledRtk = await stageRtkBinary(path.join(installedWork, 'dist'));
   console.log(`Bundling ${bundledRtk.version} (RTK OSS) with the engine.`);
 

@@ -759,6 +759,25 @@ describe('ThreadView', () => {
     )
   })
 
+  it('in Vietnamese, keeps what follows the advice when it says more than "resume"', async () => {
+    localStorage.setItem('onni-language', 'vi')
+    renderView(
+      <I18nProvider>
+        <ThreadView
+          run={run('failed', {
+            error: 'the check failed — continue to retry it, but the remaining steps will not run',
+            steps: [
+              { id: 'task', name: 'Do the task', kind: 'agent', status: 'failed', iterations: 1, tokensUsed: 0, sessionId: 's-1' },
+            ],
+          })}
+          thread={reduceThread(EVENTS)}
+        />
+      </I18nProvider>,
+    )
+    await waitFor(() => expect(document.querySelector('[data-slot="footer-continue"]')?.textContent).toBe('Tiếp tục'))
+    expect(document.querySelector('[data-slot="thread-footer"]')?.textContent).toContain('the remaining steps will not run')
+  })
+
   it('in Vietnamese, matches Vietnamese "— tiếp tục để " advice and turns it into the Continue button', async () => {
     localStorage.setItem('onni-language', 'vi')
     renderView(

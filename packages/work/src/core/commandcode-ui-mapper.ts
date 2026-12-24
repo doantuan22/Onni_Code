@@ -32,10 +32,6 @@ import {
 } from './acp-ui-mapper.ts';
 import type { ToolKind } from './ui-events.ts';
 
-/** What a user needs in order to run Command Code. */
-export const COMMANDCODE_AUTH_HINT =
-  'Command Code needs a signed-in account — run `command-code login` (or `cmd login`) in a terminal.';
-
 /** The run-time line for a rejected credential. "authentication failed" is what
  *  `isRuntimeProviderAuthFailure` keys on, so the server raises `provider-auth-required`. */
 export const COMMANDCODE_AUTH_FAILURE_MESSAGE =

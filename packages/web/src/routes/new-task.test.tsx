@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/api/query-client'
-import { ProjectScopeProvider } from '@/api/project-scope-context'
+import { ProjectScopeProvider, useProjectScope } from '@/api/project-scope-context'
+import { useNavigate } from '@/lib/project-router'
 import { workspaceQueryKeys } from '@/api/queries'
 import type {
   AgentProfilesResponse,
@@ -20,10 +21,31 @@ import { resetToasts, Toaster } from '@/components/ui/toaster'
 import { readWorkspaceState, resetWorkspaceStateStores } from '@/lib/workspace-state'
 import { WorkspaceHost } from '@/components/workspace/workspace-host'
 
-import { readDraft, resetDraft, writeDraft } from './new-task-draft'
-import { NewTaskRoute } from './new-task'
+import { clearStartedDraft, readDraft, resetDraft, writeDraft } from './new-task-draft'
+import { startedRunPath } from './new-task-form'
 import { NewTaskSurface, type NewTaskSurfaceProps } from './new-task-surface'
 import { optionValues, pickOption, selectValue } from '@/test-utils/app-select'
+
+/** The surface with the completion actions a pane host supplies. */
+function NewTaskRoute() {
+  const navigate = useNavigate()
+  const draftProjectId = useProjectScope().projectId
+
+  return (
+    <NewTaskSurface
+      projectId={draftProjectId}
+      draftId="default"
+      onStarted={(created) => {
+        clearStartedDraft(draftProjectId, 'default')
+        void navigate(startedRunPath(created))
+      }}
+      onScheduled={() => {}}
+      onProjectSwitch={(next) => {
+        void navigate(`/p/${encodeURIComponent(next)}/new`, { replace: true })
+      }}
+    />
+  )
+}
 
 /**
  * The /new screen against a mocked API: picker data flows (runner hidden on single-backend

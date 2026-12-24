@@ -391,10 +391,6 @@ function workspaceStore(projectId: string): WorkspaceStore {
   return store
 }
 
-export function setWorkspaceState(projectId: string, next: WorkspaceState): void {
-  workspaceStore(projectId).set(next)
-}
-
 export function updateWorkspaceState(
   projectId: string,
   update: (state: WorkspaceState) => WorkspaceState,

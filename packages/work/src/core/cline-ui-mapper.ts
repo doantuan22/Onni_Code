@@ -25,10 +25,6 @@ import {
 } from './acp-ui-mapper.ts';
 import type { FileDiff, ToolStatus } from './ui-events.ts';
 
-/** What a user needs in order to run Cline CLI. */
-export const CLINE_AUTH_HINT =
-  'Cline CLI needs a signed-in provider — run `cline auth` (or `cline` once) and pick a provider and model.';
-
 /** The run-time line for a rejected credential. "authentication failed" is what
  *  `isRuntimeProviderAuthFailure` keys on, so the server raises `provider-auth-required`. */
 export const CLINE_AUTH_FAILURE_MESSAGE =

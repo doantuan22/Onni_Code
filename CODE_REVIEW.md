@@ -51,7 +51,7 @@ How to review a diff in this repository. Applies to humans and to the `om-code-r
 - Comments cite the spec or issue that motivated the code (`spec 006`, `#348`); non-obvious behavior in the diff should too.
 - No new **server runtime** dependencies without strong justification. The current budget in
   `packages/work/package.json` is `@clack/prompts`, `@hono/node-server`, `dotenv`, `hono`,
-  `proper-lockfile`, `smol-toml`, `undici`, `ws`, `yaml`, `zod` and `web-tree-sitter`.
+  `proper-lockfile`, `smol-toml`, `ws`, `yaml`, `zod` and `web-tree-sitter`.
   Optional platform integrations are `@lydell/node-pty` and `@napi-rs/keyring`. Adding to either
   list remains a review decision; update this inventory and explain why. `ws` provides the
   `/api/v1/ws` server (spec `.ai/specs/2026-07-23-websocket-subscriptions.md`);

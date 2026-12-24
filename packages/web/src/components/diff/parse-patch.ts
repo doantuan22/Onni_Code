@@ -3,7 +3,7 @@
  * (the server's `ChangedFile.patch` — `diff --git` headers plus `@@` hunks) → hunks with
  * per-side line numbers → renderable rows for the unified and split layouts, with
  * word-level spans attached to paired del/add lines and context gaps materialized for
- * expansion. No DOM, no git library — the same house rule as `lib/unified-diff.ts`.
+ * expansion. No DOM, no git library.
  */
 
 import { diffWords, type WordSpan } from './word-diff'

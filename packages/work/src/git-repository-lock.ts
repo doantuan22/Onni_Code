@@ -377,11 +377,6 @@ async function acquireRepositoryLockAtIdentity(identity: string): Promise<Reposi
   return lease;
 }
 
-export async function acquireRepositoryLock(root: string): Promise<RepositoryLease | null> {
-  const identity = await resolveRepositoryIdentity(root);
-  return identity ? acquireRepositoryLockAtIdentity(identity) : null;
-}
-
 async function withRepositoryLockAtIdentity<T>(
   identity: string,
   operation: (lease: RepositoryLease) => T | Promise<T>,

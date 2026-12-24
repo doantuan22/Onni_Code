@@ -23,7 +23,7 @@ import { resetDraft, writeAttachments } from './new-task-draft'
  * Rendered through the REAL `AppRoutes`, not the route component alone: the whole point of the
  * pill is that picking a project navigates, and everything downstream — the `/p/:projectId`
  * scope gate, the API prefix, the query keys, the per-project remount — hangs off that
- * navigation. Mounting `NewTaskRoute` directly would test a scope swap that never happens.
+ * navigation. Mounting the surface directly would test a scope swap that never happens.
  *
  * The mocked server answers BOTH surfaces: the boot project's unscoped `/api/v1/*` (the step-3.1
  * invariant) and the second project's `/api/v1/p/other/*`. Each serves different skills, workflows

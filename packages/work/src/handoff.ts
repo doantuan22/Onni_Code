@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /**
@@ -180,14 +180,6 @@ export function readHandoff(dataDir: string, runId: string): string {
     return readFileSync(handoffPath(dataDir, runId), 'utf8');
   } catch {
     return '';
-  }
-}
-
-export function deleteHandoff(dataDir: string, runId: string): void {
-  try {
-    rmSync(handoffPath(dataDir, runId), { force: true });
-  } catch {
-    // best effort
   }
 }
 

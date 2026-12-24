@@ -16,7 +16,3 @@ export interface TrackerEventCandidate {
   change: { fromId?: string; toId?: string; labelId?: string; labelName?: string };
 }
 export interface PollPage<C> { candidates: C[]; checkpoint: string; complete: boolean; gaps?: { issueId: string; key: string; reason: string }[] }
-export interface AutomationEventSource<C> {
-  poll(input: { baselineAt: string; checkpoint?: string; limit: number; signal: AbortSignal }): Promise<PollPage<C>>;
-  isCurrent(): Promise<boolean>;
-}

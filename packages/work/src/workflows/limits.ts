@@ -34,7 +34,6 @@ export function indexLimitTree<T extends Limited>(runs: readonly T[]): LimitTree
 const KEY: Record<LimitKind, 'maxCostUsd' | 'maxTokens' | 'maxWallClockMinutes' | 'maxStepIterations'> = {
   cost: 'maxCostUsd', tokens: 'maxTokens', time: 'maxWallClockMinutes', iterations: 'maxStepIterations',
 };
-export const limitKey = (kind: LimitKind) => KEY[kind];
 
 /** The mode + numbers a new run starts with. A blank number under `capped` stays blank. */
 export function resolveLimits(request: RunLimitsRequest | undefined, workspaceDefault: RunLimits): RunLimits {

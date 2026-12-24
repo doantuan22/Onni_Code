@@ -169,7 +169,6 @@ export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type GraphNodeType = GraphNode['type'];
 export type GraphEdge = z.infer<typeof graphEdgeSchema>;
 export type WorkflowGraph = z.infer<typeof workflowGraphSchema>;
-export type WorkflowGraphFile = z.infer<typeof workflowGraphFileSchema>;
 
 /** One & One shares a checkout, so its runs cannot directly mutate Git, GitHub or the network. */
 export const PAIR_FORBIDDEN_SYSTEM_NODES: ReadonlySet<GraphNodeType> = new Set<GraphNodeType>([

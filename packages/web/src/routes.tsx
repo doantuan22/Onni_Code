@@ -221,7 +221,7 @@ function ProjectScopeRoute() {
 /**
  * The composer, remounted per project (multi-project spec, step 3.4).
  *
- * A `/p/:projectId` param change alone re-renders the SAME `NewTaskRoute` instance — React
+ * A `/p/:projectId` param change alone re-renders the SAME `NewTaskProjectRoute` instance — React
  * Router matches the same route element either way. That is fine for the queries (their keys
  * carry the scope) but wrong for the composer's mount-time state: the draft is read once from
  * the departing project's storage key, and the write-back effect would then persist it under

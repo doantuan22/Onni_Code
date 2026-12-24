@@ -26,10 +26,6 @@ import {
 import type { PlanEntry, ToolKind } from './ui-events.ts';
 import { toolDisplay } from './tool-display.ts';
 
-/** What a user needs in order to run OpenCode. */
-export const OPENCODE_AUTH_HINT =
-  'OpenCode needs a login — run `opencode auth login`, or set a provider key in `~/.config/opencode/auth.json`.';
-
 /** The run-time line for a rejected credential. "authentication failed" is what
  *  `isRuntimeProviderAuthFailure` keys on, so the server raises `provider-auth-required`. */
 export const OPENCODE_AUTH_FAILURE_MESSAGE =

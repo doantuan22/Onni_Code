@@ -4,9 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-const script = (name: string) => new URL(`../../../desktop/scripts/${name}`, import.meta.url).href;
-const { nextBuildVersion, writeBuildVersion } = await import(script('build-version.mjs'));
-const { stampEngineVersion } = await import(script('stage-engine.mjs'));
+const { nextBuildVersion, stampEngineVersion, writeBuildVersion } = await import(new URL('../../../desktop/scripts/build-version.mjs', import.meta.url).href);
 const desktop = fileURLToPath(new URL('../../../desktop/', import.meta.url));
 
 describe('desktop package version', () => {

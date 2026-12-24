@@ -45,3 +45,12 @@ export function writeBuildVersion(packageRoot, version) {
     writeFileSync(target, after);
   }
 }
+
+/** Gives the staged engine the desktop package's version, so every surface that reads the engine's
+ *  own version (health, `onni --version`, the cockpit in a browser) names the installed build. */
+export function stampEngineVersion(engineManifest, desktopManifest) {
+  const { version } = JSON.parse(readFileSync(desktopManifest, 'utf8'));
+  const manifest = JSON.parse(readFileSync(engineManifest, 'utf8'));
+  writeFileSync(engineManifest, `${JSON.stringify({ ...manifest, version }, null, 2)}\n`);
+  return version;
+}

@@ -53,8 +53,8 @@ export function NextRunsPreview({
       {kind !== 'schedule' ? (
         <p className="m-0 px-3.5 pb-1.5 text-[12.5px] leading-[1.5] text-muted-foreground">
           {kind === 'tracker'
-            ? <>{t('Checks the project tracker every {count} min while this cockpit is open. No webhook or public URL required.', { count: Math.round(intervalSeconds / 60) })}</>
-            : <>{t('Checks GitHub every {count} min while this cockpit is open, through your', { count: Math.round(intervalSeconds / 60) })} <code className="text-xs">gh</code>{t('. No webhook or public URL required.')}</>}
+            ? t('Checks the project tracker every {count} min while Onni is open. No webhook or public URL required.', { count: Math.round(intervalSeconds / 60) })
+            : t('Checks GitHub every {count} min while Onni is open. No webhook or public URL required.', { count: Math.round(intervalSeconds / 60) })}
         </p>
       ) : runs.length === 0 ? (
         <p className="m-0 px-3.5 pb-1.5 text-[12.5px] leading-[1.5] text-muted-foreground">{schedule.type === 'once' ? t('This time has already passed.') : t('Nothing in the next nine days.')}</p>

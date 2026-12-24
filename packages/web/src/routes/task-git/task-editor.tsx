@@ -1,6 +1,7 @@
 import { useId, useRef, type KeyboardEvent } from 'react'
 import { XIcon } from 'lucide-react'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { FilePreview } from './file-preview'
@@ -19,6 +20,7 @@ export function TaskEditor({
   onSelect: (path: string) => void
   onClose: (path: string) => void
 }) {
+  const { t } = useI18n()
   const id = useId()
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const hasOpenFile = openPaths.length > 0 && activePath !== null && openPaths.includes(activePath)
@@ -45,7 +47,7 @@ export function TaskEditor({
         {openPaths.length ? (
           <div
             role="tablist"
-            aria-label="Open files"
+            aria-label={t('Open files')}
             data-slot="editor-tabs"
             className="flex h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain"
           >
@@ -81,8 +83,8 @@ export function TaskEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Close ${name}`}
-                    title={`Close ${path}`}
+                    aria-label={t('Close {name}', { name })}
+                    title={t('Close {path}', { path })}
                     onClick={() => onClose(path)}
                     className="mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-soft-foreground hover:bg-background hover:text-foreground"
                   >
@@ -93,7 +95,7 @@ export function TaskEditor({
             })}
           </div>
         ) : (
-          <h2 className="px-4 text-xs font-medium text-foreground">Editor</h2>
+          <h2 className="px-4 text-xs font-medium text-foreground">{t('Editor')}</h2>
         )}
       </header>
 
@@ -102,12 +104,12 @@ export function TaskEditor({
           data-slot="editor-empty"
           className="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[12.5px] text-soft-foreground"
         >
-          Open a file from the tree
+          {t('Open a file from the tree')}
         </div>
       ) : (
         <>
           <nav
-            aria-label="File path"
+            aria-label={t('File path')}
             data-slot="editor-breadcrumb"
             className="flex h-9 min-w-0 shrink-0 items-center gap-1 overflow-hidden border-b border-border px-3 text-xs text-soft-foreground"
           >
@@ -125,7 +127,7 @@ export function TaskEditor({
             id={`${id}-panel`}
             role="tabpanel"
             aria-labelledby={`${id}-tab-${openPaths.indexOf(activePath)}`}
-            aria-label="File contents"
+            aria-label={t('File contents')}
             tabIndex={0}
             className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain"
           >

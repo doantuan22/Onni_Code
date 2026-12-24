@@ -61,7 +61,7 @@ export function RepoGitRoute({ tab }: { tab: RepoTab }) {
           tone="neutral"
           title={t('Not a git repository')}
           subtitle={t(
-            'The cockpit is running outside a git repository — start it inside one to browse changes, commits and branches.',
+            'Onni is running outside a Git repository — start it inside one to browse changes, commits, and branches.',
           )}
         />
       </div>

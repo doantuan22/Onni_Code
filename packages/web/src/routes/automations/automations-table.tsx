@@ -145,7 +145,7 @@ function AutomationRow({
             {automation.task.autonomous ? (
               <>
                 <span className="text-soft-foreground">·</span>
-                <span title="autonomous" data-slot="autonomous-mark" className="inline-flex">
+                <span title={t('Autonomous')} data-slot="autonomous-mark" className="inline-flex">
                   <ZapIcon aria-hidden="true" className="size-[11px] text-soft-foreground" />
                 </span>
               </>

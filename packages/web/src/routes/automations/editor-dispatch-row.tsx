@@ -36,7 +36,7 @@ export function EditorDispatchRow({
     <div
       data-slot="editor-dispatch"
       data-enabled={enabled ? 'true' : undefined}
-      title={t('Let this run start its own subtasks with onni task create — each in a worktree forked off its branch, reporting back into the parent session.')}
+      title={t('Allow this task to start its own subtasks — each in a worktree branched from this task, reporting back to the parent session.')}
       className="flex flex-wrap items-center gap-2.5 border-t border-border pt-3 text-[12.5px] text-muted-foreground"
     >
       <Label className="text-[12.5px] font-medium text-foreground">

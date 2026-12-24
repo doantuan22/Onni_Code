@@ -326,7 +326,7 @@ export const viNewTask: Record<string, string> = {
   'manager: can merge': 'quản lý: được gộp nhánh',
 
   // ---- roster model field + agent picker --------------------------------------------------
-  'Choose a backend first': 'Chọn backend trước',
+  'Choose an agent first': 'Chọn agent trước',
   'Type a model your {runner} account offers': 'Nhập model mà tài khoản {runner} của bạn cung cấp',
   'Loading {runner} models…': 'Đang tải model {runner}…',
   'No {runner} models listed on this machine — type one': 'Máy này không liệt kê model {runner} nào — hãy tự nhập',

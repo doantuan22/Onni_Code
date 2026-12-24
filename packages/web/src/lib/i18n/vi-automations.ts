@@ -7,8 +7,8 @@ export const viAutomations: Record<string, string> = {
   'Loading automation…': 'Đang tải tự động hoá…',
   'Automation not found.': 'Không tìm thấy tự động hoá.',
   'Automations are off': 'Tự động hoá đang tắt',
-  'This cockpit was started with ONNI_AUTOMATIONS=0. Unset it and restart the service to turn automations on.':
-    'Cockpit này được khởi động với ONNI_AUTOMATIONS=0. Bỏ đặt biến này và khởi động lại dịch vụ để bật tự động hoá.',
+  'Automations are turned off in this configuration. Enable them and restart Onni to turn automations on.':
+    'Tự động hoá đang tắt trong cấu hình này. Hãy bật lên và khởi động lại Onni để sử dụng.',
   'View': 'Chế độ xem',
   'List': 'Danh sách',
   'Week': 'Tuần',
@@ -42,14 +42,14 @@ export const viAutomations: Record<string, string> = {
   'Enable': 'Bật',
   'More': 'Thêm',
   'Edit': 'Sửa',
-  'View log': 'Xem log',
+  'View log': 'Xem nhật ký',
   'Duplicate': 'Nhân bản',
   'Copy as CLI': 'Sao chép dạng CLI',
   'Delete': 'Xoá',
   'Cancel': 'Huỷ',
   'Delete “{name}”?': 'Xoá “{name}”?',
   'The automation is removed for good. Tasks it already launched and its execution log stay.':
-    'Tự động hoá sẽ bị xoá vĩnh viễn. Các nhiệm vụ đã khởi chạy và log thực thi vẫn được giữ lại.',
+    'Tự động hoá sẽ bị xoá vĩnh viễn. Các nhiệm vụ đã khởi chạy và nhật ký thực thi vẫn được giữ lại.',
 
   // Stats, calendar, day/week views
   'This week': 'Tuần này',
@@ -104,8 +104,8 @@ export const viAutomations: Record<string, string> = {
   'The prompt names {logins}, but prompt text does not decide what launches — without a filter every matching event starts a task.':
     'Prompt có nhắc đến {logins}, nhưng nội dung prompt không quyết định việc khởi chạy — nếu không có bộ lọc, mọi sự kiện khớp sẽ bắt đầu một nhiệm vụ.',
   'Add to Authors': 'Thêm vào Tác giả',
-  'Each run is an ordinary onni task in its own worktree — it queues behind the parallel cap like anything else and never auto-merges.':
-    'Mỗi lượt chạy là một nhiệm vụ onni thông thường trong worktree riêng — nó xếp hàng sau giới hạn chạy song song như mọi thứ khác và không bao giờ tự động merge.',
+  'Each launch creates an ordinary Onni task in its own worktree — it queues like other tasks and never merges automatically.':
+    'Mỗi lần chạy tạo một nhiệm vụ Onni thông thường trong worktree riêng — xếp hàng như mọi nhiệm vụ khác và không bao giờ tự động gộp.',
   'Enabled': 'Đang bật',
   '— from a current-time baseline; existing matches will not launch': '— tính từ mốc thời gian hiện tại; các kết quả khớp hiện có sẽ không khởi chạy',
   'Preview saved matches': 'Xem trước kết quả khớp đã lưu',
@@ -116,13 +116,13 @@ export const viAutomations: Record<string, string> = {
   'GitHub is unavailable': 'GitHub không khả dụng',
   'Implement {{tracker.key}} and prepare a pull request.': 'Triển khai {{tracker.key}} và chuẩn bị pull request.',
   'Describe the task the agent should do each time. Placeholders: {{date}}, {{project}}':
-    'Mô tả nhiệm vụ agent cần làm mỗi lần. Placeholder: {{date}}, {{project}}',
+    'Mô tả nhiệm vụ agent cần làm mỗi lần. Biến chèn: {{date}}, {{project}}',
   'Describe the task the agent should do for each match. Placeholders: {{github.url}}, {{github.title}}, {{github.number}}, {{github.labels}}':
-    'Mô tả nhiệm vụ agent cần làm cho mỗi kết quả khớp. Placeholder: {{github.url}}, {{github.title}}, {{github.number}}, {{github.labels}}',
+    'Mô tả nhiệm vụ agent cần làm cho mỗi kết quả khớp. Biến chèn: {{github.url}}, {{github.title}}, {{github.number}}, {{github.labels}}',
 
   // Dispatch row
-  'Let this run start its own subtasks with onni task create — each in a worktree forked off its branch, reporting back into the parent session.':
-    'Cho phép lượt chạy này tự khởi chạy các nhiệm vụ con bằng onni task create — mỗi nhiệm vụ trong một worktree tách từ branch của nó, báo cáo lại phiên cha.',
+  'Allow this task to start its own subtasks — each in a worktree branched from this task, reporting back to the parent session.':
+    'Cho phép nhiệm vụ này tự khởi chạy các nhiệm vụ con — mỗi nhiệm vụ trong một worktree tách từ nhánh của nó và báo cáo lại phiên cha.',
   'Dispatch': 'Giao việc',
   'up to': 'tối đa',
   'Max subtasks': 'Số nhiệm vụ con tối đa',
@@ -132,8 +132,8 @@ export const viAutomations: Record<string, string> = {
   '≤ {count} agents': '≤ {count} agent',
 
   // Run-as and schedule fields
-  'Base branch': 'Branch gốc',
-  "Every run branches off the project's base branch.": 'Mỗi lượt chạy tách nhánh từ branch gốc của dự án.',
+  'Base branch': 'Nhánh gốc',
+  "Every run branches off the project's base branch.": 'Mỗi lần chạy tách nhánh từ nhánh gốc của dự án.',
   'base: {branch}': 'gốc: {branch}',
   'Autonomous': 'Tự chủ',
   'Every day': 'Hằng ngày',
@@ -211,7 +211,7 @@ export const viAutomations: Record<string, string> = {
   'Retry connection': 'Kết nối lại',
   'Connect an issue tracker': 'Kết nối issue tracker',
   'Choose a project or team from your issue tracker in project settings.':
-    'Chọn một dự án hoặc team từ issue tracker của bạn trong cài đặt dự án.',
+    'Chọn một dự án hoặc nhóm từ issue tracker của bạn trong cài đặt dự án.',
   'Refresh from {provider}': 'Làm mới từ {provider}',
   'refresh': 'làm mới',
   'synced {age} ago': 'đã đồng bộ {age} trước',
@@ -261,8 +261,8 @@ export const viAutomations: Record<string, string> = {
   'Remove skill {name}': 'Bỏ skill {name}',
   'Skill chains support at most {count} skills. Remove one before selecting another.':
     'Chuỗi skill hỗ trợ tối đa {count} skill. Bỏ bớt một skill trước khi chọn thêm.',
-  'This provider snapshot lost some issue content.':
-    'Bản chụp từ provider này bị mất một phần nội dung issue.',
+  'This snapshot is missing some issue content.':
+    'Bản chụp này bị thiếu một phần nội dung issue.',
   'This issue has no description.': 'Issue này không có mô tả.',
   'Add any context the agent needs before starting.': 'Thêm mọi ngữ cảnh agent cần trước khi bắt đầu.',
   'Review the source issue': 'Xem lại issue gốc',
@@ -284,12 +284,12 @@ export const viAutomations: Record<string, string> = {
   'Added {id} to the queue': 'Đã thêm {id} vào hàng đợi',
 
   // Log
-  '· execution log': '· log thực thi',
+  '· execution log': '· nhật ký thực thi',
   'Filter by result': 'Lọc theo kết quả',
   'All results': 'Tất cả kết quả',
   'Filter by event': 'Lọc theo sự kiện',
   'All events': 'Tất cả sự kiện',
-  'Loading execution log…': 'Đang tải log thực thi…',
+  'Loading execution log…': 'Đang tải nhật ký thực thi…',
   'No checks have run yet.': 'Chưa có lần kiểm tra nào chạy.',
   'Open task': 'Mở nhiệm vụ',
   'Retry task': 'Thử lại nhiệm vụ',
@@ -299,11 +299,10 @@ export const viAutomations: Record<string, string> = {
   'How it polls': 'Cách thăm dò',
   'Runs once': 'Chạy một lần',
   'Next 5 runs': '5 lượt chạy kế tiếp',
-  'Checks the project tracker every {count} min while this cockpit is open. No webhook or public URL required.':
-    'Kiểm tra tracker của dự án mỗi {count} phút khi cockpit này đang mở. Không cần webhook hay URL công khai.',
-  'Checks GitHub every {count} min while this cockpit is open, through your':
-    'Kiểm tra GitHub mỗi {count} phút khi cockpit này đang mở, thông qua',
-  '. No webhook or public URL required.': '. Không cần webhook hay URL công khai.',
+  'Checks the project tracker every {count} min while Onni is open. No webhook or public URL required.':
+    'Kiểm tra tracker của dự án mỗi {count} phút khi Onni đang mở. Không cần webhook hay URL công khai.',
+  'Checks GitHub every {count} min while Onni is open. No webhook or public URL required.':
+    'Kiểm tra GitHub mỗi {count} phút khi Onni đang mở. Không cần webhook hay URL công khai.',
   'This time has already passed.': 'Thời điểm này đã qua.',
   'Nothing in the next nine days.': 'Không có gì trong chín ngày tới.',
   'Upcoming scheduled runs, soonest first.': 'Các lượt chạy theo lịch sắp tới, gần nhất trước.',
@@ -315,7 +314,7 @@ export const viAutomations: Record<string, string> = {
   'Template source': 'Nguồn mẫu',
   'Built-in': 'Có sẵn',
   'From your other projects': 'Từ các dự án khác của bạn',
-  'Registered in ~/.onni/config.json': 'Đã đăng ký trong ~/.onni/config.json',
+  'Saved in your global configuration': 'Lưu trong cấu hình chung của bạn',
   'Loading…': 'Đang tải…',
   'No automations in your other projects yet.': 'Chưa có tự động hoá nào trong các dự án khác của bạn.',
   'Use this': 'Dùng mẫu này',
@@ -331,7 +330,7 @@ export const viAutomations: Record<string, string> = {
   'Load labels from more tasks': 'Tải nhãn từ thêm nhiệm vụ',
   'The provider returned a limited task list.': 'Nhà cung cấp chỉ trả về danh sách nhiệm vụ giới hạn.',
   'Copy': 'Sao chép',
-  'The same definition the cockpit saves —': 'Cùng định nghĩa mà cockpit lưu —',
+  'The same definition Onni saves —': 'Cùng định nghĩa mà Onni lưu —',
   'prints its shape.': 'in ra cấu trúc của nó.',
 
   // Start-time picker

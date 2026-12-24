@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Virtualizer } from 'virtua'
 
+import { useI18n } from '@/lib/i18n'
 import { Link } from '@/lib/project-router'
 import { cn } from '@/lib/utils'
 
@@ -111,6 +112,7 @@ export function CommitList({
 }
 
 function CommitRow({ commit, onSelect }: { commit: CommitListItem; onSelect?: (sha: string) => void }) {
+  const { t } = useI18n()
   return (
     // Not a <ul>/<li>: virtua inserts its own positioned wrapper between the list and the
     // items, which would break that parent/child contract. A plain list of links reads the
@@ -137,13 +139,13 @@ function CommitRow({ commit, onSelect }: { commit: CommitListItem; onSelect?: (s
           <span
             data-slot="commit-sync"
             data-sync={commit.sync}
-            title={commit.sync === 'outgoing' ? 'Not pushed yet' : 'On the remote, not pulled yet'}
+            title={commit.sync === 'outgoing' ? t('Not pushed yet') : t('On the remote, not pulled yet')}
             className={cn(
               'shrink-0 rounded-sm border px-1 font-mono text-[10px]',
               commit.sync === 'outgoing' ? 'border-primary/40 text-primary' : 'border-border text-muted-foreground',
             )}
           >
-            {commit.sync === 'outgoing' ? '↑ local' : '↓ incoming'}
+            {commit.sync === 'outgoing' ? t('↑ local') : t('↓ incoming')}
           </span>
         ) : null}
         <span className="hidden shrink-0 text-[11px] text-soft-foreground sm:inline">

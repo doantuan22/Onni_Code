@@ -224,9 +224,12 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
     mutationFn: () => pushRun(run.id),
     onSuccess: (result) => {
       toast(
-        result.upstreamSet
-          ? `Pushed ${result.branch} to ${result.remote} (upstream set)`
-          : `Pushed ${result.branch} to ${result.remote}`,
+        tr(
+          result.upstreamSet
+            ? 'Pushed {branch} to {remote} (upstream set)'
+            : 'Pushed {branch} to {remote}',
+          { branch: result.branch, remote: result.remote },
+        ),
       )
       void queryClient.invalidateQueries({ queryKey: queryKeys.runs.gitStatus(run.id) })
     },
@@ -246,7 +249,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   const createPr = useMutation({
     mutationFn: (draft: boolean) => createRunPr(run.id, { draft }),
     onSuccess: (result, draft) => {
-      toast(`${draft ? 'Draft PR' : 'PR'} created — ${result.url}`)
+      toast(tr(draft ? 'Draft PR created — {url}' : 'PR created — {url}', { url: result.url }))
       void invalidateRuns() // the record now carries pullRequestUrl → the policy moves past Create PR
     },
     onError,
@@ -255,7 +258,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   // A 409 from `/git/status` is the server saying the worktree is gone — the same answer as the
   // Changes tab's 409, and every action greys out with that reason.
   const refused = status.isError && status.error instanceof ApiError && status.error.status === 409
-  const agentBlocked = agent.blockedBy ? (agent.reason ?? 'the agent cannot be reached') : undefined
+  const agentBlocked = agent.blockedBy ? (agent.reason ?? tr('the agent cannot be reached')) : undefined
   const trunkAction = trunk
     ? trunkGitActionPolicy({
         status: run.status,
@@ -280,7 +283,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
     prUrl,
     prStatus,
     prConflicting: prEntry.conflicting,
-    agentBlocked: agent.blockedBy ? (agent.reason ?? 'the agent cannot be reached') : undefined,
+    agentBlocked: agent.blockedBy ? (agent.reason ?? tr('the agent cannot be reached')) : undefined,
   })
 
   // The step in flight, if any: its button shows a spinner and refuses a second click.

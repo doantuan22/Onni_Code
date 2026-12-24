@@ -303,7 +303,7 @@ export function AutomationEditor({ data, automation, actions, onBack, onSaved, o
                 onAutonomous={(autonomous) => patch({ autonomous })}
               />
               <p className="m-0 text-xs leading-[1.5] text-soft-foreground">
-                {t('Each run is an ordinary onni task in its own worktree — it queues behind the parallel cap like anything else and never auto-merges.')}
+                {t('Each launch creates an ordinary Onni task in its own worktree — it queues like other tasks and never merges automatically.')}
               </p>
               <EditorDispatchRow
                 available={dispatchAvailable}

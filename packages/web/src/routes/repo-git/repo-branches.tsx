@@ -182,7 +182,7 @@ export function RepoBranchesSection({ repo, info }: { repo: RepoResponse; info: 
           onChange={(event) => setBase.mutate(event.target.value === '' ? null : event.target.value)}
           className="mt-1.5 block w-full rounded-sm border border-input bg-card px-2.5 py-1 text-[12.5px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         >
-          <option value="">{t('follow checked-out branch (default)')}</option>
+          <option value="">{t('Follow checked-out branch (default)')}</option>
           {repo.branches.map((name) => (
             <option key={name} value={name}>
               {name}
@@ -214,7 +214,7 @@ function ForgePullRequests() {
         <p className="mt-2 text-xs text-soft-foreground">{github.error.message}</p>
       ) : !github.data.available ? (
         <p data-slot="repo-prs-unavailable" className="mt-2 text-xs text-soft-foreground">
-          {github.data.reason ?? t('The forge is unreachable right now.')}
+          {github.data.reason ?? t('GitHub is unreachable right now.')}
         </p>
       ) : github.data.prs.length === 0 ? (
         <p className="mt-2 text-xs text-soft-foreground">{t('No open pull requests.')}</p>
@@ -255,6 +255,7 @@ function PullRequestRow({ pr }: { pr: GithubItem }) {
 
 /** The checks badge — the same three words the GitHub tab uses, tinted by outcome. */
 function ChecksBadge({ checks }: { checks: 'passing' | 'failing' | 'pending' }) {
+  const { t } = useI18n()
   return (
     <span
       data-slot="pr-checks"
@@ -266,7 +267,7 @@ function ChecksBadge({ checks }: { checks: 'passing' | 'failing' | 'pending' }) 
         checks === 'pending' && 'text-muted-foreground',
       )}
     >
-      {checks}
+      {t(checks)}
     </span>
   )
 }

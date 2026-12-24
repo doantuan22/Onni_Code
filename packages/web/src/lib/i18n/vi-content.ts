@@ -63,10 +63,10 @@ export const viContent: Record<string, string> = {
   'All repositories': 'Tất cả repo',
   "another node's output": 'output của node khác',
   'Back to skills': 'Quay lại Skills',
-  'base {op} {value}': 'base {op} {value}',
-  branch: 'branch',
+  'base {op} {value}': 'nhánh gốc {op} {value}',
+  branch: 'nhánh',
   'Browser tabs': 'Tab trình duyệt',
-  'build from a description — replaces the YAML': 'tạo từ mô tả — thay thế YAML',
+  'Build from a description — replaces the YAML': 'Tạo từ mô tả — thay thế YAML',
   'checking…': 'đang kiểm tra…',
   invalid: 'không hợp lệ',
   'The edits to this workflow have not been saved.': 'Các chỉnh sửa của quy trình này chưa được lưu.',
@@ -87,7 +87,7 @@ export const viContent: Record<string, string> = {
   'Close tab {label}': 'Đóng tab {label}',
   comment: 'bình luận',
   'comment body': 'nội dung bình luận',
-  conflict: 'conflict',
+  conflict: 'xung đột',
   Content: 'Nội dung',
   cost: 'chi phí',
   'Could not load skills': 'Không tải được skill',
@@ -102,10 +102,10 @@ export const viContent: Record<string, string> = {
   description: 'mô tả',
   'Design Mode': 'Design Mode',
   'Design Mode could not start.': 'Design Mode không khởi động được.',
-  'Design Mode is turned off on this cockpit (ONNI_DESIGN_MODE=0)':
-    'Design Mode đang tắt trên cockpit này (ONNI_DESIGN_MODE=0)',
-  "Design Mode needs a local cockpit — a hosted one cannot reach the task's local dev server":
-    'Design Mode cần cockpit chạy cục bộ — cockpit hosted không thể truy cập dev server cục bộ của nhiệm vụ',
+  'Design Mode is disabled in this app’s configuration.':
+    'Design Mode đang tắt trong cấu hình của ứng dụng này.',
+  'Design Mode requires a local Onni app — a remote session cannot reach the task’s local app.':
+    'Design Mode cần ứng dụng Onni chạy cục bộ — phiên từ xa không thể truy cập ứng dụng cục bộ của nhiệm vụ.',
   'Design Mode works on local http:// addresses': 'Design Mode hoạt động với địa chỉ http:// cục bộ',
   Disable: 'Tắt',
   Discard: 'Huỷ bỏ',
@@ -128,7 +128,7 @@ export const viContent: Record<string, string> = {
   equals: 'bằng',
   'Export as a .yaml file': 'Xuất thành tệp .yaml',
   'Export YAML': 'Xuất YAML',
-  'fails the run': 'làm lượt chạy thất bại',
+  'fails the task': 'làm nhiệm vụ thất bại',
   'Fetching the saved workflows and the node catalog.':
     'Đang tải các quy trình đã lưu và danh mục node.',
   'files {op} {value}': 'tệp {op} {value}',
@@ -138,7 +138,7 @@ export const viContent: Record<string, string> = {
   'fresh session': 'phiên mới',
   'http://localhost:5173 — empty: the first address a service prints':
     'http://localhost:5173 — để trống: địa chỉ đầu tiên mà một dịch vụ in ra',
-  'implement, run the tests, then review…': 'triển khai, chạy test, rồi đánh giá…',
+  'Implement, run the tests, then review…': 'Triển khai, chạy kiểm thử, rồi đánh giá…',
   Import: 'Nhập',
   'Installing dependencies ({command})': 'Đang cài các gói phụ thuộc ({command})',
   'Installs its dependencies first ({command}).': 'Cài các gói phụ thuộc trước ({command}).',
@@ -151,7 +151,7 @@ export const viContent: Record<string, string> = {
   'Manage saved bookmarklets': 'Quản lý bookmarklet đã lưu',
   'Markdown playbooks agents can follow.': 'Playbook Markdown để agent làm theo.',
   'max {max}': 'tối đa {max}',
-  'merge latest base': 'merge base mới nhất',
+  'merge latest base': 'gộp nhánh gốc mới nhất',
   'New tab': 'Tab mới',
   'new terminal tabs': 'các tab terminal mới',
   'New workflow': 'Quy trình mới',
@@ -190,7 +190,7 @@ export const viContent: Record<string, string> = {
   'passed through': 'đã đi qua',
   'Pick a skill from the catalog.': 'Chọn một skill từ danh mục.',
   'Planner unavailable — added a single step. Edit, then Save.':
-    'Planner không khả dụng — đã thêm một bước duy nhất. Sửa rồi Lưu.',
+    'Bộ lập kế hoạch không khả dụng — đã thêm một bước duy nhất. Sửa rồi Lưu.',
   'Project commands': 'Lệnh của dự án',
   question: 'câu hỏi',
   ready: 'sẵn sàng',
@@ -235,17 +235,17 @@ export const viContent: Record<string, string> = {
   'Stop selecting elements ({chord} or Esc)': 'Dừng chọn phần tử ({chord} hoặc Esc)',
   subtask: 'nhiệm vụ con',
   succeeds: 'thành công',
-  'task branch → origin': 'branch nhiệm vụ → origin',
+  'task branch → origin': 'nhánh nhiệm vụ → origin',
   'task default': 'mặc định của nhiệm vụ',
   'task title': 'tiêu đề nhiệm vụ',
   "task's issue": 'issue của nhiệm vụ',
   'Team skills refreshed.': 'Đã làm mới skill của nhóm.',
   'the address it prints': 'địa chỉ mà nó in ra',
-  'the base branch': 'branch base',
+  'the base branch': 'nhánh gốc',
   'This address points at the machine you are sitting at':
     'Địa chỉ này trỏ tới chính máy bạn đang ngồi',
-  "This cockpit runs remotely, so a local address would open on your computer rather than on the task's host. Open the cockpit on the task's machine to preview its app.":
-    'Cockpit này chạy từ xa, nên địa chỉ cục bộ sẽ mở trên máy bạn chứ không phải trên máy của nhiệm vụ. Mở cockpit trên máy của nhiệm vụ để xem trước ứng dụng.',
+  'Onni is running remotely, so a local address would open on your computer rather than where the task runs. Open Onni on the task’s machine to preview its app.':
+    'Onni đang chạy từ xa, nên địa chỉ cục bộ sẽ mở trên máy bạn thay vì nơi nhiệm vụ đang chạy. Hãy mở Onni trên máy chạy nhiệm vụ để xem trước ứng dụng.',
   'This project is not in your project list.':
     'Dự án này không có trong danh sách dự án của bạn.',
   'This removes the workflow file from the repository. Tasks already started with it keep running; there is no undo.':
@@ -278,7 +278,7 @@ export const viContent: Record<string, string> = {
   'work too) — optional frontmatter:': 'cũng dùng được) — frontmatter tuỳ chọn:',
   'Workflow name': 'Tên quy trình',
   ' — showing only what this task changed there.': ' — chỉ hiển thị những gì nhiệm vụ này đã thay đổi ở đó.',
-  ", not this task's branch": ', không phải branch của nhiệm vụ này',
+  ", not this task's branch": ', không phải nhánh của nhiệm vụ này',
   'Add a comment for the agent — drag to cover several lines, or shift-click to extend':
     'Thêm bình luận cho agent — kéo để chọn nhiều dòng, hoặc shift-click để mở rộng',
   'Add a comment for the AI': 'Thêm bình luận cho AI',
@@ -315,7 +315,7 @@ export const viContent: Record<string, string> = {
   'Outdated — the code here changed since this comment':
     'Đã lỗi thời — mã ở đây đã thay đổi kể từ bình luận này',
   'Patch truncated by the server — counts above remain exact.':
-    'Patch bị server cắt bớt — số liệu ở trên vẫn chính xác.',
+    'Patch bị máy chủ cắt bớt — số liệu ở trên vẫn chính xác.',
   'Pick a file from the tree to preview it here.': 'Chọn một tệp từ cây để xem trước ở đây.',
   'Preview Markdown': 'Xem trước Markdown',
   'Remove from chat': 'Xoá khỏi chat',
@@ -326,11 +326,11 @@ export const viContent: Record<string, string> = {
   Task: 'Nhiệm vụ',
   'Task palette': 'Bảng nhiệm vụ',
   'The worktree matches its base branch. Changes appear here as the agent works.':
-    'Worktree khớp với branch base của nó. Thay đổi sẽ xuất hiện ở đây khi agent làm việc.',
+    'Worktree khớp với nhánh gốc của nó. Thay đổi sẽ xuất hiện ở đây khi agent làm việc.',
   "This commit carries no diff of its own — a merge commit's changes live on the commits it merged.":
     'Commit này không có diff riêng — thay đổi của một merge commit nằm trên các commit mà nó đã merge.',
   "This task hasn't committed anything on its branch. Autosave commits and any the agent makes appear here.":
-    'Nhiệm vụ này chưa commit gì trên branch của nó. Commit tự động lưu và commit do agent tạo sẽ xuất hiện ở đây.',
+    'Nhiệm vụ này chưa commit gì trên nhánh của nó. Commit tự động lưu và commit do agent tạo sẽ xuất hiện ở đây.',
   'Too large to preview': 'Quá lớn để xem trước',
   'Worktree files': 'Tệp trong worktree',
   'Wrap long lines': 'Ngắt dòng dài',
@@ -339,4 +339,34 @@ export const viContent: Record<string, string> = {
   // Copy refresh — settings, skills
   'Delete “{name}”? This removes the global skill from all projects.': 'Xoá “{name}”? Thao tác này sẽ gỡ skill dùng chung khỏi tất cả dự án.',
   'Fetch the latest team skills from Git': 'Lấy skill mới nhất của nhóm từ Git',
+
+  // Workflow graph & preview additions
+  'Node details': 'Chi tiết bước',
+  Start: 'Bắt đầu',
+  End: 'Kết thúc',
+  Loop: 'Vòng lặp',
+  Check: 'Kiểm tra',
+  'Human gate': 'Duyệt thủ công',
+  'Ask user': 'Hỏi người dùng',
+  'Wait for CI': 'Chờ CI',
+  'PR comment': 'Bình luận PR',
+  Fork: 'Phân nhánh',
+  Forward: 'Tiến tới',
+  Join: 'Gộp nhánh',
+  If: 'Điều kiện',
+  'Sub-workflow': 'Quy trình con',
+  'Sync with base': 'Đồng bộ nhánh gốc',
+  'Update PR': 'Cập nhật PR',
+  'Issue comment': 'Bình luận issue',
+  Webhook: 'Webhook',
+  Team: 'Nhóm',
+  'Only me': 'Chỉ mình tôi',
+  'Shared in the repository configuration. Commit it so everyone gets the same Start app.':
+    'Lưu trong cấu hình kho mã. Hãy commit để mọi người dùng chung cấu hình Khởi động ứng dụng.',
+  'Saved for your account only, overriding the team recipe.':
+    'Chỉ lưu cho riêng tài khoản của bạn, ghi đè công thức của nhóm.',
+  'Your start recipe runs each service in its own terminal tab and opens {target}.':
+    'Công thức khởi động của bạn chạy từng dịch vụ trong tab terminal riêng và mở {target}.',
+  "This project's start recipe runs each service in its own terminal tab and opens {target}.":
+    'Công thức khởi động của dự án này chạy từng dịch vụ trong tab terminal riêng và mở {target}.',
 }

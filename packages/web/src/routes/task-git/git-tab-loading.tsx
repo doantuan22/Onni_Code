@@ -29,7 +29,7 @@ export function GitTabLoading({ tab }: { tab: Exclude<RunTab, 'session'> }) {
   const { t } = useI18n()
   return (
     <div data-route={`task-${tab}`} className="flex min-h-full flex-col">
-      <LoadingSplash title={LOADING_TITLE[tab]} detail={t('Fetching the run record.')} />
+      <LoadingSplash title={t(LOADING_TITLE[tab])} detail={t('Fetching the run record.')} />
     </div>
   )
 }
@@ -44,10 +44,10 @@ export function GitTabLoadError({ tab, error }: { tab: Exclude<RunTab, 'session'
       <CenteredState
         icon={notFound ? <SearchXIcon /> : <TriangleAlertIcon />}
         tone={notFound ? 'neutral' : 'danger'}
-        title={notFound ? 'Task not found' : 'Could not load this task'}
+        title={t(notFound ? 'Task not found' : 'Could not load this task')}
         subtitle={
           notFound
-            ? 'No run has this id. It may have been deleted, or the link is from another machine.'
+            ? t('This task could not be found. It may have been deleted or created on another machine.')
             : error.message
         }
         actions={

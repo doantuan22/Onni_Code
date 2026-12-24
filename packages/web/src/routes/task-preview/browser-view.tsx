@@ -205,8 +205,8 @@ export function BrowserView({
   const designAllowed = designOffered && (health.data?.capabilities?.designMode ?? false)
   const designUnavailable = !designAllowed
     ? health.data?.capabilities?.localHandoff === false
-      ? t("Design Mode needs a local cockpit — a hosted one cannot reach the task's local dev server")
-      : t('Design Mode is turned off on this cockpit (ONNI_DESIGN_MODE=0)')
+      ? t('Design Mode requires a local Onni app — a remote session cannot reach the task’s local app.')
+      : t('Design Mode is disabled in this app’s configuration.')
     : null
   const targetOrigin = designOrigin(target)
   const designActive = designAllowed && design && targetOrigin !== null
@@ -644,19 +644,19 @@ export function BrowserView({
         {/* Back and Forward walk this view's OWN per-tab stack — see `navByTab`. They can
             therefore be disabled truthfully, which reaching into the frame could never do. */}
         <ToolbarButton
-          label="Back"
+          label={t('Back')}
           disabled={!canBack}
           onClick={() => go(-1)}
           icon={<ArrowLeftIcon aria-hidden="true" className="size-3.5" />}
         />
         <ToolbarButton
-          label="Forward"
+          label={t('Forward')}
           disabled={!canForward}
           onClick={() => go(1)}
           icon={<ArrowRightIcon aria-hidden="true" className="size-3.5" />}
         />
         <ToolbarButton
-          label="Reload"
+          label={t('Reload')}
           onClick={() => {
             if (target === '') return
             // The page as it is NOW — a hash or path it moved to on its own included.
@@ -726,7 +726,7 @@ export function BrowserView({
             tone="neutral"
             heading="h2"
             title={t('This address points at the machine you are sitting at')}
-            subtitle={t("This cockpit runs remotely, so a local address would open on your computer rather than on the task's host. Open the cockpit on the task's machine to preview its app.")}
+            subtitle={t('Onni is running remotely, so a local address would open on your computer rather than where the task runs. Open Onni on the task’s machine to preview its app.')}
           />
         ) : target === '' && renderEmpty && canPreview ? (
           renderEmpty(commit)

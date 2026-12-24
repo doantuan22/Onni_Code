@@ -74,7 +74,7 @@ export function FilePreview({
     return (
       <Pane className={className}>
         <p data-slot="file-preview-loading" className="px-4 py-6 text-center text-xs text-soft-foreground">
-          Loading {path}…
+          {t('Loading {path}…', { path })}
         </p>
       </Pane>
     )
@@ -89,7 +89,7 @@ export function FilePreview({
           icon={refused ? <FileXIcon /> : <TriangleAlertIcon />}
           tone={refused ? 'neutral' : 'danger'}
           heading="h2"
-          title={refused ? 'Cannot preview this file' : 'Could not load this file'}
+          title={t(refused ? 'Cannot preview this file' : 'Could not load this file')}
           subtitle={entry.error.message}
         />
       </Pane>
@@ -157,7 +157,7 @@ function FileEntryView({
                   mode === value ? 'bg-muted font-medium text-foreground' : 'text-soft-foreground hover:bg-muted',
                 )}
               >
-                {value}
+                {t(value)}
               </button>
             ))}
           </div>
@@ -182,7 +182,7 @@ function FileEntryView({
           tone="neutral"
           heading="h2"
           title={t('Too large to preview')}
-          subtitle={`${formatFileSize(entry.size)} — past the preview cap. Open it in your editor instead.`}
+          subtitle={t('{size} — past the preview cap. Open it in your editor instead.', { size: formatFileSize(entry.size) })}
         />
       ) : kind === 'binary' ? (
         <CenteredState
@@ -190,7 +190,7 @@ function FileEntryView({
           tone="neutral"
           heading="h2"
           title={t('Binary file')}
-          subtitle={`${formatFileSize(entry.size)} of binary data — no text preview.`}
+          subtitle={t('{size} of binary data — no text preview.', { size: formatFileSize(entry.size) })}
         />
       ) : markdown && mode === 'rendered' ? (
         // The thread's own Markdown component: the same single Shiki for fences and the same

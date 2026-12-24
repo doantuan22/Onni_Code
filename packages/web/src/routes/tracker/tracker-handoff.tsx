@@ -106,7 +106,7 @@ export function TrackerHandoff({ item, workflows, skills, selection, onSelection
       ) : null}
       {losses.length || emptyDescription ? (
         <div className="mt-3 rounded-md border border-warning/50 bg-warning/10 p-3 text-[12.5px]">
-          <p className="font-medium">{losses.length ? t('This provider snapshot lost some issue content.') : t('This issue has no description.')}</p>
+          <p className="font-medium">{losses.length ? t('This snapshot is missing some issue content.') : t('This issue has no description.')}</p>
           {losses.length ? <ul className="mt-1 list-disc pl-5 text-xs">{losses.map((loss) => <li key={loss}>{loss}</li>)}</ul> : <p className="mt-1 text-xs">{t('Add any context the agent needs before starting.')}</p>}
           {losses.length ? <a className="mt-2 inline-block text-xs text-violet underline underline-offset-4" href={item.url} target="_blank" rel="noreferrer">{t('Review the source issue')}</a> : null}
           <label className="mt-3 block text-xs font-medium" htmlFor="tracker-supplemental">{t('Supplemental context')}</label>

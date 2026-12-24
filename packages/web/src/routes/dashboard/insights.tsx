@@ -248,8 +248,8 @@ const backendNames: Record<string, string> = {
   codex: 'Codex',
   opencode: 'OpenCode',
   cursor: 'Cursor',
-  unknown: 'Unknown backend',
-  mixed: 'Mixed backends',
+  unknown: 'Unknown agent',
+  mixed: 'Mixed agents',
 }
 const backendName = (id: string) => backendNames[id] ?? id
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0)
@@ -265,7 +265,7 @@ export function BackendComparison() {
     <section data-dashboard-module="backends" className="min-w-0">
     <Card className="gap-0 py-0" data-export-context={`Backends: ${periodText(period)}; finished tasks`}>
       <div className={widgetHeader}>
-        <h2 className={widgetHeading}>{t('Backends & models')}</h2>
+        <h2 className={widgetHeading}>{t('Agents & models')}</h2>
         <PeriodSelect label="Finished" value={period} onChange={setPeriod} />
       </div>
       <div className="space-y-3 p-4">
@@ -273,15 +273,15 @@ export function BackendComparison() {
         {data && (
           <>
             <p className="text-xs text-muted-foreground">
-              {t('Tasks that finished done or failed in the period, by the backend and model their steps ran on. Includes subtasks. Cost is reported USD only.')}
+              {t('Tasks completed or failed in the period, grouped by agent and model. Includes subtasks. Cost is reported USD only.')}
             </p>
             <Coverage coverage={data.coverage} retry={() => void query.refetch()} />
             {data.backends.length ? (
-              <div className="relative overflow-x-auto" role="region" aria-label={t('Backend comparison')} tabIndex={0}>
+              <div className="relative overflow-x-auto" role="region" aria-label={t('Agent comparison')} tabIndex={0}>
                 <table className="w-full text-left text-[12.5px]">
                   <thead>
                     <tr>
-                      <th className={th}>{t('Backend')}</th>
+                      <th className={th}>{t('Agent')}</th>
                       <th className={`${th} text-right`}>{t('Finished')}</th>
                       <th className={th}>{t('Success')}</th>
                       <th className={`${th} text-right`}>{t('Median cycle')}</th>
@@ -331,7 +331,7 @@ function BackendRow({ stat: b, cost }: { stat: DashboardBackendStat; cost: boole
       <td className="px-3 py-2.5">
         <span className="block font-medium">{t(backendName(b.backend))}</span>
         <span className="block font-mono text-[11px] text-soft-foreground">
-          {b.backend === 'mixed' ? t('steps ran on different backends') : (b.model ?? t('default model'))}
+          {b.backend === 'mixed' ? t('steps ran on different agents') : (b.model ?? t('default model'))}
         </span>
       </td>
       <td className="px-3 py-2.5 text-right tabular-nums">{b.finished}</td>

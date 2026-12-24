@@ -107,7 +107,7 @@ export function ProjectTerminalRoute() {
         const state = await getProjectTerminal()
         if (cancelled || stamp !== mutations.current) return
         if (!state.available) {
-          setUnavailable(state.reason ?? t('The terminal is not available in this cockpit.'))
+          setUnavailable(state.reason ?? t('The terminal is not available in this app.'))
           return
         }
         setUnavailable(null)

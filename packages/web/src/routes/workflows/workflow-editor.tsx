@@ -279,8 +279,8 @@ export function WorkflowEditorRoute() {
           )}
           <div className="flex shrink-0 gap-2">
             <Input
-              aria-label={t('build from a description — replaces the YAML')}
-              placeholder={t('implement, run the tests, then review…')}
+              aria-label={t('Build from a description — replaces the YAML')}
+              placeholder={t('Implement, run the tests, then review…')}
               value={planText}
               onChange={(e) => setPlanText(e.target.value)}
               className="h-8 text-[12px]"

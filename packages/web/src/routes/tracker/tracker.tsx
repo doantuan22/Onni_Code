@@ -226,7 +226,7 @@ function TrackerDetail({ scopePending, association, id, selection, onSelectionCh
     <article data-slot="tracker-detail-inner" className="min-w-0 px-4 py-4 md:px-7 md:py-5">
       <DetailBackLink />
       <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[10.5px] text-soft-foreground">
-        <span>{item.id}</span>·<span>issue</span>·<span>{t('opened by {author}', { author: item.author })}</span>·<span title={new Date(item.createdAt).toLocaleString()}>{t('{age} ago', { age: shortAge(item.createdAt) })}</span>·
+        <span>{item.id}</span>·<span>{t('issue')}</span>·<span>{t('opened by {author}', { author: item.author })}</span>·<span title={new Date(item.createdAt).toLocaleString()}>{t('{age} ago', { age: shortAge(item.createdAt) })}</span>·
         <a className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground hover:underline" href={item.url} target="_blank" rel="noopener noreferrer">{t('open on {provider}', { provider: TRACKER_PROVIDERS[association.kind].label })}<ExternalLinkIcon aria-hidden="true" className="size-2.5" /></a>
       </p>
       <h2 className="mt-2 text-xl leading-snug font-semibold">{item.title}</h2>

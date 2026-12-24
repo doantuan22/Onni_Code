@@ -91,6 +91,6 @@ describe('ModelPickerField', () => {
     )
     const field = screen.getByLabelText('Model') as HTMLButtonElement
     expect(field.disabled).toBe(true)
-    expect(field.textContent).toContain('Choose a backend first')
+    expect(field.textContent).toContain('Choose an agent first')
   })
 })

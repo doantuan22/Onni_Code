@@ -228,7 +228,7 @@ describe('Meetings UI polish', () => {
     fireEvent.click(create!)
     const dialog = await screen.findByRole('dialog', { name: 'New Meeting' })
     expect(dialog.querySelector('select')).toBeNull()
-    expect(within(dialog).getByLabelText('Runner').getAttribute('data-slot')).toBe('app-select')
+    expect(within(dialog).getByLabelText('Agent').getAttribute('data-slot')).toBe('app-select')
     expect(dialog.className).not.toContain('90vh')
     expect(dialog.className).toContain('max-h-[calc(100dvh-2rem)]')
   })

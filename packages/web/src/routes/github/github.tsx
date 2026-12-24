@@ -463,7 +463,7 @@ export function GithubRoute({
         >
           <p className="text-xs leading-relaxed text-soft-foreground">
             {t('The tab needs the')} <span className="font-mono">gh</span> {t('CLI, logged in (')}
-            <span className="font-mono">gh auth login</span>{t('), and a repo with a GitHub remote. Everything else in the cockpit works without it.')}
+            <span className="font-mono">gh auth login</span>{t('), and a repository with a GitHub remote. Everything else in Onni works without it.')}
           </p>
         </CenteredState>
       </div>
@@ -910,7 +910,7 @@ const GithubRow = memo(function GithubRow({
           {checks ? <ChecksGlyph checks={checks} /> : null}
           {queued ? (
             <span data-slot="gh-queued-flag" className="font-sans font-medium text-violet">
-              {t('↗ run queued')}
+              {t('↗ task queued')}
             </span>
           ) : null}
         </span>
@@ -1162,7 +1162,7 @@ function GithubMergeBox({ number }: { number: number }) {
     : state?.defaultMethod ?? state?.methods[0] ?? null
   const merge = useMutation({
     mutationFn: () => {
-      if (!state || !selectedMethod) throw new Error('No merge method is available.')
+      if (!state || !selectedMethod) throw new Error(t('No merge method is available.'))
       return mergeGithubPr(number, {
         method: selectedMethod,
         expectedHeadSha: state.headSha,
@@ -1394,7 +1394,7 @@ function GithubPrChanges({ item }: { item: GithubItem }) {
           </div>
           {files.length === 0 ? <p className="text-[12.5px] text-muted-foreground">{t('No changed files match this filter.')}</p> : <>
             <Diff files={diffFiles.filter((file) => file.path === selected)} wrap className="min-w-0" />
-            {active && !active.patch ? <p className="rounded-b border border-border p-3 text-xs text-muted-foreground">{t('Patch unavailable: {reason}.', { reason: active.patchUnavailableReason ?? 'not-provided' })}</p> : null}
+            {active && !active.patch ? <p className="rounded-b border border-border p-3 text-xs text-muted-foreground">{t('Patch unavailable: {reason}.', { reason: active.patchUnavailableReason ?? t('not provided') })}</p> : null}
           </>}
         </div>
       </div>
@@ -1678,7 +1678,7 @@ function EventPhrase({ event, colors }: { event: GithubTimelineEvent; colors: Re
     case 'committed':
       return (
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0">committed</span>
+          <span className="shrink-0">{t('committed')}</span>
           {event.sha ? <span className="shrink-0 text-muted-foreground">{event.sha.slice(0, 7)}</span> : null}
           {event.message ? (
             <span className="truncate font-sans text-foreground">{event.message}</span>
@@ -1717,7 +1717,7 @@ function EventPhrase({ event, colors }: { event: GithubTimelineEvent; colors: Re
     case 'reopened':
       return <span>{t('reopened this')}</span>
     case 'head_ref_force_pushed':
-      return <span>force-pushed</span>
+      return <span>{t('force-pushed')}</span>
     case 'renamed':
       return <span className="truncate">{t('renamed this to')} {event.subject ?? '—'}</span>
     case 'cross-referenced':

@@ -74,7 +74,7 @@ export function FilesView({
           icon={refused ? <FolderTreeIcon /> : <TriangleAlertIcon />}
           tone={refused ? 'neutral' : 'danger'}
           heading="h2"
-          title={refused ? 'No files to browse' : 'Could not load the files'}
+          title={t(refused ? 'No files to browse' : 'Could not load the files')}
           subtitle={root.error.message}
         />
       ) : (
@@ -108,7 +108,7 @@ export function FilesView({
               pattern as the transcript viewport (`role="region"` + label + tab stop). */}
           <div
             data-slot="file-preview-pane"
-            {...(desktop ? { role: 'region', 'aria-label': 'File preview', tabIndex: 0 } : {})}
+            {...(desktop ? { role: 'region', 'aria-label': t('File preview'), tabIndex: 0 } : {})}
             className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-contain"
           >
             {/* Padding on this wrapper, not on the scroller: sticky offsets count from the

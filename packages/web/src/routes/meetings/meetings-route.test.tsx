@@ -102,9 +102,11 @@ describe('Meetings audit regressions', () => {
   it('shows an ended meeting as closed and disables the controls and composer', async () => {
     vi.mocked(api.getMeeting).mockResolvedValue({ ...detail, meeting: { ...detail.meeting, status: 'concluded' } })
     mount()
-    const ended = await screen.findByRole('button', { name: 'Meeting ended' })
-    expect((ended as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(await screen.findByText('Concluded')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stop turn' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'End meeting' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Meeting ended' })).toBeNull()
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true)
   })
 

@@ -402,7 +402,7 @@ export function TasksOverview({
               className="flex flex-col gap-2 rounded-md border border-border bg-card p-4"
             >
               {Array.from({ length: 5 }, (_, idx) => (
-                <div key={idx} className="h-9 animate-pulse rounded bg-muted/50" />
+                <Skeleton key={idx} className="h-9 rounded bg-muted/50" />
               ))}
             </div>
           ) : null

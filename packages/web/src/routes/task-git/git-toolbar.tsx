@@ -16,6 +16,7 @@ import { DiffStatLabel } from '@/components/diff-stat'
 import type { DiffMode } from '@/components/diff'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { IconTooltip } from '@/components/ui/icon-tooltip'
 import {
   DropdownMenu,
@@ -238,20 +239,18 @@ export function AnimatedDiffStat({ stat }: { stat: DiffStat }) {
 function useAnimatedNumber(target: number): number {
   const [value, setValue] = useState(target)
   const fromRef = useRef(target)
+  const reduced = usePrefersReducedMotion()
 
   useEffect(() => {
     const from = fromRef.current
     if (from === target) return
-    const reduced =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduced || typeof requestAnimationFrame !== 'function') {
       fromRef.current = target
       setValue(target)
       return
     }
     const start = performance.now()
-    const duration = 350
+    const duration = 250
     let raf = 0
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration)
@@ -267,9 +266,8 @@ function useAnimatedNumber(target: number): number {
     return () => {
       cancelAnimationFrame(raf)
       fromRef.current = target
-      setValue(target)
     }
-  }, [target])
+  }, [target, reduced])
 
   return value
 }

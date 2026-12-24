@@ -119,14 +119,19 @@ export function useSidebarWidth(): [number, (width: number) => void] {
 export function SidebarFrame({
   slot = 'sidebar',
   width,
+  expandedWidth,
   onWidthChange,
   titlebarInset = false,
   resizable = true,
   rail = false,
+  animateWidth = false,
+  onWidthTransitionEnd,
   children,
 }: SidebarResize & {
   /** The `data-slot` the tests and e2e address this column by. */
   slot?: string
+  /** Target expanded width so expanding from the rail keeps inner content un-wrapped while clipped. */
+  expandedWidth?: number
   /** 28px of top padding under the macOS desktop shell's transparent title bar. The app
    *  sidebar needs it; the settings column renders inside the main region, which already sits
    *  below that strip, so it does not. */
@@ -135,20 +140,46 @@ export function SidebarFrame({
   resizable?: boolean
   /** Exposes the desktop navigator mode without changing the saved expanded width. */
   rail?: boolean
+  /** Animate width only when collapsing/expanding via click, never while dragging the resize handle. */
+  animateWidth?: boolean
+  onWidthTransitionEnd?: () => void
   children: ReactNode
 }) {
+  const [dragging, setDragging] = React.useState(false)
+  React.useEffect(() => {
+    if (!resizable) setDragging(false)
+  }, [resizable])
+  const shouldAnimate = animateWidth && !dragging
+
   return (
     <aside
       data-slot={slot}
       data-rail={rail ? '' : undefined}
       style={{ width }}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'width') {
+          onWidthTransitionEnd?.()
+        }
+      }}
       className={cn(
         'relative hidden shrink-0 flex-col border-r border-border bg-sidebar md:flex',
+        shouldAnimate
+          ? 'motion-safe:transition-[width] motion-safe:duration-base motion-safe:ease-[var(--ease-out)] motion-reduce:transition-none'
+          : 'transition-none',
         titlebarInset && 'pt-[28px]',
       )}
     >
-      {children}
-      {resizable ? <SidebarResizeHandle width={width} onWidthChange={onWidthChange} /> : null}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div
+          className="flex min-h-0 w-full flex-1 flex-col"
+          style={shouldAnimate && !rail && expandedWidth !== undefined ? { minWidth: expandedWidth } : undefined}
+        >
+          {children}
+        </div>
+      </div>
+      {resizable ? (
+        <SidebarResizeHandle width={width} onWidthChange={onWidthChange} onDragChange={setDragging} />
+      ) : null}
     </aside>
   )
 }
@@ -170,7 +201,13 @@ export function SidebarFrame({
  * Rendered inside the `<aside>` and absolutely positioned over its border, so it inherits the
  * column's height without a second element having to track it.
  */
-function SidebarResizeHandle({ width, onWidthChange }: SidebarResize) {
+function SidebarResizeHandle({
+  width,
+  onWidthChange,
+  onDragChange,
+}: SidebarResize & {
+  onDragChange?: (dragging: boolean) => void
+}) {
   const { t } = useI18n()
   const splitter = useSplitter({
     unit: 'px',
@@ -202,11 +239,23 @@ function SidebarResizeHandle({ width, onWidthChange }: SidebarResize) {
       aria-valuemin={MIN_SIDEBAR_WIDTH}
       aria-valuemax={MAX_SIDEBAR_WIDTH}
       tabIndex={0}
-      onPointerDown={splitter.onPointerDown}
+      onPointerDown={(event) => {
+        if (event.button === 0) onDragChange?.(true)
+        splitter.onPointerDown(event)
+      }}
       onPointerMove={splitter.onPointerMove}
-      onPointerUp={splitter.onPointerUp}
-      onPointerCancel={splitter.onPointerCancel}
-      onLostPointerCapture={splitter.onLostPointerCapture}
+      onPointerUp={(event) => {
+        onDragChange?.(false)
+        splitter.onPointerUp(event)
+      }}
+      onPointerCancel={(event) => {
+        onDragChange?.(false)
+        splitter.onPointerCancel(event)
+      }}
+      onLostPointerCapture={(event) => {
+        onDragChange?.(false)
+        splitter.onLostPointerCapture(event)
+      }}
       onKeyDown={splitter.onKeyDown}
       onDoubleClick={splitter.onDoubleClick}
       title={t('Drag to resize the sidebar — double-click to reset')}
@@ -243,7 +292,7 @@ export function SidebarDrawer({ slot, title, children }: {
   const closeButton = (
     <SheetClose asChild>
       <Button variant="ghost" size="icon" aria-label={t('Close menu')} className="-mr-2 size-11">
-        <XIcon className="size-[17px]" aria-hidden="true" />
+        <XIcon className="size-4" aria-hidden="true" />
       </Button>
     </SheetClose>
   )

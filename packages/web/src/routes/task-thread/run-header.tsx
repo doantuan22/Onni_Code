@@ -1157,11 +1157,11 @@ function DispatchChildrenLine({ run }: { run: ApiRun }) {
         aria-controls={listId}
         aria-expanded={open}
         onClick={toggle}
-        className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden hover:text-foreground"
+        className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <ChevronDownIcon
           aria-hidden="true"
-          className={cn('size-3 shrink-0 transition-transform', !open && '-rotate-90')}
+          className={cn('size-3 shrink-0 transition-transform duration-micro motion-reduce:transition-none', !open && '-rotate-90')}
         />
         <span className="shrink-0">{t('Subtasks')}</span>
         <span data-slot="dispatch-children-count" className="shrink-0 tabular-nums">
@@ -1514,7 +1514,7 @@ function ResumeHintLine({ hint }: { hint: string }) {
       data-slot="resume-hint"
       title={t('Copy the command')}
       onClick={() => void copyToClipboard(hint, t('Command copied to clipboard.'))}
-      className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-1 text-left font-mono text-xs text-soft-foreground hover:bg-muted hover:text-foreground"
+      className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-1 text-left font-mono text-xs text-soft-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <CopyIcon className="size-3 shrink-0" aria-hidden="true" />
       <span className="truncate">{t('take over interactively: {hint}', { hint })}</span>

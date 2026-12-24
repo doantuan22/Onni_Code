@@ -364,18 +364,33 @@ const Sidebar = React.memo(function Sidebar({
   rail: boolean
   onRailToggle: () => void
 }) {
+  const [animateCollapse, setAnimateCollapse] = React.useState(false)
+  const handleRailToggle = React.useCallback(() => {
+    setAnimateCollapse(true)
+    onRailToggle()
+  }, [onRailToggle])
+  const handleWidthChange = React.useCallback(
+    (nextWidth: number) => {
+      setAnimateCollapse(false)
+      onWidthChange(nextWidth)
+    },
+    [onWidthChange],
+  )
   return (
     <SidebarFrame
       width={rail ? RAIL_WIDTH : width}
-      onWidthChange={onWidthChange}
+      expandedWidth={width}
+      onWidthChange={handleWidthChange}
       titlebarInset={desktop === 'macos'}
       resizable={!rail}
       rail={rail}
+      animateWidth={animateCollapse}
+      onWidthTransitionEnd={() => setAnimateCollapse(false)}
     >
       {rail ? (
-        <RailSidebarContent {...props} onRailToggle={onRailToggle} />
+        <RailSidebarContent {...props} onRailToggle={handleRailToggle} />
       ) : (
-        <SidebarContent {...props} compactHeader={desktop === 'macos'} onRailToggle={onRailToggle} />
+        <SidebarContent {...props} compactHeader={desktop === 'macos'} onRailToggle={handleRailToggle} />
       )}
     </SidebarFrame>
   )
@@ -483,7 +498,7 @@ function SidebarContent({
               bookmarklet contract) land on the shell like any route (static-ui.ts) — the
               React composer has owned auto-start parity since R4 Step 1.3. */}
           <Link to="/new" onClick={onNavigate}>
-            <PlusIcon className="size-[15px]" aria-hidden="true" />
+            <PlusIcon className="size-4" aria-hidden="true" />
             {t('New task')}
             {/* Decorative: the `c`-to-create accelerator is registered in the command palette.
                 (⌘N is also bound there, but only the desktop shell receives it — the browser
@@ -663,11 +678,14 @@ function RailSidebarContent({
         </IconTooltip>
         {repo ? (
           <IconTooltip label={`${repo.name} / ${repo.branch}`} side="right">
-            <button type="button" data-slot="rail-project" aria-label={`${repo.name} / ${repo.branch}`}
-              onClick={onRailToggle}
-              className="flex size-8 items-center justify-center rounded-md border border-border bg-muted font-mono text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span
+              role="img"
+              data-slot="rail-project"
+              aria-label={`${repo.name} / ${repo.branch}`}
+              className="flex size-8 items-center justify-center rounded-md border border-border bg-muted font-mono text-xs font-semibold text-foreground select-none"
+            >
               {repo.name.slice(0, 2).toLocaleUpperCase()}
-            </button>
+            </span>
           </IconTooltip>
         ) : null}
         <IconTooltip label={t('Expand sidebar')} side="right">
@@ -989,7 +1007,7 @@ function MobileTopBar({ title }: { title: string }) {
             // 44px: the minimum touch target, overriding the 36px desktop icon-button size.
             className="-ml-1.5 size-11"
           >
-            <MenuIcon className="size-[17px]" aria-hidden="true" />
+            <MenuIcon className="size-4" aria-hidden="true" />
           </Button>
         </SheetTrigger>
         <span className="truncate text-[14.5px] font-semibold">{title}</span>

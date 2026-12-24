@@ -34,7 +34,10 @@ function Bar({ pct }: { pct: number }) {
   const fill = clamped >= DANGER_PCT ? 'bg-danger' : clamped >= WARN_PCT ? 'bg-pending' : 'bg-primary'
   return (
     <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(clamped)} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn('h-full rounded-full transition-[width] duration-300', fill)} style={{ width: `${clamped}%` }} />
+      <div
+        className={cn('h-full w-full rounded-full transition-transform duration-base ease-[var(--ease-out)] motion-reduce:transition-none', fill)}
+        style={{ transform: `translateX(${clamped - 100}%)` }}
+      />
     </div>
   )
 }

@@ -59,8 +59,8 @@ export function CostMetricCard({
       </MetricContent>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
         <div
-          className={`h-full rounded-full ${accent.fill} transition-[width] duration-300 motion-reduce:transition-none`}
-          style={{ width: `${coverage}%` }}
+          className={`h-full w-full rounded-full ${accent.fill} transition-transform duration-base ease-[var(--ease-out)] motion-reduce:transition-none`}
+          style={{ transform: `translateX(${coverage - 100}%)` }}
         />
       </div>
     </div>
@@ -112,7 +112,7 @@ export function CostProjectBars({
                 <button
                   data-export-row
                   data-export-keep
-                  className="group w-full rounded-md px-3 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+                  className="group w-full rounded-md px-3 py-3 text-left transition-colors duration-micro hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
                   disabled={!currentProjects.some((p) => p.projectId === project.projectId)}
                   onClick={() => onSelect(project.projectId)}
                 >
@@ -139,8 +139,8 @@ export function CostProjectBars({
                   >
                     <div
                       data-project-bar={project.projectId}
-                      className={`h-full rounded-full ${accent.fill} transition-[width] duration-300 motion-reduce:transition-none`}
-                      style={{ width: `${width}%` }}
+                      className={`h-full w-full rounded-full ${accent.fill} transition-transform duration-base ease-[var(--ease-out)] motion-reduce:transition-none`}
+                      style={{ transform: `translateX(${width - 100}%)` }}
                     />
                   </div>
                   <p className="mt-1.5 ml-7 text-xs text-muted-foreground">

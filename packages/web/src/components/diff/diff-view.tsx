@@ -678,10 +678,10 @@ function DiffFileCard({
           data-slot="diff-file-header"
           aria-expanded={open}
           onClick={onToggle}
-          className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50"
+          className="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
           <ChevronRightIcon
-            className={cn('size-3.5 shrink-0 text-soft-foreground transition-transform', open && 'rotate-90')}
+            className={cn('size-3.5 shrink-0 text-soft-foreground transition-transform duration-micro motion-reduce:transition-none', open && 'rotate-90')}
             aria-hidden="true"
           />
           <span data-slot="diff-file-path" className="min-w-0 truncate font-mono text-xs font-medium">
@@ -742,7 +742,7 @@ function DiffFileCard({
             type="button"
             data-action="load-diff"
             onClick={onToggle}
-            className="font-medium text-foreground underline-offset-2 hover:underline"
+            className="rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             {t('Load diff')}
           </button>
@@ -986,7 +986,7 @@ const LINE_BG: Record<HunkLine['kind'], string | undefined> = {
 }
 const MARKER: Record<HunkLine['kind'], string> = { add: '+', del: '−', context: ' ' }
 /** What a `reveal` flashes: an inset accent ring, gone after a moment (see `flash`). */
-const FLASH = 'transition-shadow duration-500 data-[flash=true]:ring-2 data-[flash=true]:ring-inset data-[flash=true]:ring-primary'
+const FLASH = 'transition-shadow duration-slow motion-reduce:transition-none data-[flash=true]:ring-2 data-[flash=true]:ring-inset data-[flash=true]:ring-primary'
 
 function HunkHeaderRow({ hunk }: { hunk: Hunk }) {
   return (
@@ -1011,7 +1011,7 @@ function GapRow({ gap, onExpand }: { gap: ContextGap; onExpand?: (gap: ContextGa
       type="button"
       data-slot="diff-gap"
       onClick={() => onExpand(gap)}
-      className="block w-full border-y border-border/40 bg-muted/20 px-4 py-0.5 text-left text-[11px] text-soft-foreground hover:bg-muted/50 hover:text-foreground"
+      className="block w-full border-y border-border/40 bg-muted/20 px-4 py-0.5 text-left text-[11px] text-soft-foreground outline-none hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
     >
       {label} — expand
     </button>
@@ -1041,7 +1041,7 @@ function LineContent({ cell, tokens, wrap }: { cell: DiffCell; tokens: SynToken[
 
 function Gutter({ value }: { value: number | undefined }) {
   return (
-    <span className="w-10 shrink-0 pr-2 text-right text-soft-foreground/70 tabular-nums select-none">
+    <span className="w-10 shrink-0 pr-2 text-right text-soft-foreground tabular-nums select-none">
       {value ?? ''}
     </span>
   )

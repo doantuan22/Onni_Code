@@ -997,3 +997,18 @@ describe('Dashboard active navigation', () => {
     expect(link.classList.contains('bg-muted')).toBe(false)
   })
 })
+
+describe('Rail polish', () => {
+  it('renders the collapsed project monogram as a non-interactive badge and animates only on click', () => {
+    renderShell('/', { contentZoneCount: 4, repo: { name: 'onni', branch: 'main' } })
+    const badge = sidebar().querySelector('[data-slot="rail-project"]') as HTMLElement
+    expect(badge.tagName).not.toBe('BUTTON')
+    fireEvent.click(badge)
+    expect(sidebar().dataset.rail).toBe('')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    expect(sidebar().dataset.rail).toBeUndefined()
+    expect(sidebar().className).toContain('motion-safe:transition-[width]')
+    expect(sidebar().className).toContain('motion-reduce:transition-none')
+  })
+})

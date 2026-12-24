@@ -103,7 +103,7 @@ export function PlanDock({
         ) : null}
         <ChevronDownIcon
           aria-hidden
-          className={cn('ml-auto size-3.5 shrink-0 text-soft-foreground transition-transform', !open && 'rotate-180')}
+          className={cn('ml-auto size-3.5 shrink-0 text-soft-foreground transition-transform duration-micro motion-reduce:transition-none', !open && 'rotate-180')}
         />
       </button>
       {open ? (
@@ -131,8 +131,8 @@ function PlanRow({ entry, settled }: { entry: PlanEntry; settled: boolean }) {
         status === 'completed' && 'text-soft-foreground line-through',
         status === 'in_progress' && 'font-medium',
         status === 'pending' && 'text-muted-foreground',
-        // Struck through like a done row, but faded further: abandoned, not achieved.
-        status === 'cancelled' && 'text-soft-foreground/70 line-through',
+        // Struck through like a done row, keeping AA --soft-foreground contrast.
+        status === 'cancelled' && 'text-soft-foreground line-through',
       )}
     >
       <PlanIcon status={status} />
@@ -157,7 +157,7 @@ function PlanIcon({ status }: { status: PlanStatus }) {
     return (
       <svg
         aria-hidden
-        className="size-[15px] shrink-0 text-soft-foreground/70"
+        className="size-[15px] shrink-0 text-soft-foreground"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

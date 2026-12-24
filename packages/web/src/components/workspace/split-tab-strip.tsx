@@ -87,7 +87,7 @@ export function SplitTabStrip({
                 data-active={active ? 'true' : undefined}
                 data-pane-id={pane.paneId}
                 className={cn(
-                  'group flex h-8 items-center gap-2 rounded-md px-2.5 font-medium transition-colors cursor-pointer select-none',
+                  'group flex h-8 items-center gap-2 rounded-md px-2.5 font-medium transition-colors duration-micro motion-reduce:transition-none cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                   active
                     ? 'bg-background text-foreground ring-1 ring-border'
                     : 'text-muted-foreground hover:bg-background/50 hover:text-foreground',
@@ -107,7 +107,7 @@ export function SplitTabStrip({
               key={pane.paneId}
               type="button"
               aria-label={t(`Close ${title}`)}
-              className="rounded p-0.5 opacity-70 hover:opacity-100 hover:bg-muted focus-visible:outline-hidden"
+              className="rounded p-0.5 opacity-70 transition-[opacity,background-color] duration-micro motion-reduce:transition-none hover:opacity-100 hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
               onClick={() => onClose(pane.paneId)}
             >
               <XIcon className="h-3.5 w-3.5" />

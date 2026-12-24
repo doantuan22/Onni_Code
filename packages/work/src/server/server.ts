@@ -1107,7 +1107,8 @@ export function createApp(deps: ServerDeps) {
   app.use('*', async (c, next) => {
     await next();
     c.res.headers.set('x-content-type-options', 'nosniff');
-    c.res.headers.set('referrer-policy', 'no-referrer');
+    // Not `no-referrer`: that can turn a same-origin request's Origin into `null`, which the guard refuses.
+    c.res.headers.set('referrer-policy', 'same-origin');
   });
 
   // Hono's default 500.

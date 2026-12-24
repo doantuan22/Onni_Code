@@ -102,7 +102,7 @@ export function createConfigRoutes() {
       }
       try {
         const configPath = join(dataDir, 'config.json');
-        const save = async (locked: boolean) => {
+        const save = async () => {
           let raw: Record<string, unknown> = {};
           try { raw = await readLifecycleConfigRaw(repoRoot); }
           catch (error) {
@@ -215,15 +215,14 @@ export function createConfigRoutes() {
             if (Object.keys(current).length === 0) delete raw.defaultModelsAuto;
             else raw.defaultModelsAuto = current;
           }
-          void locked;
           await atomicLifecycleWrite(configPath, raw);
         };
         // All config writers share this short lock with the transition's final revision check.
-        try { await withLifecycleConfigLock(repoRoot, () => save(true)); }
+        try { await withLifecycleConfigLock(repoRoot, () => save()); }
         catch (error) {
           // The lifecycle store refuses a symlinked data dir; settings without scripts still save.
           if (!(error instanceof LifecycleStoreError) || parsed.data.worktreeLifecycle !== undefined) throw error;
-          await save(false);
+          await save();
         }
         return c.json(await configAnswer(repoRoot, await loadConfig(repoRoot)));
       } catch (error) { return lifecycleError(c, error); }

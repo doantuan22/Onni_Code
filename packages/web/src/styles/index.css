@@ -306,6 +306,7 @@
   --duration-fast: 180ms;
   --duration-base: 250ms;
   --duration-slow: 400ms;
+  --duration-ambient: 1800ms;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -470,6 +471,14 @@
 
   --spacing-header: var(--header-h);
 
+  /* Motion duration utilities (`duration-micro`, `duration-fast`, `duration-base`, `duration-slow`,
+   * `duration-ambient`) bound to the `:root` tokens above without circular custom-property defs. */
+  --transition-duration-micro: var(--duration-micro);
+  --transition-duration-fast: var(--duration-fast);
+  --transition-duration-base: var(--duration-base);
+  --transition-duration-slow: var(--duration-slow);
+  --transition-duration-ambient: var(--duration-ambient);
+
   /* `rounded-md` is the default control radius — the token sheet spells that step `--radius`. */
   --radius-md: var(--radius);
 }
@@ -501,6 +510,28 @@
 }
 @utility ease-spring {
   --tw-ease: var(--ease-spring);
+}
+
+/* When a Sheet springs past its target (3.1% overshoot on --ease-spring), it pulls away from
+ * the docked screen edge. Extend a matching solid bleed past that edge via box-shadow (never
+ * clipped by `overflow-y-auto` on the content element) so no gap ever flashes at the edge. */
+[data-slot='sheet-content'] {
+  --sheet-bleed: var(--background);
+}
+[data-slot='sheet-content'].bg-sidebar {
+  --sheet-bleed: var(--sidebar);
+}
+[data-slot='sheet-content'][data-side='right'] {
+  box-shadow: 6rem 0 0 0 var(--sheet-bleed), var(--shadow-modal);
+}
+[data-slot='sheet-content'][data-side='left'] {
+  box-shadow: -6rem 0 0 0 var(--sheet-bleed), var(--shadow-modal);
+}
+[data-slot='sheet-content'][data-side='top'] {
+  box-shadow: 0 -6rem 0 0 var(--sheet-bleed), var(--shadow-modal);
+}
+[data-slot='sheet-content'][data-side='bottom'] {
+  box-shadow: 0 6rem 0 0 var(--sheet-bleed), var(--shadow-modal);
 }
 
 /* ---------- base ---------- */
@@ -597,7 +628,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: shimmer 1.8s linear infinite;
+  animation: shimmer var(--duration-ambient) linear infinite;
 }
 @keyframes shimmer {
   to {
@@ -617,7 +648,7 @@
  * readers get a solid, half-lit bar instead of a moving one. */
 
 .loading-sweep {
-  animation: loading-sweep 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  animation: loading-sweep var(--duration-ambient) var(--ease-in-out) infinite;
 }
 @keyframes loading-sweep {
   from {
@@ -638,7 +669,7 @@
 /* The full-page loader's only motion: the mark fades in and breathes. Reduced motion: static. */
 .loading-mark {
   display: block;
-  animation: loading-mark 1.8s ease-in-out infinite;
+  animation: loading-mark var(--duration-ambient) var(--ease-in-out) infinite;
 }
 @keyframes loading-mark {
   0%, 100% { opacity: 0.55; transform: scale(0.97); }
@@ -730,8 +761,8 @@
 /* Animate only the disclosure, never the virtualized row or its measured scroll anchor. */
 .thread-disclosure { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .thread-disclosure[data-state='open'] { animation: thread-expand 180ms ease-out; }
-  .thread-disclosure[data-state='closed'] { animation: thread-collapse 140ms ease-in; }
+  .thread-disclosure[data-state='open'] { animation: thread-expand var(--duration-fast) var(--ease-out); }
+  .thread-disclosure[data-state='closed'] { animation: thread-collapse var(--duration-micro) var(--ease-in-out); }
 }
 @keyframes thread-expand {
   from { height: 0; opacity: 0; }

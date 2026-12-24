@@ -45,5 +45,7 @@ describe('MeetingTimeline', () => {
     expect(userRow?.getAttribute('data-author-type')).toBe('user')
     expect(userRow?.className).toContain('flex-row-reverse')
     expect(userRow?.className).toContain('ml-auto')
+    expect(agentRow?.querySelector('.rounded-lg')).toBeTruthy()
+    expect(agentRow?.querySelector('.rounded-2xl')).toBeNull()
   })
 })

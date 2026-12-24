@@ -12,10 +12,10 @@ afterEach(cleanup)
  */
 const HEADER_RESERVE = '[&_[data-slot=sheet-header]]:pr-16'
 
-function renderSheet(props: { showCloseButton?: boolean; headerClassName?: string } = {}) {
+function renderSheet(props: { showCloseButton?: boolean; headerClassName?: string; side?: 'top' | 'right' | 'bottom' | 'left' } = {}) {
   render(
     <Sheet open>
-      <SheetContent showCloseButton={props.showCloseButton}>
+      <SheetContent showCloseButton={props.showCloseButton} side={props.side}>
         <SheetHeader className={props.headerClassName}>
           <SheetTitle>Failed outcomes</SheetTitle>
           <SheetDescription>Tasks behind the selected metric.</SheetDescription>
@@ -35,12 +35,22 @@ describe('SheetContent', () => {
     expect(content?.className).toContain(HEADER_RESERVE)
   })
 
-  it('slides in and out quickly — 250ms open, 200ms close, matching the dialog', () => {
+  it('slides in with the base spring and out with the fast non-bouncing exit', () => {
     const { content } = renderSheet()
 
-    expect(content?.className).toContain('data-[state=open]:duration-250')
-    expect(content?.className).toContain('data-[state=closed]:duration-200')
+    expect(content?.className).toContain('data-[state=open]:duration-base')
+    expect(content?.className).toContain('motion-safe:data-[state=open]:ease-spring')
+    expect(content?.className).toContain('data-[state=closed]:duration-fast')
+    expect(content?.className).toContain('data-[state=closed]:ease-in-out')
+    expect(content?.className).toContain('motion-reduce:transition-none')
     expect(content?.className).not.toContain('duration-500')
+    expect(content?.getAttribute('data-side')).toBe('right')
+  })
+
+  it('exposes the docked side attribute so edge-bleed covers spring overshoot', () => {
+    const { content } = renderSheet({ side: 'left' })
+
+    expect(content?.getAttribute('data-side')).toBe('left')
   })
 
   it('gives the close button a 44px centred touch target', () => {

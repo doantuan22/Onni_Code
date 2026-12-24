@@ -36,10 +36,10 @@ export interface ToastItem {
 }
 
 const TOAST_MS = 5000
-/** Exit-animation window. Keep in step with the `duration-200` on the toast's animation
- *  classes below: the node is removed once this elapses, so a shorter value would cut the
- *  slide-out off mid-flight. */
-const EXIT_MS = 200
+/** Exit-animation window. Keep in step with the `duration-fast` (180ms) on the toast's
+ *  animation classes below: the node is removed once this elapses, so a shorter value would cut
+ *  the slide-out off mid-flight. */
+const EXIT_MS = 180
 
 let items: readonly ToastItem[] = []
 let nextId = 1
@@ -212,8 +212,8 @@ export function Toaster() {
             // tw-animate-css utilities (imported in styles/index.css), the same vocabulary the
             // shadcn primitives use. motion-safe: so `prefers-reduced-motion` keeps the instant
             // appear/disappear it had before.
-            'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-200',
-            'motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:slide-out-to-right-4',
+            'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-fast motion-safe:ease-out',
+            'motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:slide-out-to-right-4 motion-safe:data-[state=closed]:ease-in-out',
             item.tone === 'danger'
               ? 'bg-danger text-danger-foreground'
               : 'bg-contrast text-contrast-foreground',
@@ -242,7 +242,7 @@ export function Toaster() {
             type="button"
             aria-label={t('Dismiss')}
             onClick={() => dismissToast(item.id)}
-            className="mt-0.5 shrink-0 rounded p-0.5 opacity-75 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="mt-0.5 shrink-0 rounded p-0.5 opacity-75 transition-opacity duration-micro motion-reduce:transition-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <XIcon className="size-3.5" aria-hidden="true" />
           </button>

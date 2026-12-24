@@ -314,7 +314,7 @@ export const GraphNodeView = memo(function GraphNodeView({
     >
       <div
         className={cn(
-          'relative flex items-center border bg-card text-card-foreground transition-[border-color,box-shadow]',
+          'relative flex items-center border bg-card text-card-foreground transition-[border-color,box-shadow] duration-micro motion-reduce:transition-none',
           'border-border group-hover:border-muted-foreground/60',
           shape,
           wide ? 'h-16 gap-3 px-4' : 'size-16 justify-center',

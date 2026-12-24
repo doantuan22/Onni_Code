@@ -220,3 +220,31 @@ describe('Deleting a meeting', () => {
     expect(await screen.findByText('No meetings yet')).toBeTruthy()
   })
 })
+
+describe('Meetings UI polish', () => {
+  it('uses AppSelect instead of raw <select> and dvh sizing in CreateMeetingDialog', async () => {
+    mount(false)
+    const [create] = await screen.findAllByRole('button', { name: 'New Meeting' })
+    fireEvent.click(create!)
+    const dialog = await screen.findByRole('dialog', { name: 'New Meeting' })
+    expect(dialog.querySelector('select')).toBeNull()
+    expect(within(dialog).getByLabelText('Runner').getAttribute('data-slot')).toBe('app-select')
+    expect(dialog.className).not.toContain('90vh')
+    expect(dialog.className).toContain('max-h-[calc(100dvh-2rem)]')
+  })
+
+  it('gives MeetingCard a focus-visible ring and MeetingDrawer rotating chevron icons', async () => {
+    vi.mocked(api.listMeetings).mockResolvedValue({
+      meetings: [{ ...detail.meeting, id: 'm1', title: 'Sync', status: 'idle', messageCount: 0, lastActivityAt: '2026-11-27T09:00:00.000Z' }],
+    })
+    mount(false)
+    const cardButton = (await screen.findByText('Sync')).closest('button')!
+    expect(cardButton.className).toContain('focus-visible:ring-2')
+    cleanup()
+
+    mount(true)
+    const dialog = await openDetails()
+    expect(dialog.textContent).not.toContain('⌄')
+    expect(dialog.querySelectorAll('svg').length).toBeGreaterThan(0)
+  })
+})

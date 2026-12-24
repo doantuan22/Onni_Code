@@ -352,9 +352,21 @@ export function ActivityGraph({ run }: { run: ApiRun }) {
 const ACTIVITY_FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1.1 } as const
 const REPORT_FLOW_WINDOW_MS = 12_000
 
+/** Tracks `document.hidden` via `visibilitychange` so infinite graph animations pause in background tabs. */
+function useDocumentHidden(): boolean {
+  const [hidden, setHidden] = useState(() => (typeof document !== 'undefined' ? document.hidden : false))
+  useEffect(() => {
+    const onVisibility = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+  return hidden
+}
+
 function ActivityGraphView({ run }: { run: ApiRun }) {
   const { t } = useI18n()
   const { resolvedTheme } = useTheme()
+  const hidden = useDocumentHidden()
   const runs = useRuns()
   const rf = useReactFlow()
   const rfRef = useRef(rf)
@@ -412,7 +424,7 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
   if (nodes.length === 0) return <CenteredState icon={<UsersIcon />} tone="neutral" title={t('Nothing to draw yet')} subtitle={t('This task has not started.')} heading="h2" />
 
   return (
-    <div data-slot="activity-graph" data-node-count={nodes.length} className="relative min-h-[420px] flex-1">
+    <div data-slot="activity-graph" data-node-count={nodes.length} className={cn('relative min-h-[420px] flex-1', hidden && 'activity-graph-paused')}>
       <ReactFlow
         nodes={nodes}
         edges={edges}

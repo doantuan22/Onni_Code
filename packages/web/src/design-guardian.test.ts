@@ -329,15 +329,48 @@ describe('design guardian', () => {
     expect(violations).toEqual([])
   })
 
+/**
+ * Finds raw `<select>` JSX elements in a comment-stripped `.tsx` file.
+ * Uses `(?=[\s>/])` (space, newline, `>`, `/`) so `<select>`, `<select\n...>` and `<select />`
+ * all match while avoiding `\b` escapes that can be corrupted to literal control characters.
+ */
+function findRawSelectViolations(rel: string, source: string): string[] {
+  const stripped = stripComments(source, true)
+  const out: string[] = []
+  for (const match of stripped.matchAll(/<select(?=[\s>/])/g)) {
+    const line = stripped.slice(0, match.index).split('\n').length
+    out.push(`packages/web/${rel}:${line} — use <AppSelect> from components/ui/app-select`)
+  }
+  return out
+}
+
+describe('no-raw-select matcher', () => {
+  it('flags raw <select> tags across single-line, multiline, and bare forms while ignoring comments and AppSelect', () => {
+    const sample = [
+      '/* <select> in comment */',
+      '// <select aria-label="ignored">',
+      '<AppSelect value="a"><option value="a">a</option></AppSelect>',
+      '<select-menu />',
+      '<label><select aria-label={t(\'Runner\')} className="h-10"><option>x</option></select></label>',
+      '<select',
+      '  value="b"',
+      '/>',
+      '<select><option>c</option></select>',
+    ].join('\n')
+
+    expect(findRawSelectViolations('src/sample.tsx', sample)).toEqual([
+      'packages/web/src/sample.tsx:5 — use <AppSelect> from components/ui/app-select',
+      'packages/web/src/sample.tsx:6 — use <AppSelect> from components/ui/app-select',
+      'packages/web/src/sample.tsx:9 — use <AppSelect> from components/ui/app-select',
+    ])
+  })
+})
+
   it("no-raw-select: every dropdown is the app-drawn AppSelect, never the operating system's <select>", () => {
     const violations: string[] = []
     for (const file of sources) {
       if (!styleSources(file) || file.ext !== '.tsx') continue
-      const source = file.lines.join('\n')
-      for (const match of source.matchAll(/<select/g)) {
-        const line = source.slice(0, match.index).split('\n').length
-        violations.push(`packages/web/${file.rel}:${line} — use <AppSelect> from components/ui/app-select`)
-      }
+      violations.push(...findRawSelectViolations(file.rel, file.lines.join('\n')))
     }
     expect(violations).toEqual([])
   })

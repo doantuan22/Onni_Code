@@ -183,7 +183,7 @@ function SearchableSelect({
           data-value={current}
           disabled={disabled}
           className={cn(
-            'rounded-sm border border-input bg-background px-2.5 py-1 text-[13px] whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 h-8 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+            'rounded-sm border border-input bg-background px-2.5 py-1 text-[13px] whitespace-nowrap transition-[color,box-shadow] duration-micro motion-reduce:transition-none outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 h-8 [&_svg]:pointer-events-none [&_svg]:shrink-0',
             TRIGGER_LAYOUT,
             className,
           )}

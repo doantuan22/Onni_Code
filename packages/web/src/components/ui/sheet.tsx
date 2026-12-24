@@ -37,7 +37,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-black/50 duration-fast motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:ease-in-out motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -61,8 +61,9 @@ function SheetContent({
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        data-side={side}
         className={cn(
-          "fixed z-50 flex flex-col gap-3 border-border bg-background shadow-modal transition ease-in-out motion-safe:data-[state=closed]:animate-out data-[state=closed]:duration-200 motion-safe:data-[state=open]:animate-in data-[state=open]:duration-250 data-[state=open]:ease-spring",
+          "fixed z-50 flex flex-col gap-3 border-border bg-background shadow-modal motion-safe:transition-transform motion-reduce:transition-none motion-safe:data-[state=closed]:animate-out data-[state=closed]:duration-fast data-[state=closed]:ease-in-out motion-safe:data-[state=open]:animate-in data-[state=open]:duration-base motion-safe:data-[state=open]:ease-spring",
           // The close button is positioned absolutely, so nothing else reserves its footprint and
           // header text wraps straight underneath it. Pad the header past `right-4` + the button's
           // 44px target. This has to come from here rather than SheetHeader's own base classes:
@@ -84,7 +85,7 @@ function SheetContent({
         {showCloseButton && (
           // `size-11` is the WCAG 2.5.8 touch target, and it is what the header reserve above is
           // measured against — keep the two in step when changing either.
-          <SheetPrimitive.Close className="absolute top-4 right-4 grid size-11 place-items-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
+          <SheetPrimitive.Close className="absolute top-4 right-4 grid size-11 place-items-center rounded-sm opacity-70 ring-offset-background transition-opacity duration-micro motion-reduce:transition-none hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
             <XIcon className="size-4" />
             <span className="sr-only">{t("Close")}</span>
           </SheetPrimitive.Close>

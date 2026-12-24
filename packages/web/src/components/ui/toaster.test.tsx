@@ -55,7 +55,7 @@ describe('Toaster', () => {
     expect(screen.getByRole('status').getAttribute('data-state')).toBe('closed')
 
     // …and the second timer is what actually removes it.
-    act(() => vi.advanceTimersByTime(200))
+    act(() => vi.advanceTimersByTime(180))
     expect(document.querySelector('[data-slot="toast"]')).toBeNull()
   })
 
@@ -90,10 +90,11 @@ describe('Toaster', () => {
     expect(item.className).toContain('motion-safe:slide-in-from-right-4')
     expect(item.className).toContain('motion-safe:data-[state=closed]:animate-out')
     expect(item.className).toContain('motion-safe:data-[state=closed]:slide-out-to-right-4')
-    // The animation duration and the store's EXIT_MS (200ms) remove the node together. Raise
+    // The animation duration and the store's EXIT_MS (180ms) remove the node together. Raise
     // one without the other and the slide-out is unmounted mid-flight, so pin the class here:
     // a failure points the editor straight at EXIT_MS in toaster.tsx.
-    expect(item.className).toContain('motion-safe:duration-200')
+    expect(item.className).toContain('motion-safe:duration-fast')
+    expect(item.className).toContain('motion-safe:data-[state=closed]:ease-in-out')
 
     act(() => vi.advanceTimersByTime(5000))
     expect(screen.getByRole('status').getAttribute('data-state')).toBe('closed')
@@ -121,13 +122,13 @@ describe('Toaster', () => {
     ])
 
     // The first one's exit timer removes only itself; the second keeps its own clock running.
-    act(() => vi.advanceTimersByTime(200))
+    act(() => vi.advanceTimersByTime(180))
     expect([...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent)).toEqual(['second'])
 
     // The second reaches its own 5s at t=7000 and then leaves the same way.
-    act(() => vi.advanceTimersByTime(1800))
+    act(() => vi.advanceTimersByTime(1820))
     expect(screen.getByRole('alert').getAttribute('data-state')).toBe('closed')
-    act(() => vi.advanceTimersByTime(200))
+    act(() => vi.advanceTimersByTime(180))
     expect(document.querySelector('[data-slot="toast"]')).toBeNull()
   })
   describe('the optional action link', () => {
@@ -162,7 +163,7 @@ describe('Toaster', () => {
       expect(screen.getByRole('status').getAttribute('data-state')).toBe('open')
       act(() => vi.advanceTimersByTime(7000))
       expect(screen.getByRole('status').getAttribute('data-state')).toBe('closed')
-      act(() => vi.advanceTimersByTime(200))
+      act(() => vi.advanceTimersByTime(180))
       expect(document.querySelector('[data-slot="toast"]')).toBeNull()
     })
 

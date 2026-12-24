@@ -181,7 +181,7 @@ export function TaskGraphView({ run, embedded = false }: { run: ApiRun; embedded
             data-mode={value}
             onClick={() => changeMode(value)}
             className={cn(
-              'rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors',
+              'rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors duration-micro motion-reduce:transition-none',
               mode === value ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >

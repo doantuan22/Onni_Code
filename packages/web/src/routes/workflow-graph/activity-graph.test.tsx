@@ -102,4 +102,25 @@ describe('TaskGraphView — Activity mode', () => {
       intervalSpy.mockRestore()
     }
   })
+
+  it('pauses graph animations when the tab is hidden and resumes when visible', async () => {
+    let hidden = false
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    try {
+      mount([MANAGER, W1])
+      await waitFor(() => expect(cards()).toHaveLength(2))
+      const container = document.querySelector('[data-slot="activity-graph"]')!
+      expect(container.className).not.toContain('activity-graph-paused')
+
+      hidden = true
+      fireEvent(document, new Event('visibilitychange'))
+      expect(container.className).toContain('activity-graph-paused')
+
+      hidden = false
+      fireEvent(document, new Event('visibilitychange'))
+      expect(container.className).not.toContain('activity-graph-paused')
+    } finally {
+      delete (document as { hidden?: boolean }).hidden
+    }
+  })
 })

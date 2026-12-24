@@ -40,7 +40,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/60 motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-black/60 duration-fast motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:ease-in-out motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -63,7 +63,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto break-words max-h-[calc(100dvh-2rem)] rounded-lg border border-border bg-card p-5 [&>*]:min-w-0 shadow-modal duration-200 outline-none motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:overlay-spring sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto break-words max-h-[calc(100dvh-2rem)] rounded-lg border border-border bg-card p-5 [&>*]:min-w-0 shadow-modal duration-fast outline-none motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:ease-in-out motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-safe:data-[state=open]:overlay-spring sm:max-w-lg",
           className
         )}
         {...props}
@@ -72,7 +72,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-4 right-4 rounded-sm opacity-70 ring-offset-background transition-opacity duration-micro motion-reduce:transition-none hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">{t("Close")}</span>
@@ -149,7 +149,14 @@ function DialogDescription({
 
 /** The dim layer behind a non-modal dialog (Radix draws none in that mode). */
 function DialogDim({ onClick }: { onClick?: () => void }) {
-  return <div data-slot="dialog-dim" aria-hidden="true" onClick={onClick} className="fixed inset-0 z-40 bg-black/50" />
+  return (
+    <div
+      data-slot="dialog-dim"
+      aria-hidden="true"
+      onClick={onClick}
+      className="fixed inset-0 z-40 bg-black/60 duration-fast motion-safe:animate-in motion-safe:fade-in-0 motion-safe:ease-out"
+    />
+  )
 }
 
 export {

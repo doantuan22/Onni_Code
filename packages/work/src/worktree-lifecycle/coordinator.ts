@@ -712,10 +712,10 @@ export class WorktreeLifecycleCoordinator {
     try {
       const {records} = await this.store.listWorktrees();
       for (const record of records) {
-        if (this.runs.getRun(record.runId) || !existsSync(record.worktreePath) || record.activeOperationId || record.autoCleanupSuppressed) continue;
+        if (this.runs.mayOwnWorktree(record.runId) || !existsSync(record.worktreePath) || record.activeOperationId || record.autoCleanupSuppressed) continue;
         await this.startRecordRemoval(record, 'orphan', randomUUID(), bodyHash({worktreeId: record.worktreeId, intent: 'orphan'})).catch(() => undefined);
       }
-      await this.store.pruneHistory(id => !!this.runs.getRun(id));
+      await this.store.pruneHistory(id => this.runs.mayOwnWorktree(id));
     } catch { /* no boot dependency on lifecycle storage */ }
   }
   /** Stop admitting scripts and wait for owned children and their durable results. */

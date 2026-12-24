@@ -277,7 +277,7 @@ export class ProjectContexts {
       // root actually being a git repo.
       if (await getRepoInfo(project.root)) {
         await sweepVerifyBaselines(project.root).catch(() => ({ removed: [], leftBehind: [] }));
-        await pruneOrphans(project.root, new Set(store.listRuns().map((r) => r.id)), id => manager.lifecycle.allowOrphanPrune(id)).catch(
+        await pruneOrphans(project.root, new Set(store.listRuns().map((r) => r.id)), async id => !store.mayOwnWorktree(id) && manager.lifecycle.allowOrphanPrune(id)).catch(
           () => [] as string[],
         );
         await manager.cleanupWorkerBranches().catch(() => [] as string[]);

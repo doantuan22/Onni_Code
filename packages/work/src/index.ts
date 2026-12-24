@@ -279,7 +279,7 @@ async function serveCommand(
     if (baselineSweep.leftBehind.length > 0) {
       console.warn(`  could not safely remove ${baselineSweep.leftBehind.length} stale verify baseline worktree(s)`);
     }
-    const orphans = await pruneOrphans(repoRoot, new Set(store.listRuns().map((r) => r.id)), id => manager.lifecycle.allowOrphanPrune(id)).catch(
+    const orphans = await pruneOrphans(repoRoot, new Set(store.listRuns().map((r) => r.id)), async id => !store.mayOwnWorktree(id) && manager.lifecycle.allowOrphanPrune(id)).catch(
       () => [] as string[],
     );
     if (orphans.length > 0) {

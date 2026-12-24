@@ -7,6 +7,7 @@ import {
   appendFileSync,
   closeSync,
   createReadStream,
+  copyFileSync,
   existsSync,
   fstatSync,
   mkdirSync,
@@ -26,6 +27,8 @@ import { MAX_RUN_EVENT_LINE_BYTES, readBoundedNdjsonLines, truncatedRunEvent } f
 import { retireRunnerRecord } from './retired-runners.ts';
 
 export const SAFE_RUN_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+
+const TASK_UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function isSafeRunId(id: string): boolean {
   return typeof id === 'string' && SAFE_RUN_ID_RE.test(id) && id !== '.' && !id.includes('..');
@@ -1263,6 +1266,19 @@ export class RunStore extends EventEmitter {
   private indexReadHealth: { state: 'complete' | 'unavailable'; omittedRuns: number; reason?: string } = { state: 'complete', omittedRuns: 0 };
 
   getIndexReadHealth() { return { ...this.indexReadHealth }; }
+
+  /**
+   * Whether a worktree named after this id may still belong to a task. The boot sweeps delete a
+   * worktree and its branch, uncommitted work included, so "not in the list" is not enough: a row
+   * this build cannot read, or an index that was damaged and started over, is not a deletion.
+   * Deleting a task leaves a tombstone and removes its event file; without either, it is kept.
+   */
+  mayOwnWorktree(id: string): boolean {
+    if (this.runs.has(id) || this.indexReadHealth.state !== 'complete') return true;
+    if (this.pendingDeletions.has(id) || readRunIndexTombstones(this.dataDir).has(id)) return false;
+    const events = resolveRunEventsPath(this.dataDir, id);
+    return events !== null && existsSync(events);
+  }
 
   /** `runs/` or an event file is unwritable: events stay live-only instead of failing every run. */
   private eventsUnwritable = false;
@@ -2570,19 +2586,30 @@ export class RunStore extends EventEmitter {
    * cockpit's unrelated flush from reverting another process's later update. Concurrent edits
    * to the same field use the last serialized writer except lastViewedSeq, whose receipt is
    * monotonic across processes; this is not execution ownership.
-   * Only a tombstone marks a deletion. An unreadable index still preserves local records
-   * except for those marked deleted.
+   * Only a tombstone marks a deletion. A task row this build cannot parse is written back as it was.
+   * An index that exists but cannot be READ (EBUSY, EACCES) throws, so the save is retried
+   * instead of replacing other processes' rows. A damaged one is copied aside, then replaced.
    */
-  private mergeWithIndexOnDisk(indexPath: string, tombstones: ReadonlySet<string>): RunRecord[] {
+  private mergeWithIndexOnDisk(indexPath: string, tombstones: ReadonlySet<string>): unknown[] {
+    let text: string | null = null;
+    try { text = readFileSync(indexPath, 'utf8'); } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
     let raw: unknown;
-    try { raw = JSON.parse(readFileSync(indexPath, 'utf8')); } catch { /* Preserve local runs below. */ }
-    if (!Array.isArray(raw)) return this.listRuns().filter(run => !tombstones.has(run.id));
+    try { raw = text === null ? null : JSON.parse(text); } catch { /* damaged: kept aside below */ }
+    if (!Array.isArray(raw)) {
+      if (text?.trim()) copyFileSync(indexPath, `${indexPath}.damaged-${Date.now()}`);
+      return this.listRuns().filter(run => !tombstones.has(run.id));
+    }
     const merged = new Map<string, RunRecord>();
+    const unreadable: unknown[] = [];
     for (const entry of raw) {
       const id: unknown = (entry as { id?: unknown } | null)?.id;
-      if (typeof id !== 'string' || tombstones.has(id)) continue;
+      if (typeof id === 'string' && tombstones.has(id)) continue;
       const parsed = runRecordSchema.safeParse(entry);
-      if (parsed.success) merged.set(id, parsed.data);
+      if (parsed.success) merged.set(parsed.data.id, parsed.data);
+      // Only a real task id can own a worktree; anything else is debris and is dropped.
+      else if (typeof id === 'string' && TASK_UUID_RE.test(id) && !this.runs.has(id)) unreadable.push(entry);
     }
     for (const mine of this.runs.values()) {
       if (tombstones.has(mine.id)) continue;
@@ -2605,7 +2632,7 @@ export class RunStore extends EventEmitter {
       }
       merged.set(mine.id, combined as RunRecord);
     }
-    return [...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return [...[...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), ...unreadable];
   }
 }
 

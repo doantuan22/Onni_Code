@@ -3,7 +3,7 @@
 // so the engine removes it. Git decides that, never an agent's claim; anything unproven is kept.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { isOneAndOneRoster } from '@onni/contract';
 import { appendLedger } from '../dispatch/tree-fs.ts';
 import { isSafeGitRef } from '../git-refs.ts';
@@ -92,6 +92,8 @@ async function reasonToKeep(
     if (!at || !path || resolve(at).split(/[\\/]/).pop() !== worker.id) return 'it is checked out somewhere else';
   }
   if (path) {
+    // Without its own `.git`, git would answer for the main checkout instead of this directory.
+    if (!existsSync(join(path, '.git'))) return 'its directory is no longer a git worktree';
     const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
     const dirty = status.stdout.split(/\r?\n/).filter((line) => line && !(line.startsWith('?? ') && isEmptyAgentScratch(path, line.slice(3))));
     if (!status.ok || dirty.length) return 'its worktree has uncommitted changes';

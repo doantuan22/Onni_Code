@@ -15,7 +15,7 @@ import type { RunStore } from '../runs/store.ts';
 import { pairRunMutationRefusal } from '../runs/pair-mutation.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { isSafeGitRef } from '../git-refs.ts';
-import { checkpointForReclaim, createWorktree, createWorktreeWithOutcome, removeCleanWorktree, removeWorktree, worktreePathFor, branchFor } from '../git-worktree.ts';
+import { checkpointForReclaim, createWorktree, createWorktreeWithOutcome, isDisposableWorktree, removeCleanWorktree, removeWorktree, worktreePathFor, branchFor } from '../git-worktree.ts';
 import { seedAgentConfigLocalLayer } from '../agent-config/seed.ts';
 import { collectSecretValues, redactSecrets } from '../core/secret-redaction.ts';
 import { LifecycleStore, LifecycleConflictError, LifecycleStoreError, withLifecycleFileLock } from './store.ts';
@@ -720,6 +720,8 @@ export class WorktreeLifecycleCoordinator {
       const {records} = await this.store.listWorktrees();
       for (const record of records) {
         if (this.runs.mayOwnWorktree(record.runId) || !existsSync(record.worktreePath) || record.activeOperationId || record.autoCleanupSuppressed) continue;
+        // Nobody asked for this removal, and it deletes the branch too: unsaved or unmerged work stays listed instead.
+        if (!await isDisposableWorktree(this.root, record.worktreePath, record.branch)) continue;
         await this.startRecordRemoval(record, 'orphan', randomUUID(), bodyHash({worktreeId: record.worktreeId, intent: 'orphan'})).catch(() => undefined);
       }
       await this.store.pruneHistory(id => this.runs.mayOwnWorktree(id));

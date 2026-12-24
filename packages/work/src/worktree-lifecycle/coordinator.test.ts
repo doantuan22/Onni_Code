@@ -507,4 +507,29 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(p.coordinator.isBlocked(p.id)).toBe(true);
   });
 
+  it.each(['uncommitted', 'unmerged', 'nothing'] as const)('on start, an orphan worktree holding %s work is removed only when nothing is lost', async (held) => {
+    const p = await project(); await p.config([entry('true')]);
+    const prepared = await p.prepare();
+    const path = join(p.root, '.ai/onni/worktrees', p.id);
+    if (held !== 'nothing') await writeFile(join(path, 'work.txt'), 'work');
+    if (held === 'unmerged') {
+      p.git('-C', path, 'add', '-A');
+      p.git('-C', path, '-c', 'user.name=Lifecycle Test', '-c', 'user.email=lifecycle@example.invalid', 'commit', '-qm', 'work');
+    }
+    p.records.delete(p.id);
+    const pruned = vi.fn(async () => undefined);
+    Object.assign(p.runs, {mayOwnWorktree: (id: string) => p.records.has(id)});
+    p.coordinator.store.pruneHistory = pruned as never;
+    p.coordinator.start();
+    await vi.waitFor(() => expect(pruned).toHaveBeenCalled(), {timeout: 10_000});
+    if (held === 'nothing') {
+      await vi.waitFor(() => expect(existsSync(path)).toBe(false), {timeout: 10_000});
+      await vi.waitFor(() => expect(p.git('branch', '--list', prepared.branch).trim()).toBe(''), {timeout: 10_000});
+    } else {
+      expect((await p.coordinator.list()).worktrees[0]?.operation?.intent).not.toBe('orphan');
+      expect(existsSync(join(path, 'work.txt'))).toBe(true);
+      expect(p.git('branch', '--list', prepared.branch)).toContain(prepared.branch);
+    }
+  });
+
 });

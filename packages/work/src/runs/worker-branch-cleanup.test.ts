@@ -136,6 +136,17 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(existsSync(join(dirty.worktreePath!, 'unsaved.txt'))).toBe(true);
   });
 
+  it('keeps a directory that lost its .git file, with the files in it', async () => {
+    const worker = await addWorker(WORKER);
+    await git(repo, 'config', 'status.showUntrackedFiles', 'no');
+    writeFileSync(join(repo, '.git/info/exclude'), '.ai/\n');
+    rmSync(join(worker.worktreePath!, '.git'));
+    writeFileSync(join(worker.worktreePath!, 'unsaved.txt'), 'x\n');
+    expect(await sweep()).toEqual([]);
+    expect(get(WORKER).branchCleanup?.reason).toContain('no longer a git worktree');
+    expect(existsSync(join(worker.worktreePath!, 'unsaved.txt'))).toBe(true);
+  });
+
   it.each(['running', 'review', 'failed', 'cancelled'] as const)('touches nothing while the manager is %s', async (status) => {
     await addWorker(WORKER);
     get(ROOT).status = status;

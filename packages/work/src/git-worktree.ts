@@ -545,6 +545,22 @@ export async function removeCleanWorktree(repoRoot: string, path: string): Promi
   }
 }
 
+/**
+ * True when deleting this worktree and its branch loses nothing: no uncommitted or untracked
+ * file, and every commit is also on another branch, tag or remote. Any doubt answers false.
+ */
+export async function isDisposableWorktree(repoRoot: string, path: string, branch?: string): Promise<boolean> {
+  if (!managedDirectory(repoRoot, path) || !existsSync(join(path, '.git'))) return false;
+  if (branch && !isSafeGitRef(branch)) return false;
+  const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
+  if (!status.ok || status.stdout) return false;
+  const only = await git(path, [
+    'rev-list', '-n', '1', 'HEAD', ...(branch ? [`refs/heads/${branch}`] : []),
+    '--not', ...(branch ? [`--exclude=${branch}`] : []), '--branches', '--tags', '--remotes',
+  ]);
+  return only.ok && !only.stdout.trim();
+}
+
 /** Remove a task worktree and its branch. Best effort — never throws. */
 export async function removeWorktree(
   repoRoot: string,

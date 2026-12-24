@@ -17,7 +17,7 @@ import { appendHandoffHeartbeat, handoffInstructions, seedHandoffFile } from '..
 import { discoverSkills, type Skill } from '../../skills.ts';
 import { loadConfig } from '../../config.ts';
 import { READ_ONLY_TOOLS } from '../landing.ts';
-import { autosaveCommit } from '../../git-worktree.ts';
+import { autosaveCommit, branchFor, localBranchExists } from '../../git-worktree.ts';
 import { compactContinuationContext, freshContinuationContext } from '../continuation-context.ts';
 import { rematerializeReclaimedWorktree, restoreCleanedBranch } from '../../runs/retention.ts';
 import { AgentTempDirError } from '../../runs/agent-tmpdir.ts';
@@ -26,6 +26,7 @@ import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import { isUnattended } from '../unattended.ts';
 import { drainSkillDeliveries } from './messages.ts';
 import { revisionCheckout } from './revise.ts';
+import { adoptAgentLease, isIsolatedCheckout } from './lifecycle.ts';
 import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
 import { describeHit, raiseLimits } from '../limits.ts';
 import { DEFAULT_ALLOWED_TOOLS, stepKind } from '../types.ts';
@@ -339,37 +340,47 @@ export async function runContinuation(ctx: ContinuationContext,
     // keeping its branch and worktreePath. Re-materialize it on resume and clear
     // the stamp so the session regains its isolated tree and the run is eligible
     // for retention again — otherwise it keeps a dir on disk while staying
-    // invisible to the enforcer forever. Best-effort; falls back to repoRoot.
+    // invisible to the enforcer forever. Never substitute the main checkout.
     const beforePreparation = ctx.store.getRun(runId);
+    const isolatedPath = beforePreparation?.worktreePath;
     const strictResume = beforePreparation?.dispatch?.revision?.stepId === stepId;
     const unavailable = strictResume && (!sessionId || !beforePreparation?.worktreePath || !existsSync(beforePreparation.worktreePath));
     const pairRun = isPairMember(beforePreparation) || isPairRoot(beforePreparation);
-    let gatedContinuation = false;
+    let restoreFailed = false;
+    let preparing: ContinuationActiveRun | undefined;
     if (!pairRun && !unavailable) {
       // Before any worktree is prepared: a branch the post-merge cleanup deleted comes back at its commit.
       if (!strictResume && !await restoreCleanedBranch(ctx.repoRoot, ctx.store, runId)) {
+        restoreFailed = true;
         ctx.store.appendEvent(runId, { type: 'note', message: "the branch deleted after the merge could not be restored — its commits are in the manager's branch" });
       }
-      gatedContinuation = !!beforePreparation?.worktreePath && await ctx.lifecycle.requiresGate(runId).catch(() => true);
+      const gatedContinuation = isolatedPath && await ctx.lifecycle.requiresGate(runId).catch(() => true);
       if (ctx.abandonCancelledStart(runId)) return;
-      if (beforePreparation?.worktreePath && gatedContinuation) {
+      if (beforePreparation?.worktreePath && gatedContinuation && !restoreFailed) {
         // Keep the original continuation intent durable before any script can start.
-        const preparing: ContinuationActiveRun = {
+        preparing = {
           ownerToken: effectiveOwnerToken, cancelled: false, interrupt: () => undefined,
           cwd: beforePreparation.worktreePath, autonomous: beforePreparation.autonomous === true, autoContinues: 0,
           autosaveExcludedPaths: ctx.checkArtifactSnapshots.get(runId) ?? new Map(),
           checkInProgress: false, autosaveCheckpointBlocked: ctx.autosaveCheckpointBlockedRuns.has(runId),
         };
         ctx.active.set(runId, preparing); ctx.starting.delete(runId);
+        // Gated preparation bypasses rematerialize and could otherwise fork a new branch.
+        if (!existsSync(beforePreparation.worktreePath) && !await localBranchExists(ctx.repoRoot, beforePreparation.branch ?? branchFor(runId))) {
+          throw new Error('Cannot continue: the isolated worktree and its task branch are missing.');
+        }
+        if (preparing.cancelled || ctx.active.get(runId) !== preparing) return;
         const preparationController = new AbortController();
         preparing.interrupt = () => preparationController.abort();
         const gate = await ctx.lifecycle.prepare(runId, beforePreparation.baseBranch ?? 'HEAD', {
           kind: 'continuation', runId, stepId, sessionId, backend, prompt, images, persistedImages, persistedAttachments,
         }, preparationController.signal, {branch: beforePreparation.branch});
-        if (preparing.cancelled) { ctx.dropActive(runId, preparing); return; }
+        if (preparing.cancelled || ctx.active.get(runId) !== preparing) return;
         if (!gate.ready) { ctx.parkLifecycle(runId, preparing, gate.operationId); return; }
       } else {
-        if (!strictResume) await rematerializeReclaimedWorktree(ctx.repoRoot, ctx.store, runId);
+        if (!strictResume && !restoreFailed && isolatedPath && !existsSync(isolatedPath)) {
+          restoreFailed = !await rematerializeReclaimedWorktree(ctx.repoRoot, ctx.store, runId);
+        }
         if (ctx.abandonCancelledStart(runId)) return;
       }
     }
@@ -380,6 +391,7 @@ export async function runContinuation(ctx: ContinuationContext,
     // this new turn's user-message is appended. This works even when the interrupted agent never
     // wrote HANDOFF.md.
     const conversation = record && sessionId === undefined ? await ctx.store.readContinuationEvents(runId) : [];
+    if (preparing && (preparing.cancelled || ctx.active.get(runId) !== preparing)) return;
     if (record && sessionId === undefined && ctx.abandonCancelledStart(runId)) return;
     const portableContext = record && sessionId === undefined
       ? (compact
@@ -397,11 +409,7 @@ export async function runContinuation(ctx: ContinuationContext,
     // the account switch this continuation was opened for. Runners that mint their own id still
     // overwrite it through the `session` event.
     const spawnSessionId = sessionId ?? randomUUID();
-    const cwd = pairRun
-      ? ctx.repoRoot
-      : record?.worktreePath && (existsSync(record.worktreePath) || gatedContinuation)
-        ? record.worktreePath
-        : ctx.repoRoot;
+    const cwd = pairRun ? ctx.repoRoot : record?.worktreePath ?? ctx.repoRoot;
     // `autonomous` comes off the RECORD, not off an input: a continuation builds its OWN
     // ContinuationActiveRun (the second construction site of this shared shape — #811), and without these
     // two fields the turn-end nudge below read `undefined` and every autonomous continuation
@@ -426,10 +434,17 @@ export async function runContinuation(ctx: ContinuationContext,
     if (strictResume && (unavailable || !record || cwd === ctx.repoRoot || !await revisionCheckout(record))) {
       throw new Error('cannot resume revision: worker session or original checkout is missing');
     }
-    if (state.cancelled) { ctx.dropActive(runId, state); return; }
+    if (isolatedPath && (restoreFailed || !isIsolatedCheckout(ctx.repoRoot, cwd))) {
+      throw new Error('Cannot continue: the isolated task worktree could not be restored. Check the task branch and try again.');
+    }
+    if (state.cancelled || ctx.active.get(runId) !== state) return;
     // The same warm-up as `execute` (C-05): a continuation spawns its own CLI.
     await processJobs.ready();
-    if (!pairRun && record?.worktreePath && state.cwd !== ctx.repoRoot) state.releaseWorktree = await ctx.lifecycle.acquireAgentLease(runId);
+    if (state.cancelled || ctx.active.get(runId) !== state) return;
+    if (!pairRun && record?.worktreePath && state.cwd !== ctx.repoRoot) {
+      const release = await ctx.lifecycle.acquireAgentLease(runId);
+      if (!adoptAgentLease(ctx.active.get(runId), state, release)) return;
+    }
     state.readOnly = !pairRun && record?.readOnly === true && state.cwd === ctx.repoRoot;
     if (state.cwd === ctx.repoRoot && !pairRun) {
       state.autoLand = await ctx.landingPolicy(record, await loadConfig(ctx.repoRoot));

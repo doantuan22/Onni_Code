@@ -26,6 +26,7 @@ import type { ExecuteActiveRun, ExecuteContext } from './internal-types.ts';
 import type { StartRunInput } from '../run.ts';
 import type { WorkflowDef } from '../types.ts';
 import { initializePair, isPairMember, isPairRoot, mirrorPairState, validatePairWorkspace } from './pair-runtime.ts';
+import { adoptAgentLease, isIsolatedCheckout } from './lifecycle.ts';
 
 export async function executeRun(ctx: ExecuteContext, runId: string, workflow: WorkflowDef, input: StartRunInput, ownerToken?: symbol): Promise<void> {
     const original = ctx.store.getRun(runId);
@@ -55,8 +56,9 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     ctx.checkArtifactSnapshots.set(runId, state.autosaveExcludedPaths);
     ctx.active.set(runId, state);
     ctx.starting.delete(runId);
+    const stale = () => state.cancelled || ctx.active.get(runId) !== state;
     const emit = (event: { type: string; stepId?: string; [k: string]: unknown }) => {
-      if (ctx.active.get(runId) !== state || state.cancelled) return;
+      if (stale()) return;
       ctx.store.appendEvent(runId, event);
     };
 
@@ -68,6 +70,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     // Resolve the agent backend for this run: the task choice (GUI) wins over
     // the config default. Per-step `runner` can still override it below.
     const config = await loadConfig(ctx.repoRoot);
+    if (stale()) return;
     const taskBackend: RunnerId = input.runner ?? config.defaultRunner;
     // The account may have gone into a usage-limit hold since this run was dequeued — the queue
     // gate cannot be the only one, because dequeue is not the moment of no return. Nothing has
@@ -124,6 +127,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
       // An unresolvable task-level model surfaces loudly at the step below; the
       // metadata echo stays absent rather than guessing.
     }
+    if (stale()) return;
     ctx.store.updateRun(runId, {
       status: 'running',
       startedAt: resumeStep ? original?.startedAt : new Date().toISOString(),
@@ -138,20 +142,28 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     // that requests isolation fails closed if the worktree cannot be
     // established; only explicit opt-out and non-Git modes run in place.
     const repo = await getRepoInfo(ctx.repoRoot, { skipRemote: true });
-    if (state.cancelled) {
-      ctx.dropActive(runId, state);
-      return;
-    }
+    if (stale()) return;
     let switchInPlaceTo: string | undefined;
     if (resumeStep) {
-      await rematerializeReclaimedWorktree(ctx.repoRoot, ctx.store, runId);
+      const isolated = original?.worktreePath;
+      const missing = isolated && !existsSync(isolated);
+      const restored = await rematerializeReclaimedWorktree(ctx.repoRoot, ctx.store, runId);
+      if (stale()) return;
       const worktreePath = ctx.store.getRun(runId)?.worktreePath;
-      if (worktreePath && existsSync(worktreePath)) state.cwd = worktreePath;
+      if (isolated && ((missing && !restored) || !isIsolatedCheckout(ctx.repoRoot, worktreePath))) {
+        const error = 'Cannot resume: the isolated task worktree could not be restored. Check the task branch and try again.';
+        ctx.store.updateRun(runId, { status: 'failed', error, finishedAt: new Date().toISOString(), currentStepId: undefined });
+        emit({ type: 'lifecycle', message: `run failed — ${error}` });
+        ctx.dropActive(runId, state);
+        return;
+      }
+      if (worktreePath) state.cwd = worktreePath;
     }
     if (resumeStep && state.cwd !== ctx.repoRoot) {
       // Reuse the tree as the agent left it, including a branch it checked out itself — under the
       // same agent lease the fresh path and `runContinuation` hold, so no reclaim races the agent.
-      state.releaseWorktree = await ctx.lifecycle.acquireAgentLease(runId);
+      const release = await ctx.lifecycle.acquireAgentLease(runId);
+      if (!adoptAgentLease(ctx.active.get(runId), state, release)) return;
       ctx.armAutosave(runId, state);
       emit({ type: 'note', message: 'resuming in the existing task worktree' });
     } else if (repo && input.worktree === false) {
@@ -166,10 +178,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
           recordedRun.branch ??
           (await ctx.awaitGeneratedBranch(runId, config.branchNaming, (message) => emit({ type: 'note', message }))) ??
           branchFor(runId);
-        if (state.cancelled) {
-          ctx.dropActive(runId, state);
-          return;
-        }
+        if (stale()) return;
         // Recorded now so a requeue keeps the name; switched once the repo-root lease is held.
         ctx.store.updateRun(runId, { branch });
         switchInPlaceTo = branch;
@@ -180,6 +189,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
         // Pin the starting commit: the session's Changes and Commits views use it
         // as their stable lower bound while reading the current working copy.
         const startingCommit = resumeStep ? undefined : await getHeadCommit(repo.root);
+        if (stale()) return;
         if (startingCommit) ctx.store.updateRun(runId, { baseBranch: startingCommit });
       }
     } else if (repo) {
@@ -215,10 +225,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
             emit({ type: 'note', message }),
           ));
         // The wait can last the namer's whole timeout; a Cancel during it must not fork.
-        if (state.cancelled) {
-          ctx.dropActive(runId, state);
-          return;
-        }
+        if (stale()) return;
         const preparationController = new AbortController();
         state.interrupt = () => preparationController.abort();
         // A generated name git still refuses (ref race, an exotic conflict) degrades to
@@ -231,10 +238,11 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
             message: `generated branch "${branch}" could not be created (${reason}) — using the default onni/ branch`,
           }),
         });
-        if (state.cancelled) { ctx.dropActive(runId, state); return; }
+        if (stale()) return;
         if (!wt.ready) { ctx.parkLifecycle(runId, state, wt.operationId); return; }
         state.cwd = wt.path;
-        state.releaseWorktree = await ctx.lifecycle.acquireAgentLease(runId);
+        const release = await ctx.lifecycle.acquireAgentLease(runId);
+        if (!adoptAgentLease(ctx.active.get(runId), state, release)) return;
         ctx.store.updateRun(runId, {
           worktreePath: wt.path,
           branch: wt.branch,
@@ -246,10 +254,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
         // its own manager/repoRoot and must never copy another project's layer.
         ctx.armAutosave(runId, state);
       } catch (err) {
-        if (state.cancelled) {
-          ctx.dropActive(runId, state);
-          return;
-        }
+        if (stale()) return;
         const message = err instanceof Error ? err.message : String(err);
         const error = `worktree creation failed: ${message}`;
         emit({ type: 'note', message: `${error} — task stopped before workflow execution` });
@@ -281,9 +286,6 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
           type: 'note',
           message: 'waiting for exclusive access to the repository working tree',
         });
-        // A cancel during the wait leaves the lease ungranted; the step loop
-        // below breaks on `cancelled` before touching the tree and settles the
-        // run through the usual path.
         await ctx.acquireRepoRoot(runId, state);
       }
       // THE window that matters for an in-place run. Waiting for the exclusive tree can take
@@ -293,10 +295,11 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
       // is a spawn, and hand the run back to the queue if the account closed meanwhile. This
       // check also covers the explicit lock-bypass path, where the account may close while the
       // run is preparing its first step.
-      if (ctx.requeueWhileHeld(runId, workflow, input, taskBackend, state)) return;
+      if (stale() || ctx.requeueWhileHeld(runId, workflow, input, taskBackend, state)) return;
     }
     if (pairRoot) {
       const initialized = await initializePair(ctx.repoRoot, ctx.store, new PairStore(ctx.dataDir), runId);
+      if (stale()) return;
       if (!initialized.ok) {
         const error = `One & One could not start: ${initialized.error}`;
         ctx.store.updateRun(runId, { status: 'failed', error, finishedAt: new Date().toISOString(), currentStepId: undefined });
@@ -310,6 +313,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
       const pairs = new PairStore(ctx.dataDir);
       const pairState = membership ? pairs.readState(membership.pairId) : null;
       const valid = pairState ? await validatePairWorkspace(ctx.repoRoot, pairs, membership!.pairId) : { ok: false as const, error: 'pair state is missing' };
+      if (stale()) return;
       const current = membership ? pairs.readState(membership.pairId) : null;
       const currentOrder = current?.currentOrderId ? pairs.getOrder(membership!.pairId, current.currentOrderId) : null;
       const membershipMismatch = !membership || (current !== null && (
@@ -352,7 +356,9 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
       const base = await chooseForkBase(ctx.repoRoot, current, config.baseBranch, (message) =>
         emit({ type: 'note', message }),
       );
+      if (stale()) return;
       const switched = await createOrSwitchBranch(repo.root, switchInPlaceTo, base);
+      if (stale()) return;
       if (!switched.ok) {
         const error = `could not switch the checkout to ${switchInPlaceTo}: ${switched.error}`;
         ctx.store.updateRun(runId, { status: 'failed', error, finishedAt: new Date().toISOString(), currentStepId: undefined });
@@ -367,6 +373,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
           : `worktree off — switched the repo working tree to ${switched.branch}`,
       });
       const startingCommit = await getHeadCommit(repo.root);
+      if (stale()) return;
       if (startingCommit) ctx.store.updateRun(runId, { baseBranch: startingCommit });
     }
 
@@ -417,10 +424,7 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
     const startBlocks = contentBlocksOf([...(input.images ?? []), ...(input.stackedImages ?? [])]);
     let startImages: ContentBlock[] | undefined = startBlocks.length ? startBlocks : undefined;
 
-    if (state.cancelled) {
-      ctx.dropActive(runId, state);
-      return;
-    }
+    if (stale()) return;
 
     // ONE engine (spec 2026-09-30-workflow-node-editor): a step-list workflow is compiled to its
     // graph (`compileV1`: `onFail {retry, max}` becomes `check.fail → loop(max) → retry`) and

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { truncateUtf8Bytes } from './core/utf8-chunks.ts';
@@ -372,7 +372,7 @@ export async function createWorktree(
   repoRoot: string,
   runId: string,
   baseBranch: string,
-  opts: { branch?: string } = {},
+  opts: { branch?: string; requireExistingBranch?: boolean } = {},
 ): Promise<WorktreeInfo> {
   const {materialized: _materialized, ...info} = await createWorktreeWithOutcome(repoRoot, runId, baseBranch, opts);
   return info;
@@ -383,7 +383,7 @@ export async function createWorktreeWithOutcome(
   repoRoot: string,
   runId: string,
   baseBranch: string,
-  opts: { branch?: string } = {},
+  opts: { branch?: string; requireExistingBranch?: boolean } = {},
 ): Promise<WorktreeInfo & { materialized: boolean }> {
   let base = baseBranch;
   if (!base || base === 'HEAD') {
@@ -400,6 +400,9 @@ export async function createWorktreeWithOutcome(
   if (!isSafeGitRef(branch)) throw new Error(`refusing option-like branch name: ${branch}`);
   const absolutePath = join(canonicalPath(repoRoot), WORKTREES_DIR, runId);
   const branchRef = `refs/heads/${branch}`;
+  if (opts.requireExistingBranch && !await localBranchExists(repoRoot, branch)) {
+    throw new Error(`Cannot restore worktree: task branch ${branch} is missing or unreadable`);
+  }
 
   // A missing directory can leave stale administrative metadata behind.
   // Prune first so the checks below describe the filesystem as it exists now.
@@ -441,8 +444,7 @@ export async function createWorktreeWithOutcome(
     }
   }
 
-  const branchExists = await git(repoRoot, ['show-ref', '--verify', '--quiet', branchRef]);
-  if (branchExists.ok) {
+  if (opts.requireExistingBranch || await localBranchExists(repoRoot, branch)) {
     // The task branch may still be checked out after its directory was moved.
     // Reuse only a path whose basename is the full run id; a same-prefix UUID
     // collision must fail rather than point two tasks at one worktree.
@@ -512,16 +514,50 @@ export async function createBranchAt(repoRoot: string, branch: string, commit: s
   if (!res.ok) throw new Error(`git branch ${branch} failed: ${res.stderr.trim()}`);
 }
 
+// Managed checkouts are direct children. Never follow a redirected parent or a junction leaf.
+function managedDirectory(repoRoot: string, path: string): boolean {
+  try {
+    const parent = resolve(realpathSync(repoRoot), WORKTREES_DIR);
+    const storedParent = resolve(path, '..');
+    // path.relative compares case-insensitively on Windows. Accept either spelling of a linked repo.
+    if (relative(parent, storedParent) && relative(resolve(repoRoot, WORKTREES_DIR), storedParent)) return false;
+    const leaf = lstatSync(path, {throwIfNoEntry: false});
+    return relative(parent, realpathSync(storedParent)) === ''
+      && (!leaf || (leaf.isDirectory() && !leaf.isSymbolicLink()
+        && relative(join(parent, basename(path)), realpathSync(path)) === ''));
+  } catch {
+    return false;
+  }
+}
+
+export async function checkpointForReclaim(repoRoot: string, path: string): Promise<boolean> {
+  if (!managedDirectory(repoRoot, path) || !existsSync(join(path, '.git'))) return false;
+  const saved = await autosaveCommit(path, 'run finalize');
+  return saved === 'committed' || saved === 'nothing-to-do';
+}
+
+/** Automatic cleanup also leaves Git's own last-minute dirty check enabled. */
+export async function removeCleanWorktree(repoRoot: string, path: string): Promise<void> {
+  if (!managedDirectory(repoRoot, path) || !existsSync(join(path, '.git'))) return;
+  const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
+  if (status.ok && !status.stdout && managedDirectory(repoRoot, path)) {
+    await git(repoRoot, ['worktree', 'remove', '--', resolve(path)]);
+  }
+}
+
 /** Remove a task worktree and its branch. Best effort — never throws. */
 export async function removeWorktree(
   repoRoot: string,
   worktreePath: string,
   branch?: string,
 ): Promise<void> {
-  await git(repoRoot, ['worktree', 'remove', '--force', worktreePath]);
-  await rm(worktreePath, { recursive: true, force: true }).catch(() => undefined);
+  const path = resolve(worktreePath);
+  if (!managedDirectory(repoRoot, path)) return;
+  await git(repoRoot, ['worktree', 'remove', '--force', '--', path]);
+  if (!managedDirectory(repoRoot, path)) return;
+  await rm(path, { recursive: true, force: true }).catch(() => undefined);
   await git(repoRoot, ['worktree', 'prune']);
-  if (branch) await git(repoRoot, ['branch', '-D', branch]);
+  if (branch && isSafeGitRef(branch)) await git(repoRoot, ['branch', '-D', '--', branch]);
 }
 
 /**
@@ -609,8 +645,9 @@ export async function autosaveCommit(
   reason: AutosaveReason,
   excludedPaths: readonly string[] = [],
 ): Promise<AutosaveResult> {
-  const status = await git(dir, ['status', '--porcelain']);
-  if (!status.ok || !status.stdout.trim()) return 'nothing-to-do';
+  const status = await git(dir, ['status', '--porcelain', '--untracked-files=all']);
+  if (!status.ok) return 'failed';
+  if (!status.stdout.trim()) return 'nothing-to-do';
   const unresolved = await unresolvedConflicts(dir, status.stdout);
   if (unresolved) {
     // Losing one recovery point beats poisoning the branch with a commit that
@@ -1567,7 +1604,7 @@ export async function worktreeShortstat(
 }
 
 /**
- * Startup reconcile: `git worktree prune` + remove every directory under
+ * Startup reconcile: `git worktree prune` + remove clean checkouts under
  * `.ai/onni/worktrees/` whose run id is no longer in the store (and its
  * branch). Returns the removed run ids for the boot log. Never throws.
  */
@@ -1593,7 +1630,9 @@ export async function pruneOrphans(
     // named branch (spec 2026-10-11-branch-naming-instructions) is not derivable from the id.
     const checkedOut = registered.find((item) => canonicalPath(item.path) === canonicalPath(path))?.branch;
     const branch = checkedOut?.startsWith('refs/heads/') ? checkedOut.slice('refs/heads/'.length) : branchFor(entry.name);
-    await removeWorktree(repoRoot, path, branch);
+    await removeCleanWorktree(repoRoot, path);
+    if (existsSync(path)) continue;
+    if (isSafeGitRef(branch)) await git(repoRoot, ['branch', '-D', '--', branch]);
     removed.push(entry.name);
   }
   return removed;

@@ -193,4 +193,17 @@ describe('a resume racing a retention pass (27d2e432)', () => {
     expect(await rematerializeReclaimedWorktree(repo, fakeStore(record), runId)).toBe(false);
     expect(existsSync(wt.path)).toBe(false);
   });
+
+  it('refuses to recreate a stamped checkout whose branch disappeared', async () => {
+    const repo = await fixtureRepo();
+    const id = 'eeeeeeee-0000-4000-8000-000000000001';
+    const wt = await createWorktree(repo, id, 'main');
+    await removeWorktree(repo, wt.path, wt.branch);
+    const record = finished(id, wt.path, wt.branch, '2026-07-01T00:00:00.000Z');
+    record.worktreeReclaimedAt = '2026-07-02T00:00:00.000Z';
+    expect(await rematerializeReclaimedWorktree(repo, fakeStore(record), id)).toBe(false);
+    expect(record.worktreeReclaimedAt).toBeDefined();
+    expect(existsSync(wt.path)).toBe(false);
+    expect(await branchExists(repo, id)).toBe(false);
+  });
 });

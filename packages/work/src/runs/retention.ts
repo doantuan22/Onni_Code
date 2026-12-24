@@ -5,8 +5,7 @@
 // recoverable) and the thin I/O enforcer that performs the reclaim. The selector
 // is pure and unit-testable; the enforcer never throws (helper discipline).
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { autosaveCommit, branchFor, createBranchAt, createWorktree, localBranchExists, removeWorktree } from '../git-worktree.ts';
+import { checkpointForReclaim, createBranchAt, createWorktree, localBranchExists, removeCleanWorktree } from '../git-worktree.ts';
 import { prunePrHeadRefs } from '../automations/pr-head.ts';
 import type { RunRecord, RunStatus } from './store.ts';
 
@@ -139,7 +138,7 @@ export async function restoreCleanedBranch(
  * run regains its isolated tree and becomes eligible for retention again;
  * without it the run would keep a directory on disk while staying invisible to
  * the enforcer forever (a leak). Returns true when it re-materialized.
- * Best-effort: never throws (the caller falls back to the repo root).
+ * Best-effort: never throws. A missing checkout after false is not safe to resume.
  */
 export async function rematerializeReclaimedWorktree(
   repoRoot: string,
@@ -152,8 +151,7 @@ export async function rematerializeReclaimedWorktree(
   try {
     // A directory removed outside onni comes back the same way, but only onto its own surviving
     // branch: a fresh tree off the base would silently stand in for the task's work (27d2e432).
-    if (!run.worktreeReclaimedAt && !await localBranchExists(repoRoot, run.branch ?? branchFor(runId))) return false;
-    await createWorktree(repoRoot, runId, run.baseBranch ?? 'HEAD', { branch: run.branch });
+    await createWorktree(repoRoot, runId, run.baseBranch ?? 'HEAD', { branch: run.branch, requireExistingBranch: true });
     store.updateRun(runId, { worktreeReclaimedAt: undefined });
     return true;
   } catch {
@@ -163,21 +161,19 @@ export async function rematerializeReclaimedWorktree(
 
 /**
  * Enforce the retention budget: reclaim the *directory* of every over-limit
- * finished worktree (branch kept via `removeWorktree` without the branch arg),
+ * finished worktree (branch kept),
  * stamping `worktreeReclaimedAt` on each run actually reclaimed. Returns the
  * reclaimed run ids (for logging/SSE).
  *
- * Never throws (helper discipline). `removeWorktree` is best-effort and does not
+ * Never throws (helper discipline). `removeCleanWorktree` is best-effort and does not
  * report failure, so a run is stamped only once its directory is confirmed gone
  * — a locked/permission failure leaves the stamp unset so the next pass retries.
- * Idempotent under races: `removeWorktree` is `--force` + `prune` and a repeated
- * stamp is harmless.
  */
 export interface ReclaimOptions {
   /** Timestamp source for the stamp — injectable for deterministic tests. */
   now?: () => string;
   lifecycle?: { requiresGate(runId: string): Promise<boolean>; reclaim(runId: string): Promise<boolean> };
-  /** Directory reclaimer — defaults to the real `removeWorktree` (branch kept).
+  /** Directory reclaimer — defaults to the real `removeCleanWorktree` (branch kept).
    *  Injectable so tests can exercise the "removal failed" branch without brittle
    *  filesystem-permission tricks. */
   remove?: (repoRoot: string, worktreePath: string) => Promise<void>;
@@ -190,37 +186,31 @@ export async function reclaimWorktrees(
   opts: ReclaimOptions = {},
 ): Promise<string[]> {
   const now = opts.now ?? (() => new Date().toISOString());
-  const remove = opts.remove ?? ((root, path) => removeWorktree(root, path)); // branch kept
+  const remove = opts.remove ?? removeCleanWorktree;
   const runs = store.listRuns();
   const byId = new Map(runs.map((r) => [r.id, r]));
   const reclaimed: string[] = [];
   for (const id of selectReclaimableWorktrees(runs, keep)) {
     // The snapshot above is seconds old by now; a run Continued since must keep its tree.
     const run = store.listRuns().find((candidate) => candidate.id === id) ?? byId.get(id);
-    if (!run?.worktreePath || !isReclaimable(run) || protectedByLiveTree(run, store.listRuns()) || claimedForResume(id)) continue;
-    let settle!: () => void;
-    reclaimsInFlight.set(id, new Promise<void>((resolve) => { settle = resolve; }));
+    if (!run?.worktreePath || !isReclaimable(run) || protectedByLiveTree(run, store.listRuns())) continue;
+    const path = run.worktreePath;
     try {
-      if (opts.lifecycle && await opts.lifecycle.requiresGate(id)) {
-        await opts.lifecycle.reclaim(id);
-        continue;
-      }
-      // The removal is forced, so whatever is uncommitted goes onto the branch first; a tree that
-      // cannot be saved (mid-merge, locked index) is kept. Without its own `.git` the directory would
-      // resolve to the MAIN checkout, and the commit would land there.
-      if (existsSync(join(run.worktreePath, '.git'))) {
-        const saved = await autosaveCommit(run.worktreePath, 'run finalize');
-        if (saved === 'refused' || saved === 'failed') continue;
-      }
-      await remove(repoRoot, run.worktreePath);
-      if (existsSync(run.worktreePath)) continue; // reclaim failed; retry next pass
-      store.updateRun(id, { worktreeReclaimedAt: now() });
-      reclaimed.push(id);
+      await withRemovalClaim(id, async () => {
+        if (opts.lifecycle && await opts.lifecycle.requiresGate(id)) {
+          await opts.lifecycle.reclaim(id);
+          return;
+        }
+        if (existsSync(path)) {
+          if (!await checkpointForReclaim(repoRoot, path)) return;
+          await remove(repoRoot, path);
+          if (existsSync(path)) return;
+        }
+        store.updateRun(id, { worktreeReclaimedAt: now() });
+        reclaimed.push(id);
+      });
     } catch {
       // best-effort: never let retention crash a terminal transition or startup.
-    } finally {
-      reclaimsInFlight.delete(id);
-      settle();
     }
   }
   // A reclaimed pull-request head run no longer needs its `refs/onni/pr/<n>` (spec

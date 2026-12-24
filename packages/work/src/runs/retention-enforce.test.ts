@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import { branchFor, createWorktree } from '../git-worktree.ts';
+import { autosaveCommit, branchFor, createWorktree } from '../git-worktree.ts';
 import { reclaimWorktrees, type RetentionStore } from './retention.ts';
 import type { RunRecord } from './store.ts';
 
@@ -122,6 +122,44 @@ describe('reclaimWorktrees (real git, #483)', () => {
 });
 
 describe('reclaimWorktrees keeps uncommitted work', () => {
+  it('does not replace an in-flight removal claim with a second terminal pass', async () => {
+    const repo = await fixtureRepo();
+    const id = 'aaaaaaaa-1111-4111-8111-111111111111';
+    const wt = await createWorktree(repo, id, 'main');
+    const store = fakeStore([finishedRun(id, wt.path, '1'), finishedRun('new', repo, '2')]);
+    let calls = 0;
+    const remove = async () => {
+      if (++calls === 1) await reclaimWorktrees(repo, store, 1, {remove});
+    };
+    await reclaimWorktrees(repo, store, 1, {remove});
+    expect(calls).toBe(1);
+  });
+
+  it.each(['broken index', 'missing .git'])('retains an unreadable checkout: %s', async problem => {
+    const repo = await fixtureRepo();
+    const id = 'bbbbbbbb-1111-4111-8111-111111111111';
+    const wt = await createWorktree(repo, id, 'main');
+    const store = fakeStore([finishedRun(id, wt.path, '1'), finishedRun('new', repo, '2')]);
+    writeFileSync(join(wt.path, 'draft'), 'work');
+    if (problem === 'broken index') {
+      const { stdout } = await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: wt.path });
+      writeFileSync(join(stdout.trim(), 'index'), 'broken');
+      expect(await autosaveCommit(wt.path, 'run finalize')).toBe('failed');
+    } else rmSync(join(wt.path, '.git'));
+    expect(await reclaimWorktrees(repo, store, 1)).toEqual([]);
+    expect(existsSync(join(wt.path, 'draft'))).toBe(true);
+    expect(store.runs[0]?.worktreeReclaimedAt).toBeUndefined();
+  });
+
+  it('saves new files even when status.showUntrackedFiles is disabled', async () => {
+    const repo = await fixtureRepo();
+    await run('git', ['config', 'status.showUntrackedFiles', 'no'], {cwd: repo});
+    const wt = await createWorktree(repo, 'cccccccc-1111-4111-8111-111111111111', 'main');
+    writeFileSync(join(wt.path, 'draft'), 'work');
+    expect(await autosaveCommit(wt.path, 'run finalize')).toBe('committed');
+    expect((await run('git', ['show', `${wt.branch}:draft`], {cwd: repo})).stdout).toBe('work');
+  });
+
   it('commits a dirty tree onto its branch before removing the directory', async () => {
     const repo = await fixtureRepo();
     const oldId = '33333333-3333-4333-8333-333333333333';

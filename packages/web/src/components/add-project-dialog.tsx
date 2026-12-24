@@ -88,7 +88,7 @@ export function AddProjectDialog({
         <DialogHeader>
           <DialogTitle>{t('Open local folder')}</DialogTitle>
           <DialogDescription>
-            {t('Pick the folder onni should run in. Git repos are marked; any folder works.')}
+            {t('Choose a project folder to open. Git repositories are labeled, though any folder works.')}
           </DialogDescription>
         </DialogHeader>
 
@@ -116,7 +116,7 @@ export function AddProjectDialog({
 
         {register.isError ? (
           <p data-slot="add-project-error" className="min-w-0 break-words text-[13px] text-danger">
-            {register.error instanceof Error ? register.error.message : t('could not add that folder')}
+            {register.error instanceof Error ? register.error.message : t('Could not add that folder.')}
           </p>
         ) : null}
 

@@ -61,7 +61,7 @@ describe('ProviderBanner', () => {
     })
 
     expect(screen.getByRole('alert').textContent).toContain(
-      'Provider authentication failed during a task: Claude Code.',
+      'Sign-in failed for Claude Code while running a task.',
     )
   })
 
@@ -101,7 +101,7 @@ describe('ProviderBanner', () => {
       },
     })
 
-    expect(screen.getByRole('status').textContent).toContain('No agent provider is enabled.')
+    expect(screen.getByRole('status').textContent).toContain('No agent is enabled.')
   })
 
   it('shows every runtime incident even while another provider is connected', () => {
@@ -120,10 +120,10 @@ describe('ProviderBanner', () => {
 
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain(
-      'Provider authentication failed during a task: Claude Code, OpenCode.',
+      'Sign-in failed for Claude Code, OpenCode while running a task.',
     )
     fireEvent.click(screen.getByRole('button', {
-      name: 'Dismiss provider authentication alert',
+      name: 'Dismiss agent sign-in alert',
     }))
     expect(onDismiss).toHaveBeenCalledWith([
       { provider: 'claude', label: 'Claude Code', authFailureId: 'claude-1' },
@@ -186,7 +186,7 @@ describe('ProviderBanner', () => {
     const view = renderBanner({ status })
 
     fireEvent.click(screen.getByRole('button', {
-      name: 'Dismiss provider authentication alert',
+      name: 'Dismiss agent sign-in alert',
     }))
     view.rerender(
       <MemoryRouter initialEntries={['/p/onni/']}>
@@ -201,13 +201,13 @@ describe('ProviderBanner', () => {
     )
 
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('status').textContent).toContain('No agent provider credentials were found.')
+    expect(screen.getByRole('status').textContent).toContain('No signed-in agent was found.')
   })
 
   it('says no provider credentials were found when every row is definitive and none is connected', () => {
     renderBanner()
 
-    expect(screen.getByRole('status').textContent).toContain('No agent provider credentials were found.')
+    expect(screen.getByRole('status').textContent).toContain('No signed-in agent was found.')
     expect(document.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe(
       'pending',
     )
@@ -223,7 +223,7 @@ describe('ProviderBanner', () => {
     })
 
     expect(screen.getByRole('status').textContent).toContain(
-      'No connected provider could be verified.',
+      'Could not verify any connected agent.',
     )
     expect(document.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe(
       'danger',

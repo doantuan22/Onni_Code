@@ -445,7 +445,7 @@ describe('sidebar wiring', () => {
     renderShell('/p/onni/')
 
     const banner = await screen.findByRole('status')
-    expect(banner.textContent).toContain('No agent provider credentials were found.')
+    expect(banner.textContent).toContain('No signed-in agent was found.')
     expect(document.querySelector('[data-slot="banner-slot"]')?.contains(banner)).toBe(true)
   })
 
@@ -465,7 +465,7 @@ describe('sidebar wiring', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain(
-      'Provider authentication failed during a task: OpenCode.',
+      'Sign-in failed for OpenCode while running a task.',
     )
     expect(document.querySelector('[data-slot="banner-slot"]')?.contains(alert)).toBe(true)
   })
@@ -654,7 +654,7 @@ describe('forge follows the active project, not the boot folder (#1410)', () => 
     await waitFor(() => expect(versionChip()).not.toBeNull())
     await waitFor(() => expect(screen.getAllByRole('link', { name: /Tasks/ }).length).toBeGreaterThan(0))
     expect(screen.queryByRole('link', { name: /GitHub/ })).toBeNull()
-    expect(await toolsNote()).toContain('No GitHub remote detected')
+    expect(await toolsNote()).toContain('No GitHub repository linked')
   })
 
   it('keeps the tab and names the missing gh CLI, not a missing remote, when the host cannot reach GitHub', async () => {
@@ -668,6 +668,6 @@ describe('forge follows the active project, not the boot folder (#1410)', () => 
     expect(await screen.findByRole('link', { name: /GitHub/ })).toBeTruthy()
     const note = await toolsNote()
     expect(note).toContain('gh auth login')
-    expect(note).not.toContain('No GitHub remote detected')
+    expect(note).not.toContain('No GitHub repository linked')
   })
 })

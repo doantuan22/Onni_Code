@@ -52,16 +52,16 @@ const english: Translate = (text, vars) => translate('en', text, vars)
 export function toolsBlocker(health: HealthResponse, t: Translate = english): string | null {
   const runners = health.checks.filter(isRunner)
   if (runners.length && !runners.some((check) => check.available)) {
-    return t('no agent CLI found — install one to run tasks')
+    return t('No coding agent installed — install one to run tasks.')
   }
   // Absent from `checks[]` (an older server) means unprobed, not broken: nothing to claim.
   const preferred = runners.find((check) => check.name === health.defaultRunner)
   if (preferred && !preferred.available) {
-    return t('default runner ({runner}) not found', { runner: health.defaultRunner })
+    return t('Default agent ({runner}) was not found', { runner: health.defaultRunner })
   }
   // Below the floor the server refuses to start agents (9cdcedc3) — that stops a task too.
   if (health.disk?.level === 'critical') {
-    return t('disk almost full — {free} free', { free: formatFree(health.disk.freeBytes) })
+    return t('Disk almost full ({free} free)', { free: formatFree(health.disk.freeBytes) })
   }
   return null
 }
@@ -79,23 +79,23 @@ function formatFree(bytes: number): string {
 export function diskNote(health: HealthResponse, t: Translate = english): string | null {
   const disk = health.disk
   if (!disk || disk.level === 'ok') return null
-  const used = disk.worktreesBytes
-    ? t(' Task worktrees use {size}.', { size: formatMem(disk.worktreesBytes) })
-    : ''
-  const effect =
-    disk.level === 'critical' ? t(' New agents will not start until space is freed.') : ''
-  return (
-    t('Only {free} free on the disk holding task worktrees.', { free: formatFree(disk.freeBytes) }) +
-    used +
-    effect +
-    t(" Reclaim finished tasks' worktrees (branches are kept) or delete old tasks.")
-  )
+  const free = formatFree(disk.freeBytes)
+  const size = disk.worktreesBytes ? formatMem(disk.worktreesBytes) : ''
+  if (disk.level === 'critical') {
+    return size
+      ? t('Low disk space ({free} free; task worktrees use {size}). New agents will not start until space is freed. Clean up finished worktrees (branches are kept) or delete old tasks.', { free, size })
+      : t('Low disk space ({free} free). New agents will not start until space is freed. Clean up finished worktrees (branches are kept) or delete old tasks.', { free })
+  }
+  return size
+    ? t('Low disk space ({free} free; task worktrees use {size}). Clean up finished worktrees (branches are kept) or delete old tasks.', { free, size })
+    : t('Low disk space ({free} free). Clean up finished worktrees (branches are kept) or delete old tasks.', { free })
 }
 
 /** The trigger's hover tooltip: the onni version, then the blocker if there is one — else
  *  the optional tools still worth knowing about. Exported for the tests. */
 export function toolsTooltip(health: HealthResponse, t: Translate = english): string {
-  const base = `onni v${appVersion(health.version)}`
+  const version = appVersion(health.version)
+  const base = version ? `Onni v${version}` : 'Onni'
   const blocker = toolsBlocker(health, t)
   if (blocker) return `${base} · ${blocker}`
   const low =
@@ -105,7 +105,7 @@ export function toolsTooltip(health: HealthResponse, t: Translate = english): st
   const missing = health.checks.filter((check) => !check.available).map((check) => check.name)
   if (low) return `${base}${low}`
   return missing.length
-    ? t('{base} · optional: {tools} not installed', { base, tools: missing.join(', ') })
+    ? t('{base} · optional tools missing: {tools}', { base, tools: missing.join(', ') })
     : base
 }
 
@@ -119,11 +119,11 @@ export function toolsTooltip(health: HealthResponse, t: Translate = english): st
 export function forgeNote(forge: ForgeInfo | null | undefined, t: Translate = english): string | null {
   if (forge === undefined || forge?.available) return null
   if (!forge) {
-    return t('No GitHub remote detected — the GitHub tab is hidden. Every plain-git feature still works.')
+    return t('No GitHub repository linked — the GitHub tab is hidden, while local Git features remain available.')
   }
   // A cold probe (no `available` yet) is not a failure — say nothing until it has answered.
   if (forge.available === undefined) return null
-  return t('GitHub is unreachable — {reason}. The GitHub tab can retry.', {
+  return t('Could not reach GitHub ({reason}). You can retry from the GitHub tab.', {
     reason: forge.reason ?? t('unknown reason'),
   })
 }

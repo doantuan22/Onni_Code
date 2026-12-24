@@ -6,12 +6,12 @@ export const viNewTask: Record<string, string> = {
   'Send': 'Gửi',
   'Reply — / for skills, @ for files…': 'Trả lời — / để chọn skill, @ để chọn tệp…',
   'Reply to the agent': 'Trả lời agent',
-  'Session closed — Continue to reopen.': 'Phiên đã đóng — Continue để mở lại.',
+  'Session closed — click Continue to reopen.': 'Phiên đã đóng — bấm Tiếp tục để mở lại.',
   'Click to remove': 'Bấm để xoá',
   'Remove {name}': 'Xoá {name}',
   'Attach files': 'Đính kèm tệp',
   'Attach images or files (or paste a screenshot)': 'Đính kèm ảnh hoặc tệp (hoặc dán ảnh chụp màn hình)',
-  'No files seen in this session yet — full file search arrives with the Files tab.': 'Chưa thấy tệp nào trong phiên này — tìm kiếm tệp đầy đủ sẽ có ở tab Files.',
+  'No files referenced in this session yet.': 'Chưa có tệp nào được nhắc tới trong phiên này.',
   'Loading skills…': 'Đang tải skill…',
   'No matching skills.': 'Không có skill phù hợp.',
   'Start dictation': 'Bắt đầu đọc chính tả',
@@ -29,24 +29,35 @@ export const viNewTask: Record<string, string> = {
   'Starting task…': 'Đang bắt đầu nhiệm vụ…',
   'Launched from a bookmarklet — taking you to the run.': 'Khởi chạy từ bookmarklet — đang đưa bạn đến lượt chạy.',
   'What should the agent work on?': 'Agent nên làm gì?',
-  'Asks a read-only question about the current checkout — no branch, nothing to clean up.': 'Hỏi một câu chỉ đọc về bản checkout hiện tại — không tạo nhánh, không cần dọn dẹp.',
-  'Runs on its own and fans work out to subtasks — it will not pause for you.': 'Tự chạy và chia việc thành các nhiệm vụ con — sẽ không dừng chờ bạn.',
-  'Fans work out to subtasks in isolated worktrees.': 'Chia việc thành các nhiệm vụ con trong worktree riêng.',
-  'Runs in an isolated worktree — review everything before it lands.': 'Chạy trong worktree riêng — xem lại mọi thứ trước khi hợp nhất.',
-  'Runs in the repo working tree on a new branch from base — your checkout switches to it.': 'Chạy trên cây làm việc của repo ở nhánh mới từ nhánh gốc — bản checkout của bạn sẽ chuyển sang nhánh đó.',
-  'Runs in the repo working tree, one write task at a time — finished work is checked and lands on the base branch.': 'Chạy trên cây làm việc của repo, mỗi lần một nhiệm vụ ghi — việc đã xong được kiểm tra và hợp nhất vào nhánh gốc.',
-  'Runs in the repo working tree, one write task at a time — review the changes, then Commit lands them on the base branch.': 'Chạy trên cây làm việc của repo, mỗi lần một nhiệm vụ ghi — xem lại thay đổi, rồi Commit sẽ hợp nhất vào nhánh gốc.',
-  'Runs in the repo working tree — your checkout is modified directly.': 'Chạy trên cây làm việc của repo — bản checkout của bạn bị sửa trực tiếp.',
-  'Runs in place — no git repository detected, so there is no worktree to isolate in.': 'Chạy tại chỗ — không phát hiện kho git nên không có worktree để tách.',
-  'One manager and one worker share this checkout — no separate worktree or branch.':
-    'Một quản lý và một worker dùng chung checkout này — không tạo worktree hay branch riêng.',
+  'Asks a read-only question about your working folder — no branch, nothing to clean up.':
+    'Đặt câu hỏi chỉ đọc về thư mục làm việc hiện tại — không tạo nhánh, không cần dọn dẹp.',
+  'Runs autonomously and splits work into subtasks — it will not pause for you.':
+    'Chạy tự chủ và chia việc thành các nhiệm vụ con — sẽ không dừng chờ bạn.',
+  'Splits work into subtasks in isolated worktrees.':
+    'Chia việc thành các nhiệm vụ con trong các worktree riêng.',
+  'Runs in an isolated worktree — review all changes before merging.':
+    'Chạy trong worktree riêng — xem lại mọi thay đổi trước khi gộp.',
+  'Runs in your working folder on a new branch from base — your folder switches to it.':
+    'Chạy trong thư mục làm việc trên nhánh mới từ nhánh gốc — thư mục làm việc sẽ chuyển sang nhánh đó.',
+  'Runs in your working folder, one edit task at a time — finished work is checked and merged into the base branch.':
+    'Chạy trong thư mục làm việc, mỗi lần một nhiệm vụ chỉnh sửa — thay đổi đã xong được kiểm tra và gộp vào nhánh gốc.',
+  'Runs in your working folder, one edit task at a time — review the changes, then click Commit to merge into the base branch.':
+    'Chạy trong thư mục làm việc, mỗi lần một nhiệm vụ chỉnh sửa — xem lại thay đổi, rồi bấm Commit để gộp vào nhánh gốc.',
+  'Edits your working folder directly.':
+    'Chỉnh sửa trực tiếp trong thư mục làm việc hiện tại.',
+  'Runs in place — no Git repository detected, so there is no worktree to isolate in.':
+    'Chạy tại chỗ — không phát hiện kho Git nên không có worktree để tách riêng.',
+  'One manager and one worker share your working folder — no separate worktree or branch.':
+    'Một quản lý và một worker dùng chung thư mục làm việc — không tạo worktree hay nhánh riêng.',
   'Shared checkout': 'Dùng chung checkout',
   'shared checkout': 'dùng chung checkout',
   'one & one': 'one & one',
   'One manager and one worker share this checkout. No separate worktree or branch is created.':
     'Một quản lý và một worker dùng chung checkout này. Không tạo worktree hay branch riêng.',
-  'The run will not pause for your approval. The pair shares this checkout, and the limits below bound cost, time and steps.':
-    'Lượt chạy sẽ không dừng để bạn phê duyệt. Cặp dùng chung checkout này và các giới hạn bên dưới giới hạn chi phí, thời gian và số bước.',
+  'Runs without pausing for your approval. The pair shares this working folder, and the limits below cap cost, time, and steps.':
+    'Chạy liên tục không dừng chờ bạn duyệt. Cặp này dùng chung thư mục làm việc hiện tại, và các giới hạn bên dưới giới hạn chi phí, thời gian và số bước.',
+  'Runs without pausing for your approval. Changes stay in an isolated worktree (no automatic merge), capped by the limits below.':
+    'Chạy liên tục không dừng chờ bạn duyệt. Thay đổi vẫn nằm trong worktree riêng (không tự động gộp) và tuân theo các giới hạn bên dưới.',
   'The pair shares this checkout. Autonomous does not create a worktree or branch.':
     'Cặp dùng chung checkout này. Chế độ Tự chủ không tạo worktree hay branch.',
   'Read-only questions are unavailable because they would remove the pair.':
@@ -54,7 +65,8 @@ export const viNewTask: Record<string, string> = {
   'One & One uses its fixed worker; ordinary Dispatch is unavailable.':
     'One & One dùng worker cố định; không thể dùng Giao việc thông thường.',
   'The original task may already be scheduled. Recover it before starting another task.': 'Nhiệm vụ ban đầu có thể đã được lên lịch. Hãy khôi phục trước khi bắt đầu nhiệm vụ khác.',
-  'Recovery uses the original prompt, settings and start time. Your current edits will not be submitted. If scheduling is disabled, restore it on the server and retry recovery; the original request is kept to prevent duplicates. Once recovered, you can manage the task in Scheduled.': 'Khôi phục dùng prompt, cài đặt và thời gian bắt đầu ban đầu. Các chỉnh sửa hiện tại của bạn sẽ không được gửi. Nếu tính năng lên lịch bị tắt, hãy bật lại trên server rồi thử khôi phục; yêu cầu ban đầu được giữ để tránh trùng lặp. Sau khi khôi phục, bạn có thể quản lý nhiệm vụ trong mục Đã lên lịch.',
+  'Restores the original prompt, settings, and start time without submitting your new edits. If scheduling is disabled, re-enable it and retry recovery. Once recovered, you can manage the task under Scheduled.':
+    'Khôi phục sẽ dùng lại nội dung, cài đặt và thời gian bắt đầu ban đầu mà không gửi các chỉnh sửa mới. Nếu tính năng lên lịch đang tắt, hãy bật lại rồi thử khôi phục lại. Sau đó bạn có thể quản lý nhiệm vụ trong mục Đã lên lịch.',
   'Recovering original schedule…': 'Đang khôi phục lịch ban đầu…',
   'Recover original schedule': 'Khôi phục lịch ban đầu',
   'Describe a task for the agent': 'Mô tả nhiệm vụ cho agent',
@@ -69,16 +81,41 @@ export const viNewTask: Record<string, string> = {
   'Check the start time again after changing the task settings.': 'Hãy kiểm tra lại thời gian bắt đầu sau khi đổi cài đặt nhiệm vụ.',
   'The original schedule was already cancelled.': 'Lịch ban đầu đã bị huỷ.',
   'Remove attachments to schedule this task.': 'Xoá tệp đính kèm để lên lịch nhiệm vụ này.',
-  '@nhanh / @chuyensau only work with Manager–Worker. Turn it on in Task settings, or this task runs normally.': '@nhanh / @chuyensau chỉ có tác dụng với Manager–Worker. Hãy bật trong Cài đặt nhiệm vụ, nếu không nhiệm vụ này chạy như bình thường.',
+  'Automatic launch failed: {message} — review the task and click Start task.':
+    'Khởi chạy tự động thất bại: {message} — kiểm tra lại nhiệm vụ và bấm Bắt đầu nhiệm vụ.',
+  'Automatic launch blocked — review the task and click Start task.':
+    'Không thể tự động khởi chạy — kiểm tra lại nhiệm vụ và bấm Bắt đầu nhiệm vụ.',
+  'Skill “{skill}” was not found — prefilled as a standard task. Review and click Start task.':
+    'Không tìm thấy skill “{skill}” — đã điền sẵn dưới dạng nhiệm vụ thường. Kiểm tra lại và bấm Bắt đầu nhiệm vụ.',
+  'Prefilled from link — review the task and click Start task.':
+    'Đã điền sẵn từ liên kết — kiểm tra lại nhiệm vụ và bấm Bắt đầu nhiệm vụ.',
+  '@nhanh / @chuyensau only apply to Manager–Worker mode. Enable it in Task settings, otherwise this task runs normally.':
+    '@nhanh / @chuyensau chỉ áp dụng cho chế độ Quản lý–Worker. Hãy bật trong Cài đặt nhiệm vụ, nếu không nhiệm vụ sẽ chạy bình thường.',
   'Fast mode: more workers in parallel burns tokens faster, and workers get asked less. Limits still apply.': 'Chế độ nhanh: nhiều worker chạy song song đốt token nhanh hơn và worker ít được hỏi lại. Giới hạn vẫn áp dụng.',
   'Deep mode: more manager–worker exchanges, so more manager turns and tokens. Limits still apply.': 'Chế độ chuyên sâu: manager và worker trao đổi nhiều hơn nên tốn thêm lượt manager và token. Giới hạn vẫn áp dụng.',
-  '@nhanh / @chuyensau do not apply to One & One yet; this task runs normally.': '@nhanh / @chuyensau chưa áp dụng cho One & One; nhiệm vụ này chạy như bình thường.',
-  'Scheduling is disabled on this server.': 'Tính năng lên lịch bị tắt trên server này.',
+  '@nhanh / @chuyensau are not supported in One & One mode yet; this task runs normally.':
+    '@nhanh / @chuyensau chưa hỗ trợ trong chế độ One & One; nhiệm vụ này chạy bình thường.',
+  'Scheduling is disabled in Onni.': 'Tính năng lên lịch đang tắt trong Onni.',
   'Kept your draft in {departing}; {destination} already has an unsent draft.': 'Đã giữ bản nháp ở {departing}; {destination} đã có bản nháp chưa gửi.',
   'Configure providers': 'Cấu hình nhà cung cấp',
   'Agent accounts': 'Tài khoản agent',
   'Dispatch is on.': 'Giao việc đang bật.',
-  'Splits this task into subtasks it runs as separate tasks. Worktree stays on. Long-press the icon for limits.': 'Tách nhiệm vụ này thành các nhiệm vụ con chạy riêng. Worktree vẫn bật. Giữ lâu biểu tượng để xem giới hạn.',
+  'Splits this task into separate subtasks. Worktree stays on, and subtask limits are under Advanced.':
+    'Chia nhiệm vụ này thành các nhiệm vụ con riêng. Worktree vẫn bật, và giới hạn của nhiệm vụ con nằm trong mục Nâng cao.',
+  'Handled by the manager: it runs this task with the agent and model you choose on the right.':
+    'Được thay bằng quản lý: nhiệm vụ này chạy với agent và model bạn chọn ở bên phải.',
+  'The only connected agent on this machine': 'Agent duy nhất đang kết nối trên máy này',
+  'Manager–Worker mode requires a Git repository with subtask delegation enabled.':
+    'Chế độ Quản lý–Worker cần kho Git và tính năng chia nhiệm vụ con đang bật.',
+  'No Git repository — this task runs directly in this folder without a worktree, so Autonomous mode is unavailable.':
+    'Không phải kho Git — nhiệm vụ chạy trực tiếp trong thư mục này và không có worktree để tách riêng, nên không thể bật chế độ Tự chủ.',
+  'A separate copy of the repository. Review changes before merging.':
+    'Một bản sao riêng của kho mã. Xem lại các thay đổi trước khi gộp.',
+  'Runs in your working folder. Changes appear immediately.':
+    'Chạy trong thư mục làm việc của bạn. Thay đổi xuất hiện ngay lập tức.',
+  'Subtask delegation': 'Chia nhiệm vụ con',
+  'Allow the agent to split complex work into subtasks.':
+    'Cho phép agent tách công việc phức tạp thành các nhiệm vụ con.',
   'This skill recommends an interactive run in the current checkout. You can change either setting.': 'Skill này khuyến nghị chạy tương tác trên bản checkout hiện tại. Bạn có thể đổi một trong hai cài đặt.',
 
   // ---- footer chips -----------------------------------------------------------------------
@@ -107,7 +144,8 @@ export const viNewTask: Record<string, string> = {
   'search projects…': 'tìm dự án…',
   'Nothing matches.': 'Không có kết quả phù hợp.',
   'folder not found': 'không tìm thấy thư mục',
-  'Skills, workflows, settings and the draft re-resolve against the selected project.': 'Skill, quy trình, cài đặt và bản nháp được xác định lại theo dự án đã chọn.',
+  'Skills, workflows, settings, and your draft will update to match the selected project.':
+    'Skill, quy trình, cài đặt và bản nháp sẽ cập nhật theo dự án đã chọn.',
   'Base branch': 'Nhánh gốc',
   'base: {branch}': 'gốc: {branch}',
   'Search branches…': 'Tìm nhánh…',
@@ -135,11 +173,12 @@ export const viNewTask: Record<string, string> = {
 
   // ---- workflow + skill pickers -----------------------------------------------------------
   'Choose a workflow': 'Chọn quy trình',
-  'workflow': 'quy trình',
-  'search workflows…': 'tìm quy trình…',
+  Workflow: 'Quy trình',
+  'Search workflows…': 'Tìm quy trình…',
   'Choose skills': 'Chọn skill',
   'search skills…': 'tìm skill…',
-  'skills': 'skill',
+  'Search skills…': 'Tìm skill…',
+  Skills: 'Skill',
   'Most used': 'Dùng nhiều nhất',
   'Project skills': 'Skill của dự án',
   'Global': 'Toàn cục',
@@ -190,7 +229,7 @@ export const viNewTask: Record<string, string> = {
   'Split this task into subtasks run as separate tasks': 'Tách nhiệm vụ này thành các nhiệm vụ con chạy riêng',
   'Max subtasks': 'Số nhiệm vụ con tối đa',
   'In flight at once': 'Chạy cùng lúc',
-  'Subtask runner': 'Runner nhiệm vụ con',
+  'Subtask agent': 'Agent nhiệm vụ con',
   'Subtask model': 'Model nhiệm vụ con',
   'Budget per subtask': 'Ngân sách mỗi nhiệm vụ con',
   'unlimited': 'không giới hạn',
@@ -215,13 +254,15 @@ export const viNewTask: Record<string, string> = {
   'Max tokens': 'Token tối đa',
   'Max time (minutes)': 'Thời gian tối đa (phút)',
   'Max steps': 'Số bước tối đa',
-  'Backends that report no USD ignore this.': 'Backend không báo cáo USD sẽ bỏ qua mục này.',
-  'Cost-weighted; cache reads count at 10%.': 'Tính theo chi phí; lượt đọc cache tính 10%.',
+  'Applies only to agents that report cost in USD.': 'Chỉ áp dụng cho agent có báo cáo chi phí theo USD.',
+  'Estimated token limit for this task.': 'Giới hạn token ước tính cho nhiệm vụ này.',
   'Active running time, kept across restarts.': 'Thời gian chạy thực tế, được giữ qua các lần khởi động lại.',
   'Agent steps and continuations.': 'Số bước và lượt tiếp nối của agent.',
-  '∞ No cost, token, time or step ceiling. Hang guards and dispatch limits still apply.': '∞ Không giới hạn chi phí, token, thời gian hay số bước. Cơ chế chống treo và giới hạn giao việc vẫn áp dụng.',
+  '∞ No cost, token, time, or step limits. Timeout and subtask safety limits still apply.':
+    '∞ Không giới hạn chi phí, token, thời gian hay số bước. Giới hạn chống treo và nhiệm vụ con vẫn áp dụng.',
   'Remove all ceilings?': 'Bỏ mọi giới hạn?',
-  'Unlimited removes every cost, token, time and step ceiling for this run. An unattended run can keep spending until you stop it. Hang guards and dispatch limits stay on.': 'Không giới hạn sẽ bỏ mọi mức trần về chi phí, token, thời gian và số bước cho lượt chạy này. Một lượt chạy không giám sát có thể tiếp tục tiêu tốn cho đến khi bạn dừng. Cơ chế chống treo và giới hạn giao việc vẫn bật.',
+  'Removes cost, token, time, and step limits for this task. Unattended tasks will keep running until you stop them (timeout and subtask safety limits remain active).':
+    'Bỏ giới hạn chi phí, token, thời gian và số bước cho nhiệm vụ này. Nhiệm vụ tự động sẽ tiếp tục chạy đến khi bạn dừng (các giới hạn chống treo và nhiệm vụ con vẫn giữ).',
   'Choose Unlimited': 'Chọn Không giới hạn',
 
   // ---- manager–worker roster --------------------------------------------------------------
@@ -239,7 +280,7 @@ export const viNewTask: Record<string, string> = {
   'Manager–worker': 'Quản lý–worker',
   'Manager–worker roster': 'Danh sách quản lý–worker',
   'Run as manager–worker': 'Chạy theo mô hình quản lý–worker',
-  'Manager backend': 'Backend quản lý',
+  'Manager agent': 'Agent quản lý',
   'Manager model': 'Model quản lý',
   'Manager · {runner}': 'Quản lý · {runner}',
   'Manager {runner} with {count} worker': 'Quản lý {runner} với {count} worker',
@@ -257,20 +298,20 @@ export const viNewTask: Record<string, string> = {
   'Workers may run {workers} at once but the workspace runs {max} tasks in parallel.': 'Các worker có thể chạy {workers} cùng lúc nhưng workspace chỉ chạy {max} nhiệm vụ song song.',
   'Change it in Settings → Resources': 'Đổi trong Cài đặt → Tài nguyên',
   'No agent is connected on this machine — connect one in Settings → Agents first.': 'Chưa có agent nào được kết nối trên máy này — hãy kết nối trong Cài đặt → Agent trước.',
-  'Choose a backend…': 'Chọn backend…',
+  'Choose an agent…': 'Chọn agent…',
   '(not connected)': '(chưa kết nối)',
   '{runner} is offered as a worker only: {reason}.': '{runner} chỉ được cung cấp làm worker: {reason}.',
-  'Worker {n} backend': 'Backend worker {n}',
+  'Worker {n} agent': 'Agent worker {n}',
   'Worker {n} model': 'Model worker {n}',
   'Worker {n} at once': 'Worker {n} chạy cùng lúc',
   'Worker {n} role': 'Vai trò worker {n}',
   'Worker {n} tier': 'Mức năng lực worker {n}',
   'Worker {n} suits': 'Loại việc phù hợp của worker {n}',
   'How heavy a part this worker can carry — the manager reads it when choosing who gets what': 'Worker này gánh được phần việc nặng đến đâu — manager đọc thông tin này khi chọn ai nhận việc gì',
-  'Tier: not set': 'Mức: chưa đặt',
-  'Tier: light (small mechanical parts)': 'Mức: nhẹ (việc nhỏ, cơ học)',
-  'Tier: standard (ordinary parts)': 'Mức: vừa (việc thông thường)',
-  'Tier: heavy (hard, multi-file parts)': 'Mức: nặng (việc khó, nhiều tệp)',
+  'Tier: Not set': 'Mức: Chưa đặt',
+  'Tier: Light (small routine edits)': 'Mức: Nhẹ (sửa đổi nhỏ, lặp lại)',
+  'Tier: Standard (ordinary tasks)': 'Mức: Vừa (nhiệm vụ thông thường)',
+  'Tier: Heavy (complex, multi-file tasks)': 'Mức: Nặng (nhiệm vụ phức tạp, nhiều tệp)',
   Implement: 'Triển khai',
   Test: 'Kiểm thử',
   Explore: 'Khảo sát',
@@ -278,9 +319,11 @@ export const viNewTask: Record<string, string> = {
   'Tier and the kinds a worker suits only tell the manager who fits which part; they do not limit the worker.': 'Mức năng lực và loại việc chỉ giúp manager biết ai hợp phần việc nào; chúng không giới hạn worker.',
   'How many tasks of this worker run at once': 'Số nhiệm vụ của worker này chạy cùng lúc',
   'Remove worker {n}': 'Xoá worker {n}',
-  'Role / strengths — e.g. backend tests, docs, mechanical renames': 'Vai trò / thế mạnh — ví dụ: test backend, tài liệu, đổi tên hàng loạt',
+  'Role / strengths — e.g. API tests, docs, routine renames': 'Vai trò / thế mạnh — ví dụ: test API, tài liệu, đổi tên hàng loạt',
   'Add worker': 'Thêm worker',
-  'The manager can hand work only to the workers listed here; the server refuses any other backend. This steers orchestration — it is not a security boundary (an agent can still run a CLI or call the API directly).': 'Quản lý chỉ có thể giao việc cho các worker liệt kê ở đây; server từ chối mọi backend khác. Điều này định hướng phối hợp — không phải ranh giới bảo mật (agent vẫn có thể chạy CLI hoặc gọi API trực tiếp).',
+  'The manager can assign work only to the workers listed here; any other agent is refused. This only guides orchestration — it is not a security boundary (an agent can still run commands or call tools directly).':
+    'Quản lý chỉ có thể giao việc cho các worker liệt kê ở đây; mọi agent khác sẽ bị từ chối. Điều này chỉ định hướng cách phối hợp — không phải ranh giới bảo mật (agent vẫn có thể chạy lệnh hoặc gọi công cụ trực tiếp).',
+  'manager: can merge': 'quản lý: được gộp nhánh',
 
   // ---- roster model field + agent picker --------------------------------------------------
   'Choose a backend first': 'Chọn backend trước',

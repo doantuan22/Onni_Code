@@ -166,8 +166,7 @@ export function CloneProjectDialog({
         <DialogHeader>
           <DialogTitle>{t('Clone from GitHub')}</DialogTitle>
           <DialogDescription>
-            {t('The service clones with')} <code>gh</code>{' '}
-            {t('into your checkout root and adds the result as a project.')}
+            {t('Clones the repository into your projects folder and adds it as a project.')}
           </DialogDescription>
         </DialogHeader>
 
@@ -211,8 +210,8 @@ export function CloneProjectDialog({
                 variant="ghost"
                 size="icon-sm"
                 className="size-7"
-                aria-label={t('Edit checkout root')}
-                title={t('Edit checkout root')}
+                aria-label={t('Change default projects folder')}
+                title={t('Change default projects folder')}
                 disabled
               >
                 <SettingsIcon className="size-3.5" aria-hidden="true" />
@@ -222,8 +221,8 @@ export function CloneProjectDialog({
                 <RouterLink
                   to="/settings/global/projects"
                   data-slot="clone-root-settings"
-                  aria-label={t('Edit checkout root')}
-                  title={t('Edit checkout root')}
+                  aria-label={t('Change default projects folder')}
+                  title={t('Change default projects folder')}
                 >
                   <SettingsIcon className="size-3.5" aria-hidden="true" />
                 </RouterLink>
@@ -272,7 +271,7 @@ export function CloneProjectDialog({
               </>
             ) : (
               <p className="min-w-0 whitespace-pre-wrap break-all">
-                {checkout.error instanceof Error ? checkout.error.message : t('could not clone that repository')}
+                {checkout.error instanceof Error ? checkout.error.message : t('Could not clone that repository.')}
               </p>
             )}
           </div>

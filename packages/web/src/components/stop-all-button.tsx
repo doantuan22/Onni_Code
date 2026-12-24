@@ -44,7 +44,7 @@ export function StopAllButton({ className }: { className?: string }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t('Stop every task?')}
-        description={t('Cancels every queued and running task in every project. Worktrees and sessions are kept; Continue still works.')}
+        description={t('Stops all queued and running tasks across every project. Worktrees and history are kept, and you can continue them later.')}
         confirmLabel={t('Stop all')}
         danger
         onConfirm={() => stop.mutate()}

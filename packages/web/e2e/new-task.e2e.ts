@@ -327,7 +327,7 @@ describe('the bookmarklet contract on full /new loads (spec 011, Step 1.3)', () 
       `document.querySelector('[data-slot="source-pill"]')?.textContent.includes('lint-fix')`,
     )
     browser.waitForFunction(`document.querySelector('[data-slot="toast"]') !== null`)
-    expect(browser.text('[data-slot="toast"]')).toContain('Auto-start blocked')
+    expect(browser.text('[data-slot="toast"]')).toContain('Automatic launch blocked')
     browser.screenshot(`${artifactsDir}/new-task-bookmarklet-blocked.png`)
 
     // The key (right or wrong) never survives in the URL, and no run started.

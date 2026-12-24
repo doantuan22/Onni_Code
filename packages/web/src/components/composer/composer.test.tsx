@@ -664,7 +664,7 @@ describe('@ file mentions — the provider seam (R5 upgrades the source, not the
     const { textarea } = renderComposer({ getMentionCandidates: () => [] })
     type(textarea, '@x')
     expect(
-      await screen.findByText(/No files seen in this session yet/),
+      await screen.findByText(/No files referenced in this session yet/),
     ).toBeTruthy()
   })
 

@@ -464,17 +464,17 @@ describe('composerRunModeNote (#793)', () => {
     {
       worktree: true,
       hasGit: true,
-      expected: 'Runs in an isolated worktree — review everything before it lands.',
+      expected: 'Runs in an isolated worktree — review all changes before merging.',
     },
     {
       worktree: false,
       hasGit: true,
-      expected: 'Runs in the repo working tree — your checkout is modified directly.',
+      expected: 'Edits your working folder directly.',
     },
     {
       worktree: false,
       hasGit: false,
-      expected: 'Runs in place — no git repository detected, so there is no worktree to isolate in.',
+      expected: 'Runs in place — no Git repository detected, so there is no worktree to isolate in.',
     },
   ]
 
@@ -486,12 +486,12 @@ describe('composerRunModeNote (#793)', () => {
 
   it('names the fan-out when dispatch is on, in both autonomy states', () => {
     expect(composerRunModeNote({ worktree: true, hasGit: true, dispatch: true, autonomous: true }))
-      .toBe('Runs on its own and fans work out to subtasks — it will not pause for you.')
+      .toBe('Runs autonomously and splits work into subtasks — it will not pause for you.')
     expect(composerRunModeNote({ worktree: true, hasGit: true, dispatch: true, autonomous: false }))
-      .toBe('Fans work out to subtasks in isolated worktrees.')
+      .toBe('Splits work into subtasks in isolated worktrees.')
     // Off, the existing three states are untouched.
     expect(composerRunModeNote({ worktree: true, hasGit: true, dispatch: false }))
-      .toBe('Runs in an isolated worktree — review everything before it lands.')
+      .toBe('Runs in an isolated worktree — review all changes before merging.')
   })
 
   it('never promises isolation without a worktree', () => {

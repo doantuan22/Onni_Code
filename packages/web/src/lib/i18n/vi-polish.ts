@@ -134,45 +134,27 @@ export const viPolish: Record<string, string> = {
     'Bạn đã chỉnh sửa “{name}”. Cập nhật các thay đổi vào preset này, hoặc lưu thành preset mới.',
 
   // New task
-  'Splits this task into subtasks it runs as separate tasks. Worktree stays on. Its own limits are in Advanced.':
-    'Chia nhiệm vụ này thành các nhiệm vụ con và chạy riêng từng cái. Worktree luôn bật. Giới hạn riêng nằm trong phần Nâng cao.',
   'Single agent': 'Một agent',
-  'Replaced by the manager: it runs this task with the backend and model you pick on the right.':
-    'Được thay bằng agent quản lý: nó chạy nhiệm vụ này với backend và model bạn chọn ở bên phải.',
-  'The only connected agent on this host': 'Agent duy nhất đã kết nối trên máy này',
   Variants: 'Biến thể',
   'Manager and workers': 'Quản lý và worker',
-  'Manager–Worker needs Dispatch, which is off on this server or in a folder without git.':
-    'Chế độ quản lý–worker cần Giao việc, nhưng tính năng này đang tắt trên server này hoặc thư mục không có git.',
-  'No git repository — the run stays in this folder. There is no worktree to isolate in, so it cannot run unattended.':
-    'Không có kho git — lượt chạy diễn ra ngay trong thư mục này. Không có worktree để cô lập nên không thể chạy không giám sát.',
   'A read-only question runs in your checkout and changes nothing — there is no worktree to choose.':
     'Câu hỏi chỉ đọc chạy ngay trong bản checkout của bạn và không thay đổi gì — không cần chọn worktree.',
   'Where it runs': 'Nơi chạy',
   'Isolated worktree': 'Worktree tách biệt',
-  'A separate copy of the repo. Review the diff before anything lands.':
-    'Một bản sao riêng của repo. Xem diff trước khi bất kỳ thay đổi nào được đưa vào.',
   "The manager's workers fork its commits — a manager–worker task needs a worktree":
     'Các worker của agent quản lý rẽ nhánh từ commit của nó — nhiệm vụ quản lý–worker cần có worktree',
   'Edit my checkout directly': 'Sửa trực tiếp bản checkout của tôi',
-  'Runs in the repo working tree. Changes appear in your checkout immediately.':
-    'Chạy ngay trong thư mục làm việc của repo. Thay đổi xuất hiện trong checkout của bạn tức thì.',
   'A worktree already forks from the base; this applies when you edit your checkout directly.':
     'Worktree vốn đã rẽ nhánh từ nhánh gốc; tuỳ chọn này chỉ áp dụng khi bạn sửa trực tiếp checkout.',
   'Autonomous runs need an isolated worktree, and this folder is not a git repository.':
     'Lượt chạy tự động cần worktree tách biệt, mà thư mục này không phải kho git.',
   'Unavailable: there is no worktree to isolate, so the run must stay attended.':
     'Không khả dụng: không có worktree để cô lập nên lượt chạy phải có người theo dõi.',
-  'The run will not pause for your approval. It stays fenced: no auto-land, and the limits below bound cost, time and steps.':
-    'Lượt chạy sẽ không dừng lại chờ bạn duyệt. Nó vẫn bị rào lại: không tự đưa thay đổi vào, và các giới hạn bên dưới chặn chi phí, thời gian và số bước.',
   'The run pauses when the agent needs you. Turning Autonomous on forces an isolated worktree.':
     'Lượt chạy sẽ dừng khi agent cần bạn. Bật chế độ tự động sẽ bắt buộc dùng worktree tách biệt.',
   Limits: 'Giới hạn',
   'This run: {limits}': 'Lượt chạy này: {limits}',
   'Read-only question': 'Câu hỏi chỉ đọc',
-  'Dispatch (subtasks)': 'Giao việc (nhiệm vụ con)',
-  'Tap to turn it on; its own limits open from the arrow beside it.':
-    'Chạm để bật; giới hạn riêng của nó mở từ mũi tên bên cạnh.',
 
   // Settings
   'Effective values come from this process’s own cgroup; host totals are labelled.':

@@ -740,7 +740,7 @@ export function NewTaskSurface({
       // needs no catalog lookup to say so.
       update({ text: unknownSkillPrefillText(deepLink.skill, deepLink.ref), source: null })
     }
-    const { message, tone } = deepLinkToast(notice, unknownSkill)
+    const { message, tone } = deepLinkToast(notice, unknownSkill, t)
     toast(message, { tone })
     // Legacy focused the Run button so a bare Enter submits the reviewed form.
     document
@@ -840,15 +840,15 @@ export function NewTaskSurface({
   // The mode token needs a manager–worker roster; without one it is dropped, never auto-enabled.
   const intensitySplit = splitIntensity(draft.text, roster !== null && roster !== undefined, oneAndOne)
   const intensityHint = intensitySplit.pairUnsupported
-    ? t('@nhanh / @chuyensau do not apply to One & One yet; this task runs normally.')
+    ? t('@nhanh / @chuyensau are not supported in One & One mode yet; this task runs normally.')
     : intensitySplit.needsRoster
-    ? t('@nhanh / @chuyensau only work with Manager–Worker. Turn it on in Task settings, or this task runs normally.')
+    ? t('@nhanh / @chuyensau only apply to Manager–Worker mode. Enable it in Task settings, otherwise this task runs normally.')
     : intensitySplit.intensity === 'fast'
       ? t('Fast mode: more workers in parallel burns tokens faster, and workers get asked less. Limits still apply.')
       : intensitySplit.intensity === 'deep'
         ? t('Deep mode: more manager–worker exchanges, so more manager turns and tokens. Limits still apply.')
         : null
-  const schedulingDisabledReason = images.length ? t('Remove attachments to schedule this task.') : health.data?.capabilities?.automations !== true ? t('Scheduling is disabled on this server.') : undefined
+  const schedulingDisabledReason = images.length ? t('Remove attachments to schedule this task.') : health.data?.capabilities?.automations !== true ? t('Scheduling is disabled in Onni.') : undefined
   const previewTask = taskBody(draft.text, images)
   const scheduleReady = !schedulingDisabledReason && !!startChoice?.preview && Date.parse(startChoice.preview.notBefore) > Date.now() && startChoice.settingsKey === previewSettingsKey(previewTask)
   const submit = async (text: string, submitted: AttachmentEntry[]) => {
@@ -987,7 +987,7 @@ export function NewTaskSurface({
             <div role="alert" className="mb-4 rounded-md border border-warning/30 bg-card px-3.5 py-3 text-[12.5px] leading-relaxed">
               <p>{t('The original task may already be scheduled. Recover it before starting another task.')}</p>
               <p className="mt-2 whitespace-pre-wrap font-mono text-[11.5px] text-muted-foreground">{scheduleRecovery.task.task}</p>
-              <p className="mt-2 text-muted-foreground">{t('Recovery uses the original prompt, settings and start time. Your current edits will not be submitted. If scheduling is disabled, restore it on the server and retry recovery; the original request is kept to prevent duplicates. Once recovered, you can manage the task in Scheduled.')}</p>
+              <p className="mt-2 text-muted-foreground">{t('Restores the original prompt, settings, and start time without submitting your new edits. If scheduling is disabled, re-enable it and retry recovery. Once recovered, you can manage the task under Scheduled.')}</p>
               <button type="button" className="mt-3 text-[12px] font-medium text-foreground underline underline-offset-4" disabled={recovering} onClick={() => void recoverSchedule()}>
                 {recovering ? t('Recovering original schedule…') : t('Recover original schedule')}
               </button>
@@ -1111,7 +1111,7 @@ export function NewTaskSurface({
               className="mt-2 rounded-sm border border-primary/25 bg-primary/[0.05] px-3 py-1.5 text-[11.5px] leading-relaxed text-muted-foreground"
             >
               <strong className="font-semibold text-foreground">{t('Dispatch is on.')}</strong>{' '}
-              {t('Splits this task into subtasks it runs as separate tasks. Worktree stays on. Its own limits are in Advanced.')}
+              {t('Splits this task into separate subtasks. Worktree stays on, and subtask limits are under Advanced.')}
             </p>
           ) : null}
 
@@ -1160,7 +1160,7 @@ export function NewTaskSurface({
                 </div>
                 {rosterMode ? (
                   <p data-slot="single-agent-replaced" className="text-xs leading-snug text-soft-foreground">
-                    {t('Replaced by the manager: it runs this task with the backend and model you pick on the right.')}
+                    {t('Handled by the manager: it runs this task with the agent and model you choose on the right.')}
                   </p>
                 ) : (
                   <div className="grid gap-3 @xl:grid-cols-2">
@@ -1185,7 +1185,7 @@ export function NewTaskSurface({
                           disabled={!providersReady}
                         />
                       ) : (
-                        <span data-slot="agent-value" className={chipClass} title={t('The only connected agent on this host')}>
+                        <span data-slot="agent-value" className={chipClass} title={t('The only connected agent on this machine')}>
                           {displayRunner}
                         </span>
                       )}
@@ -1226,7 +1226,7 @@ export function NewTaskSurface({
                   <ManagerWorkerPill roster={roster} onRoster={changeRoster} inline onEnabledChange={setRosterMode} fullAccess={draft.managerFullAccess} onFullAccess={changeFullAccess} />
                 ) : (
                   <p data-slot="manager-worker-unavailable" className="text-xs text-soft-foreground">
-                    {t('Manager–Worker needs Dispatch, which is off on this server or in a folder without git.')}
+                    {t('Manager–Worker mode requires a Git repository with subtask delegation enabled.')}
                   </p>
                 )}
               </div>
@@ -1236,7 +1236,7 @@ export function NewTaskSurface({
             <div className="flex flex-col gap-3">
               {!hasGit ? (
                 <p data-slot="where-no-git" className="text-xs leading-snug text-soft-foreground">
-                  {t('No git repository — the run stays in this folder. There is no worktree to isolate in, so it cannot run unattended.')}
+                  {t('No Git repository — this task runs directly in this folder without a worktree, so Autonomous mode is unavailable.')}
                 </p>
               ) : oneAndOne ? (
                 <div data-slot="pair-checkout" className="rounded-md border border-primary/25 bg-primary/[0.04] p-3">
@@ -1255,7 +1255,7 @@ export function NewTaskSurface({
                     slot="worktree-toggle"
                     checked={worktreeOn}
                     title={t('Isolated worktree')}
-                    description={t('A separate copy of the repo. Review the diff before anything lands.')}
+                    description={t('A separate copy of the repository. Review changes before merging.')}
                     onSelect={() => changeWorktree(true)}
                   />
                   <WhereOption
@@ -1270,7 +1270,7 @@ export function NewTaskSurface({
                         : t(AUTONOMY_NEEDS_WORKTREE)
                     }
                     title={t('Edit my checkout directly')}
-                    description={t('Runs in the repo working tree. Changes appear in your checkout immediately.')}
+                    description={t('Runs in your working folder. Changes appear immediately.')}
                     onSelect={() => changeWorktree(false)}
                   />
                 </div>
@@ -1324,10 +1324,10 @@ export function NewTaskSurface({
                   ? t('Unavailable: there is no worktree to isolate, so the run must stay attended.')
                   : oneAndOne
                     ? autonomousOn
-                      ? t('The run will not pause for your approval. The pair shares this checkout, and the limits below bound cost, time and steps.')
+                      ? t('Runs without pausing for your approval. The pair shares this working folder, and the limits below cap cost, time, and steps.')
                       : t('The pair shares this checkout. Autonomous does not create a worktree or branch.')
                     : autonomousOn
-                      ? t('The run will not pause for your approval. It stays fenced: no auto-land, and the limits below bound cost, time and steps.')
+                      ? t('Runs without pausing for your approval. Changes stay in an isolated worktree (no automatic merge), capped by the limits below.')
                       : t('The run pauses when the agent needs you. Turning Autonomous on forces an isolated worktree.')}
               </p>
               <Field label={t('Limits')}>
@@ -1393,7 +1393,7 @@ export function NewTaskSurface({
                 >
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-[12px] font-medium text-foreground">
-                      {t('Dispatch (subtasks)')}
+                      {t('Subtask delegation')}
                       <span className="ml-1.5 font-mono text-[10px] font-normal tracking-[0.08em] text-soft-foreground uppercase">
                         {dispatchOn ? t('On') : t('Off')}
                       </span>
@@ -1401,7 +1401,7 @@ export function NewTaskSurface({
                     <p className="text-[11.5px] leading-snug text-soft-foreground">
                       {oneAndOne
                         ? t('One & One uses its fixed worker; ordinary Dispatch is unavailable.')
-                        : t('Tap to turn it on; its own limits open from the arrow beside it.')}
+                        : t('Allow the agent to split complex work into subtasks.')}
                     </p>
                   </div>
                   <div className="shrink-0">
@@ -1723,7 +1723,7 @@ function ProjectPill({
           {/* The mockup's `dd-note`. Worth the two lines: picking here does far more than
               relabel a pill, and nothing else on screen says so. */}
           <p className="border-t border-border px-3 py-2 text-[11px] leading-snug text-soft-foreground">
-            {t('Skills, workflows, settings and the draft re-resolve against the selected project.')}
+            {t('Skills, workflows, settings, and your draft will update to match the selected project.')}
           </p>
         </Command>
       </PopoverContent>

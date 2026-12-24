@@ -8,7 +8,7 @@ import { AppSelect, type AppSelectChangeEvent } from '@/components/ui/app-select
 
 /** Shown before "Unlimited" is accepted — anywhere it can be chosen. */
 export const UNLIMITED_WARNING =
-  'Unlimited removes every cost, token, time and step ceiling for this run. An unattended run can keep spending until you stop it. Hang guards and dispatch limits stay on.'
+  'Removes cost, token, time, and step limits for this task. Unattended tasks will keep running until you stop them (timeout and subtask safety limits remain active).'
 
 /**
  * The mode selector plus the four ceilings, shared by Settings (workspace default) and the
@@ -71,15 +71,15 @@ export function RunLimitsFields({
       </AppSelect>
       {draft.mode === 'capped' ? (
         <div className="grid grid-cols-2 gap-3">
-          {field('cost', t('Max cost (USD)'), t('Backends that report no USD ignore this.'))}
-          {field('tokens', t('Max tokens'), t('Cost-weighted; cache reads count at 10%.'))}
+          {field('cost', t('Max cost (USD)'), t('Applies only to agents that report cost in USD.'))}
+          {field('tokens', t('Max tokens'), t('Estimated token limit for this task.'))}
           {field('time', t('Max time (minutes)'), t('Active running time, kept across restarts.'))}
           {field('iterations', t('Max steps'), t('Agent steps and continuations.'))}
         </div>
       ) : null}
       {draft.mode === 'none' ? (
         <p data-slot="limits-unlimited-note" className="text-[12px] text-warning">
-          {t('∞ No cost, token, time or step ceiling. Hang guards and dispatch limits still apply.')}
+          {t('∞ No cost, token, time, or step limits. Timeout and subtask safety limits still apply.')}
         </p>
       ) : null}
       <ConfirmDialog

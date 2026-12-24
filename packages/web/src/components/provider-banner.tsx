@@ -46,7 +46,7 @@ export function ProviderBanner({
       >
         <StatusDot tone="danger" />
         <span>
-          {t('Provider authentication failed during a task: {providers}.', {
+          {t('Sign-in failed for {providers} while running a task.', {
             providers: incidents.map(({ label }) => label).join(', '),
           })}
         </span>
@@ -58,7 +58,7 @@ export function ProviderBanner({
         </Link>
         <button
           type="button"
-          aria-label={t('Dismiss provider authentication alert')}
+          aria-label={t('Dismiss agent sign-in alert')}
           onClick={() => onDismissAuthFailures(incidents)}
           className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -78,10 +78,10 @@ export function ProviderBanner({
   )
   const uncertain = normalized.providers.some((row) => row.status === 'unknown')
   const message = credentialsExist
-    ? t('No agent provider is enabled.')
+    ? t('No agent is enabled.')
     : uncertain
-      ? t('No connected provider could be verified.')
-      : t('No agent provider credentials were found.')
+      ? t('Could not verify any connected agent.')
+      : t('No signed-in agent was found.')
 
   return (
     <div

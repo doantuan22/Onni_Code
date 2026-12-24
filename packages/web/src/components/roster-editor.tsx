@@ -9,9 +9,9 @@ import { emptyWorker, managerCapable, type RosterDraft, type WorkerDraft } from 
 import { AppSelect } from '@/components/ui/app-select'
 
 const TIER_LABELS: Record<WorkerTier, string> = {
-  light: 'Tier: light (small mechanical parts)',
-  standard: 'Tier: standard (ordinary parts)',
-  heavy: 'Tier: heavy (hard, multi-file parts)',
+  light: 'Tier: Light (small routine edits)',
+  standard: 'Tier: Standard (ordinary tasks)',
+  heavy: 'Tier: Heavy (complex, multi-file tasks)',
 }
 
 const KIND_LABELS: Record<WorkerKind, string> = {
@@ -39,7 +39,7 @@ function BackendSelect({
   const { t } = useI18n()
   return (
     <AppSelect aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Runner | '')} className={fieldClass}>
-      <option value="">{t('Choose a backend…')}</option>
+      <option value="">{t('Choose an agent…')}</option>
       {options.map((runner) => (
         <option key={runner} value={runner}>
           {runner}
@@ -118,7 +118,7 @@ export function RosterEditor({
       <fieldset className="flex flex-col gap-2">
         <legend className="text-[13px] font-semibold">{t('Manager')}</legend>
         <div className="grid grid-cols-2 gap-2">
-          <BackendSelect label={t('Manager backend')} value={draft.managerRunner} connected={managerCapable(connected)} disabled={disabled || managerLocked} onChange={(managerRunner) => onChange({ ...draft, managerRunner })} />
+          <BackendSelect label={t('Manager agent')} value={draft.managerRunner} connected={managerCapable(connected)} disabled={disabled || managerLocked} onChange={(managerRunner) => onChange({ ...draft, managerRunner })} />
           <ModelPickerField runner={draft.managerRunner} value={draft.managerModel} onChange={(managerModel) => onChange({ ...draft, managerModel })} ariaLabel={t('Manager model')} disabled={disabled || managerLocked} />
         </div>
         {managerLocked ? <p className="text-xs text-soft-foreground">{t('The manager is fixed for a running task.')}</p> : null}
@@ -136,7 +136,7 @@ export function RosterEditor({
                 the query is on the CONTAINER, because a 400px-wide phone viewport can still host a
                 wide settings pane. @md is 448px — the four columns need ~110px each to stay legible. */}
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem_auto] @md:items-center">
-              <BackendSelect label={t('Worker {n} backend', { n: index + 1 })} value={worker.runner} connected={connected} disabled={disabled || workerIdentityLocked} onChange={(runner) => setWorker(index, { runner })} />
+              <BackendSelect label={t('Worker {n} agent', { n: index + 1 })} value={worker.runner} connected={connected} disabled={disabled || workerIdentityLocked} onChange={(runner) => setWorker(index, { runner })} />
               <ModelPickerField runner={worker.runner} value={worker.model} onChange={(model) => setWorker(index, { model })} ariaLabel={t('Worker {n} model', { n: index + 1 })} disabled={disabled || workerIdentityLocked} />
               <input
                 type="number"
@@ -162,7 +162,7 @@ export function RosterEditor({
                 onChange={(e) => setWorker(index, { tier: e.target.value as WorkerTier | '' })}
                 className={`${fieldClass} w-auto`}
               >
-                <option value="">{t('Tier: not set')}</option>
+                <option value="">{t('Tier: Not set')}</option>
                 {WORKER_TIERS.map((tier) => (
                   <option key={tier} value={tier}>
                     {t(TIER_LABELS[tier])}
@@ -189,7 +189,7 @@ export function RosterEditor({
                 })}
               </div>
             </div>
-            <input aria-label={t('Worker {n} role', { n: index + 1 })} placeholder={t('Role / strengths — e.g. backend tests, docs, mechanical renames')} maxLength={500} value={worker.role} disabled={disabled} onChange={(e) => setWorker(index, { role: e.target.value })} className={fieldClass} />
+            <input aria-label={t('Worker {n} role', { n: index + 1 })} placeholder={t('Role / strengths — e.g. API tests, docs, routine renames')} maxLength={500} value={worker.role} disabled={disabled} onChange={(e) => setWorker(index, { role: e.target.value })} className={fieldClass} />
           </div>
         ))}
         <div>
@@ -201,7 +201,7 @@ export function RosterEditor({
       </fieldset>
       <p data-slot="roster-fence-note" className="text-xs text-soft-foreground">
         {t('Tier and the kinds a worker suits only tell the manager who fits which part; they do not limit the worker.')}{' '}
-        {t('The manager can hand work only to the workers listed here; the server refuses any other backend. This steers orchestration — it is not a security boundary (an agent can still run a CLI or call the API directly).')}
+        {t('The manager can assign work only to the workers listed here; any other agent is refused. This only guides orchestration — it is not a security boundary (an agent can still run commands or call tools directly).')}
       </p>
     </div>
   )

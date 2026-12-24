@@ -50,7 +50,7 @@ export function RunConfirmDialog({
                   ? t('This removes both One & One tasks and their local pair and dispatch history. The shared checkout and checkpoint commits stay. There is no undo.')
                   : lifecycleDelete
                     ? t('Cleanup runs before the task, transcript, worktree, and branch are removed. If cleanup needs attention, the task and worktree are retained for your decision.')
-                    : t('This removes the run, its transcript, its worktree and its branch. There is no undo.')}
+                    : t('Permanently deletes this task, its conversation history, worktree, and branch. This cannot be undone.')}
                 <span className="mt-1 block truncate font-medium text-foreground" title={runTitle(run)}>
                   {runTitle(run)}
                 </span>
@@ -59,7 +59,7 @@ export function RunConfirmDialog({
               // Nothing has started yet, so there is no agent to stop — say what actually happens.
               t('The task leaves the queue before it starts and completes as cancelled.')
             ) : (
-              t('The agent is stopped and the run completes as cancelled. The worktree stays.')
+              t('Stops the agent and marks the task as cancelled. The worktree stays.')
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>

@@ -167,27 +167,27 @@ export function composerRunModeNote(input: {
   autoLand?: boolean
 }): string {
   if (input.oneAndOne === true) {
-    return 'One manager and one worker share this checkout — no separate worktree or branch.'
+    return 'One manager and one worker share your working folder — no separate worktree or branch.'
   }
   if (input.readOnly === true && input.hasGit) {
-    return 'Asks a read-only question about the current checkout — no branch, nothing to clean up.'
+    return 'Asks a read-only question about your working folder — no branch, nothing to clean up.'
   }
   if (input.dispatch === true) {
     return input.autonomous === true
-      ? 'Runs on its own and fans work out to subtasks — it will not pause for you.'
-      : 'Fans work out to subtasks in isolated worktrees.'
+      ? 'Runs autonomously and splits work into subtasks — it will not pause for you.'
+      : 'Splits work into subtasks in isolated worktrees.'
   }
-  if (input.worktree) return 'Runs in an isolated worktree — review everything before it lands.'
+  if (input.worktree) return 'Runs in an isolated worktree — review all changes before merging.'
   if (input.hasGit && input.newBranch) {
-    return 'Runs in the repo working tree on a new branch from base — your checkout switches to it.'
+    return 'Runs in your working folder on a new branch from base — your folder switches to it.'
   }
   if (input.hasGit && input.autoLand) {
     return input.autonomous === true
-      ? 'Runs in the repo working tree, one write task at a time — finished work is checked and lands on the base branch.'
-      : 'Runs in the repo working tree, one write task at a time — review the changes, then Commit lands them on the base branch.'
+      ? 'Runs in your working folder, one edit task at a time — finished work is checked and merged into the base branch.'
+      : 'Runs in your working folder, one edit task at a time — review the changes, then click Commit to merge into the base branch.'
   }
-  if (input.hasGit) return 'Runs in the repo working tree — your checkout is modified directly.'
-  return 'Runs in place — no git repository detected, so there is no worktree to isolate in.'
+  if (input.hasGit) return 'Edits your working folder directly.'
+  return 'Runs in place — no Git repository detected, so there is no worktree to isolate in.'
 }
 
 const EMPTY: NewTaskDraft = {

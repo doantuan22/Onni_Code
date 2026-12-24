@@ -54,14 +54,10 @@ export const viShell: Record<string, string> = {
   ' — return here after authorizing, or choose Retry clone.': ' — quay lại đây sau khi cấp quyền, hoặc chọn Thử lại clone.',
   ' — return to this tab to retry, or choose Retry clone.': ' — quay lại tab này để thử lại, hoặc chọn Thử lại clone.',
   ' · low disk space ({free} free)': ' · dung lượng đĩa thấp (còn trống {free})',
-  ' New agents will not start until space is freed.': ' Agent mới sẽ không khởi chạy cho đến khi giải phóng dung lượng.',
-  " Reclaim finished tasks' worktrees (branches are kept) or delete old tasks.": ' Thu hồi worktree của các nhiệm vụ đã xong (branch được giữ lại) hoặc xoá nhiệm vụ cũ.',
-  ' Task worktrees use {size}.': ' Worktree của nhiệm vụ đang dùng {size}.',
   '— {status}': '— {status}',
-  '— you can change its visibility on GitHub.': '— bạn có thể đổi chế độ hiển thị của nó trên GitHub.',
   ', or leave it empty': ', hoặc để trống',
   ', unread': ', chưa đọc',
-  '{base} · optional: {tools} not installed': '{base} · tuỳ chọn: chưa cài {tools}',
+  '{base} · optional tools missing: {tools}': '{base} · thiếu công cụ tuỳ chọn: {tools}',
   '{count} comment': '{count} bình luận',
   '{count} comments': '{count} bình luận',
   '{count} task': '{count} nhiệm vụ',
@@ -90,8 +86,8 @@ export const viShell: Record<string, string> = {
   'Bookmarklet URL copied.': 'Đã sao chép URL bookmarklet.',
   'Cancel this task? The worktree and resources already created are kept; cleanup remains explicit.':
     'Huỷ nhiệm vụ này? Worktree và các tài nguyên đã tạo sẽ được giữ lại; việc dọn dẹp vẫn phải thực hiện thủ công.',
-  'Cancels every queued and running task in every project. Worktrees and sessions are kept; Continue still works.':
-    'Huỷ mọi nhiệm vụ đang xếp hàng và đang chạy trong tất cả dự án. Worktree và phiên làm việc được giữ lại; Tiếp tục vẫn hoạt động.',
+  'Stops all queued and running tasks across every project. Worktrees and history are kept, and you can continue them later.':
+    'Dừng mọi nhiệm vụ đang chờ và đang chạy ở tất cả dự án. Worktree và lịch sử được giữ lại để bạn có thể tiếp tục sau.',
   'Checking GitHub…': 'Đang kiểm tra GitHub…',
   'Cleaning up worktree': 'Đang dọn dẹp worktree',
   'Cleanup needs attention': 'Dọn dẹp cần xử lý',
@@ -107,24 +103,28 @@ export const viShell: Record<string, string> = {
   'Copy a GitHub template.': 'Sao chép một template GitHub.',
   'Copy failed — drag the button instead.': 'Sao chép thất bại — hãy kéo nút thay thế.',
   'Copy the bookmarklet URL': 'Sao chép URL bookmarklet',
+  'Clones the repository into your projects folder and adds it as a project.':
+    'Sao chép kho mã vào thư mục dự án của bạn và thêm thành một dự án.',
   'could not add that folder': 'không thể thêm thư mục đó',
-  'could not clone that repository': 'không thể clone repository đó',
-  'could not create the project': 'không thể tạo dự án',
+  'Could not add that folder.': 'Không thể thêm thư mục này.',
+  'Could not clone that repository.': 'Không thể sao chép kho mã này.',
+  'Could not create the project.': 'Không thể tạo dự án.',
   'could not list that folder': 'không thể liệt kê thư mục đó',
   'Could not read your GitHub accounts — the project will be created locally only.':
     'Không đọc được các tài khoản GitHub của bạn — dự án sẽ chỉ được tạo cục bộ.',
   Create: 'Tạo',
   'Create a private GitHub repository': 'Tạo repository GitHub riêng tư',
-  'Created as': 'Được tạo dưới dạng',
+  'Created as private under {owner} (you can change visibility later on GitHub).':
+    'Được tạo ở chế độ riêng tư dưới tài khoản {owner} (bạn có thể đổi chế độ hiển thị sau trên GitHub).',
   'Creating…': 'Đang tạo…',
   'Decrease {label}': 'Giảm {label}',
-  'default runner ({runner}) not found': 'không tìm thấy runner mặc định ({runner})',
+  'Default agent ({runner}) was not found': 'Không tìm thấy agent mặc định ({runner})',
   'delete this task and its worktree': 'xoá nhiệm vụ này và worktree của nó',
-  'disk almost full — {free} free': 'đĩa gần đầy — còn trống {free}',
-  'Dismiss provider authentication alert': 'Bỏ qua cảnh báo xác thực provider',
+  'Disk almost full ({free} free)': 'Ổ đĩa gần đầy (còn trống {free})',
+  'Dismiss agent sign-in alert': 'Bỏ qua cảnh báo đăng nhập agent',
   'Drag me to your bookmarks bar': 'Kéo tôi vào thanh dấu trang của bạn',
   'Drag to resize the sidebar — double-click to reset': 'Kéo để đổi kích thước thanh bên — nhấp đúp để đặt lại',
-  'Edit checkout root': 'Sửa thư mục gốc checkout',
+  'Change default projects folder': 'Đổi thư mục dự án mặc định',
   'Edit scripts': 'Sửa script',
   'Empty repository': 'Repository trống',
   'Enter a whole number from {min} to {max}': 'Nhập số nguyên từ {min} đến {max}',
@@ -136,7 +136,8 @@ export const viShell: Record<string, string> = {
   'From a template': 'Từ template',
   'GitHub could not be reached — the chip says nothing rather than guessing': 'Không kết nối được GitHub — nhãn không hiển thị gì thay vì đoán',
   'GitHub has no such number here — the reference may point at another repo': 'GitHub không có số này ở đây — tham chiếu có thể trỏ tới repository khác',
-  'GitHub is unreachable — {reason}. The GitHub tab can retry.': 'Không kết nối được GitHub — {reason}. Tab GitHub có thể thử lại.',
+  'Could not reach GitHub ({reason}). You can retry from the GitHub tab.':
+    'Không thể kết nối GitHub ({reason}). Bạn có thể thử lại trong tab GitHub.',
   'GitHub requires SAML authorization for this organization.': 'GitHub yêu cầu uỷ quyền SAML cho tổ chức này.',
   'Go back': 'Quay lại',
   'Hide output': 'Ẩn output',
@@ -144,7 +145,6 @@ export const viShell: Record<string, string> = {
   'in PR #{number}': 'trong PR #{number}',
   'Increase {label}': 'Tăng {label}',
   'Installed tools': 'Công cụ đã cài',
-  'into your checkout root and adds the result as a project.': 'vào thư mục gốc checkout của bạn và thêm kết quả thành một dự án.',
   issue: 'issue',
   Issue: 'Issue',
   'Keep this worktree and suppress automatic cleanup for this generation? Some resources may already have been stopped.':
@@ -155,7 +155,15 @@ export const viShell: Record<string, string> = {
   'Load more output': 'Tải thêm output',
   'Loading output…': 'Đang tải output…',
   'Loading worktree operation…': 'Đang tải thao tác worktree…',
-  'Machine usage: {summary}. Open Settings, Resources.': 'Mức sử dụng máy: {summary}. Mở Cài đặt, Tài nguyên.',
+  'Low disk space ({free} free; task worktrees use {size}). New agents will not start until space is freed. Clean up finished worktrees (branches are kept) or delete old tasks.':
+    'Dung lượng đĩa thấp (còn trống {free}; worktree nhiệm vụ đang dùng {size}). Agent mới sẽ không khởi chạy cho đến khi giải phóng dung lượng. Hãy dọn các worktree đã xong (nhánh vẫn được giữ lại) hoặc xoá nhiệm vụ cũ.',
+  'Low disk space ({free} free). New agents will not start until space is freed. Clean up finished worktrees (branches are kept) or delete old tasks.':
+    'Dung lượng đĩa thấp (còn trống {free}). Agent mới sẽ không khởi chạy cho đến khi giải phóng dung lượng. Hãy dọn các worktree đã xong (nhánh vẫn được giữ lại) hoặc xoá nhiệm vụ cũ.',
+  'Low disk space ({free} free; task worktrees use {size}). Clean up finished worktrees (branches are kept) or delete old tasks.':
+    'Dung lượng đĩa thấp (còn trống {free}; worktree nhiệm vụ đang dùng {size}). Hãy dọn các worktree đã xong (nhánh vẫn được giữ lại) hoặc xoá nhiệm vụ cũ.',
+  'Low disk space ({free} free). Clean up finished worktrees (branches are kept) or delete old tasks.':
+    'Dung lượng đĩa thấp (còn trống {free}). Hãy dọn các worktree đã xong (nhánh vẫn được giữ lại) hoặc xoá nhiệm vụ cũ.',
+  'System usage: {summary}. Open Resource settings.': 'Tài nguyên hệ thống: {summary}. Mở cài đặt Tài nguyên.',
   'Manage worktrees →': 'Quản lý worktree →',
   manager: 'quản lý',
   'manager did not delegate': 'quản lý không giao việc',
@@ -163,12 +171,13 @@ export const viShell: Record<string, string> = {
   'Move back to the active list': 'Chuyển lại danh sách đang hoạt động',
   'Move to the archived list': 'Chuyển vào danh sách lưu trữ',
   'Needs a GitHub repository.': 'Cần một repository GitHub.',
-  'no agent CLI found — install one to run tasks': 'không tìm thấy CLI agent nào — hãy cài một cái để chạy nhiệm vụ',
-  'No agent provider credentials were found.': 'Không tìm thấy thông tin xác thực của agent provider nào.',
-  'No agent provider is enabled.': 'Không có agent provider nào được bật.',
-  'No connected provider could be verified.': 'Không xác minh được provider nào đã kết nối.',
-  'No GitHub remote detected — the GitHub tab is hidden. Every plain-git feature still works.':
-    'Không phát hiện remote GitHub — tab GitHub bị ẩn. Mọi tính năng git thuần vẫn hoạt động.',
+  'No coding agent installed — install one to run tasks.':
+    'Chưa cài đặt agent nào — hãy cài một agent để chạy nhiệm vụ.',
+  'No signed-in agent was found.': 'Chưa tìm thấy agent nào đã đăng nhập.',
+  'No agent is enabled.': 'Chưa bật agent nào.',
+  'Could not verify any connected agent.': 'Không thể xác minh agent đã kết nối.',
+  'No GitHub repository linked — the GitHub tab is hidden, while local Git features remain available.':
+    'Chưa liên kết kho GitHub — tab GitHub được ẩn, các tính năng Git cục bộ vẫn hoạt động.',
   'No output recorded.': 'Không có output nào được ghi.',
   'No subfolders here — “Add project” registers this folder.': 'Không có thư mục con — “Thêm dự án” sẽ đăng ký thư mục này.',
   'No suggested template matches — any': 'Không có template gợi ý nào khớp — bất kỳ',
@@ -178,9 +187,8 @@ export const viShell: Record<string, string> = {
   'Nothing was running': 'Không có gì đang chạy',
   'of {cores}': 'trên {cores}',
   'One empty commit, no files.': 'Một commit rỗng, không có tệp nào.',
-  'Only {free} free on the disk holding task worktrees.': 'Chỉ còn trống {free} trên đĩa chứa worktree của nhiệm vụ.',
-  'onni creates a new git repository in your checkout root and adds it as a project.':
-    'onni tạo một repository git mới trong thư mục gốc checkout của bạn và thêm nó thành một dự án.',
+  'Onni creates a new Git repository in your projects folder and adds it as a project.':
+    'Onni tạo một kho Git mới trong thư mục dự án và thêm thành một dự án.',
   "onni is serving this folder — it is not in your saved projects. Add it from this project's Settings.":
     'onni đang phục vụ thư mục này — nó không nằm trong các dự án đã lưu của bạn. Hãy thêm từ Cài đặt của dự án này.',
   'Open {name}': 'Mở {name}',
@@ -191,8 +199,8 @@ export const viShell: Record<string, string> = {
   'Output could not load: {error}': 'Không tải được output: {error}',
   'owner/repo or https://github.com/owner/repo': 'owner/repo hoặc https://github.com/owner/repo',
   'Personal account': 'Tài khoản cá nhân',
-  'Pick the folder onni should run in. Git repos are marked; any folder works.':
-    'Chọn thư mục mà onni sẽ chạy. Repository Git được đánh dấu; thư mục nào cũng được.',
+  'Choose a project folder to open. Git repositories are labeled, though any folder works.':
+    'Chọn thư mục dự án muốn mở. Kho Git được đánh dấu sẵn, nhưng bạn có thể chọn bất kỳ thư mục nào.',
   'Picked up {name}, {position}.': 'Đã nhấc {name}, {position}.',
   'Pin task': 'Ghim nhiệm vụ',
   'Pin to the top of the list': 'Ghim lên đầu danh sách',
@@ -200,7 +208,9 @@ export const viShell: Record<string, string> = {
   'Preparing worktree': 'Đang chuẩn bị worktree',
   'Previous operation error': 'Lỗi thao tác trước',
   private: 'riêng tư',
-  'Provider authentication failed during a task: {providers}.': 'Xác thực provider thất bại trong một nhiệm vụ: {providers}.',
+  'Project settings': 'Cài đặt dự án',
+  'Sign-in failed for {providers} while running a task.':
+    'Xác thực {providers} thất bại khi đang chạy nhiệm vụ.',
   'pull request': 'pull request',
   'Pull request': 'Pull request',
   References: 'Tham chiếu',
@@ -249,7 +259,6 @@ export const viShell: Record<string, string> = {
   Template: 'Template',
   'The agent starts after worktree preparation finishes.': 'Agent sẽ khởi chạy sau khi chuẩn bị worktree xong.',
   'The managed task branch is removed.': 'Branch nhiệm vụ được quản lý sẽ bị xoá.',
-  'The service clones with': 'Dịch vụ clone bằng',
   'the status of this reference is on its way': 'trạng thái của tham chiếu này đang được cập nhật',
   'The task branch is kept.': 'Branch nhiệm vụ được giữ lại.',
   'Theme: {theme}': 'Chủ đề: {theme}',
@@ -259,7 +268,6 @@ export const viShell: Record<string, string> = {
   Tools: 'Công cụ',
   'Unarchive task': 'Bỏ lưu trữ nhiệm vụ',
   Unavailable: 'Không khả dụng',
-  under: 'trong',
   'unknown reason': 'lý do không rõ',
   Unlimited: 'Không giới hạn',
   'Unlimited — no cost, token, time or step ceiling': 'Không giới hạn — không có mức trần về chi phí, token, thời gian hay số bước',

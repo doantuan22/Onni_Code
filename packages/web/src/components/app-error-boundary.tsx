@@ -38,7 +38,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBo
         <div className="flex w-full max-w-md flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-sm">
           <h1 className="text-sm font-semibold text-foreground">Something went wrong</h1>
           <p className="text-[12.5px] text-muted-foreground">
-            An unexpected rendering error interrupted OnniCode. Reload the window to recover.
+            An unexpected display error interrupted Onni. Reload the app to recover.
           </p>
           <pre className="max-h-32 overflow-auto rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs text-danger">
             {details}

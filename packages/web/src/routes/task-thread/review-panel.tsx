@@ -56,9 +56,9 @@ export function ReviewPanel({ run, diffComments }: { run: ApiRun; diffComments?:
       >
         <EyeIcon className="size-4 shrink-0 text-violet" aria-hidden="true" />
         <p className="min-w-0 text-[13px]">
-          <span className="font-semibold">{t('Review the changes before anything lands.')}</span>{' '}
+          <span className="font-semibold">{t('Review changes before merging.')}</span>{' '}
           <span className="text-muted-foreground">
-            {t('Read the diff, send notes back, draft a PR — or accept. Nothing merges on its own.')}
+            {t('Inspect the changes, send notes back, create a draft PR, or accept. Nothing merges automatically.')}
           </span>
         </p>
       </div>
@@ -342,7 +342,7 @@ function ManualMergeLine({ command }: { command: string }) {
       className="flex w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left font-mono text-[11px] text-soft-foreground hover:bg-muted hover:text-foreground"
     >
       <CopyIcon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{t('manual path: {command}', { command })}</span>
+      <span className="truncate">{t('Manual command: {command}', { command })}</span>
     </button>
   )
 }

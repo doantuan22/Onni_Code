@@ -353,8 +353,8 @@ function RunHeaderView({
           )}
 
           {run.historyLiveOnly ? (
-            <p role="status" aria-label={t('History live-only')} className="py-1 text-xs text-pending-strong">
-              {t('History live-only. New events are not being saved and may be missing after reload.')}
+            <p role="status" aria-label={t('Live view only')} className="py-1 text-xs text-pending-strong">
+              {t('Live view only — new updates aren’t being saved and may disappear after a reload.')}
             </p>
           ) : null}
 
@@ -848,7 +848,7 @@ function MetaRow({
         <span
           key="automation"
           data-slot="automation-origin"
-          title={t('Automations are off on this server (ONNI_AUTOMATIONS)')}
+          title={t('Automations are disabled in this app.')}
           className="rounded-sm border border-border bg-card px-1.5 py-px text-[11px] font-medium"
         >
           {t('Automation')}
@@ -1307,7 +1307,7 @@ function AgentBadge({ run, continuationEngine }: { run: ApiRun; continuationEngi
       </IconTooltip>
       <DropdownMenuContent align="end" className="min-w-[9rem]">
         <DropdownMenuLabel className="font-mono text-[11px] font-normal text-muted-foreground">
-          {t('runner: {runner}', { runner })}
+          {t('agent: {runner}', { runner })}
         </DropdownMenuLabel>
         {/* Omitted, not guessed, when no step recorded one: a run from before accounts existed
             cannot be said to have used the discovered account — nothing wrote that down. */}
@@ -1517,7 +1517,7 @@ function ResumeHintLine({ hint }: { hint: string }) {
       className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-1 text-left font-mono text-xs text-soft-foreground hover:bg-muted hover:text-foreground"
     >
       <CopyIcon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{t('take over interactively: {hint}', { hint })}</span>
+      <span className="truncate">{t('Take over interactively: {hint}', { hint })}</span>
     </button>
     </details>
   )

@@ -174,8 +174,8 @@ describe('history persistence notice', () => {
     stubFetch()
     renderHeader(run('running', { historyLiveOnly: true }))
     fireEvent.click(screen.getByRole('button', { name: 'Collapse header' }))
-    const notice = screen.getByRole('status', { name: 'History live-only' })
-    expect(notice.textContent).toContain('New events are not being saved')
+    const notice = screen.getByRole('status', { name: 'Live view only' })
+    expect(notice.textContent).toContain('new updates aren’t being saved')
     expect(notice.closest('.md\\:hidden')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Expand header' }))
   })
@@ -183,7 +183,7 @@ describe('history persistence notice', () => {
   it.each([undefined, false])('omits the notice for historyLiveOnly=%s', (historyLiveOnly) => {
     stubFetch()
     renderHeader(run('running', { historyLiveOnly }))
-    expect(screen.queryByRole('status', { name: 'History live-only' })).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Live view only' })).toBeNull()
   })
 })
 
@@ -2002,7 +2002,7 @@ describe('meta line, tabs, pill and resume hint', () => {
     const meta = document.querySelector('[data-slot="run-meta"]') as HTMLElement
     fireEvent.pointerDown(within(meta).getByRole('button', { name: /Agent: opencode/ }))
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getByText('runner: opencode')).not.toBeNull()
+    expect(within(menu).getByText('agent: opencode')).not.toBeNull()
     expect(within(menu).getByText('model: auto')).not.toBeNull()
   })
 

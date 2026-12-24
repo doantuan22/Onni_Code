@@ -482,7 +482,7 @@ export function GlobalTasksRoute() {
         {truncated.length > 0 ? (
           <p data-slot="global-tasks-truncated" className="text-[11.5px] text-soft-foreground">
             {t(
-              'Showing the {limit} most recently active tasks per project — older ones in {projects} are only in that project’s own Tasks page.',
+              'Showing the {limit} most recent tasks per project. Open {projects} directly to see older tasks.',
               { limit: index.data?.perProjectLimit ?? '', projects: truncated.join(', ') },
             )}
           </p>
@@ -757,11 +757,11 @@ function FilterBar({
         // invisible, and the sentence that fixes it is one line long — with the door in it,
         // since the pane that fixes it is two clicks away and outside this page.
         <p data-slot="no-tags-hint" className="text-[11px] text-soft-foreground">
-          {t('Tag connected repositories in')}{' '}
+          {t('Add tags in')}{' '}
           <Link to="/settings/global/projects" className="font-medium text-violet hover:underline">
             {t('Settings → Projects')}
           </Link>{' '}
-          {t('to group their tasks together here.')}
+          {t('to group related projects here.')}
         </p>
       )}
     </div>
@@ -1318,11 +1318,11 @@ function GlobalTasksEmptyState({
           heading="h2"
           icon={<LayersIcon />}
           tone="neutral"
-          title={origin === 'regular' ? t('No regular tasks here') : t('No automation tasks here')}
+          title={origin === 'regular' ? t('No manual tasks here') : t('No automation tasks here')}
           subtitle={
             origin === 'regular'
               ? t('Tasks started by automations are hidden.')
-              : t('Only tasks started by automations are shown.')
+              : t('Showing only tasks started by automations.')
           }
           actions={
             <Button type="button" variant="outline" onClick={onShowAll}>

@@ -151,9 +151,9 @@ describe('a queued run’s prompt is amendable (#472)', () => {
     })()`) as { disabled: boolean; placeholder: string }
 
     expect(composer.disabled).toBe(false)
-    expect(composer.placeholder).toBe('Add to the prompt — sent when the run starts…')
+    expect(composer.placeholder).toBe('Add to the prompt — sent when the task starts…')
     expect(browser.text('[data-slot="queued-hint"]')).toContain(
-      'folded into the prompt before the run starts',
+      'added to the prompt before the task starts',
     )
     browser.screenshot(`${artifactsDir}/queued-composer-enabled.png`)
   })

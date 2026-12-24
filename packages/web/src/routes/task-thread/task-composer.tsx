@@ -152,7 +152,7 @@ export function TaskComposer({
         disabled={providerBlocked || (!sessionOpen && !queued && !continuable)}
         // Only reachable now by a closed run with NO session to resume — which is exactly the one
         // case where Continue is not on offer either.
-        disabledReason={providerBlocked ? providerReason : t('Session closed — no session to resume.')}
+        disabledReason={providerBlocked ? providerReason : t('This task cannot be resumed.')}
         // The engine pills ride the enabled footer, so the picked runner/model and the typed prompt
         // reach `POST /continue` in one request.
         footerEnd={footerStatus}
@@ -163,7 +163,7 @@ export function TaskComposer({
         sendShortcut="↵"
         stop={stoppable ? { label: t('Stop the run'), onStop: stopRun.request, pending: stopRun.pending } : undefined}
         placeholder={
-          queued ? t('Add to the prompt — sent when the run starts…')
+          queued ? t('Add to the prompt — sent when the task starts…')
           : continuable ? t('Continue — add a prompt, or send to just reopen the session…')
           : run.status === 'waiting' ? t('Reply — / for skills, @ for files…')
           : t('Message the agent — / for skills, @ for files…')

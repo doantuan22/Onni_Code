@@ -534,11 +534,11 @@ describe('TasksOverview — the table', () => {
       ],
     })
     const note = tableRow('q2')?.querySelector('[data-slot="queue-note"]')
-    expect(note?.textContent).toBe('#2 in queue')
+    expect(note?.textContent).toBe('Queue #2')
     expect(note?.getAttribute('colspan')).toBe('2')
     // The note replaces the CPU/Mem cells — a queued run has no process to measure.
     expect(tableRow('q2')?.querySelectorAll('[data-usage]')).toHaveLength(0)
-    expect(tableRow('q1')?.querySelector('[data-slot="queue-note"]')?.textContent).toBe('#1 in queue')
+    expect(tableRow('q1')?.querySelector('[data-slot="queue-note"]')?.textContent).toBe('Queue #1')
   })
 
   it('lets the fold win over the queue note when both live columns are folded', () => {
@@ -552,7 +552,7 @@ describe('TasksOverview — the table', () => {
     expect(row.querySelector('[data-slot="queue-note"]')).toBeNull()
     expect(row.querySelector('td[data-column-id="cpu"]')?.getAttribute('data-folded')).toBe('true')
     expect(row.querySelector('td[data-column-id="memory"]')?.getAttribute('data-folded')).toBe('true')
-    expect(row.textContent).not.toContain('in queue')
+    expect(row.textContent).not.toContain('Queue #')
   })
 
   it.each([
@@ -562,7 +562,7 @@ describe('TasksOverview — the table', () => {
     renderOverview({ expandedColumns, runs: [run({ id: 'q1', status: 'queued' })] })
 
     const note = tableRow('q1')?.querySelector('[data-slot="queue-note"]')
-    expect(note?.textContent).toBe('#1 in queue')
+    expect(note?.textContent).toBe('Queue #1')
     expect(note?.getAttribute('colspan')).toBe('2')
   })
 
@@ -575,7 +575,7 @@ describe('TasksOverview — the table', () => {
     })
     fireEvent.change(screen.getByRole('textbox', { name: 'Search tasks' }), { target: { value: 'beta' } })
     expect(tableRow('q1')).toBeNull()
-    expect(tableRow('q2')?.querySelector('[data-slot="queue-note"]')?.textContent).toBe('#2 in queue')
+    expect(tableRow('q2')?.querySelector('[data-slot="queue-note"]')?.textContent).toBe('Queue #2')
   })
 })
 
@@ -1134,7 +1134,7 @@ describe('TasksOverview — mobile cards and FAB', () => {
 
   it('shows a queued card its queue place instead of branch/tokens', () => {
     renderOverview({ runs: [run({ id: 'q1', status: 'queued' })] })
-    expect(card('q1')?.querySelector('[data-slot="queue-note"]')?.textContent).toBe('#1 in queue')
+    expect(card('q1')?.querySelector('[data-slot="queue-note"]')?.textContent).toBe('Queue #1')
   })
 
   it('navigates on card tap, except through the PR chip', () => {

@@ -304,7 +304,7 @@ describe('AskCard — picks survive the row unmounting', () => {
     // A fresh card names nothing — every header would be noise.
     expect(document.querySelector('[data-slot="ask-unanswered"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /date-fns/ }))
-    expect(document.querySelector('[data-slot="ask-unanswered"]')?.textContent).toBe('unanswered: Style')
+    expect(document.querySelector('[data-slot="ask-unanswered"]')?.textContent).toBe('Unanswered: Style')
     fireEvent.click(screen.getByRole('button', { name: /Relative/ }))
     expect(document.querySelector('[data-slot="ask-unanswered"]')).toBeNull()
   })
@@ -329,7 +329,7 @@ describe('AskCard — answering after the session has ended', () => {
     unmount()
     renderAsk(twoQuestionAsk, closedRun)
     expect(screen.getByRole('button', { name: 'Send answer & reopen' })).toBeTruthy()
-    expect(screen.getByText('the session has ended — sending reopens it')).toBeTruthy()
+    expect(screen.getByText('Session ended — sending reopens it.')).toBeTruthy()
   })
 
   // The resume affordance must be identifiable without reading copy — and must NOT be claimed

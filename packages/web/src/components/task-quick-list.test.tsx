@@ -8,6 +8,7 @@ import { createQueryClient } from '@/api/query-client'
 import type { HealthResponse, RunRecord } from '@onni/api-client'
 import { ListViewProvider } from '@/components/list-view'
 import { RepoBaseContext, TaskQuickList, TaskQuickListContainer } from '@/components/task-quick-list'
+import { I18nProvider } from '@/lib/i18n'
 import { markScheduledTasks, resetScheduledTasksGate } from '@/lib/scheduled-tasks-gate'
 
 const NOW = Date.parse('2026-07-14T12:00:00.000Z')
@@ -1151,5 +1152,42 @@ describe('TaskQuickListContainer — scheduled tasks gate', () => {
     markScheduledTasks('default')
     renderContainer([scheduled])
     await waitFor(() => expect(asks()).toBe(2))
+  })
+})
+
+describe('TaskQuickList Vietnamese translations', () => {
+  afterEach(() => {
+    localStorage.clear()
+    document.documentElement.lang = 'en'
+  })
+
+  it('translates Close {title} and dispatchKind in Vietnamese', async () => {
+    localStorage.setItem('onni-language', 'vi')
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={['/']}>
+          <TaskQuickList
+            runs={[
+              run({ id: 'p', title: 'Parent task', status: 'running' }),
+              run({
+                id: 'c',
+                title: 'Child review',
+                status: 'waiting',
+                dispatch: { rootRunId: 'p', parentRunId: 'p', kind: 'review' },
+              }),
+            ]}
+            view="active"
+            now={NOW}
+            currentRunId="c"
+            onViewChange={vi.fn()}
+            openRunIds={new Set(['p'])}
+            onCloseRun={vi.fn()}
+          />
+        </MemoryRouter>
+      </I18nProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Đóng Parent task' })).toBeTruthy()
+    expect(row('c')?.querySelector('[data-slot="dispatch-kind"]')?.textContent).toBe('đánh giá')
   })
 })

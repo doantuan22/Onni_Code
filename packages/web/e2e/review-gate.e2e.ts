@@ -116,7 +116,7 @@ afterAll(async () => {
 describe('the review gate against a live parked run', () => {
   it('shows the banner and the real worktree diff as per-file sections', () => {
     expect(browser.text('[data-slot="review-banner"]')).toContain(
-      'Review the changes before anything lands',
+      'Review changes before merging.',
     )
     // The diff is REAL — the mock touched notes.md in the worktree, and it renders as an
     // added-file section with add-tinted lines.

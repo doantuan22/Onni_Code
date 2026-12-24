@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -261,5 +261,31 @@ if (args[1] === 'list') process.stdout.write(${JSON.stringify(list)} + '\\n');
     writeFileSync(join(repo, 'a.txt'), 'work\n');
     const outcome = await createDraftPr({ ...input(), run: { ...input().run, baseBranch: 'main' } });
     expect(outcome).toEqual({ ok: true, url: 'https://github.com/acme/demo/pull/8', dryRun: false });
+  });
+
+  it('refuses an unsafe branch, remote, or PR base before invoking git push or gh pr create', async () => {
+    fakeGh(`process.stdout.write('https://github.com/acme/demo/pull/9\\n');`, '[]');
+    const badBranch = await createDraftPr({
+      ...input(),
+      run: { ...input().run, branch: '--upload-pack=evil' },
+    });
+    expect(badBranch.ok).toBe(false);
+    expect(badBranch.ok === false && badBranch.error.toLowerCase()).toContain('branch');
+    expect(existsSync(join(bin, 'calls'))).toBe(false);
+
+    const badBase = await createDraftPr({
+      ...input(),
+      run: { ...input().run, baseBranch: '--base=evil' },
+    });
+    expect(badBase.ok).toBe(false);
+    expect(badBase.ok === false && badBase.error.toLowerCase()).toContain('base');
+    expect(existsSync(join(bin, 'calls'))).toBe(false);
+
+    await git(['remote', 'remove', 'origin']);
+    appendFileSync(join(repo, '.git', 'config'), `\n[remote "--upload-pack=evil"]\n\turl = ${remote.replace(/\\/g, '/')}\n`);
+    const badRemote = await createDraftPr(input());
+    expect(badRemote.ok).toBe(false);
+    expect(badRemote.ok === false && badRemote.error.toLowerCase()).toContain('remote');
+    expect(existsSync(join(bin, 'calls'))).toBe(false);
   });
 });

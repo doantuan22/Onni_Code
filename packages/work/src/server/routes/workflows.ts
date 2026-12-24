@@ -1,13 +1,15 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { link, lstat, mkdir, open, realpath, rm, unlink } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
 import { Hono } from 'hono';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 import type { ProjectContext } from '../project-context.ts';
+import { renameWithRetry } from '../../fs-rename.ts';
 import { graphIssues, graphToSteps, workflowGraphFileSchema, workflowGraphSchema } from '../../workflows/graph.ts';
 import { WORKFLOWS_DIR, loadWorkflows } from '../../workflows/load.ts';
 import { normalizeWorkflowDoc, skillStackOf, skillsToSteps, stepsIssue, workflowFileSchema, workflowStepSchema } from '../../workflows/types.ts';
 import { slugify } from '../../planner.ts';
+import { atomicTmpPath } from '../../workspace/config.ts';
 import { jsonZodValidator } from '../validators.ts';
 
 type ProjectApiEnv = { Variables: { project: ProjectContext } };
@@ -36,6 +38,82 @@ const parseWorkflowSchema = z.object({
   yaml: z.string().min(1).max(100_000),
 });
 
+async function lstatOrNull(path: string) {
+  try {
+    return await lstat(path);
+  } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+/**
+ * Atomically write a workflow YAML via a unique temp file + rename while
+ * refusing symlinks at the workflow file path itself (a symlinked `.ai/onni`
+ * folder keeps working).
+ */
+async function writeWorkflowYamlAtomic(
+  dir: string,
+  path: string,
+  content: string,
+  overwrite: boolean,
+): Promise<{ ok: true } | { ok: false; status: 400 | 409 | 500; error: string; exists?: boolean }> {
+  try {
+    await mkdir(dir, { recursive: true });
+    const existing = await lstatOrNull(path);
+    if (existing?.isSymbolicLink()) {
+      return { ok: false, status: 400, error: 'Refusing to overwrite a symlinked workflow file.' };
+    }
+    if (existing && !overwrite) {
+      return { ok: false, status: 409, error: `workflow file already exists: ${path}`, exists: true };
+    }
+
+    const tmp = atomicTmpPath(path);
+    try {
+      const handle = await open(tmp, 'wx');
+      try {
+        await handle.writeFile(content, { encoding: 'utf8' });
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+
+      if (overwrite) {
+        const beforeRename = await lstatOrNull(path);
+        if (beforeRename?.isSymbolicLink()) {
+          return { ok: false, status: 400, error: 'Refusing to overwrite a symlinked workflow file.' };
+        }
+        await renameWithRetry(tmp, path);
+        return { ok: true };
+      }
+
+      try {
+        await link(tmp, path);
+        return { ok: true };
+      } catch (err) {
+        const code = err instanceof Error && 'code' in err ? err.code : undefined;
+        if (code === 'EEXIST') {
+          return { ok: false, status: 409, error: `workflow file already exists: ${path}`, exists: true };
+        }
+        if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV') throw err;
+        const beforeRename = await lstatOrNull(path);
+        if (beforeRename?.isSymbolicLink()) {
+          return { ok: false, status: 400, error: 'Refusing to overwrite a symlinked workflow file.' };
+        }
+        if (beforeRename) {
+          return { ok: false, status: 409, error: `workflow file already exists: ${path}`, exists: true };
+        }
+        await renameWithRetry(tmp, path);
+        return { ok: true };
+      }
+    } finally {
+      await rm(tmp, { force: true }).catch(() => {});
+    }
+  } catch (err) {
+    return { ok: false, status: 500, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 
 export function createWorkflowsRoutes() {
   const workflowsRoutes = new Hono<ProjectApiEnv>()
@@ -61,19 +139,12 @@ export function createWorkflowsRoutes() {
         ...(parsed.data.description ? { description: parsed.data.description } : {}),
         ...(stack ? { skills: stack } : { steps }),
       };
-      try {
-        await mkdir(dir, { recursive: true });
-        // `wx` = fail if the file exists — no silent overwrite of a chain.
-        await writeFile(path, stringifyYaml(doc), {
-          encoding: 'utf8',
-          flag: parsed.data.overwrite ? 'w' : 'wx',
-        });
-      } catch (err) {
-        if (err instanceof Error && 'code' in err && err.code === 'EEXIST') {
-          return c.json({ error: `workflow file already exists: ${path}`, exists: true }, 409);
-        }
-        const message = err instanceof Error ? err.message : String(err);
-        return c.json({ error: message }, 500);
+      const result = await writeWorkflowYamlAtomic(dir, path, stringifyYaml(doc), Boolean(parsed.data.overwrite));
+      if (!result.ok) {
+        return c.json(
+          result.exists ? { error: result.error, exists: true } : { error: result.error },
+          result.status,
+        );
       }
       return c.json({ path, name: parsed.data.name }, 201);
     })
@@ -95,6 +166,15 @@ export function createWorkflowsRoutes() {
         return c.json({ error: 'refusing to delete a file outside the workflows dir' }, 400);
       }
       try {
+        const stat = await lstatOrNull(target);
+        if (!stat) return c.json({ error: `unknown workflow: ${name}` }, 404);
+        if (stat.isSymbolicLink()) {
+          return c.json({ error: 'Refusing to delete a symlinked workflow file.' }, 400);
+        }
+        const [realDir, realParent] = await Promise.all([realpath(dir), realpath(dirname(target))]);
+        if (realParent !== realDir && !realParent.startsWith(realDir + sep)) {
+          return c.json({ error: 'refusing to delete a file outside the workflows dir' }, 400);
+        }
         await unlink(target);
       } catch (err) {
         return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
@@ -120,14 +200,12 @@ export function createWorkflowsRoutes() {
         edges,
         ...(layout ? { layout } : {}),
       };
-      try {
-        await mkdir(dir, { recursive: true });
-        await writeFile(path, stringifyYaml(doc), { encoding: 'utf8', flag: body.overwrite ? 'w' : 'wx' });
-      } catch (err) {
-        if (err instanceof Error && 'code' in err && err.code === 'EEXIST') {
-          return c.json({ error: `workflow file already exists: ${path}`, exists: true }, 409);
-        }
-        return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+      const result = await writeWorkflowYamlAtomic(dir, path, stringifyYaml(doc), Boolean(body.overwrite));
+      if (!result.ok) {
+        return c.json(
+          result.exists ? { error: result.error, exists: true } : { error: result.error },
+          result.status,
+        );
       }
       return c.json({ path, name: body.name }, 201);
     })

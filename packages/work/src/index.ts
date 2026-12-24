@@ -23,6 +23,8 @@ import { resolveTrackerAgentEnv } from './server/tracker/agent-credentials.ts';
 import { loadWorkflows } from './workflows/load.ts';
 import { resolveCapabilities } from './server/capabilities.ts';
 import { startServer, WorkspaceEventBus } from './server/server.ts';
+import { registerServeFatalHandlers } from './server/fatal-handlers.ts';
+import { openUrlCommand } from './server/open-url.ts';
 import {
   ProviderRuntimeAuthObserver,
   recoverWithProviderRuntimeAuthObservation,
@@ -260,6 +262,13 @@ async function serveCommand(
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  registerServeFatalHandlers({
+    flushStore: () => store.flush({ pretty: true }),
+    shutdown: () => {
+      process.exitCode = 1;
+      return httpServer?.shutdownLifecycle() ?? manager.lifecycle.shutdown();
+    },
+  });
   const workspaceEvents = new WorkspaceEventBus();
   const providerRuntimeAuth = new ProviderRuntimeAuthObserver(providerAuth, (status) => {
     workspaceEvents.emit('provider-status', status);
@@ -619,13 +628,12 @@ function readOwnVersion(): string {
 }
 
 function openUrl(url: string): void {
-  const cmd =
-    process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  const launch = openUrlCommand(url);
+  if (!launch) return;
   try {
     // On Windows `detached: true` replaces `CREATE_NO_WINDOW` with `DETACHED_PROCESS` in libuv,
     // which can flash a console window; `unref()` already detaches the opener from Node's event loop.
-    const child = spawn(cmd, args, {
+    const child = spawn(launch.bin, launch.args, {
       stdio: 'ignore',
       detached: process.platform !== 'win32',
       windowsHide: true,

@@ -1169,14 +1169,20 @@ export async function pushCurrentBranch(dir: string): Promise<PushResult> {
   if (!branch || branch === 'HEAD') {
     return { ok: false, error: 'detached HEAD — check out a branch before pushing' };
   }
+  if (!isSafeGitRef(branch)) {
+    return { ok: false, error: 'Refusing to push an unsafe git branch name.' };
+  }
   const remotesRes = await git(dir, ['remote']);
   const remotes = remotesRes.stdout.split('\n').map((r) => r.trim()).filter(Boolean);
   if (remotes.length === 0) {
     return { ok: false, error: 'no remote configured — add one with `git remote add origin <url>`' };
   }
   const remote = (await resolveTaskRemotes((args) => git(dir, args))).push ?? (remotes[0] as string);
+  if (!isSafeGitRef(remote)) {
+    return { ok: false, error: 'Refusing to push to an unsafe git remote name.' };
+  }
   const upstream = await git(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-  const args = upstream.ok ? ['push'] : ['push', '-u', remote, branch];
+  const args = upstream.ok ? ['push'] : ['push', '-u', '--', remote, branch];
   const push = await git(dir, args);
   if (!push.ok) return { ok: false, error: syncFailureReason(push, 'git push failed') };
   return { ok: true, branch, remote, upstreamSet: !upstream.ok };

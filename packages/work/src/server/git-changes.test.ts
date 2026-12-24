@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
@@ -29,12 +29,14 @@ import { createApp } from './server.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
 
 const patchCalls = vi.hoisted(() => [] as string[][]);
+const pushCalls = vi.hoisted(() => [] as string[][]);
 vi.mock('node:child_process', async (load) => {
   const actual = await load<typeof import('node:child_process')>();
   // Preserve execFile's custom promisify hook for the route helpers.
   const execFile = new Proxy(actual.execFile, {
     apply(target, self, args) {
       if (args[0] === 'git' && args[1]?.[1] === '--patch') patchCalls.push(args[1]);
+      if (args[0] === 'git' && args[1]?.[0] === 'push') pushCalls.push(args[1]);
       return Reflect.apply(target, self, args);
     },
   });
@@ -1519,6 +1521,57 @@ describe('commitAll / pushCurrentBranch — direct degradation paths', () => {
       expect(res.ok).toBe(false);
       if (!res.ok) expect(res.error).toContain('detached HEAD');
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('pushCurrentBranch refuses an unsafe remote or branch name before invoking git push', async () => {
+    const remote = mkdtempSync(join(tmpdir(), 'onni-unsafe-remote-'));
+    const dir = mkdtempSync(join(tmpdir(), 'onni-unsafe-push-'));
+    try {
+      g(remote, 'init', '--bare', '-q');
+      initRepo(dir);
+      writeFileSync(join(dir, 'a.txt'), 'a\n');
+      g(dir, 'add', '-A');
+      g(dir, 'commit', '-m', 'base');
+      appendFileSync(join(dir, '.git', 'config'), `\n[remote "--upload-pack=evil"]\n\turl = ${remote.replace(/\\/g, '/')}\n`);
+      pushCalls.length = 0;
+      const badRemote = await pushCurrentBranch(dir);
+      expect(badRemote.ok).toBe(false);
+      if (!badRemote.ok) expect(badRemote.error.toLowerCase()).toContain('remote');
+      expect(pushCalls).toEqual([]);
+
+      g(dir, 'remote', 'add', 'origin', remote);
+      const headSha = g(dir, 'rev-parse', 'HEAD').trim();
+      writeFileSync(join(dir, '.git', 'refs', 'heads', '--upload-pack=evil'), `${headSha}\n`);
+      writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/--upload-pack=evil\n');
+      pushCalls.length = 0;
+      const badBranch = await pushCurrentBranch(dir);
+      expect(badBranch.ok).toBe(false);
+      if (!badBranch.ok) expect(badBranch.error.toLowerCase()).toContain('branch');
+      expect(pushCalls).toEqual([]);
+    } finally {
+      rmSync(remote, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('pushCurrentBranch passes -- before remote and branch', async () => {
+    const remote = mkdtempSync(join(tmpdir(), 'onni-safe-remote-'));
+    const dir = mkdtempSync(join(tmpdir(), 'onni-safe-push-'));
+    try {
+      g(remote, 'init', '--bare', '-q');
+      initRepo(dir);
+      writeFileSync(join(dir, 'a.txt'), 'a\n');
+      g(dir, 'add', '-A');
+      g(dir, 'commit', '-m', 'base');
+      g(dir, 'branch', '-M', 'main');
+      g(dir, 'remote', 'add', 'origin', remote);
+      pushCalls.length = 0;
+      await pushCurrentBranch(dir);
+      expect(pushCalls).toContainEqual(['push', '-u', '--', 'origin', 'main']);
+    } finally {
+      rmSync(remote, { recursive: true, force: true });
       rmSync(dir, { recursive: true, force: true });
     }
   });

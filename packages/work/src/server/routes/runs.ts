@@ -1,5 +1,5 @@
 import { basename, join, posix } from 'node:path';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
 import {
@@ -29,6 +29,7 @@ import {
 } from '@onni/contract';
 import { z } from 'zod';
 import { jsonZodValidator, paramZodValidator, queryZodValidator } from '../validators.ts';
+import { CONTROL_CHARS_RE } from '../../workspace/agent-accounts.ts';
 import { HistoryCursorError, deriveRunContextEvents, readRunHistoryPage } from '../../runs/event-history.ts';
 import type { ProjectContext } from '../project-context.ts';
 import type { RunRecord } from '../../runs/store.ts';
@@ -103,7 +104,12 @@ const startRunSchema = z
     // (~25k tokens) is well past any hand-written task. May be empty when attachments carry the
     // task (telemetry 18c930de) — the refine below requires one or the other.
     task: z.string().max(100_000, 'must be at most 100000 characters'),
-    model: z.string().optional(),
+    model: z
+      .string()
+      .max(200, 'Model name must be at most 200 characters.')
+      .refine((m) => !m.trimStart().startsWith('-'), 'Model name must not start with "-".')
+      .refine((m) => !CONTROL_CHARS_RE.test(m), 'Model name must not contain control characters.')
+      .optional(),
     // Agent backend for this task (falls back to config `defaultRunner`).
     runner: z.enum(RUNNER_IDS).optional(),
     // Agent account for this task (spec 2026-07-29-agent-profiles). Falls back to the project's
@@ -1010,9 +1016,9 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const file = basename(c.req.param('file'));
       if (!file || file === '.' || file === '..') return c.json({ error: 'not found' }, 404);
       const path = join(dataDir, 'runs', `${run.id}-images`, file);
-      if (!existsSync(path)) return c.json({ error: 'not found' }, 404);
       try {
-        if (!statSync(path).isFile()) return c.json({ error: 'not found' }, 404);
+        const stat = lstatSync(path);
+        if (stat.isSymbolicLink() || !stat.isFile()) return c.json({ error: 'not found' }, 404);
       } catch {
         return c.json({ error: 'not found' }, 404);
       }

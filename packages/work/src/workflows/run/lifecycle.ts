@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describeReaped, reapTaskProcesses, taskProcessReapEnabled } from '../../core/task-processes.ts';
 import { isTerminalStatus } from '../../dispatch/engine.ts';
@@ -248,6 +248,29 @@ export function abandonCancelledStart(context: LifecycleContext, runId: string):
   redeliverDeferred(context, runId, 'the run was cancelled');
   void context.reportSettledChildToParent(runId);
   context.releaseSlot();
+  return true;
+}
+
+/** A restored path must still exist and must not alias the main checkout. */
+export function isIsolatedCheckout(root: string, path: string | undefined): boolean {
+  try {
+    return !!path && realpathSync.native(path) !== realpathSync.native(root);
+  } catch {
+    return false;
+  }
+}
+
+/** Cancellation can retire the owner before the lease arrives, after dropActive ran. */
+export function adoptAgentLease(
+  current: Pick<LifecycleActiveRun, 'cancelled'> | undefined,
+  state: Pick<LifecycleActiveRun, 'cancelled' | 'releaseWorktree'>,
+  release: () => void,
+): boolean {
+  if (current !== state || state.cancelled) {
+    release();
+    return false;
+  }
+  state.releaseWorktree = release;
   return true;
 }
 

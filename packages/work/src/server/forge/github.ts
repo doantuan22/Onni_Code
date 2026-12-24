@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { REFERENCE_STATUS_MAX } from '@onni/contract';
 import { autosaveCommit, taskRemotes } from '../../git-worktree.ts';
+import { isSafeGitRef } from '../../git-refs.ts';
 import { parseRemote, splitRemoteRef } from '../../git-remotes.ts';
 import { GITHUB_COM, isGithubHost } from '../../github-hosts.ts';
 import { baseDivergence } from '../git-changes.ts';
@@ -2699,6 +2700,9 @@ export async function createDraftPr(input: DraftPrInput): Promise<DraftPrOutcome
   if (!worktree || !branch) {
     return { ok: false, error: 'this task has no worktree/branch to publish' };
   }
+  if (!isSafeGitRef(branch)) {
+    return { ok: false, error: 'Refusing to publish an unsafe git branch name.' };
+  }
 
   // Final autosave: the branch must hold everything before it leaves the box.
   // This is the LAST flush — unlike the turn-end and run-finalize ones there is
@@ -2727,14 +2731,20 @@ export async function createDraftPr(input: DraftPrInput): Promise<DraftPrOutcome
   if (!remotes.push || !remotes.base) {
     return { ok: false, error: 'no git remote — add one (git remote add origin <url>) or merge the branch locally' };
   }
+  if (!isSafeGitRef(remotes.push) || !isSafeGitRef(remotes.base)) {
+    return { ok: false, error: 'Refusing to push to an unsafe git remote name.' };
+  }
 
   const prBase = run.baseBranch ? splitRemoteRef(run.baseBranch, remotes.names).branch : undefined;
+  if (prBase !== undefined && !isSafeGitRef(prBase)) {
+    return { ok: false, error: 'Refusing to target an unsafe pull request base branch.' };
+  }
   // Refuse an empty branch BEFORE pushing it (telemetry 16aef26d): gh would only refuse after the
   // push, leaving a branch on the remote with nothing in it. Unknown base → let gh decide.
   const { ahead } = await baseDivergence(worktree, run.baseBranch);
   if (ahead === 0) return { ok: false, error: nothingToPropose(branch, prBase) };
 
-  const push = await execTool(['push', '-u', remotes.push, branch], worktree, 'git', PUSH_TIMEOUT_MS);
+  const push = await execTool(['push', '-u', '--', remotes.push, branch], worktree, 'git', PUSH_TIMEOUT_MS);
   if (!push.ok) {
     return { ok: false, error: `git push failed — ${tail(push.stderr) || 'unknown error'}` };
   }
@@ -2864,7 +2874,7 @@ export function pickBranchPr(
 /** `gh pr create` target: `--repo <base repo>`, head owner-qualified when pushed to a fork. */
 export async function prRepoArgs(worktree: string, baseRemote: string, pushRemote: string, branch: string): Promise<string[]> {
   const url = async (name: string) => {
-    const res = await execTool(['remote', 'get-url', name], worktree, 'git');
+    const res = await execTool(['remote', 'get-url', '--', name], worktree, 'git');
     return res.ok ? parseRemote(res.stdout.trim()) : null;
   };
   const target = await url(baseRemote);

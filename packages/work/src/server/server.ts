@@ -1103,6 +1103,13 @@ export function createApp(deps: ServerDeps) {
 
   const app = new Hono();
 
+  // Baseline HTTP defense headers on every response (Gap 7).
+  app.use('*', async (c, next) => {
+    await next();
+    c.res.headers.set('x-content-type-options', 'nosniff');
+    c.res.headers.set('referrer-policy', 'no-referrer');
+  });
+
   // Hono's default 500.
   app.onError((err, c) => {
     if (err instanceof HTTPException) return err.getResponse();
@@ -1306,11 +1313,21 @@ export function createApp(deps: ServerDeps) {
         console.log('onni: web/dist is missing — run `npm run build:web` to build the cockpit');
       }
       return new Response(BUILD_HINT_HTML, {
-        headers: { 'content-type': HTML_TYPE, 'cache-control': SHELL_CACHE_CONTROL },
+        headers: {
+          'content-type': HTML_TYPE,
+          'cache-control': SHELL_CACHE_CONTROL,
+          'content-security-policy': "frame-ancestors 'self'",
+          'x-frame-options': 'SAMEORIGIN',
+        },
       });
     }
     return new Response(readFileSync(distIndex), {
-      headers: { 'content-type': HTML_TYPE, 'cache-control': SHELL_CACHE_CONTROL },
+      headers: {
+        'content-type': HTML_TYPE,
+        'cache-control': SHELL_CACHE_CONTROL,
+        'content-security-policy': "frame-ancestors 'self'",
+        'x-frame-options': 'SAMEORIGIN',
+      },
     });
   };
 
@@ -1467,7 +1484,7 @@ export function createApp(deps: ServerDeps) {
     if (!healthCache) return refreshHealth(); // first ever: nothing to serve yet
     const age = Date.now() - healthCache.at;
     if (age > HEALTH_MAX_STALE_MS) return refreshHealth(); // too old to serve — wait for the truth
-    if (age > HEALTH_TTL_MS) void refreshHealth(); // stale: refresh, don't wait on it
+    if (age > HEALTH_TTL_MS) void refreshHealth().catch(() => {}); // stale: refresh, don't wait on it
     return healthCache.payload;
   };
 
@@ -1487,7 +1504,7 @@ export function createApp(deps: ServerDeps) {
       snapshot: readHealth,
       start: (publish) => {
         publishHealth = publish;
-        const timer = setInterval(() => void refreshHealth(), HEALTH_TTL_MS);
+        const timer = setInterval(() => void refreshHealth().catch(() => {}), HEALTH_TTL_MS);
         timer.unref?.();
         return () => {
           clearInterval(timer);
@@ -1505,7 +1522,7 @@ export function createApp(deps: ServerDeps) {
   // app in tests does not, so tests never spawn the probes here): the cache
   // fills while the browser is still downloading the bundle, so its first
   // `GET /api/health` reads a warm value instead of the cold ~1 s compute.
-  if (deps.socketHub) void refreshHealth();
+  if (deps.socketHub) void refreshHealth().catch(() => {});
   // The Machine card's live channel (spec `.ai/specs/2026-09-20-host-resource-telemetry.md`):
   // demand-driven like every topic — the sampler's timer starts on 0→1 and stops on 1→0, so an
   // idle workspace pays nothing — and trusted-only by the DEFAULT options, deliberately: unlike

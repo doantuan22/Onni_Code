@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -84,5 +84,59 @@ describe('the workflow graph API', () => {
         { id: 'b', name: 'b', skill: 'b', prompt: '{{task}}' },
       ],
     });
+  });
+
+  it('keeps working when .ai/onni is a symlinked directory and leaves no temp files behind', async () => {
+    const external = mkdtempSync(join(tmpdir(), 'onni-external-data-'));
+    try {
+      rmSync(join(repoRoot, '.ai/onni'), { recursive: true, force: true });
+      symlinkSync(external, join(repoRoot, '.ai/onni'), process.platform === 'win32' ? 'junction' : 'dir');
+      const created = await post('/api/v1/workflows', {
+        name: 'Linked Chain',
+        skills: ['review'],
+      });
+      expect(created.status).toBe(201);
+      const graphCreated = await post('/api/v1/workflows/graph', {
+        name: 'Linked Graph',
+        graph: GRAPH,
+      });
+      expect(graphCreated.status).toBe(201);
+
+      const workflowFiles = readdirSync(join(external, 'workflows'));
+      expect(workflowFiles.some((name) => name.endsWith('.tmp'))).toBe(false);
+
+      const del = await apiRequest(app(), '/api/v1/workflows/Linked%20Chain', { method: 'DELETE' });
+      expect(del.status).toBe(200);
+    } finally {
+      rmSync(external, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a symlink as the workflow file itself on save and delete', async () => {
+    const outside = join(repoRoot, 'outside.yaml');
+    writeFileSync(outside, 'name: Trap\nskills: [a]\n', 'utf8');
+    const wfDir = join(repoRoot, '.ai/onni/workflows');
+    mkdirSync(wfDir, { recursive: true });
+    const linkPath = join(wfDir, 'trap.yaml');
+    try {
+      symlinkSync(outside, linkPath, 'file');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EPERM') return;
+      throw error;
+    }
+
+    const createRes = await post('/api/v1/workflows', { name: 'Trap', skills: ['b'] });
+    expect(createRes.status).toBe(400);
+    const overwriteRes = await post('/api/v1/workflows', { name: 'Trap', skills: ['b'], overwrite: true });
+    expect(overwriteRes.status).toBe(400);
+    const graphRes = await post('/api/v1/workflows/graph', { name: 'Trap', graph: GRAPH, overwrite: true });
+    expect(graphRes.status).toBe(400);
+    expect(readFileSync(outside, 'utf8')).toBe('name: Trap\nskills: [a]\n');
+    expect(lstatSync(linkPath).isSymbolicLink()).toBe(true);
+
+    const delRes = await apiRequest(app(), '/api/v1/workflows/Trap', { method: 'DELETE' });
+    expect(delRes.status).toBe(400);
+    expect(readFileSync(outside, 'utf8')).toBe('name: Trap\nskills: [a]\n');
+    expect(lstatSync(linkPath).isSymbolicLink()).toBe(true);
   });
 });

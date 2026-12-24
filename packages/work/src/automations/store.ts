@@ -5,6 +5,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -13,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import lockfile from 'proper-lockfile';
 import { renameSyncWithRetry } from '../fs-rename.ts';
 import { collectSecretValues, redactDeep } from '../core/secret-redaction.ts';
+import { atomicTmpPath } from '../workspace/config.ts';
 import { join } from 'node:path';
 import {
   automationDefinitionSchema,
@@ -491,12 +493,25 @@ export class AutomationStore {
     return rows;
   }
 
-  private atomicJson(filename: string, value: unknown): void {
+  private atomicText(filename: string, contents: string): void {
     mkdirSync(this.dataDir, { recursive: true });
     const path = join(this.dataDir, filename);
-    const temporary = `${path}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-    renameSyncWithRetry(temporary, path);
+    const temporary = atomicTmpPath(path);
+    try {
+      writeFileSync(temporary, contents, { mode: 0o600, flag: 'wx' });
+      renameSyncWithRetry(temporary, path);
+    } catch (error) {
+      try {
+        rmSync(temporary, { force: true });
+      } catch {
+        // Preserve the original write/rename error.
+      }
+      throw error;
+    }
+  }
+
+  private atomicJson(filename: string, value: unknown): void {
+    this.atomicText(filename, `${JSON.stringify(value, null, 2)}\n`);
   }
 
   private appendNdjson(filename: string, value: unknown): void {
@@ -511,12 +526,7 @@ export class AutomationStore {
   }
 
   private rewriteNdjson(filename: string, rows: unknown[]): void {
-    const path = join(this.dataDir, filename);
-    const temporary = `${path}.tmp`;
-    writeFileSync(temporary, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''), {
-      mode: 0o600,
-    });
-    renameSyncWithRetry(temporary, path);
+    this.atomicText(filename, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
   }
 
   private warnOnce(key: string, message: string): void {

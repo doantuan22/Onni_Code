@@ -110,4 +110,26 @@ describe('POST /api/v1/runs systemPrompt', () => {
     expect(captured?.runner).toBe('codex');
     expect(captured?.model).toBeUndefined();
   });
+
+  it('bounds model length to 200 chars, rejects leading "-", and allows / : . @ (Gap 9)', async () => {
+    const tooLong = await post({ ...base, model: 'm'.repeat(201) });
+    expect(tooLong.status).toBe(400);
+    expect(captured).toBeUndefined();
+
+    const leadingDash = await post({ ...base, model: '--model=evil' });
+    expect(leadingDash.status).toBe(400);
+    expect(captured).toBeUndefined();
+
+    const spacedDash = await post({ ...base, model: ' -evil' });
+    expect(spacedDash.status).toBe(400);
+    expect(captured).toBeUndefined();
+
+    const exactLimit = await post({ ...base, model: 'm'.repeat(200) });
+    expect(exactLimit.status).toBe(201);
+    expect(captured?.model).toBe('m'.repeat(200));
+
+    const legitimate = await post({ ...base, model: 'anthropic/claude-3.5-sonnet:latest@20241022' });
+    expect(legitimate.status).toBe(201);
+    expect(captured?.model).toBe('anthropic/claude-3.5-sonnet:latest@20241022');
+  });
 });

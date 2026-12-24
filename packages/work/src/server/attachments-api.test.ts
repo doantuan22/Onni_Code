@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
@@ -246,6 +246,23 @@ describe('attachment routes (#950)', () => {
       const res = await apiRequest(app, `/api/v1/runs/${run.id}/images/pasted-5.img`);
       expect(res.headers.get('content-type')).toBe('application/octet-stream');
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    });
+
+    it('refuses a symlinked file under run images with 404 (Gap 9)', async () => {
+      const run = store.createRun({ title: 't', workflow: 'w', task: 'x', steps: [] });
+      const dir = join(repoRoot, '.ai/onni', 'runs', `${run.id}-images`);
+      mkdirSync(dir, { recursive: true });
+      const secret = join(repoRoot, 'outside-secret.png');
+      writeFileSync(secret, 'secret-bytes');
+      const linkPath = join(dir, 'linked.png');
+      try {
+        symlinkSync(secret, linkPath, 'file');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') return;
+        throw error;
+      }
+      const res = await apiRequest(app, `/api/v1/runs/${run.id}/images/linked.png`);
+      expect(res.status).toBe(404);
     });
   });
 });

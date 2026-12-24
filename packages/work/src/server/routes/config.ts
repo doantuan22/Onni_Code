@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -215,11 +215,8 @@ export function createConfigRoutes() {
             if (Object.keys(current).length === 0) delete raw.defaultModelsAuto;
             else raw.defaultModelsAuto = current;
           }
-          if (locked) await atomicLifecycleWrite(configPath, raw);
-          else {
-            await mkdir(dataDir, { recursive: true });
-            await writeFile(configPath, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
-          }
+          void locked;
+          await atomicLifecycleWrite(configPath, raw);
         };
         // All config writers share this short lock with the transition's final revision check.
         try { await withLifecycleConfigLock(repoRoot, () => save(true)); }

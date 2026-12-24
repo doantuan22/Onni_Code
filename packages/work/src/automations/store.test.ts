@@ -426,3 +426,20 @@ it('keeps old tracker receipts while the definition can resume history, then exp
   store.compact();
   expect(store.receipts()).toEqual([]);
 });
+
+it('uses per-writer unique temp paths instead of a shared static .tmp filename', async () => {
+  const dir = await directory();
+  // Pre-seed directories at the old static .tmp paths; the unique tmp helper must bypass them.
+  mkdirSync(join(dir, 'automations.json.tmp'));
+  mkdirSync(join(dir, 'automation-state.json.tmp'));
+  mkdirSync(join(dir, 'automation-receipts.ndjson.tmp'));
+
+  const store = AutomationStore.open(dir);
+  const created = store.create(input, 'unique-tmp');
+  store.setState(created.id, (current) => ({ ...current, consecutiveFailures: 1 }));
+  const receipt = store.reserveReceipt({ automationId: created.id, revision: 1, eventId: 'evt-1' });
+  expect(receipt).toBeDefined();
+  store.compact();
+
+  expect(AutomationStore.open(dir).state(created.id)?.consecutiveFailures).toBe(1);
+});

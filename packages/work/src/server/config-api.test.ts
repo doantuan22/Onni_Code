@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
@@ -482,5 +482,26 @@ describe('reviewGate round-trip (optional review gate, #489)', () => {
     const cleared = (await (await put({ reviewGate: null })).json()) as Record<string, unknown>;
     expect(cleared.reviewGate).toBeNull();
     expect(rawFile().reviewGate).toBeUndefined();
+  });
+
+  it('writes config atomically through the unlocked fallback when .ai/onni is symlinked', async () => {
+    const external = mkdtempSync(join(tmpdir(), 'onni-config-symlink-'));
+    try {
+      store.flush();
+      rmSync(join(repoRoot, '.ai/onni'), { recursive: true, force: true });
+      symlinkSync(external, join(repoRoot, '.ai/onni'), process.platform === 'win32' ? 'junction' : 'dir');
+      store = RunStore.open(join(repoRoot, '.ai/onni'));
+      app = createApp({ repoRoot, store, manager: {} as RunManager, version: '0.0.0-test' });
+
+      const res = await put({ baseBranch: 'release' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ baseBranch: 'release' });
+      expect(JSON.parse(readFileSync(join(external, 'config.json'), 'utf8'))).toMatchObject({
+        baseBranch: 'release',
+      });
+      expect(readdirSync(external).some((name) => name.endsWith('.tmp'))).toBe(false);
+    } finally {
+      rmSync(external, { recursive: true, force: true });
+    }
   });
 });

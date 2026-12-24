@@ -8,6 +8,7 @@ vi.mock('@/api/client', () => ({
   })),
 }))
 
+const { getRunTerminalUrls } = await import('@/api/client')
 const { DetectedUrlsStrip } = await import('./terminal-extras')
 
 afterEach(cleanup)
@@ -25,5 +26,27 @@ describe('DetectedUrlsStrip', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open http://localhost:5177 in Preview' }))
     expect(onOpen).toHaveBeenCalledWith('http://localhost:5177')
+  })
+
+  it('stops probing while the window is hidden and refreshes when it is shown again', () => {
+    vi.useFakeTimers()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    try {
+      const pull = vi.mocked(getRunTerminalUrls)
+      pull.mockClear()
+      render(<DetectedUrlsStrip runId="r1" onOpen={() => true} />)
+      expect(pull).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(12_000)
+      expect(pull).toHaveBeenCalledTimes(1)
+
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      expect(pull).toHaveBeenCalledTimes(2)
+      vi.advanceTimersByTime(3_000)
+      expect(pull).toHaveBeenCalledTimes(3)
+    } finally {
+      visibility.mockRestore()
+      vi.useRealTimers()
+    }
   })
 })

@@ -53,10 +53,18 @@ export function DetectedUrlsStrip({
         .catch(() => {})
     }
     pull()
-    const timer = setInterval(pull, URL_REFRESH_MS)
+    // Each refresh probes every address, so a hidden window waits until someone looks again.
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') pull()
+    }, URL_REFRESH_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pull()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [runId])
 

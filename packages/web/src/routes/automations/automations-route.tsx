@@ -46,7 +46,7 @@ export function AutomationsRoute({ mode = 'list' }: { mode?: 'list' | 'new' | 'e
           icon={<ZapIcon />}
           tone="neutral"
           title={t('Automations are off')}
-          subtitle={t('Automations are turned off in this configuration. Enable them and restart Onni to turn automations on.')}
+          subtitle={t('Automations are turned off by the ONNI_AUTOMATIONS=0 setting. Remove it and restart Onni to turn them on.')}
           heading="h2"
         />
       </div>

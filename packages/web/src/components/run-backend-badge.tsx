@@ -29,7 +29,7 @@ export function RunBackendBadge({ run }: { run: Pick<RunRecord, 'runner' | 'mode
     {role === 'manager' && run.managerFullAccess ? (
       <span
         data-slot="manager-full-access-badge"
-        title={t('This manager may merge (Full manager access)')}
+        title={t('This manager may merge branches')}
         className="inline-flex shrink-0 items-center rounded-sm border border-danger/50 bg-danger/10 px-1.5 py-px text-[10px] font-semibold text-danger"
       >
         {t('full access')}

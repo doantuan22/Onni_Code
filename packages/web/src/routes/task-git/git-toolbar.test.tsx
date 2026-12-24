@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { GitAction, GitActionId } from '@/lib/git-actions'
 
-import { GitActions } from './git-toolbar'
+import { AnimatedDiffStat, GitActions } from './git-toolbar'
 
 /** The git button's busy state: spinner copy, disabled, and no second click while in flight. */
 
@@ -50,4 +50,29 @@ describe('GitActions busy state', () => {
     fireEvent.click(button())
     expect(onAction).not.toHaveBeenCalled()
   })
+})
+
+it('lands on the real count when reduced motion is switched on mid-animation', () => {
+  let reduce = false
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return reduce },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  vi.stubGlobal('requestAnimationFrame', () => 1)
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  try {
+    const view = render(<AnimatedDiffStat stat={{ adds: 0, dels: 0, files: 1 }} />)
+    view.rerender(<AnimatedDiffStat stat={{ adds: 100, dels: 7, files: 1 }} />)
+    expect(view.container.textContent).not.toContain('100')
+    act(() => {
+      reduce = true
+      for (const listener of listeners) listener()
+    })
+    expect(view.container.textContent).toContain('100')
+    expect(view.container.textContent).toContain('7')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

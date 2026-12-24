@@ -676,7 +676,7 @@ function ProjectGroup({
                   onClick={onNavigate}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'relative flex h-11 w-full items-center gap-2 rounded-sm px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:h-8',
+                    'relative flex h-11 w-full items-center gap-2 rounded-sm px-2 text-[13px] font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground md:h-8',
                     isActive &&
                       'bg-muted font-semibold text-foreground before:absolute before:top-1/2 before:left-0 before:h-3 before:w-[2px] before:-translate-y-1/2 before:rounded-sm before:bg-violet',
                   )}

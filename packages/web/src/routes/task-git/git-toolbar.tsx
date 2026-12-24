@@ -243,7 +243,11 @@ function useAnimatedNumber(target: number): number {
 
   useEffect(() => {
     const from = fromRef.current
-    if (from === target) return
+    if (from === target) {
+      // Reduced motion switched on mid-count cancels the tween: land on the real number.
+      setValue(target)
+      return
+    }
     if (reduced || typeof requestAnimationFrame !== 'function') {
       fromRef.current = target
       setValue(target)

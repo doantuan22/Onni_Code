@@ -7,6 +7,21 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
 - **Version.** Package numbering restarts: the next desktop package is `0.1`. The version shown in
   the cockpit is now the installed package's, not the engine's.
+- **No lost work.** A damaged task index is backed up and its unreadable rows are kept instead of
+  being treated as deleted tasks. Automatic cleanup saves or keeps worktrees with uncommitted or
+  unmerged work, and only removes directories Onni manages. An isolated task never falls back to
+  running in the main checkout, and cancelling during start-up no longer leaves a stuck task.
+- **Safety.** Git branch and remote names are checked before a push or pull request, workflow and
+  settings files are written atomically and never through a symlinked file, responses carry basic
+  security headers, a fatal engine error saves state before exiting, and secrets are masked in
+  desktop logs and support bundles.
+- **Text.** Interface copy is rewritten in English and Vietnamese: plain wording, consistent terms,
+  no internal names; safety, cost and data-loss warnings are kept.
+- **Motion and controls.** One set of durations, smoother sidebar and meters, visible keyboard
+  focus, and no decorative motion when the system asks for reduced motion.
+- **Lighter.** Unused code, duplicate controls and the unused `undici` dependency are gone. The
+  Markdown renderer loads when first needed, hidden windows stop probing terminal addresses, and
+  the status check starts fewer git processes.
 
 ## 2026-12-03 — Background scenes removed
 

@@ -151,13 +151,13 @@ export function ManagerWorkerPill({
           {onFullAccess && !oneAndOne ? (
             <label data-slot="manager-full-access" className="flex items-start gap-3 rounded-md border border-border p-2.5">
               <Switch
-                aria-label={t('Full manager access')}
+                aria-label={t('Allow manager to merge')}
                 data-slot="manager-full-access-switch"
                 checked={accessOn}
                 onCheckedChange={(next) => (next ? setConfirmingAccess(true) : onFullAccess(false))}
               />
               <span className="min-w-0 text-[12.5px]">
-                <span className="font-medium text-foreground">{t('Full manager access')}</span>
+                <span className="font-medium text-foreground">{t('Allow manager to merge')}</span>
                 <span className="block text-muted-foreground">{t('Lets the manager merge worker branches into its own branch and into the local base branch. Never pushes.')}</span>
               </span>
             </label>

@@ -88,7 +88,7 @@ export function DefaultAgentPicker({
   return (
     <div
       role="radiogroup"
-      aria-label={t('Default runner')}
+      aria-label={t('Default agent')}
       data-slot="agents-runner"
       className={cn(
         'gap-0.5 rounded-md border border-border bg-card p-0.5',

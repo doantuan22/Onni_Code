@@ -1,4 +1,4 @@
-import { link, lstat, mkdir, open, realpath, rm, unlink } from 'node:fs/promises';
+import { link, lstat, mkdir, open, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Hono } from 'hono';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -96,14 +96,13 @@ async function writeWorkflowYamlAtomic(
           return { ok: false, status: 409, error: `workflow file already exists: ${path}`, exists: true };
         }
         if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV') throw err;
-        const beforeRename = await lstatOrNull(path);
-        if (beforeRename?.isSymbolicLink()) {
-          return { ok: false, status: 400, error: 'Refusing to overwrite a symlinked workflow file.' };
-        }
-        if (beforeRename) {
+        // No hard links here: an exclusive create still refuses a file (or symlink) that appeared meanwhile.
+        try {
+          await writeFile(path, content, { encoding: 'utf8', flag: 'wx' });
+        } catch (writeError) {
+          if (!(writeError instanceof Error && 'code' in writeError && writeError.code === 'EEXIST')) throw writeError;
           return { ok: false, status: 409, error: `workflow file already exists: ${path}`, exists: true };
         }
-        await renameWithRetry(tmp, path);
         return { ok: true };
       }
     } finally {

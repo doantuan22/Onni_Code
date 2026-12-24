@@ -1386,10 +1386,23 @@ export function createApp(deps: ServerDeps) {
     }
     return checksCache.value;
   };
+  // The snapshot is re-read every few seconds for the branch; the remote almost never moves, so the
+  // live server re-reads it once a minute instead of spawning git twice more on every tick.
+  const HEALTH_REMOTE_TTL_MS = 60_000;
+  let healthRemote: { at: number; root: string; remote: string } | undefined;
+  const healthRepoInfo = async () => {
+    if (deps.socketHub && healthRemote && Date.now() - healthRemote.at < HEALTH_REMOTE_TTL_MS) {
+      const info = await getRepoInfo(bootRoot, { skipRemote: true });
+      if (info?.root === healthRemote.root) return { ...info, remote: healthRemote.remote };
+    }
+    const info = await getRepoInfo(bootRoot);
+    healthRemote = info?.remote ? { at: Date.now(), root: info.root, remote: info.remote } : undefined;
+    return info;
+  };
   const healthSnapshot = async () => {
     const [checks, repo, config, workspace] = await Promise.all([
       cachedChecks(),
-      getRepoInfo(bootRoot),
+      healthRepoInfo(),
       loadConfig(bootRoot),
       workspaceSummary(),
     ]);

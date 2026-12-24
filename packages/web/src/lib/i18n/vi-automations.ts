@@ -7,8 +7,8 @@ export const viAutomations: Record<string, string> = {
   'Loading automation…': 'Đang tải tự động hoá…',
   'Automation not found.': 'Không tìm thấy tự động hoá.',
   'Automations are off': 'Tự động hoá đang tắt',
-  'Automations are turned off in this configuration. Enable them and restart Onni to turn automations on.':
-    'Tự động hoá đang tắt trong cấu hình này. Hãy bật lên và khởi động lại Onni để sử dụng.',
+  'Automations are turned off by the ONNI_AUTOMATIONS=0 setting. Remove it and restart Onni to turn them on.':
+    'Tự động hoá đang tắt do thiết lập ONNI_AUTOMATIONS=0. Hãy bỏ thiết lập này và khởi động lại Onni để bật.',
   'View': 'Chế độ xem',
   'List': 'Danh sách',
   'Week': 'Tuần',

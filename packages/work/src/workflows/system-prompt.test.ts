@@ -9,7 +9,8 @@ import { composeDispatchPrompt, DISPATCH_POINTER } from '../dispatch/prompts.ts'
 import { handoffInstructions, HANDOFF_INSTRUCTIONS } from '../handoff.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
-import { CLAUDE_HEADLESS_GUIDANCE } from '../core/claude-cli-runner.ts';
+import { appendClaudeSystemPrompt, CLAUDE_HEADLESS_GUIDANCE } from '../core/claude-cli-runner.ts';
+import { promptBlockHashes } from '../core/agent-runner.ts';
 import { removeTempDir, stopRuns } from '../test-fixtures/remove-temp-dir.testkit.ts';
 import type { WorkflowDef } from './types.ts';
 import {
@@ -236,6 +237,14 @@ describe('systemPrompt end-to-end (dry run)', () => {
     }
     return record.id;
   }
+
+  it('records on the step what its session was told', async () => {
+    const id = await runToEnd({ task: 'record the prompt' });
+    const recorded = store.getRun(id)?.steps[0]?.promptBlocks;
+    const appended = appendClaudeSystemPrompt();
+    const composed = capturedSystemPrompt().replace(`\n\n---\n\n${appended}`, '');
+    expect(recorded).toEqual(promptBlockHashes(composed));
+  });
 
   function capturedSystemPrompt(index = 0): string {
     const lines = readFileSync(argsFile, 'utf8').trim().split('\n');

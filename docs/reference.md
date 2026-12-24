@@ -89,7 +89,7 @@ Five moves that make the cockpit worth the browser tab:
   and live UI deltas are coalesced so they never hit disk.
 - 🧹 **Bounded worktree disk.** Each task runs in its own full checkout, so a busy
   cockpit would otherwise grow without limit. OnniCode keeps only the last
-  `worktreeRetention` **finished** worktrees on disk (default **10**; `0` =
+  `worktreeRetention` **finished** worktrees on disk (default **3**; `0` =
   unlimited) and reclaims the rest — directory only, the `onni/<id8>` branch is
   always kept, so the work stays recoverable. Settings → Resources shows every
   worktree's disk use with per-row delete and a **Reclaim now** button.
@@ -995,7 +995,7 @@ never blocks startup; configured lifecycle transitions pause on malformed config
   // and merged after this list, with the same source rules. Only markdown under a folder named
   // `skills/` (any depth) is picked up from them: `…/skills/<name>/SKILL.md` is a directory skill
   // (its other files are its references), any other `…/skills/**/*.md` a flat one.
-  "worktreeRetention": 10,   // keep the last N finished worktrees on disk; 0 = unlimited (branch always kept)
+  "worktreeRetention": 3,    // keep the last N finished worktrees on disk; 0 = unlimited (branch always kept)
   "defaultRunner": "claude", // agent backend: "claude" (default) · "codex" · "opencode" · "cursor" · "copilot" · "cline" · "antigravity" · "commandcode"
   "modelsLocked": true,      // optional: native per-runner model is fixed/read-only; runner stays selectable
   "plannerModel": "sonnet",  // model the "Plan first" button uses to draft chains

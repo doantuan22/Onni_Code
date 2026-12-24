@@ -26,7 +26,7 @@ import type {
   ContentBlock,
   SessionOptions,
 } from './agent-runner.ts';
-import { hasTerminated, isSignalTerminationExit, prependSystemPrompt } from './agent-runner.ts';
+import { hasTerminated, isSignalTerminationExit, openingPrompt } from './agent-runner.ts';
 import { buildChildEnv } from './agent-env.ts';
 import { spawnTaskProcess } from './task-process-spawn.ts';
 import { antigravityLaunch, resolveAntigravityExecutable } from './antigravity-bin.ts';
@@ -61,6 +61,7 @@ export interface AntigravityRunnerOptions {
 export interface BuildAntigravityArgsInput {
   userPrompt: string;
   systemPrompt?: string;
+  deliveredPromptBlocks?: string[];
   model?: string;
   /** The conversation to continue; present only when resuming. */
   conversationId?: string;
@@ -75,7 +76,7 @@ export interface BuildAntigravityArgsInput {
  * directory instead of the cwd (spike step 0, d), so the worktree is the cwd and nothing else.
  */
 export function buildAntigravityArgs(input: BuildAntigravityArgsInput): string[] {
-  const args = ['-p', prependSystemPrompt(input.systemPrompt, input.userPrompt), '--output-format', 'stream-json'];
+  const args = ['-p', openingPrompt(input, input.conversationId !== undefined), '--output-format', 'stream-json'];
   if (input.model?.trim()) args.push('--model', input.model.trim());
   if (input.conversationId) args.push('--conversation', input.conversationId);
   args.push(
@@ -358,6 +359,7 @@ export class AntigravityRunner implements AgentRunner {
       ...(spec.systemPrompt ? { systemPrompt: spec.systemPrompt } : {}),
       ...(spec.model ? { model: spec.model } : {}),
       ...(spec.resume && spec.sessionId ? { conversationId: spec.sessionId } : {}),
+      ...(spec.deliveredPromptBlocks ? { deliveredPromptBlocks: spec.deliveredPromptBlocks } : {}),
       permissionLevel: level,
       bashAllowlist: [...(spec.bashAllowlist ?? []), ...(level === 'allow-rules' ? discoverVerifyCommands(spec.cwd) : [])],
       ...(spec.additionalDirectories ? { directories: spec.additionalDirectories } : {}),

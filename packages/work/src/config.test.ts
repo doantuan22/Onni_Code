@@ -122,7 +122,7 @@ describe('loadConfig systemPrompt', () => {
     it('defaults to 10 when absent (old config files load unchanged)', async () => {
       write({ maxParallel: 5 });
       const config = await loadConfig(repoRoot);
-      expect(config.worktreeRetention).toBe(10);
+      expect(config.worktreeRetention).toBe(3);
       expect(config.maxParallel).toBe(5);
     });
 
@@ -136,16 +136,16 @@ describe('loadConfig systemPrompt', () => {
       expect((await loadConfig(repoRoot)).worktreeRetention).toBe(0);
     });
 
-    it('degrades a bad value to the default (10) via .catch', async () => {
+    it('degrades a bad value to the default (3) via .catch', async () => {
       write({ worktreeRetention: -4, maxParallel: 6 });
       const config = await loadConfig(repoRoot);
-      expect(config.worktreeRetention).toBe(10);
+      expect(config.worktreeRetention).toBe(3);
       expect(config.maxParallel).toBe(6);
     });
 
-    it('degrades a wrong-typed value to the default (10)', async () => {
+    it('degrades a wrong-typed value to the default (3)', async () => {
       write({ worktreeRetention: 'lots' });
-      expect((await loadConfig(repoRoot)).worktreeRetention).toBe(10);
+      expect((await loadConfig(repoRoot)).worktreeRetention).toBe(3);
     });
   });
 });
@@ -216,19 +216,19 @@ describe('resolveWorktreeRetention', () => {
     expect(await resolveWorktreeRetention(repoRoot)).toBe(0);
   });
 
-  it('falls back to 10 when the workspace config is absent', async () => {
+  it('falls back to 3 when the workspace config is absent', async () => {
     writeRepo({ maxParallel: 5 });
-    expect(await resolveWorktreeRetention(repoRoot)).toBe(10);
+    expect(await resolveWorktreeRetention(repoRoot)).toBe(3);
   });
 
-  it('falls back to 10 when the workspace config is corrupt (unreadable)', async () => {
+  it('falls back to 3 when the workspace config is corrupt (unreadable)', async () => {
     writeFileSync(join(onniHome, 'config.json'), '{ not json', 'utf8');
-    expect(await resolveWorktreeRetention(repoRoot)).toBe(10);
+    expect(await resolveWorktreeRetention(repoRoot)).toBe(3);
   });
 
-  it('falls back to 10 when the workspace default itself is out of bounds', async () => {
+  it('falls back to 3 when the workspace default itself is out of bounds', async () => {
     writeWorkspace({ resources: { worktreeRetentionDefault: -1 } });
-    expect(await resolveWorktreeRetention(repoRoot)).toBe(10);
+    expect(await resolveWorktreeRetention(repoRoot)).toBe(3);
   });
 
   it('treats a repo value the schema would refuse as unset, so the workspace seeds it', async () => {

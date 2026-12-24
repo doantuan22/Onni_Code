@@ -11,7 +11,7 @@ import type {
   ContentBlock,
   SessionOptions,
 } from './agent-runner.ts';
-import { isSignalTerminationExit, prependSystemPrompt, terminationLabel, trackChildExit } from './agent-runner.ts';
+import { isSignalTerminationExit, openingPrompt, terminationLabel, trackChildExit } from './agent-runner.ts';
 import {
   AUTO_END_DELAY_MS,
   DEFAULT_RUN_TIMEOUT_MS,
@@ -526,10 +526,9 @@ class CodexSession implements AgentSession {
       this.emitUi((state) => codexSessionStarted(threadId, state));
     }
 
-    // Seed the first turn. The system prompt (skill body + handoff contract)
-    // has no dedicated app-server field, so it rides along as a leading block
-    // of the opening message.
-    const first = prependSystemPrompt(this.spec.systemPrompt, this.spec.userPrompt);
+    // Seed the first turn. The system prompt (skill body + handoff contract) rides along as a
+    // leading block of the opening message; a resumed thread gets only what changed.
+    const first = openingPrompt(this.spec, Boolean(this.spec.resume && this.spec.sessionId));
     await this.startOrSteerTurn(first);
   }
 

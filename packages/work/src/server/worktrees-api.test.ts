@@ -84,7 +84,7 @@ describe('the worktrees API', () => {
     const runningId = await seed('33333333-3333-4333-8333-333333333333', 'running');
 
     const body = await getWorktrees();
-    expect(body.keep).toBe(10); // schema default
+    expect(body.keep).toBe(3); // schema default
     expect(body.worktrees).toHaveLength(3);
 
     const byRun = Object.fromEntries(body.worktrees.map((w) => [w.runId, w]));

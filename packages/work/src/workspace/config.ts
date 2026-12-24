@@ -183,7 +183,7 @@ const resourcesSchema = z
      *  literal `"memoryLimitMb": null` in the spec's Data Model). */
     memoryLimitMb: z.number().int().min(0).max(1_048_576).nullable().default(null).catch(null),
     /** Default worktree retention for projects that don't override it. */
-    worktreeRetentionDefault: z.number().int().min(0).max(1000).default(10).catch(10),
+    worktreeRetentionDefault: z.number().int().min(0).max(1000).default(3).catch(3),
   })
   .passthrough();
 

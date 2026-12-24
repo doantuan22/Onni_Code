@@ -120,3 +120,23 @@ describe('reclaimWorktrees (real git, #483)', () => {
     expect(existsSync(wt.path)).toBe(true);
   });
 });
+
+describe('reclaimWorktrees keeps uncommitted work', () => {
+  it('commits a dirty tree onto its branch before removing the directory', async () => {
+    const repo = await fixtureRepo();
+    const oldId = '33333333-3333-4333-8333-333333333333';
+    const oldWt = await createWorktree(repo, oldId, 'main');
+    const newWt = await createWorktree(repo, '44444444-4444-4444-8444-444444444444', 'main');
+    writeFileSync(join(oldWt.path, 'unsaved.txt'), 'work\n');
+    const store = fakeStore([
+      finishedRun(oldId, oldWt.path, '2026-01-01T00:00:00.000Z'),
+      finishedRun('44444444-4444-4444-8444-444444444444', newWt.path, '2026-01-02T00:00:00.000Z'),
+    ]);
+
+    expect(await reclaimWorktrees(repo, store, 1)).toEqual([oldId]);
+
+    expect(existsSync(oldWt.path)).toBe(false);
+    const { stdout } = await run('git', ['show', `${branchFor(oldId)}:unsaved.txt`], { cwd: repo });
+    expect(stdout.trim()).toBe('work');
+  });
+});

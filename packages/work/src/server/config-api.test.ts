@@ -83,7 +83,7 @@ describe('the config API', () => {
       modelsLocked: false,
       maxParallel: 2,
       memoryLimitMb: null,
-      worktreeRetention: 10,
+      worktreeRetention: 3,
       liveTitleUpdates: null,
       reviewGate: null,
       profile: null,
@@ -270,7 +270,7 @@ describe('the config API', () => {
       modelsLocked: false,
       maxParallel: 5,
       memoryLimitMb: null,
-      worktreeRetention: 10,
+      worktreeRetention: 3,
       liveTitleUpdates: null,
       reviewGate: null,
       profile: null,
@@ -296,7 +296,7 @@ describe('the config API', () => {
     // null drops the key so it degrades to the schema default (10).
     await put({ worktreeRetention: null });
     expect(rawFile().worktreeRetention).toBeUndefined();
-    expect((await getBody()).worktreeRetention).toBe(10);
+    expect((await getBody()).worktreeRetention).toBe(3);
   });
 
   it('rejects a negative or over-limit worktreeRetention with 400', async () => {

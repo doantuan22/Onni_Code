@@ -179,6 +179,8 @@ const stepStateSchema = z.object({
   modelIdentity: z.string().optional(),
   /** Dollar cost reported by the claude CLI for this step's turns. */
   costUsd: z.number().optional(),
+  /** Hashes of the instruction blocks `sessionId` has received, so a resume need not repeat them. */
+  promptBlocks: z.array(z.string()).optional(),
 });
 
 /** One prompt message stacked onto a run while it waits for a free agent slot

@@ -24,7 +24,7 @@ export type SkillsRepoSource = z.infer<typeof skillsRepoSchema>;
 export const DEFAULT_SKILLS_REPOS: SkillsRepoSource[] = [];
 
 /** Last-resort retention when neither the repo nor the workspace says anything. */
-export const DEFAULT_WORKTREE_RETENTION = 10;
+export const DEFAULT_WORKTREE_RETENTION = 3;
 
 /** Bounds for `worktreeRetention` — shared with the presence probe below, so the
  *  "does this repo set its own?" question is answered by the same rule the
@@ -41,7 +41,7 @@ const configSchema = z.object({
    * Count-based worktree retention (#483): keep the last N *finished*
    * worktrees materialized on disk; reclaim older ones (directory only — the
    * `onni/<id8>` branch is kept, so the work stays recoverable). 0 = unlimited
-   * (never auto-reclaim). Default 10. `.catch(10)` keeps it additive-safe: a
+   * (never auto-reclaim). Default 3. The `.catch` keeps it additive-safe: a
    * bad value degrades to the default instead of discarding the rest.
    */
   worktreeRetention: worktreeRetentionSchema.default(DEFAULT_WORKTREE_RETENTION).catch(DEFAULT_WORKTREE_RETENTION),
@@ -291,7 +291,7 @@ export async function gatedSkillsRepos(repoRoot: string): Promise<Set<string>> {
  * 2026-07-20-multi-project-workspace). Precedence, exactly what Settings →
  * Worktrees promises: the repo's own `worktreeRetention` wins whenever it sets
  * one; otherwise the workspace's `resources.worktreeRetentionDefault` seeds it;
- * an absent/unreadable workspace config keeps the historical 10. Every
+ * an absent/unreadable workspace config falls back to DEFAULT_WORKTREE_RETENTION. Every
  * enforcement site (boot sweeps, terminal transitions, the reclaim route) must
  * go through here so the setting can never be a lie.
  */

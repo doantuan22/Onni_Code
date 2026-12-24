@@ -5,7 +5,8 @@
 // recoverable) and the thin I/O enforcer that performs the reclaim. The selector
 // is pure and unit-testable; the enforcer never throws (helper discipline).
 import { existsSync } from 'node:fs';
-import { branchFor, createBranchAt, createWorktree, localBranchExists, removeWorktree } from '../git-worktree.ts';
+import { join } from 'node:path';
+import { autosaveCommit, branchFor, createBranchAt, createWorktree, localBranchExists, removeWorktree } from '../git-worktree.ts';
 import { prunePrHeadRefs } from '../automations/pr-head.ts';
 import type { RunRecord, RunStatus } from './store.ts';
 
@@ -203,6 +204,13 @@ export async function reclaimWorktrees(
       if (opts.lifecycle && await opts.lifecycle.requiresGate(id)) {
         await opts.lifecycle.reclaim(id);
         continue;
+      }
+      // The removal is forced, so whatever is uncommitted goes onto the branch first; a tree that
+      // cannot be saved (mid-merge, locked index) is kept. Without its own `.git` the directory would
+      // resolve to the MAIN checkout, and the commit would land there.
+      if (existsSync(join(run.worktreePath, '.git'))) {
+        const saved = await autosaveCommit(run.worktreePath, 'run finalize');
+        if (saved === 'refused' || saved === 'failed') continue;
       }
       await remove(repoRoot, run.worktreePath);
       if (existsSync(run.worktreePath)) continue; // reclaim failed; retry next pass

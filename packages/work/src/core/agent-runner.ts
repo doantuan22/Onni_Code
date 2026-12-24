@@ -16,6 +16,7 @@
  *  - `commandcode` — Command Code CLI (`command-code acp`), ACP over stdio.
  */
 
+import { createHash } from 'node:crypto';
 import type { AgentPermissionLevel, UsageWindowsObservation } from '@onni/contract';
 import type { UiEvent } from './ui-events.ts';
 import type { PrivateMcpServer } from './private-mcp.ts';
@@ -44,6 +45,9 @@ export interface AgentRunSpec {
   onUsageWindows?: (observation: UsageWindowsObservation) => void;
   /** Appended to the CLI's default system prompt (`--append-system-prompt`). */
   systemPrompt?: string;
+  /** With `resume`: {@link promptBlockHashes} of the instructions this session already received.
+   *  Backends that send them inside the user message then repeat only what changed. */
+  deliveredPromptBlocks?: string[];
   userPrompt: string;
   /** Image blocks delivered with the first user message — screenshots pasted
    *  into the new-task form (spec 002's paste path, at task start). */
@@ -103,6 +107,41 @@ export interface AgentRunSpec {
  */
 export function prependSystemPrompt(systemPrompt: string | undefined, userPrompt: string): string {
   return systemPrompt ? `${systemPrompt}\n\n---\n\n${userPrompt}` : userPrompt;
+}
+
+/** The divider `composeSystemPrompt` joins its parts with. */
+const PROMPT_BLOCK_SEPARATOR = '\n\n---\n\n';
+
+/** A long session may compact the first message away, so a resume always names what still binds. */
+export const RESUMED_RULES_REMINDER = '(onni: the instructions given earlier in this session still apply, including the ONNI_HANDOFF_FILE journal and the ONNI:* end-of-turn markers.)';
+
+export const UPDATED_RULES_HEADING = '(onni: these instructions are new or replace the earlier version.)';
+
+function blockHash(block: string): string {
+  return createHash('sha256').update(block).digest('hex').slice(0, 16);
+}
+
+/** One hash per part of a composed system prompt. */
+export function promptBlockHashes(systemPrompt: string | undefined): string[] {
+  return systemPrompt ? systemPrompt.split(PROMPT_BLOCK_SEPARATOR).map(blockHash) : [];
+}
+
+/**
+ * The opening message of a backend that carries instructions in the conversation itself. A session
+ * that really was resumed already holds what it was told, so only new or changed parts go again;
+ * a fresh session (including a failed resume) or an unknown history gets everything.
+ */
+export function openingPrompt(
+  spec: Pick<AgentRunSpec, 'systemPrompt' | 'userPrompt' | 'deliveredPromptBlocks'>,
+  resumed: boolean,
+): string {
+  const delivered = new Set(resumed ? spec.deliveredPromptBlocks : undefined);
+  if (!spec.systemPrompt || delivered.size === 0) return prependSystemPrompt(spec.systemPrompt, spec.userPrompt);
+  const changed = spec.systemPrompt.split(PROMPT_BLOCK_SEPARATOR).filter((block) => !delivered.has(blockHash(block)));
+  const rules = changed.length
+    ? `${RESUMED_RULES_REMINDER}\n\n${UPDATED_RULES_HEADING}\n\n${changed.join(PROMPT_BLOCK_SEPARATOR)}`
+    : RESUMED_RULES_REMINDER;
+  return prependSystemPrompt(rules, spec.userPrompt);
 }
 
 /**

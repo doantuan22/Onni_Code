@@ -3,7 +3,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import {
   hasTerminated,
   isSignalTerminationExit,
-  prependSystemPrompt,
+  openingPrompt,
   trackChildExit,
   type AgentBackend,
   type AgentEvent,
@@ -334,7 +334,7 @@ export class AcpSession implements AgentSession {
 
     const first: ContentBlock[] = [
       ...(this.spec.images ?? []),
-      { type: 'text', text: prependSystemPrompt(this.spec.systemPrompt, this.spec.userPrompt) },
+      { type: 'text', text: openingPrompt(this.spec, resumed) },
     ];
     this.queue.unshift({ prompt: this.toAcp(first) });
     this.pump();

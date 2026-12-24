@@ -33,7 +33,8 @@ import { withRequiredRepositoryLock } from '../../git-repository-lock.ts';
 import { currentCheckExclusions } from './check-steps.ts';
 import { isPairMember, isPairRoot } from './pair-runtime.ts';
 import { isPairWorkerHandoffTurn, preparePairContinuation } from './pair-coordinator.ts';
-import { agentDirectories, composeSystemPrompt, contentBlocksOf, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
+import { promptBlockHashes, type AgentRunSpec } from '../../core/agent-runner.ts';
+import { agentDirectories, composeSystemPrompt, contentBlocksOf, deliveredPromptBlocks, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
 import type { PersistedAttachment, PastedContent } from './preparation.ts';
 import type { ContinuationActiveRun, ContinuationContext, ContinuationOptions, PairWorkerTurnResult } from './internal-types.ts';
 export function finish(ctx: ContinuationContext, runId: string): boolean {
@@ -579,6 +580,7 @@ export async function runContinuation(ctx: ContinuationContext,
         // coalescers; the v1 turn boundary flushes again (idempotent) so no
         // buffered delta can outlive its turn.
         sink.flushAll();
+        ctx.store.updateStep(runId, stepId, { promptBlocks: sentBlocks });
         turnText = ctx.store.redactRunText(runId, turnText);
         void ctx.recordTurnEnd(runId, turnText, state); // titleSummary + diffStat (#389)
         const sessionOpen = !state.cancelled && state.session?.open;
@@ -863,13 +865,15 @@ export async function runContinuation(ctx: ContinuationContext,
       : openingPrompt;
     state.grantedAttachmentLibrary = ctx.prepareAttachmentLibrary();
     const permissionSpec = await ctx.agentPermissionSpec(runId, continueBackend, onEvent, toolsStep?.bashAllowlist);
+    // What the session launched last was told; recorded once a turn of it has really happened.
+    let sentBlocks: string[] = [];
     const launch = (launchSessionId: string, resume: boolean, context: string | undefined): AgentSession => {
       if (strictResume && (!resume || state.cwd === ctx.repoRoot || !existsSync(state.cwd))) {
         throw new Error('cannot resume revision in the original worktree and session');
       }
       const contextualOpeningPrompt = withContext(context);
-      const started = runner.startSession(
-        {
+      const delivered = resume ? deliveredPromptBlocks(ctx.store.getRun(runId)?.steps ?? [], launchSessionId) : undefined;
+      const spec: AgentRunSpec = {
           // The Continue step is a fresh agent session on the same run — the
           // run's extra system prompt (already resolved at execute time and
           // echoed on the record) rides along with the handoff contract, and a
@@ -903,7 +907,11 @@ export async function runContinuation(ctx: ContinuationContext,
           ...(strictResume ? { strictResume: true } : {}),
           ...(resume ? { costBaselineUsd: ctx.sessionCostUsd(runId, launchSessionId) } : {}),
           timeoutMs: 0,
-        },
+          ...(delivered ? { deliveredPromptBlocks: delivered } : {}),
+      };
+      sentBlocks = promptBlockHashes(spec.systemPrompt);
+      const started = runner.startSession(
+        spec,
         onEvent,
         {
           onUiEvent: (event) => {
@@ -986,6 +994,7 @@ export async function runContinuation(ctx: ContinuationContext,
       state.turnSettled = true;
       sink.sessionEnded(state.cancelled ? 'cancelled' : 'end_turn');
       if (ctx.active.get(runId) !== state) return;
+      if (!state.cancelled) ctx.store.updateStep(runId, stepId, { promptBlocks: sentBlocks });
       if (state.cancelled) {
         ctx.store.updateStep(runId, stepId, { status: 'cancelled', finishedAt: finishedAt() });
         ctx.store.updateRun(runId, { status: 'cancelled', finishedAt: finishedAt(), currentStepId: undefined });

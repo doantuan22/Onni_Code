@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, AgentSession } from './agent-runner.ts';
-import { isSignalTerminationExit, prependSystemPrompt } from './agent-runner.ts';
+import { isSignalTerminationExit, openingPrompt, prependSystemPrompt, promptBlockHashes, RESUMED_RULES_REMINDER, UPDATED_RULES_HEADING } from './agent-runner.ts';
 import {
   buildClaudeArgs,
   CLAUDE_HEADLESS_GUIDANCE,
@@ -569,4 +569,27 @@ describe('claude session-cumulative total_cost_usd (Q1)', () => {
     // 0.02 − 0.01018322, rounded to 1e-6: a child may ask for 0.0098. Counting turn 1 twice left 0.002.
     expect(remainingBudgetUsd(parent, [child])).toBe(0.009817);
   }, 30_000);
+});
+
+describe('openingPrompt (resumed sessions do not get the same instructions twice)', () => {
+  const spec = { systemPrompt: 'Brief.\n\n---\n\nContract.', userPrompt: 'go' };
+  const full = 'Brief.\n\n---\n\nContract.\n\n---\n\ngo';
+
+  it('sends everything to a new session, a failed resume and an unknown history', () => {
+    const delivered = promptBlockHashes(spec.systemPrompt);
+    expect(openingPrompt({ ...spec, deliveredPromptBlocks: delivered }, false)).toBe(full);
+    expect(openingPrompt(spec, true)).toBe(full);
+  });
+
+  it('sends only the reminder when nothing changed', () => {
+    const delivered = promptBlockHashes(spec.systemPrompt);
+    expect(openingPrompt({ ...spec, deliveredPromptBlocks: delivered }, true)).toBe(`${RESUMED_RULES_REMINDER}\n\n---\n\ngo`);
+  });
+
+  it('sends the changed block and not the unchanged one', () => {
+    const delivered = promptBlockHashes('Old brief.\n\n---\n\nContract.');
+    expect(openingPrompt({ ...spec, deliveredPromptBlocks: delivered }, true)).toBe(
+      `${RESUMED_RULES_REMINDER}\n\n${UPDATED_RULES_HEADING}\n\nBrief.\n\n---\n\ngo`,
+    );
+  });
 });

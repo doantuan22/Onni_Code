@@ -537,7 +537,7 @@ export const setConfigInputSchema = z.object({
   maxParallel: z.number().int().min(1).max(50).optional(),
   /** null or 0 clears the ceiling back to "no limit". */
   memoryLimitMb: z.number().int().min(0).max(1_048_576).nullable().optional(),
-  /** Keep last N finished worktrees (#483); 0 = unlimited, null clears back to the default (10). */
+  /** Keep last N finished worktrees (#483); 0 = unlimited, null clears back to the default (3). */
   worktreeRetention: z.number().int().min(0).max(1000).nullable().optional(),
   /** null clears the key back to the env-default behavior. */
   liveTitleUpdates: z.boolean().nullable().optional(),

@@ -26,7 +26,8 @@ import { DEFAULT_ALLOWED_TOOLS, stepKind, type WorkflowStepDef } from '../types.
 import { stripVerdictMarker } from '../graph.ts';
 import { UiEventSink } from '../../runs/ui-event-sink.ts';
 import { freshContinuationContext } from '../continuation-context.ts';
-import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
+import { promptBlockHashes, type AgentRunSpec } from '../../core/agent-runner.ts';
+import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, deliveredPromptBlocks, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
 import { withWorkerRepoMap } from '../../dispatch/worker-context.ts';
 import { applyTemplate, currentCheckExclusions, expandRegistrySlashSkillText, leadingSlashSkillName, skillSystemPrompt } from './check-steps.ts';
 import { isPairWorkerHandoffTurn } from './pair-coordinator.ts';
@@ -198,6 +199,7 @@ export async function runAgentStep(
     if (event.type === 'turn-end') {
       // v2 `turn.completed` already flushed the coalescers; the v1 turn
       // boundary flushes again (idempotent) as a backstop.
+      ctx.store.updateStep(runId, step.id, { promptBlocks: sentBlocks });
       sink.flushAll();
       turnText = ctx.store.redactRunText(runId, turnText);
       void ctx.recordTurnEnd(runId, turnText, state); // titleSummary + diffStat (#389)
@@ -485,9 +487,11 @@ export async function runAgentStep(
   ctx.beginUsageInvocation(runId, state, step.id);
   if (state.cancelled) return 'cancelled';
   const permissionSpec = await ctx.agentPermissionSpec(runId, stepBackend, onEvent, step.bashAllowlist);
-  const launch = (launchSessionId: string, resume: boolean, prompt: string): AgentSession =>
-    runner.startSession(
-      {
+  // What the session launched last was told; recorded once a turn of it has really happened.
+  let sentBlocks: string[] = [];
+  const launch = (launchSessionId: string, resume: boolean, prompt: string): AgentSession => {
+    const delivered = resume ? deliveredPromptBlocks(ctx.store.getRun(runId)?.steps ?? [], launchSessionId) : undefined;
+    const spec: AgentRunSpec = {
         // Skill body, then the dispatch prompt (spec 2026-09-10-dispatch — how a task dispatches,
         // reports and asks), then the automations prompt (spec 2026-09-13-automations-from-prompt
         // — how a task creates a GitHub automation), then the run's extra
@@ -533,7 +537,11 @@ export async function runAgentStep(
         // closed unanswered settles as `failed` with a Continue button (see
         // the `askPark` branch in `execute`), never as a run stuck `waiting`.
         timeoutMs: interactive ? 0 : undefined,
-      },
+      ...(delivered ? { deliveredPromptBlocks: delivered } : {}),
+    };
+    sentBlocks = promptBlockHashes(spec.systemPrompt);
+    return runner.startSession(
+      spec,
       onEvent,
       {
         // Ordinary intermediate sessions are closed explicitly at turn-end
@@ -546,6 +554,7 @@ export async function runAgentStep(
         },
       },
     );
+  };
   const attach = (started: AgentSession, resume: boolean): AgentSession => {
     state.session = resume ? resumeGuard.track(started) : started;
     state.sessionEverOpened = true;
@@ -597,7 +606,7 @@ export async function runAgentStep(
     // events to the RunManager — only it knows how the session settled).
     sink.sessionEnded(state.cancelled ? 'cancelled' : 'end_turn');
     if (!state.cancelled && ctx.active.get(runId) === state) {
-      ctx.store.updateStep(runId, step.id, { tokensUsed: startTokens + result.tokensUsed });
+      ctx.store.updateStep(runId, step.id, { tokensUsed: startTokens + result.tokensUsed, promptBlocks: sentBlocks });
     }
     return null;
   } catch (err) {

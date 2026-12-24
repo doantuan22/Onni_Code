@@ -48,6 +48,14 @@ export function composeSystemPrompt(...parts: Array<string | undefined>): string
     .join('\n\n---\n\n');
 }
 
+/** What the latest step on `sessionId` recorded that session as having been told. */
+export function deliveredPromptBlocks(
+  steps: ReadonlyArray<{ sessionId?: string | undefined; promptBlocks?: string[] | undefined }>,
+  sessionId: string,
+): string[] | undefined {
+  return [...steps].reverse().find((s) => s.sessionId === sessionId && s.promptBlocks)?.promptBlocks;
+}
+
 /**
  * The DISPATCH prompt part of a run's system prompt (spec 2026-09-10-dispatch) — composed at
  * BOTH session sites, so a task knows how to dispatch and report on its first step, on every

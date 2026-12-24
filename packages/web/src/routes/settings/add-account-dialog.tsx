@@ -188,7 +188,7 @@ export function AddAccountDialog({
             by …", "must be an absolute path". This dialog cannot know which applies. */}
         {create.isError ? (
           <p data-slot="add-account-error" className="min-w-0 break-words text-[12.5px] text-danger">
-            {create.error instanceof Error ? create.error.message : t('could not add that folder')}
+            {create.error instanceof Error ? create.error.message : t('Could not add that folder.')}
           </p>
         ) : null}
 

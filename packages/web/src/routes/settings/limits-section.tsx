@@ -46,7 +46,7 @@ export function LimitsPanel({ config }: { config: WorkspaceConfigResponse }) {
     <div data-slot="limits-section" className="flex flex-col gap-5">
       <SettingsField
         title={t('Run limits')}
-        hint={t('The default for new runs. Capped applies only the numbers you enter (blank = no limit on that axis); Unlimited applies none. Each run keeps the values it started with, and a task tree shares its root\'s ceilings.')}
+        hint={t('Default for new tasks. Capped applies only the numbers you enter (blank = no limit); Unlimited applies none. Each task keeps the limits it started with, and a task tree shares its root’s ceilings.')}
       >
         <RunLimitsFields draft={draft} onChange={setDraft} allowDefault={false} disabled={save.isPending} />
         {!parsed.ok ? <p data-slot="limits-error" className="text-[12px] text-danger">{parsed.error}</p> : null}
@@ -59,7 +59,7 @@ export function LimitsPanel({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Emergency stop')}
-        hint={t('Cancels every queued and running task in every project. Also: onni stop --all.')}
+        hint={t('Stops all queued and running tasks across every project (CLI: onni stop --all).')}
       >
         <div><StopAllButton /></div>
       </SettingsField>
@@ -110,7 +110,7 @@ export function LimitsPanel({ config }: { config: WorkspaceConfigResponse }) {
           </SettingsField>
         </div>
         <p data-slot="limits-fence-note" className="mt-4 text-[12px] text-muted-foreground">
-          {t('A fence, not a sandbox: unattended agents get a pre-push hook that refuses refs outside onni/*, and Claude sessions deny git push. A backend can still reach your home folder, the network and files outside its worktree, and')}{' '}
+          {t('A safety fence, not a sandbox: unattended agents get a pre-push hook that refuses refs outside onni/*, and Claude sessions deny git push. An agent can still reach your home folder, the network and files outside its worktree, and')}{' '}
           <code>git push --no-verify</code> {t('skips the hook.')}
         </p>
       </details>

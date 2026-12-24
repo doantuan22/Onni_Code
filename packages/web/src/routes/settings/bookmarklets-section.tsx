@@ -97,7 +97,7 @@ export function BookmarkletPanel({ skills }: { skills: readonly Skill[] }) {
     <div data-slot="bookmarklet-panel" className="w-full">
       <h2 className="text-[13.5px] font-semibold">{t('Run from GitHub')}</h2>
       <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-        {t("Drag a button below to your browser's bookmarks bar. On any GitHub PR or issue, click it to open this cockpit directly. The cockpit must be running:")}{' '}
+        {t('Drag a button to your bookmarks bar, then click it on any GitHub PR or issue to open it in Onni (while Onni is running):')}{' '}
         <span className="font-mono">onni</span>.
       </p>
 
@@ -116,9 +116,9 @@ export function BookmarkletPanel({ skills }: { skills: readonly Skill[] }) {
       <div data-slot="bm-generic" className="mt-4">
         {/* Generic launcher: no skill, auto forced off — it only prefills the form. */}
         <BookmarkletRow
-          label={repoName ? t('onni ({project}): this PR/issue', { project: repoName }) : t('onni: this PR/issue')}
+          label={repoName ? t('Onni ({project}): this PR/issue', { project: repoName }) : t('Onni: this PR/issue')}
           url={bookmarkletUrl('', false, key, origin, projectId)}
-          hint={t('prefills the form — nothing starts by itself')}
+          hint={t('Prefills the new task form without starting')}
         />
       </div>
 

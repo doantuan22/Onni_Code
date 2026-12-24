@@ -2,8 +2,6 @@
 export const viSettings: Record<string, string> = {
   // Appearance
   Language: 'Ngôn ngữ',
-  'Applies to this browser only. Server messages, run output and agent replies stay in English.':
-    'Chỉ áp dụng cho trình duyệt này. Thông báo từ server, kết quả lượt chạy và phản hồi của agent vẫn bằng tiếng Anh.',
   Theme: 'Chủ đề',
   System: 'Theo hệ thống',
   Light: 'Sáng',
@@ -18,27 +16,18 @@ export const viSettings: Record<string, string> = {
   Density: 'Mật độ',
   Comfortable: 'Thoải mái',
   Compact: 'Gọn',
-  'Compact for real': 'Gọn thật sự',
-  'Compact tightens spacing across the cockpit — text stays the same size.':
-    'Gọn sẽ thu hẹp khoảng cách trong toàn bộ cockpit — cỡ chữ giữ nguyên.',
   'Reading width': 'Độ rộng đọc',
   Narrow: 'Hẹp',
   Full: 'Toàn phần',
   'Full gives task sessions, commits, and skill content the whole available area. Narrow keeps a comfortable reading column. The Changes tab is always full-width.':
     'Toàn phần cho phiên nhiệm vụ, commit và nội dung skill dùng hết vùng trống. Hẹp giữ một cột đọc thoải mái. Tab Thay đổi luôn ở toàn phần.',
   'Project order': 'Thứ tự dự án',
-  'The sidebar is in the order you dragged it into. Reset puts it back to most-recently-opened first. Shared with every browser signed in to this onni.':
-    'Thanh bên đang theo thứ tự bạn kéo. Đặt lại sẽ trả về dự án mở gần nhất trước. Dùng chung cho mọi trình duyệt đăng nhập vào onni này.',
   'Reset order': 'Đặt lại thứ tự',
-  'Instance name': 'Tên instance',
-  'Shown in the sidebar and browser tab across this workspace.':
-    'Hiển thị ở thanh bên và tab trình duyệt trong toàn workspace này.',
   'Reset name': 'Đặt lại tên',
   Logo: 'Logo',
   'PNG, JPEG, WebP, GIF, AVIF, or safe SVG up to 2 MB. Stored on this machine and shared by its browsers.':
     'PNG, JPEG, WebP, GIF, AVIF hoặc SVG an toàn, tối đa 2 MB. Lưu trên máy này và dùng chung cho các trình duyệt ở đây.',
   'Logo preview': 'Xem trước logo',
-  'Current instance logo': 'Logo instance hiện tại',
   'Current logo': 'Logo hiện tại',
   'No logo selected': 'Chưa chọn logo',
   'Choose an image to preview it before saving.': 'Chọn ảnh để xem trước rồi mới lưu.',
@@ -93,12 +82,8 @@ export const viSettings: Record<string, string> = {
   A: 'Một',
   'A browser notification when a task starts waiting, asks for review, or fails — only while this tab is in the background. Off by default.':
     'Thông báo trên trình duyệt khi nhiệm vụ bắt đầu chờ, cần đánh giá hoặc thất bại — chỉ khi tab này ở chế độ nền. Mặc định tắt.',
-  'A fence, not a sandbox: unattended agents get a pre-push hook that refuses refs outside onni/*, and Claude sessions deny git push. A backend can still reach your home folder, the network and files outside its worktree, and':
-    'Một hàng rào, không phải sandbox: agent chạy không giám sát nhận hook pre-push từ chối các ref ngoài onni/*, và phiên Claude chặn git push. Backend vẫn có thể truy cập thư mục home, mạng và các tệp ngoài worktree của nó, và',
   'A manager and its workers share one set of ceilings, and workers run within the parallel-task cap.':
     'Quản lý và các worker dùng chung một bộ giới hạn, và worker chạy trong giới hạn nhiệm vụ song song.',
-  'A manager and the workers it may use. Choose one in the new-task composer, or adjust it for a single task there. Only the agents listed are ever used.':
-    'Một quản lý và các worker mà nó được dùng. Chọn một preset trong khung soạn nhiệm vụ mới, hoặc chỉnh cho một nhiệm vụ tại đó. Chỉ những agent được liệt kê mới được dùng.',
   absent: 'không có',
   'Account added — use Connect to sign in': 'Đã thêm tài khoản — dùng Kết nối để đăng nhập',
   'Account email': 'Email tài khoản',
@@ -121,17 +106,12 @@ export const viSettings: Record<string, string> = {
   'Agent config did not load': 'Không tải được cấu hình agent',
   'Agent permission settings did not load': 'Không tải được cài đặt quyền của agent',
   'Agent settings did not load': 'Không tải được cài đặt agent',
-  'Agents are never an audience: a secret cannot be handed to a Claude Code, Codex or OpenCode session.':
-    'Agent không bao giờ là đối tượng nhận: secret không thể trao cho phiên Claude Code, Codex hay OpenCode.',
-  'agy cannot ask you before running a command when Onni drives it, so what it may do is decided here. It applies to every project.':
-    'Khi Onni điều khiển agy, nó không thể hỏi bạn trước khi chạy lệnh, nên những gì nó được làm sẽ quyết định ở đây. Áp dụng cho mọi dự án.',
   Allowed: 'Được phép',
   'Antigravity is set to skip all confirmations for watched tasks. Choose another level to turn it off.':
     'Antigravity đang được đặt bỏ qua mọi xác nhận cho các nhiệm vụ được theo dõi. Chọn mức khác để tắt.',
   'Antigravity permission level': 'Mức quyền của Antigravity',
   'Antigravity will run shell commands, drive a browser and fetch web pages without asking, as you, in the task worktree and beyond it. Onni’s push guard is a barrier, not a sandbox. This applies to tasks you start yourself; unattended tasks keep the narrow allow-rules until you tick their box.': 'Antigravity sẽ chạy lệnh shell, điều khiển trình duyệt và tải trang web mà không hỏi, với quyền của bạn, trong worktree của nhiệm vụ và cả bên ngoài. Hàng rào push của Onni là rào chắn, không phải sandbox. Điều này áp dụng cho nhiệm vụ bạn tự khởi động; nhiệm vụ không giám sát vẫn giữ allow-rules hẹp cho đến khi bạn tích ô riêng.',
   'Also apply to workers and autonomous tasks': 'Áp dụng cho cả worker và tác vụ tự động',
-  'Nobody watches these runs. With this on they can read, write and delete anything your account can, and reach the network. When ONNI_ANTIGRAVITY_UNATTENDED_BYPASS is set, it overrides this box.': 'Không ai theo dõi các phiên này. Khi bật, chúng có thể đọc, ghi và xoá mọi thứ tài khoản của bạn chạm tới, và truy cập mạng. Nếu biến ONNI_ANTIGRAVITY_UNATTENDED_BYPASS được đặt thì biến đó được ưu tiên hơn ô này.',
   'Skip confirmations for unattended tasks too?': 'Bỏ qua xác nhận cả với tác vụ không giám sát?',
   'Workers in a manager–worker tree and autonomous tasks will run with no confirmations and without agy’s own sandbox, while nobody is watching. They can read, write and delete files outside the worktree, including tokens, and send data over the network.': 'Worker trong cây quản lý–worker và tác vụ autonomous sẽ chạy không cần xác nhận và không có sandbox của agy, khi không ai theo dõi. Chúng có thể đọc, ghi, xoá file ngoài worktree, kể cả token, và gửi dữ liệu qua mạng.',
   'Allow unattended tasks': 'Cho phép tác vụ không giám sát',
@@ -145,14 +125,10 @@ export const viSettings: Record<string, string> = {
     'Áp dụng khi nhiệm vụ không được khởi động với giới hạn subtask riêng.',
   'Ask skill': 'Skill cho Ask',
   'auto (default)': 'tự động (mặc định)',
-  'Auto-land applies to tasks that work in the checkout — set "Where tasks work" first.':
-    'Tự động merge áp dụng cho nhiệm vụ làm việc trong checkout — hãy đặt "Nơi nhiệm vụ làm việc" trước.',
   'Auto-land off': 'Tự động merge tắt',
   'Auto-land on — finished tasks push to the base branch':
     'Tự động merge bật — nhiệm vụ hoàn tất được push lên nhánh nền',
   'Auto-land on the base branch': 'Tự động merge vào nhánh nền',
-  'Auto-land: a finished task waits for your review — check Changes, send corrections, then use the task header\'s Commit to the base branch: it commits, rebases on the remote, runs the required checks and pushes. Autonomous tasks land on their own. A conflict or a failing check goes back to the agent. The agent is told this permission is granted.':
-    'Tự động merge: nhiệm vụ đã xong sẽ chờ bạn đánh giá — xem tab Thay đổi, gửi chỉnh sửa, rồi dùng nút "Commit to the base branch" ở đầu nhiệm vụ: nó commit, rebase trên remote, chạy các kiểm tra bắt buộc và push. Nhiệm vụ tự động sẽ tự merge. Xung đột hoặc kiểm tra thất bại sẽ quay lại agent. Agent được thông báo rằng quyền này đã được cấp.',
   'Auto-resume after a usage limit': 'Tự động tiếp tục sau khi hết giới hạn sử dụng',
   'Automatic cleanup is suppressed for this generation because it was kept or cancelled. Explicit removal is still available.':
     'Tự động dọn dẹp bị tắt cho thế hệ này vì nó đã được giữ hoặc huỷ. Vẫn có thể xoá thủ công.',
@@ -171,12 +147,8 @@ export const viSettings: Record<string, string> = {
     'Đã khôi phục mặc định nhánh riêng cho mỗi nhiệm vụ',
   'Browse {provider}': 'Duyệt {provider}',
   'Browse…': 'Duyệt…',
-  'Cancels every queued and running task in every project. Also: onni stop --all.':
-    'Huỷ mọi nhiệm vụ đang chờ và đang chạy trong mọi dự án. Còn có: onni stop --all.',
   'Capacity: {active} active + {monitoring} monitoring. Set 0 to make monitoring share active slots.':
     'Sức chứa: {active} đang hoạt động + {monitoring} đang theo dõi. Đặt 0 để phiên theo dõi dùng chung slot hoạt động.',
-  'cgroup limits detected': 'đã phát hiện giới hạn cgroup',
-  'cgroup limits detected · {source}': 'đã phát hiện giới hạn cgroup · {source}',
   'Change the shortcut for {command} ({chord})': 'Đổi phím tắt cho {command} ({chord})',
   'Check again': 'Kiểm tra lại',
   'Check the highlighted command before saving.': 'Kiểm tra lệnh được đánh dấu trước khi lưu.',
@@ -237,8 +209,6 @@ export const viSettings: Record<string, string> = {
   'Dispatch depth': 'Độ sâu giao việc',
   'Display name (optional)': 'Tên hiển thị (tuỳ chọn)',
   docs: 'docs',
-  "Drag a button below to your browser's bookmarks bar. On any GitHub PR or issue, click it to open this cockpit directly. The cockpit must be running:":
-    'Kéo một nút bên dưới vào thanh bookmark của trình duyệt. Trên bất kỳ PR hoặc issue GitHub nào, bấm nút để mở thẳng cockpit này. Cockpit phải đang chạy:',
   'Effective values come from this process’s own cgroup; host totals are labelled.':
     'Giá trị hiệu lực lấy từ cgroup của chính tiến trình này; tổng của máy chủ được ghi rõ.',
   'Emergency stop': 'Dừng khẩn cấp',
@@ -252,13 +222,9 @@ export const viSettings: Record<string, string> = {
   'Example values (illustrative)': 'Giá trị ví dụ (minh hoạ)',
   Excluded: 'Bị loại trừ',
   'Extra monitoring sessions': 'Phiên theo dõi bổ sung',
-  'Extra rules for every agent run — conventions, tone, review requirements…':
-    'Quy tắc bổ sung cho mọi lượt chạy agent — quy ước, giọng điệu, yêu cầu đánh giá…',
   'Filter bookmarklet skills': 'Lọc skill bookmarklet',
   'Filter skills…': 'Lọc skill…',
   Find: 'Tìm',
-  'Finish signing in in the terminal, then check again.':
-    'Hoàn tất đăng nhập trong terminal, rồi kiểm tra lại.',
   'Finished worktrees beyond the keep-limit are reclaimed now (directory only). Their branches are kept, so the work stays recoverable.':
     'Các worktree đã xong vượt giới hạn giữ lại sẽ được thu hồi ngay (chỉ thư mục). Nhánh của chúng được giữ, nên công việc vẫn có thể khôi phục.',
   Folder: 'Thư mục',
@@ -280,25 +246,13 @@ export const viSettings: Record<string, string> = {
     'Tổng của máy chủ - không phát hiện giới hạn cgroup chặt hơn máy chủ cho tiến trình này.',
   'Host totals are unavailable right now.': 'Hiện không có tổng của máy chủ.',
   'How changes land': 'Cách thay đổi được merge',
-  'How long a plain waiting session may stay open without activity before its live backend session ends. Continue resumes it; set 0 to keep it open indefinitely.':
-    'Thời gian một phiên chờ thường có thể mở mà không hoạt động trước khi phiên backend trực tiếp kết thúc. Continue sẽ tiếp tục phiên; đặt 0 để giữ mở vô hạn.',
   'How many agent sessions may wait on CI, sub-agents, or monitored commands without using an active task slot. Extra sessions stay alive but pause the queue.':
     'Số phiên agent được chờ CI, agent con hoặc lệnh được theo dõi mà không chiếm slot nhiệm vụ đang hoạt động. Phiên dư vẫn sống nhưng tạm dừng hàng đợi.',
-  "How many of this project's tasks may run at once — leave it empty to inherit the workspace limit. The workspace limit ({limit}) still applies as an overall ceiling, so a higher value here has no extra effect until that one is raised.":
-    'Số nhiệm vụ của dự án này có thể chạy cùng lúc — để trống để kế thừa giới hạn workspace. Giới hạn workspace ({limit}) vẫn là mức trần chung, nên giá trị cao hơn ở đây chưa có tác dụng cho đến khi mức đó được nâng.',
-  "How many of this project's tasks may run at once — leave it empty to inherit the workspace limit. The workspace limit still applies as an overall ceiling.":
-    'Số nhiệm vụ của dự án này có thể chạy cùng lúc — để trống để kế thừa giới hạn workspace. Giới hạn workspace vẫn là mức trần chung.',
-  'How many tasks run at once across every project. The rest wait in the queue. A non-git directory always runs one at a time.':
-    'Số nhiệm vụ chạy cùng lúc trên mọi dự án. Phần còn lại chờ trong hàng đợi. Thư mục không phải git luôn chạy từng nhiệm vụ một.',
   'How many times the same order may be dispatched again after it failed. An order can only lower this.':
     'Số lần cùng một lệnh có thể được giao lại sau khi thất bại. Lệnh chỉ có thể giảm giá trị này.',
   'How new task branches are named. Generated from the first prompt.':
     'Cách đặt tên nhánh cho nhiệm vụ mới. Sinh từ prompt đầu tiên.',
   'HTTP status': 'Trạng thái HTTP',
-  'in {path} — onni does not edit Claude’s state file.':
-    'trong {path} — onni không sửa tệp trạng thái của Claude.',
-  'In the checkout: no worktree or branch per task. Write tasks take turns on the working tree, so two tasks started together never conflict. The composer can still ask for a worktree per task.':
-    'Trong checkout: không có worktree hay nhánh riêng cho mỗi nhiệm vụ. Các nhiệm vụ ghi lần lượt trên cây làm việc, nên hai nhiệm vụ khởi động cùng lúc không bao giờ xung đột. Khung soạn vẫn có thể yêu cầu worktree riêng cho mỗi nhiệm vụ.',
   'In your projects': 'Trong dự án của bạn',
   Included: 'Được bao gồm',
   'Inherit environment': 'Kế thừa môi trường',
@@ -316,8 +270,6 @@ export const viSettings: Record<string, string> = {
   'Issue tracker': 'Issue tracker',
   'Jira site URL': 'URL trang Jira',
   'Keep it': 'Giữ lại',
-  'Keep last N finished worktrees': 'Giữ N worktree đã xong gần nhất',
-  'Keep last N worktrees': 'Giữ N worktree gần nhất',
   'keeping all (unlimited)': 'giữ tất cả (không giới hạn)',
   'Keeping all worktrees (unlimited)': 'Đang giữ tất cả worktree (không giới hạn)',
   'Keeping every finished worktree.': 'Đang giữ mọi worktree đã xong.',
@@ -376,8 +328,7 @@ export const viSettings: Record<string, string> = {
   'Memory limit set to {size} MiB': 'Đã đặt giới hạn bộ nhớ {size} MiB',
   Minimal: 'Tối thiểu',
   minutes: 'phút',
-  'Minutes an autonomous or dispatched task may wait for an answer before it ends as failed (worktree and session kept; Continue answers it). Cannot be switched off.':
-    'Số phút một nhiệm vụ tự động hoặc được giao việc có thể chờ phản hồi trước khi kết thúc với trạng thái thất bại (worktree và phiên được giữ; Continue sẽ trả lời). Không thể tắt.',
+  'Minutes an autonomous or dispatched task may wait for an answer before it ends as failed (worktree and session kept; Continue answers it). Cannot be switched off.': 'Số phút một nhiệm vụ tự động hoặc được giao việc có thể chờ phản hồi trước khi kết thúc với trạng thái thất bại (worktree và phiên được giữ; bấm Tiếp tục để trả lời). Không thể tắt.',
   'Minutes; 0 keeps plain waiting sessions alive. Monitoring sessions are already exempt.':
     'Số phút; 0 giữ cho phiên chờ thường vẫn sống. Phiên theo dõi vốn đã được miễn.',
   'Models are locked to the defaults configured in the native coding-agent settings.':
@@ -394,9 +345,6 @@ export const viSettings: Record<string, string> = {
   'New runs are unlimited ∞': 'Lượt chạy mới không giới hạn ∞',
   'New task defaults': 'Mặc định cho nhiệm vụ mới',
   'New task skill': 'Skill cho nhiệm vụ mới',
-  'New task worktrees branch from this and draft PRs target it. Also settable from the Git view.':
-    'Worktree của nhiệm vụ mới tách nhánh từ đây và PR nháp nhắm vào đây. Cũng có thể đặt từ chế độ xem Git.',
-  'No — served because onni was started here': 'Không — được phục vụ vì onni được khởi động ở đây',
   'No cgroup information available for this process - host totals only.':
     'Không có thông tin cgroup cho tiến trình này - chỉ có tổng của máy chủ.',
   'No commands. This phase completes without running a script.':
@@ -408,8 +356,6 @@ export const viSettings: Record<string, string> = {
   'No subfolders here — pick this folder by typing its path above.':
     'Không có thư mục con ở đây — chọn thư mục này bằng cách nhập đường dẫn ở trên.',
   'No task worktrees on disk.': 'Không có worktree nhiệm vụ nào trên đĩa.',
-  'No team skill repository is configured. OnniCode ships none by default — add "skillsRepos" to .ai/onni/config.json to load skills from a repository of your own.':
-    'Chưa cấu hình repository skill của nhóm. OnniCode không kèm sẵn cái nào — thêm "skillsRepos" vào .ai/onni/config.json để tải skill từ repository của riêng bạn.',
   'No templates. Add one below, or reset to the built-ins.':
     'Chưa có mẫu. Thêm một mẫu bên dưới, hoặc đặt lại về mẫu có sẵn.',
   'No tracker connected.': 'Chưa kết nối tracker.',
@@ -426,20 +372,12 @@ export const viSettings: Record<string, string> = {
     'Không có gì để thu hồi — mọi worktree đều trong giới hạn',
   'Notify when an agent needs you': 'Thông báo khi agent cần bạn',
   Off: 'Tắt',
-  'Older finished worktrees are reclaimed to free disk; their branch is kept so the work stays recoverable. 0 = unlimited. In-review and running tasks are never reclaimed, so the count on disk can exceed this.':
-    'Worktree đã xong cũ hơn sẽ được thu hồi để giải phóng đĩa; nhánh của chúng được giữ để công việc vẫn khôi phục được. 0 = không giới hạn. Nhiệm vụ đang đánh giá và đang chạy không bao giờ bị thu hồi, nên số trên đĩa có thể vượt mức này.',
   On: 'Bật',
   'One-click launch (auto-submit)': 'Khởi chạy một bấm (tự gửi)',
-  'onni ({project}): this PR/issue': 'onni ({project}): PR/issue này',
-  'onni is serving this folder because you started it here — starting onni somewhere new never adds it to your project list for you. Adding it keeps it in the sidebar between runs and gives it a registry entry to hold settings like the task cap. Nothing on disk changes either way.':
-    'onni đang phục vụ thư mục này vì bạn khởi động nó ở đây — khởi động onni ở nơi khác sẽ không tự thêm vào danh sách dự án. Thêm vào giúp nó luôn có trên thanh bên giữa các lần chạy và có mục trong sổ đăng ký để lưu cài đặt như giới hạn nhiệm vụ. Không có gì trên đĩa thay đổi dù chọn cách nào.',
-  'onni: this PR/issue': 'onni: PR/issue này',
   'Open with': 'Mở bằng',
   'opened locally': 'được mở cục bộ',
   'Opening the project folder in {app}': 'Đang mở thư mục dự án trong {app}',
   'Opening…': 'Đang mở…',
-  'Opens the new-task composer with this preset switched on. None keeps manager–worker off until you turn it on for a task.':
-    'Mở khung soạn nhiệm vụ mới với preset này được bật. Chọn Không dùng để giữ chế độ quản lý–worker tắt cho đến khi bạn bật cho một nhiệm vụ.',
   'Organisation skills repositories': 'Repository skill của tổ chức',
   'Orphan {id}': 'Worktree mồ côi {id}',
   'Orphan cleanup requested. Review its progress below.':
@@ -448,20 +386,10 @@ export const viSettings: Record<string, string> = {
   'Orphan worktree': 'Worktree mồ côi',
   'Orphan worktree {id}': 'Worktree mồ côi {id}',
   'Park until resumed': 'Tạm dừng cho đến khi được tiếp tục',
-  'Park uses no model turns. Re-check sends the same agent a follow-up on this cadence until work completes or the 40-wakeup safety cap is reached.':
-    'Tạm dừng không dùng lượt model nào. Kiểm tra lại sẽ gửi agent đó một tin nhắc theo nhịp này cho đến khi xong việc hoặc chạm giới hạn an toàn 40 lần đánh thức.',
   'Paused scripts wait for an explicit recovery choice.':
     'Script bị tạm dừng chờ bạn chọn cách khôi phục rõ ràng.',
   'Per-task memory limit': 'Giới hạn bộ nhớ mỗi nhiệm vụ',
   'Per-task memory limit in MiB': 'Giới hạn bộ nhớ mỗi nhiệm vụ (MiB)',
-  'pick at least one audience': 'chọn ít nhất một đối tượng nhận',
-  'prefills the form — nothing starts by itself': 'điền sẵn biểu mẫu — không có gì tự khởi chạy',
-  'Preselected for new tasks in THIS repo, and used by the chain planner. Each task can still pick another agent or account. The account is stored on this machine only — it is never committed, so a teammate keeps their own.':
-    'Được chọn sẵn cho nhiệm vụ mới trong repo NÀY, và dùng cho chain planner. Mỗi nhiệm vụ vẫn có thể chọn agent hoặc tài khoản khác. Tài khoản chỉ lưu trên máy này — không bao giờ được commit, nên đồng nghiệp giữ tài khoản riêng.',
-  'Preselected for new tasks in THIS repo, and used by the chain planner. Each task can still pick another runner.':
-    'Được chọn sẵn cho nhiệm vụ mới trong repo NÀY, và dùng cho chain planner. Mỗi nhiệm vụ vẫn có thể chọn runner khác.',
-  'Preselected in the composer when nothing is picked: one for a new task, one for a read-only question (the Ask chip). A trunk-based project picks Ask on its own when the message ends with a question mark.':
-    'Được chọn sẵn trong khung soạn khi chưa chọn gì: một cho nhiệm vụ mới, một cho câu hỏi chỉ đọc (chip Ask). Dự án trunk-based tự chọn Ask khi tin nhắn kết thúc bằng dấu hỏi.',
   'Preset name — e.g. Claude manages, Codex and OpenCode work':
     'Tên preset — ví dụ: Claude quản lý, Codex và OpenCode làm việc',
   Presets: 'Preset',
@@ -482,19 +410,13 @@ export const viSettings: Record<string, string> = {
   'Provider status could not be loaded': 'Không tải được trạng thái nhà cung cấp',
   Providers: 'Nhà cung cấp',
   'Re-check on an interval': 'Kiểm tra lại theo chu kỳ',
-  'Read by every agent step of every new task in this project, whichever runner executes it. Added after the global instructions (General settings → Instructions) and takes precedence over them.':
-    'Được mọi bước agent của mọi nhiệm vụ mới trong dự án này đọc, bất kể runner nào thực thi. Được thêm sau hướng dẫn toàn cục (Cài đặt chung → Hướng dẫn) và có hiệu lực cao hơn.',
   "Read by every agent step of every new task, in every project. A project's own system prompt is added after it and takes precedence where they conflict.":
     'Được mọi bước agent của mọi nhiệm vụ mới đọc, trong mọi dự án. System prompt riêng của dự án được thêm sau và có hiệu lực cao hơn khi xung đột.',
-  'Read-only: agent config is edited from the machine that owns the checkout (this cockpit runs in hosted mode). You can still see every file and which one wins.':
-    'Chỉ đọc: cấu hình agent được sửa từ máy sở hữu checkout (cockpit này chạy ở chế độ hosted). Bạn vẫn xem được mọi tệp và tệp nào đang thắng.',
   Reason: 'Lý do',
   'Reclaim now': 'Thu hồi ngay',
   'Reclaim old worktrees?': 'Thu hồi worktree cũ?',
   'Reclaimed {count} worktree (branch kept)': 'Đã thu hồi {count} worktree (giữ nhánh)',
   'Reclaimed {count} worktrees (branch kept)': 'Đã thu hồi {count} worktree (giữ nhánh)',
-  "Refresh a task's short title through the namer model as the run progresses. A manual rename always wins and stops updates for that task.":
-    'Làm mới tiêu đề ngắn của nhiệm vụ qua model đặt tên khi lượt chạy tiến triển. Đổi tên thủ công luôn thắng và dừng cập nhật cho nhiệm vụ đó.',
   'Reload from disk': 'Tải lại từ đĩa',
   'Reload saved scripts': 'Tải lại script đã lưu',
   Remove: 'Xoá',
@@ -522,10 +444,7 @@ export const viSettings: Record<string, string> = {
   'Retries per dispatched order': 'Số lần thử lại cho mỗi lệnh được giao',
   'Retry in {count}s': 'Thử lại sau {count} giây',
   'Return to {task} and Retry': 'Quay lại {task} và Thử lại',
-  'Reusable snippets you can insert into a prompt — the new-task composer, the GitHub hand-over, and the Inbox\'s “Add instructions” box all offer this list. Assign a template to a skill and it fills the prompt in for you when you pick that skill, as long as you have not typed anything yet.':
-    'Các đoạn tái sử dụng có thể chèn vào prompt — khung soạn nhiệm vụ mới, luồng bàn giao GitHub và ô "Add instructions" của Hộp thư đều dùng danh sách này. Gán một mẫu cho skill thì mẫu sẽ tự điền prompt khi bạn chọn skill đó, miễn là bạn chưa nhập gì.',
   Revert: 'Hoàn tác',
-  'Review — nothing lands by itself (default)': 'Đánh giá — không gì tự merge (mặc định)',
   'Review changes': 'Xem lại thay đổi',
   'Review changes before finishing': 'Xem lại thay đổi trước khi hoàn tất',
   'Review gate off': 'Đã tắt cổng đánh giá',
@@ -537,8 +456,6 @@ export const viSettings: Record<string, string> = {
   'Run limits saved': 'Đã lưu giới hạn lượt chạy',
   'Run while the worktree files still exist, before removal or reclamation. Failure retains the directory for recovery.':
     'Chạy khi các tệp trong worktree vẫn còn, trước khi xoá hoặc thu hồi. Nếu thất bại, thư mục được giữ lại để khôi phục.',
-  'Runtime: noninteractive Bash, in the isolated worktree directory. Bash must be installed on the host. Commands run in order; the default timeout is 30 minutes.':
-    'Môi trường chạy: Bash không tương tác, trong thư mục worktree riêng. Bash phải được cài trên máy chủ. Các lệnh chạy theo thứ tự; thời gian chờ mặc định là 30 phút.',
   'Save limits': 'Lưu giới hạn',
   'Save preset': 'Lưu preset',
   'Save project credentials': 'Lưu thông tin đăng nhập dự án',
@@ -550,26 +467,18 @@ export const viSettings: Record<string, string> = {
   'Saved. Retry uses these commands. Saving does not restart paused scripts.':
     'Đã lưu. Thử lại sẽ dùng các lệnh này. Lưu không khởi động lại script bị tạm dừng.',
   'Saving…': 'Đang lưu…',
-  'Scripts apply only to this project. Saving commands opts in to running them as the Onni host user, with that user’s local privileges.':
-    'Script chỉ áp dụng cho dự án này. Lưu lệnh nghĩa là bạn đồng ý chạy chúng dưới người dùng Onni host, với quyền cục bộ của người dùng đó.',
   'Search {scopes}': 'Tìm {scopes}',
   'Search by name…': 'Tìm theo tên…',
   seeded: 'đã tạo sẵn',
   'Select a config file to view or edit it.': 'Chọn một tệp cấu hình để xem hoặc sửa.',
   'Selected worktree preview': 'Xem trước worktree đã chọn',
   'Set a shortcut for {command}': 'Đặt phím tắt cho {command}',
-  'Set stable composer defaults across projects. Explicit choices and run-shape constraints still win.':
-    'Đặt mặc định ổn định cho khung soạn trên mọi dự án. Lựa chọn rõ ràng và ràng buộc của lượt chạy vẫn được ưu tiên.',
   'Settings → Resources → Run limits': 'Cài đặt → Tài nguyên → Giới hạn lượt chạy',
   'Settings closed; saving cancelled.': 'Đã đóng cài đặt; huỷ lưu.',
   'Settings could not be loaded': 'Không tải được cài đặt',
-  'Shell commands, one per line, run in the checkout before every auto-land (e.g. npm test). A failure goes back to the agent with its output.':
-    'Các lệnh shell, mỗi dòng một lệnh, chạy trong checkout trước mỗi lần tự động merge (ví dụ npm test). Nếu thất bại, kết quả được gửi lại agent.',
   Size: 'Kích thước',
   'size unavailable': 'không rõ kích thước',
   'Skill settings did not load': 'Không tải được cài đặt skill',
-  'Skills from the shared team repositories. Turn off for a project whose skills live in the repo itself. Project-wide instructions for every task are under Instructions.':
-    'Skill từ các repository chung của nhóm. Tắt đi nếu dự án có skill nằm ngay trong repo. Hướng dẫn cho mọi nhiệm vụ của dự án nằm trong Hướng dẫn.',
   'Skip all Antigravity confirmations?': 'Bỏ qua mọi xác nhận của Antigravity?',
   'Skip confirmations': 'Bỏ qua xác nhận',
   'skips the hook.': 'bỏ qua hook.',
@@ -593,24 +502,19 @@ export const viSettings: Record<string, string> = {
   'Show subtasks': 'Hiện task con',
   'Agent MCP (experimental)': 'MCP cho agent (thử nghiệm)',
   'Applies to agent sessions started after this change.': 'Áp dụng cho các phiên agent bắt đầu sau thay đổi này.',
-  'Locked by ONNI_AGENT_MCP={value}': 'Đã khóa do ONNI_AGENT_MCP={value}',
   'Hand complex work to workers': 'Giao việc phức tạp cho worker',
   'Delete merged worker branches': 'Xóa nhánh worker đã merge',
-  'When a manager task finishes, onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.': 'Khi task manager hoàn thành, onni xóa nhánh và worktree của từng worker đã được accept và có toàn bộ commit trong nhánh của manager. Phần chưa merge luôn được giữ lại, và Continue một worker sẽ khôi phục nhánh của nó.',
-  'A manager may do a small job itself (about 2 files, 40 lines). Bigger or multi-part work it must hand to workers or split with them, and onni warns it when it does a big job alone. Off restores the old behaviour.':
-    'Manager được tự làm việc nhỏ (khoảng 2 file, 40 dòng). Việc lớn hoặc nhiều phần thì phải giao cho worker hoặc chia việc cùng họ, và onni sẽ cảnh báo khi manager tự làm trọn việc lớn. Tắt để quay về hành vi cũ.',
+  'When a manager task finishes, Onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.': 'Khi nhiệm vụ quản lý hoàn thành, Onni xoá nhánh và worktree của từng worker đã được chấp nhận có toàn bộ commit trong nhánh của quản lý. Phần chưa hợp nhất luôn được giữ lại, và tiếp tục một worker sẽ khôi phục nhánh của nó.',
   'Search…': 'Tìm kiếm…',
   'Nothing found': 'Không tìm thấy',
-  'Full manager access': 'Full quyền manager',
+  'Full manager access': 'Cho phép quản lý tự gộp nhánh',
   'Give the manager full access?': 'Cấp full quyền cho manager?',
-  'Give managers full access?': 'Cấp full quyền cho các manager?',
   'Allow merging': 'Cho phép merge',
   'On — managers may merge': 'Bật — manager được phép merge',
   'full access': 'full quyền',
-  'This manager may merge (Full manager access)': 'Manager này được phép merge (Full quyền manager)',
+  'This manager may merge (Full manager access)': 'Quản lý này được phép gộp nhánh (Cho phép quản lý tự gộp nhánh)',
   'Lets the manager merge worker branches into its own branch and into the local base branch. Never pushes.': 'Cho phép manager merge nhánh của worker vào nhánh của nó và vào nhánh base cục bộ. Không bao giờ push.',
   'The manager will be allowed to merge worker branches into its own branch, and its branch into the base branch of this project (locally; it never pushes). Check the result before you push.': 'Manager sẽ được merge nhánh của worker vào nhánh của nó, và nhánh của nó vào nhánh base của dự án này (cục bộ; không bao giờ push). Hãy kiểm tra kết quả trước khi bạn push.',
-  'The highest permission: the manager may merge worker branches into its own branch and its branch into the local base branch. Off by default; it never pushes. A single task can override this in its Task settings.': 'Quyền cao nhất: manager được merge nhánh worker vào nhánh của nó và nhánh của nó vào nhánh base cục bộ. Mặc định tắt; không bao giờ push. Từng task có thể ghi đè trong Cài đặt nhiệm vụ.',
   'Every new manager–worker task will be allowed to merge worker branches into its own branch, and its branch into the base branch of its project (locally; it never pushes). You can still turn it off per task.': 'Mọi task quản lý–worker mới sẽ được merge nhánh worker vào nhánh của nó, và nhánh của nó vào nhánh base của dự án (cục bộ; không bao giờ push). Bạn vẫn có thể tắt cho từng task.',
   '5-hour window': 'Cửa sổ 5 giờ',
   'Weekly window': 'Cửa sổ 7 ngày',
@@ -676,19 +580,12 @@ export const viSettings: Record<string, string> = {
   'Team skill repositories': 'Repository skill của nhóm',
   'The config folder this account uses. It does not have to exist yet — Connect signs in and the CLI creates it.':
     'Thư mục cấu hình tài khoản này dùng. Chưa cần tồn tại — Kết nối sẽ đăng nhập và CLI tạo nó.',
-  'The default for new runs. Capped applies only the numbers you enter (blank = no limit on that axis); Unlimited applies none. Each run keeps the values it started with, and a task tree shares its root\'s ceilings.':
-    'Mặc định cho lượt chạy mới. Có giới hạn chỉ áp dụng các con số bạn nhập (trống = không giới hạn ở trục đó); Không giới hạn thì không áp dụng gì. Mỗi lượt chạy giữ giá trị lúc bắt đầu, và cây nhiệm vụ dùng chung mức trần của gốc.',
+  'Default for new tasks. Capped applies only the numbers you enter (blank = no limit); Unlimited applies none. Each task keeps the limits it started with, and a task tree shares its root’s ceilings.':
+    'Mặc định cho nhiệm vụ mới. Có giới hạn chỉ áp dụng các con số bạn nhập (trống = không giới hạn); Không giới hạn thì không áp dụng gì. Mỗi nhiệm vụ giữ giới hạn lúc bắt đầu, và cây nhiệm vụ dùng chung mức trần của gốc.',
   'The file changed on disk since you opened it.':
     'Tệp đã thay đổi trên đĩa kể từ khi bạn mở.',
-  'The model preselected in the composer for each runner. Auto lets the runner decide per task.':
-    'Model được chọn sẵn trong khung soạn cho từng runner. Tự động để runner quyết định theo từng nhiệm vụ.',
   'The preset is removed. Tasks already started with it keep their roster.':
     'Preset đã bị xoá. Nhiệm vụ đã bắt đầu với nó vẫn giữ roster.',
-  'The registry entry for this checkout — re-probed every time the project list is read.':
-    'Mục sổ đăng ký cho checkout này — được dò lại mỗi lần đọc danh sách dự án.',
-  'The repo checkout, one write task at a time': 'Checkout của repo, mỗi lần một nhiệm vụ ghi',
-  "The server refused this origin's host topic, so live values are polled from the authenticated route instead.":
-    'Server từ chối host topic của origin này, nên giá trị trực tiếp được lấy định kỳ từ route đã xác thực.',
   'The worker list steers orchestration: the server refuses a dispatch to any agent outside it. It is not a security boundary — an agent can still run a CLI or call the HTTP API directly, and a top-level task started that way is not bound to a roster.':
     'Danh sách worker định hướng việc điều phối: server từ chối giao việc cho bất kỳ agent nào ngoài danh sách. Đây không phải ranh giới bảo mật — agent vẫn có thể chạy CLI hoặc gọi thẳng HTTP API, và nhiệm vụ cấp cao nhất khởi động theo cách đó không bị ràng buộc bởi roster.',
   'These stay on whichever mode you choose: they stop a night-long task from hanging or fanning out.':
@@ -697,8 +594,6 @@ export const viSettings: Record<string, string> = {
     'Các worker này có thể chạy {workers} cùng lúc; workspace chạy {tasks} nhiệm vụ song song.',
   'This browser does not support notifications, so the toggle is unavailable here.':
     'Trình duyệt này không hỗ trợ thông báo, nên nút bật/tắt không dùng được ở đây.',
-  "This browser is blocking notifications for the cockpit. The preference is saved, but nothing will be delivered here until you allow notifications in the browser's site settings.":
-    'Trình duyệt này đang chặn thông báo cho cockpit. Tuỳ chọn đã được lưu, nhưng sẽ không có gì được gửi ở đây cho đến khi bạn cho phép thông báo trong cài đặt trang của trình duyệt.',
   'This only unregisters the project —': 'Thao tác này chỉ bỏ đăng ký dự án —',
   'This removes the worktree directory and its branch — the local-only work is not recoverable afterwards. Configured cleanup scripts run first; failures retain the directory for your recovery choice.':
     'Thao tác này xoá thư mục worktree và nhánh của nó — công việc chỉ có cục bộ sẽ không khôi phục được sau đó. Script dọn dẹp đã cấu hình chạy trước; nếu thất bại, thư mục được giữ để bạn chọn cách khôi phục.',
@@ -708,11 +603,7 @@ export const viSettings: Record<string, string> = {
   'Timeout in seconds (1–86,400; blank uses 1,800)':
     'Thời gian chờ tính bằng giây (1–86.400; trống thì dùng 1.800)',
   'Tracker disconnected': 'Đã ngắt kết nối tracker',
-  'Trunk-based — work in the checkout, land checked changes on the base branch':
-    'Trunk-based — làm việc trong checkout, merge các thay đổi đã kiểm tra vào nhánh nền',
   'Trunk-based defaults applied': 'Đã áp dụng mặc định trunk-based',
-  'Trunk-based: tasks work directly in the checkout one at a time, and changes that pass the required checks land on the base branch without a PR. Read-only questions run beside them. Every setting below stays adjustable.':
-    'Trunk-based: nhiệm vụ làm việc trực tiếp trong checkout, lần lượt từng cái, và các thay đổi vượt qua kiểm tra bắt buộc được merge vào nhánh nền mà không cần PR. Câu hỏi chỉ đọc chạy song song. Mọi cài đặt bên dưới đều có thể chỉnh.',
   'Unanswered-wait expiry': 'Thời hạn chờ không phản hồi',
   'Unregisters this project so it leaves the sidebar and the project list. Nothing on disk is deleted — the folder, its git history and its task history all stay, and adding it back later finds everything intact.':
     'Bỏ đăng ký dự án này để nó rời thanh bên và danh sách dự án. Không có gì trên đĩa bị xoá — thư mục, lịch sử git và lịch sử nhiệm vụ đều còn, và khi thêm lại sau này mọi thứ vẫn nguyên vẹn.',
@@ -721,8 +612,6 @@ export const viSettings: Record<string, string> = {
   URL: 'URL',
   'Use {name}': 'Dùng {name}',
   'Use a worktree by default': 'Mặc định dùng worktree',
-  'Use this after completing the provider sign-in flow. onni cannot validate the credential without a task/model request; it will verify it on the next task.':
-    'Dùng mục này sau khi hoàn tất đăng nhập với nhà cung cấp. onni không thể xác thực thông tin đăng nhập nếu không có yêu cầu nhiệm vụ/model; nó sẽ kiểm tra ở nhiệm vụ tiếp theo.',
   'User & local scopes': 'Phạm vi người dùng & cục bộ',
   Value: 'Giá trị',
   'Values are shell-escaped; do not wrap variable tokens in quotes. Use':
@@ -733,12 +622,6 @@ export const viSettings: Record<string, string> = {
   'Waiting-session idle timeout': 'Thời gian nhàn rỗi của phiên chờ',
   'waiting…': 'đang chờ…',
   'Wake interval in minutes': 'Khoảng đánh thức (phút)',
-  "When a task's whole process tree crosses this, the engine pauses it with a warning and starts the next queued task. Leave empty for no limit.":
-    'Khi toàn bộ cây tiến trình của nhiệm vụ vượt mức này, engine sẽ tạm dừng với cảnh báo và chạy nhiệm vụ tiếp theo trong hàng đợi. Để trống nếu không giới hạn.',
-  'When an agent stops because its provider usage limit is reached, onni waits for the reset the provider named and continues the task 30 seconds later — up to 12 times in a row without you. Off leaves the task failed with its Continue button.':
-    'Khi agent dừng vì chạm giới hạn sử dụng của nhà cung cấp, onni chờ đến thời điểm đặt lại mà nhà cung cấp nêu và tiếp tục nhiệm vụ sau 30 giây — tối đa 12 lần liên tiếp mà không cần bạn. Tắt thì nhiệm vụ vẫn thất bại kèm nút Continue.',
-  'When on, a task with changes pauses so you can Accept, Send back, or open a Draft PR. Autonomous tasks always skip this and finish on their own. Default: off — tasks finish without asking.':
-    'Khi bật, nhiệm vụ có thay đổi sẽ tạm dừng để bạn Chấp nhận, Gửi trả lại hoặc mở PR nháp. Nhiệm vụ tự động luôn bỏ qua bước này và tự hoàn tất. Mặc định: tắt — nhiệm vụ kết thúc mà không hỏi.',
   'Where tasks work': 'Nơi nhiệm vụ làm việc',
   'Where this project lives on disk. Every task worktree, git command and agent run resolves against it.':
     'Vị trí dự án này trên đĩa. Mọi worktree nhiệm vụ, lệnh git và lượt chạy agent đều dựa vào đó.',
@@ -759,16 +642,12 @@ export const viSettings: Record<string, string> = {
   '— this folder does not look like {provider} config yet': '— thư mục này chưa giống cấu hình {provider}',
   Account: 'Tài khoản',
   Accounts: 'Tài khoản',
-  'Agent accounts are disabled for remote access. On a trusted, authenticated self-hosted deployment, set ONNI_REMOTE_AGENT_ACCOUNTS=1 and restart onni.':
-    'Tài khoản agent bị tắt khi truy cập từ xa. Trên triển khai tự lưu trữ đáng tin cậy và đã xác thực, đặt ONNI_REMOTE_AGENT_ACCOUNTS=1 rồi khởi động lại onni.',
   'Agent accounts did not load': 'Không tải được tài khoản agent',
   'Config files': 'Tệp cấu hình',
   Connected: 'Đã kết nối',
   'Could not verify': 'Không kiểm chứng được',
   'Default model per agent': 'Model mặc định cho mỗi agent',
   'Defaults for new projects': 'Mặc định cho dự án mới',
-  discovered: 'được phát hiện',
-  'Finish signing in in the terminal, then Check again.': 'Hoàn tất đăng nhập trong terminal, rồi bấm Check again.',
   'Hide details': 'Ẩn chi tiết',
   'Loading agent accounts…': 'Đang tải tài khoản agent…',
   Logins: 'Đăng nhập',
@@ -777,30 +656,22 @@ export const viSettings: Record<string, string> = {
   'No account details to show.': 'Không có chi tiết tài khoản để hiển thị.',
   'Not connected': 'Chưa kết nối',
   'Not installed': 'Chưa cài đặt',
-  'One list of agents: pick one to see whether it is installed, which logins you have and its defaults. Add a second config folder to keep a work account beside a personal one; each project picks which it uses in its own Agents settings.':
-    'Một danh sách agent: chọn một agent để xem nó đã được cài chưa, bạn có những đăng nhập nào và các mặc định của nó. Thêm thư mục cấu hình thứ hai để giữ tài khoản công việc bên cạnh tài khoản cá nhân; mỗi dự án tự chọn dùng tài khoản nào trong cài đặt Agents của nó.',
   'Opened {label}': 'Đã mở {label}',
   'Reading account details…': 'Đang đọc chi tiết tài khoản…',
   'Remove “{name}”?': 'Xoá “{name}”?',
   'Removed {name}': 'Đã xoá {name}',
   Rename: 'Đổi tên',
-  'Renaming changes what onni calls this account, not its folder.':
-    'Đổi tên chỉ thay đổi cách onni gọi tài khoản này, không đổi thư mục của nó.',
   "Re-probe this account's login now, instead of waiting for the cached answer":
     'Dò lại đăng nhập của tài khoản này ngay, thay vì chờ kết quả đã lưu',
   'Show details': 'Hiện chi tiết',
   'System default': 'Mặc định của hệ thống',
-  'the discovered one': '1 tài khoản được phát hiện',
   'This account is already connected.': 'Tài khoản này đã được kết nối.',
   'This only forgets the account. Nothing in {path} is deleted — not your login, not your sessions. Projects using it fall back to the default account, and tasks that ran under it can no longer be resumed from here.':
     'Thao tác này chỉ quên tài khoản. Không có gì trong {path} bị xoá — không xoá đăng nhập, cũng không xoá phiên. Các dự án đang dùng tài khoản này sẽ quay về tài khoản mặc định, và những nhiệm vụ đã chạy dưới tài khoản đó không thể tiếp tục từ đây nữa.',
   'Version': 'Phiên bản',
   'What a project runs when it has not chosen for itself — set once instead of per repository. A project that has chosen keeps its own.':
     'Thứ dự án dùng để chạy khi chưa tự chọn — đặt một lần thay vì từng kho lưu trữ. Dự án đã tự chọn sẽ giữ lựa chọn riêng.',
-  '{count} (1 discovered, {added} added)': '{count} (1 được phát hiện, {added} được thêm)',
   '{path} — not created yet': '{path} — chưa được tạo',
-  '{provider} can only hold one account here: it keeps its credentials outside its config folder, so a second folder would change settings without changing the login — which would say “work account” while billing the other one.':
-    '{provider} chỉ giữ được một tài khoản ở đây: nó lưu thông tin đăng nhập bên ngoài thư mục cấu hình, nên thư mục thứ hai sẽ đổi cài đặt mà không đổi đăng nhập — tức là hiển thị “tài khoản công việc” nhưng lại tính phí tài khoản kia.',
   Yes: 'Có',
 
   // Projects
@@ -811,25 +682,16 @@ export const viSettings: Record<string, string> = {
   'Add {name} to your projects': 'Thêm {name} vào dự án của bạn',
   'Add tag…': 'Thêm thẻ…',
   'Browse folder': 'Thư mục duyệt',
-  'Checkout folder': 'Thư mục checkout',
   'Choose an existing folder; it is verified writable before saving.':
     'Chọn một thư mục có sẵn; thư mục được kiểm tra quyền ghi trước khi lưu.',
   'Default browse folder': 'Thư mục duyệt mặc định',
-  'Default checkout folder': 'Thư mục checkout mặc định',
   'Inherit ({limit})': 'Kế thừa ({limit})',
-  "How many of this project's tasks may run at once — leave it empty to inherit the workspace setting, which is unlimited. Set a number to cap just this project.":
-    'Số nhiệm vụ của dự án này có thể chạy cùng lúc — để trống để kế thừa cài đặt workspace, hiện không giới hạn. Đặt một số để giới hạn riêng dự án này.',
   'Loading projects…': 'Đang tải dự án…',
   'Max parallel': 'Song song tối đa',
   'Max parallel tasks for {name}': 'Số nhiệm vụ song song tối đa cho {name}',
   'no git repo': 'không phải repo git',
   'No projects registered yet.': 'Chưa đăng ký dự án nào.',
   ok: 'ổn',
-  'Only affects folder browsing; GitHub checkouts use the separate checkout folder.':
-    'Chỉ ảnh hưởng đến việc duyệt thư mục; bản checkout từ GitHub dùng thư mục checkout riêng.',
-  'Only affects new checkouts; projects already registered keep their location.':
-    'Chỉ ảnh hưởng đến bản checkout mới; dự án đã đăng ký giữ nguyên vị trí.',
-  'onni is serving this folder — save it to your projects': 'onni đang phục vụ thư mục này — hãy lưu nó vào dự án của bạn',
   'Project settings did not load': 'Không tải được cài đặt dự án',
   'Projects in this workspace': 'Dự án trong workspace này',
   'Registered projects': 'Dự án đã đăng ký',
@@ -838,14 +700,8 @@ export const viSettings: Record<string, string> = {
   'Tags used in this workspace': 'Thẻ đang dùng trong workspace này',
   'The folder is created recursively if needed, then verified writable before saving.':
     'Thư mục được tạo đệ quy nếu cần, rồi kiểm tra quyền ghi trước khi lưu.',
-  "The folders you have added. While this list is empty the folder onni is serving is listed as “not registered” with an Add button; once you have projects, starting onni somewhere new neither registers nor lists that folder — use “Add project” when you want to keep it. “Tags” group connected repositories — give the API, the web app and the design system a shared “storefront” tag and the global Tasks page can show all three as one piece of work. “Max parallel” caps how many of that project's tasks run at once (leave it empty to inherit the workspace limit); the workspace limit ({max}) still applies as an overall ceiling, so a per-project value above it has no extra effect until the workspace limit is raised. Removing a project only unregisters it — no files on disk are deleted.":
-    'Những thư mục bạn đã thêm. Khi danh sách này còn trống, thư mục onni đang phục vụ được liệt kê là “chưa đăng ký” kèm nút Add; sau khi đã có dự án, khởi động onni ở một nơi mới sẽ không đăng ký cũng không liệt kê thư mục đó — hãy dùng “Add project” khi bạn muốn giữ nó. “Tags” nhóm các kho lưu trữ đã kết nối — gắn cho API, ứng dụng web và design system cùng một thẻ “storefront” để trang Tasks toàn cục hiển thị cả ba như một phần việc. “Max parallel” giới hạn số nhiệm vụ của dự án đó chạy cùng lúc (để trống để kế thừa giới hạn workspace); giới hạn workspace ({max}) vẫn là mức trần tổng thể, nên giá trị riêng của dự án cao hơn mức đó không có tác dụng thêm cho đến khi giới hạn workspace được nâng. Xoá dự án chỉ bỏ đăng ký — không có tệp nào trên đĩa bị xoá.',
-  'Where “Clone from GitHub” and “New project” put new projects: <folder>/<project name>.':
-    'Nơi “Clone from GitHub” và “New project” đặt dự án mới: <folder>/<project name>.',
   'Where “Open local folder…” starts. You can still browse to any folder or drive from there.':
     'Nơi trình chọn bắt đầu. Từ đó bạn vẫn duyệt tới được bất kỳ thư mục hay ổ đĩa nào.',
-  'Your home directory or a onni task worktree cannot be a project — start onni in a project folder, or use Open local folder':
-    'Thư mục home hoặc worktree nhiệm vụ của onni không thể là dự án — hãy khởi động onni trong thư mục dự án, hoặc dùng Open local folder',
   '{error} — setting unchanged': '{error} — cài đặt không thay đổi',
   '{label} set to {value}': 'Đã đặt {label} thành {value}',
   '{name} added to your projects': 'Đã thêm {name} vào dự án của bạn',
@@ -866,7 +722,6 @@ export const viSettings: Record<string, string> = {
   'Sections of this area': 'Các mục của khu vực này',
   'Settings navigation': 'Điều hướng cài đặt',
   'Settings sections': 'Các mục cài đặt',
-  'Stored in ~/.onni': 'Lưu trong ~/.onni',
   'This project': 'Dự án này',
   '{name} is gone — remove it in Projects': '{name} không còn — hãy xoá nó trong Projects',
 
@@ -915,40 +770,25 @@ export const viSettings: Record<string, string> = {
   'Projects': 'Dự án',
 
   // Settings section registry — descriptions
-  'Connect this project to Jira or Linear.': 'Kết nối dự án này với Jira hoặc Linear.',
-  'Encrypted values for this project’s check steps and onni — never for agents.':
-    'Giá trị mã hoá cho các bước kiểm tra của dự án này và onni — không bao giờ cho agent.',
-  'Providers, default runner and models.': 'Nhà cung cấp, runner mặc định và model.',
   'What you write for the models: system prompt, branch naming, prompt templates.':
     'Những gì bạn viết cho model: system prompt, cách đặt tên branch, template prompt.',
-  'Development model, landing, required checks, base branch, review, live titles.':
-    'Mô hình phát triển, cách land, kiểm tra bắt buộc, base branch, đánh giá, tiêu đề trực tiếp.',
   'Edit the coding agents’ own config files, per scope.': 'Sửa tệp cấu hình riêng của các agent lập trình, theo từng phạm vi.',
   'How many finished task worktrees this project keeps on disk.':
     'Số worktree của nhiệm vụ đã xong mà dự án này giữ lại trên ổ đĩa.',
   'Launch skills from a GitHub PR or issue.': 'Chạy skill từ PR hoặc issue trên GitHub.',
-  'Theme, accent and density.': 'Chủ đề, màu nhấn và mật độ.',
   'Browser notifications when an agent needs you.': 'Thông báo trình duyệt khi agent cần bạn.',
   'Shortcuts for task commands.': 'Phím tắt cho các lệnh nhiệm vụ.',
   'Parallel tasks and per-task memory limit, across every project.':
     'Số nhiệm vụ song song và giới hạn bộ nhớ mỗi nhiệm vụ, trên mọi dự án.',
   'Presets: one agent manages, chosen agents work.': 'Preset: một agent quản lý, các agent được chọn làm việc.',
-  'What Antigravity may do without asking.': 'Những gì Antigravity được làm mà không cần hỏi.',
-  'Updates for skills installed on this machine.': 'Cập nhật cho các skill đã cài trên máy này.',
   'A system prompt for every task in every project; a project’s own wins where they conflict.':
     'System prompt cho mọi nhiệm vụ ở mọi dự án; prompt của dự án sẽ thắng khi xung đột.',
   'Encrypted values shared by every project on this machine — never for agents.':
     'Giá trị mã hoá dùng chung cho mọi dự án trên máy này — không bao giờ cho agent.',
-  'Second logins, and the agent and models a project uses when it has chosen none.':
-    'Đăng nhập phụ, cùng agent và model mà dự án dùng khi chưa tự chọn.',
-  'The workspace registry and where GitHub checkouts land.':
-    'Danh sách workspace và nơi lưu bản checkout GitHub.',
   'Manager memory': 'Bộ nhớ manager',
   'Lessons managers leave for later tasks in this project.': 'Bài học manager để lại cho các nhiệm vụ sau trong dự án này.',
   'Manager memory did not load': 'Không tải được bộ nhớ manager',
   'Lessons for later tasks': 'Bài học cho các nhiệm vụ sau',
-  'Managers write here with "onni task memory add". Every manager–worker task in this project reads this list into its brief when it opens — keep it short and specific.':
-    'Manager ghi vào đây bằng "onni task memory add". Mọi nhiệm vụ quản lý–worker trong dự án này đọc danh sách này vào brief khi mở phiên — hãy giữ ngắn và cụ thể.',
   'Project memory': 'Bộ nhớ dự án',
   '- Run the database migrations before the unit suite.\n- The payments module must not import the UI package.':
     '- Chạy migration cơ sở dữ liệu trước bộ test unit.\n- Module payments không được import gói UI.',
@@ -966,4 +806,113 @@ export const viSettings: Record<string, string> = {
     'Mọi bài học đã lưu sẽ bị xoá. Các manager đang chạy vẫn giữ bản sao lúc mở phiên.',
   'Project memory saved': 'Đã lưu bộ nhớ dự án',
   'Memory changed in another window — reloaded the latest version': 'Bộ nhớ đã thay đổi ở cửa sổ khác — đã tải lại bản mới nhất',
+
+  // Copy refresh — settings, skills
+  'Ultra compact': 'Siêu gọn',
+  'Applies to this browser only. Messages from Onni, task output and agent replies stay in English.': 'Chỉ áp dụng cho trình duyệt này. Thông báo từ Onni, kết quả nhiệm vụ và phản hồi của agent vẫn bằng tiếng Anh.',
+  'Reset restores the sidebar project order to most recently opened first, in every browser signed in to Onni.': 'Đặt lại sẽ trả thứ tự dự án trên thanh bên về thứ tự mở gần nhất trước, áp dụng cho mọi trình duyệt đăng nhập vào Onni.',
+  'Workspace name': 'Tên không gian làm việc',
+  'Shown in the sidebar and browser tab.': 'Hiển thị ở thanh bên và tab trình duyệt.',
+  'Current workspace logo': 'Logo không gian làm việc hiện tại',
+  'Compact tightens spacing across the app — text stays the same size.': 'Gọn sẽ thu hẹp khoảng cách trong toàn ứng dụng — cỡ chữ giữ nguyên.',
+  'Applies across all projects': 'Áp dụng cho mọi dự án',
+  'Connected agents, default agent, and models.': 'Các agent đã kết nối, agent mặc định và model.',
+  'Development model, base branch, required checks, review, live titles, and how many worktrees to keep.': 'Mô hình phát triển, nhánh gốc, kiểm tra bắt buộc, đánh giá, tiêu đề trực tiếp và số worktree giữ lại.',
+  'Connect this project to Jira or Linear, and launch skills from a GitHub PR or issue.': 'Kết nối dự án này với Jira hoặc Linear, và chạy skill từ PR hoặc issue GitHub.',
+  'Encrypted secrets for checks and Onni — never shared with agents.': 'Giá trị mã hoá cho các bước kiểm tra và Onni — không chia sẻ với agent.',
+  'Name, logo, language, theme, density, and reading width.': 'Tên, logo, ngôn ngữ, chủ đề, mật độ và độ rộng đọc.',
+  'Permissions for Antigravity when running tasks.': 'Quyền hạn của Antigravity khi chạy nhiệm vụ.',
+  'Organisation skill repositories shared across every project.': 'Kho skill của tổ chức dùng chung cho mọi dự án.',
+  'Agent logins, project defaults, and Antigravity permissions.': 'Tài khoản agent, mặc định cho dự án và quyền của Antigravity.',
+  'Your projects and where new projects are saved.': 'Các dự án của bạn và nơi lưu dự án mới.',
+  'Default model preselected for each agent. Auto lets the agent choose per task.': 'Model chọn sẵn cho từng agent khi tạo nhiệm vụ. Tự động để agent tự chọn theo nhiệm vụ.',
+  'Preselected for new tasks in this project and the chain planner. Tasks can still pick another agent or account. The account stays on this machine and is never committed, so teammates keep their own.': 'Được chọn sẵn cho nhiệm vụ mới trong dự án này và chain planner. Nhiệm vụ vẫn có thể chọn agent hoặc tài khoản khác. Tài khoản chỉ nằm trên máy này và không bao giờ được commit, nên đồng nghiệp giữ tài khoản riêng.',
+  'Preselected for new tasks in this project and the chain planner. Tasks can still pick another agent.': 'Được chọn sẵn cho nhiệm vụ mới trong dự án này và chain planner. Nhiệm vụ vẫn có thể chọn agent khác.',
+  'Complete sign-in in the terminal, then click Check again.': 'Hoàn tất đăng nhập trong terminal, rồi bấm Kiểm tra lại.',
+  'Click Try again after signing in. Credentials will be verified on your next task.': 'Bấm Thử lại sau khi đăng nhập xong. Thông tin xác thực sẽ được kiểm tra ở nhiệm vụ tiếp theo.',
+  'Agent accounts are disabled for remote access. On a trusted, authenticated self-hosted server, set ONNI_REMOTE_AGENT_ACCOUNTS=1 and restart Onni.': 'Quản lý tài khoản agent đang tắt cho truy cập từ xa. Trên máy chủ tự lưu trữ đáng tin cậy và đã xác thực, hãy đặt ONNI_REMOTE_AGENT_ACCOUNTS=1 rồi khởi động lại Onni.',
+  'Pick an agent to see whether it is installed, its logins, and its defaults. Add a second config folder to keep a work account beside a personal one; each project picks its account in Agents settings.': 'Chọn một agent để xem nó đã được cài chưa, các đăng nhập và mặc định của nó. Thêm thư mục cấu hình thứ hai để giữ tài khoản công việc bên cạnh tài khoản cá nhân; mỗi dự án tự chọn tài khoản trong cài đặt Agents.',
+  'Default account': 'Tài khoản mặc định',
+  '{count} (1 default, {added} added)': '{count} (1 mặc định, {added} đã thêm)',
+  '{provider} supports only one account here — its sign-in credentials are stored outside the config folder, so a second folder would change settings while still billing the same login.': '{provider} chỉ hỗ trợ một tài khoản tại đây — thông tin đăng nhập được lưu bên ngoài thư mục cấu hình, nên thư mục thứ hai sẽ đổi cài đặt nhưng vẫn tính phí cho cùng một đăng nhập.',
+  'Renaming changes what Onni calls this account, not its folder.': 'Đổi tên chỉ thay đổi cách Onni gọi tài khoản này, không đổi thư mục của nó.',
+  'Onni grants no commands here, but this does NOT stop them: on agy 1.5.30 (Windows) shell commands still run, including delete. Only agy’s own sandbox restricted them, refusing network access and writes outside the task worktree (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.': 'Onni không cấp lệnh nào ở mức này, nhưng mức này KHÔNG chặn được chúng: trên agy 1.5.30 (Windows), lệnh shell vẫn chạy, kể cả lệnh xoá. Chỉ sandbox riêng của agy giới hạn chúng, từ chối truy cập mạng và ghi ra ngoài worktree của nhiệm vụ (thư mục temp của hệ thống vẫn ghi được). Công cụ tệp và web riêng của Antigravity không bị mức này giới hạn.',
+  'Grants only these commands: git status, git status --short, git diff, git diff --stat, git log --oneline, git show, git ls-files, git rev-parse --show-toplevel, the step’s own test/build commands, and the repo’s own checks. On agy 1.5.30 (Windows) the list is NOT enforced: other commands run too, including delete. Only agy’s own sandbox restricted them, refusing network access and writes outside the task worktree (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.': 'Chỉ cấp các lệnh: git status, git status --short, git diff, git diff --stat, git log --oneline, git show, git ls-files, git rev-parse --show-toplevel, lệnh test/build của bước và các lệnh kiểm tra của repo. Trên agy 1.5.30 (Windows) danh sách này KHÔNG được áp đặt: lệnh khác vẫn chạy, kể cả lệnh xoá. Chỉ sandbox riêng của agy giới hạn chúng, từ chối truy cập mạng và ghi ra ngoài worktree của nhiệm vụ (thư mục temp của hệ thống vẫn ghi được). Công cụ tệp và web riêng của Antigravity không bị mức này giới hạn.',
+  'Antigravity approves everything it asks for — shell, browser, and web tools included. Unattended tasks (autonomous, or a worker in a Manager–Worker tree) use the narrow allow-rules instead, unless you tick the box below.': 'Antigravity tự duyệt mọi thứ nó yêu cầu — gồm cả shell, trình duyệt và công cụ web. Nhiệm vụ không giám sát (autonomous, hoặc worker trong cây Quản lý–Worker) dùng allow-rules hẹp, trừ khi bạn tích ô bên dưới.',
+  'Antigravity cannot ask for approval before running a command when Onni drives it, so what it may do is decided here. This applies to every project.': 'Khi Onni điều khiển Antigravity, nó không thể hỏi bạn trước khi chạy lệnh, nên những gì nó được làm sẽ quyết định ở đây. Áp dụng cho mọi dự án.',
+  'Nobody watches these runs. With this on, they can read, write, and delete anything your account can access, and reach the network. If ONNI_ANTIGRAVITY_UNATTENDED_BYPASS is set, it overrides this box.': 'Không ai theo dõi các lượt chạy này. Khi bật, chúng có thể đọc, ghi và xoá mọi thứ tài khoản của bạn truy cập được, và kết nối mạng. Nếu biến ONNI_ANTIGRAVITY_UNATTENDED_BYPASS được đặt, biến đó sẽ ưu tiên hơn ô này.',
+  'Read-only when accessed remotely — edit these files directly on the machine running Onni. You can still see every file and which one takes precedence.': 'Chỉ đọc khi truy cập từ xa — hãy chỉnh sửa trực tiếp các tệp này trên máy đang chạy Onni. Bạn vẫn xem được mọi tệp và tệp nào được ưu tiên.',
+  'in {path} — Onni does not edit Claude’s state file.': 'trong {path} — Onni không sửa tệp trạng thái của Claude.',
+  'Changes apply to new tasks after you commit them to the base branch.': 'Thay đổi sẽ áp dụng cho nhiệm vụ mới sau khi bạn commit lên nhánh gốc.',
+  'New task worktrees branch from this and draft PRs target it. You can also change it in the Git view.': 'Worktree của nhiệm vụ mới tách nhánh từ đây và PR nháp nhắm vào đây. Bạn cũng có thể đổi trong chế độ xem Git.',
+  'Pause tasks with file changes for review before finishing. Autonomous tasks always skip review. Off by default.': 'Tạm dừng nhiệm vụ có thay đổi tệp để bạn duyệt trước khi hoàn tất. Nhiệm vụ tự chủ luôn bỏ qua bước này. Mặc định tắt.',
+  "Refresh a task's short title as it runs. A manual rename always wins and stops updates for that task.": 'Tự động làm mới tiêu đề ngắn của nhiệm vụ khi chạy. Đổi tên thủ công luôn được ưu tiên và dừng cập nhật cho nhiệm vụ đó.',
+  'Trunk-based: tasks work directly in the project folder one at a time, and changes that pass the required checks land on the base branch without a PR. Read-only questions run alongside.': 'Trunk-based: nhiệm vụ làm việc trực tiếp trong thư mục dự án, mỗi lần một nhiệm vụ, và các thay đổi vượt qua kiểm tra bắt buộc được đưa vào nhánh gốc mà không cần PR. Câu hỏi chỉ đọc chạy song song.',
+  'Trunk-based — work in the project folder, put checked changes on the base branch': 'Trunk-based — làm việc trong thư mục dự án, đưa thay đổi đã kiểm tra lên nhánh gốc',
+  'In the project folder: no worktree or branch per task. Write tasks take turns, so two tasks started together never conflict. The new-task form can still ask for a worktree per task.': 'Trong thư mục dự án: không có worktree hay nhánh riêng cho mỗi nhiệm vụ. Các nhiệm vụ ghi lần lượt, nên hai nhiệm vụ khởi động cùng lúc không bao giờ xung đột. Biểu mẫu nhiệm vụ mới vẫn có thể yêu cầu worktree riêng cho mỗi nhiệm vụ.',
+  'The project folder, one write task at a time': 'Thư mục dự án, mỗi lần một nhiệm vụ ghi',
+  'Finished tasks wait for your review, then commit, rebase, run required checks, and push to the base branch. Autonomous tasks land on their own; a conflict or failed check returns to the agent, which is told this permission is granted.': 'Nhiệm vụ hoàn tất sẽ chờ bạn xem xét, rồi commit, rebase, chạy kiểm tra bắt buộc và push lên nhánh gốc. Nhiệm vụ tự chủ tự đưa thay đổi vào nhánh gốc; xung đột hoặc kiểm tra thất bại sẽ quay lại agent, và agent được thông báo đã có quyền này.',
+  'Auto-land applies to tasks that work in the project folder — set “Where tasks work” first.': 'Tự động merge áp dụng cho nhiệm vụ làm việc trong thư mục dự án — hãy đặt “Nơi nhiệm vụ làm việc” trước.',
+  'Review — changes wait for you (default)': 'Đánh giá — thay đổi chờ bạn duyệt (mặc định)',
+  'Preselected in the new task form: one for a new task, one for a read-only question (the Ask chip). A trunk-based project picks Ask automatically when the message ends with a question mark.': 'Được chọn sẵn trong biểu mẫu nhiệm vụ mới: một cho nhiệm vụ mới, một cho câu hỏi chỉ đọc (chip Ask). Dự án trunk-based tự chọn Ask khi tin nhắn kết thúc bằng dấu hỏi.',
+  'Skills from the shared team repositories. Turn off if this project keeps its skills in its own repository. Project-wide instruction files are under Project instructions.': 'Skill từ các repository chung của nhóm. Tắt đi nếu dự án này giữ skill ngay trong repository của nó. Các tệp hướng dẫn cho toàn dự án nằm trong Hướng dẫn dự án.',
+  'No team skill repository is configured. Add repositories under General settings → Skills, or set skillsRepos in .ai/onni/config.json for this project.': 'Chưa cấu hình kho skill của nhóm. Hãy thêm kho trong Cài đặt chung → Skills, hoặc đặt skillsRepos trong .ai/onni/config.json của dự án này.',
+  'Shell commands, one per line, run in the project folder before every auto-land (e.g. npm test). A failure goes back to the agent with its output.': 'Các lệnh shell, mỗi dòng một lệnh, chạy trong thư mục dự án trước mỗi lần tự động merge (ví dụ npm test). Nếu thất bại, kết quả được gửi lại agent.',
+  'Finished worktrees to keep': 'Số worktree đã xong giữ lại',
+  'Older finished worktrees are reclaimed to free disk; their branch is kept, so the work stays recoverable. 0 = unlimited. Tasks in review or running are never reclaimed, so the count on disk may exceed this.': 'Worktree đã xong cũ hơn sẽ được thu hồi để giải phóng đĩa; nhánh của chúng được giữ để công việc vẫn khôi phục được. 0 = không giới hạn. Nhiệm vụ đang đánh giá hoặc đang chạy không bao giờ bị thu hồi, nên số trên đĩa có thể vượt mức này.',
+  'Stable ID for this worktree': 'Mã định danh ổn định cho worktree',
+  'Scripts apply only to this project. Saving commands opts in to running them as the user running Onni, with that user’s local privileges.': 'Script chỉ áp dụng cho dự án này. Lưu lệnh nghĩa là bạn đồng ý chạy chúng dưới người dùng đang chạy Onni, với quyền cục bộ của người dùng đó.',
+  'Runtime: noninteractive Bash, in the isolated worktree directory. Bash must be installed on this machine. Commands run in order; the default timeout is 30 minutes.': 'Môi trường chạy: Bash không tương tác, trong thư mục worktree riêng. Bash phải được cài trên máy này. Các lệnh chạy theo thứ tự; thời gian chờ mặc định là 30 phút.',
+  'Read by every agent step of every new task in this project, regardless of agent. Overrides Global instructions where they conflict.': 'Được mọi bước agent của mọi nhiệm vụ mới trong dự án này đọc, bất kể dùng agent nào. Ưu tiên hơn Hướng dẫn chung nếu có xung đột.',
+  'Extra rules for every task — conventions, tone, review requirements…': 'Quy tắc bổ sung cho mọi nhiệm vụ — quy ước, giọng điệu, yêu cầu đánh giá…',
+  'How many tasks run at once across every project. The rest wait in the queue. A folder without Git always runs one task at a time.': 'Số nhiệm vụ chạy cùng lúc trên mọi dự án. Phần còn lại chờ trong hàng đợi. Thư mục không có Git luôn chạy từng nhiệm vụ một.',
+  'How long a plain waiting session stays open without activity before its live agent session ends. Continue resumes it; set 0 to keep it open indefinitely.': 'Thời gian một phiên chờ thường giữ kết nối agent trước khi đóng do không hoạt động. Bấm Tiếp tục để mở lại; đặt 0 để giữ mở vô hạn.',
+  'Pauses a task if its memory usage exceeds this limit and starts the next queued task. Leave empty for no limit.': 'Tạm dừng nhiệm vụ nếu mức dùng bộ nhớ vượt ngưỡng này và chạy nhiệm vụ tiếp theo trong hàng đợi. Để trống nếu không giới hạn.',
+  'Park waits without using AI turns. Re-check automatically pings the agent on this schedule (up to 40 times).': 'Tạm dừng hẳn không tốn lượt AI. Kiểm tra lại sẽ tự động nhắc agent theo chu kỳ này (tối đa 40 lần).',
+  'When an agent stops at its provider usage limit, Onni waits for the reset time and continues the task 30 seconds later — up to 12 times in a row. Off leaves the task failed with its Continue button.': 'Khi agent dừng vì chạm giới hạn sử dụng của nhà cung cấp, Onni chờ đến thời điểm đặt lại rồi tiếp tục nhiệm vụ sau 30 giây — tối đa 12 lần liên tiếp. Tắt thì nhiệm vụ vẫn thất bại kèm nút Tiếp tục.',
+  'Defaults for new tasks across every project. Explicit choices in the new-task form still win.': 'Giá trị mặc định cho nhiệm vụ mới ở mọi dự án. Lựa chọn rõ ràng trong biểu mẫu nhiệm vụ mới vẫn được ưu tiên.',
+  'Container limits detected ({source})': 'Phát hiện giới hạn container ({source})',
+  'Container limits detected': 'Phát hiện giới hạn container',
+  'Using periodic polling for live system metrics.': 'Đang cập nhật chỉ số hệ thống theo chu kỳ.',
+  'Stops all queued and running tasks across every project (CLI: onni stop --all).': 'Dừng mọi nhiệm vụ đang chờ và đang chạy ở tất cả dự án (lệnh CLI: onni stop --all).',
+  'A safety fence, not a sandbox: unattended agents get a pre-push hook that refuses refs outside onni/*, and Claude sessions deny git push. An agent can still reach your home folder, the network and files outside its worktree, and': 'Hàng rào an toàn, không phải sandbox: agent chạy không giám sát nhận pre-push hook từ chối các ref ngoài onni/*, và các phiên Claude chặn git push. Agent vẫn có thể truy cập thư mục cá nhân, mạng và các tệp ngoài worktree của nó, và',
+  'A manager and the workers it may use. Choose one in the new task form, or adjust it for a single task there. Only the agents listed are ever used.': 'Một quản lý và các worker mà nó được dùng. Chọn một preset trong biểu mẫu nhiệm vụ mới, hoặc chỉnh cho một nhiệm vụ tại đó. Chỉ những agent được liệt kê mới được dùng.',
+  'Opens the new task form with this preset switched on. None keeps Manager–Worker off until you turn it on for a task.': 'Mở biểu mẫu nhiệm vụ mới với preset này được bật. Chọn Không dùng để giữ chế độ Quản lý–Worker tắt cho đến khi bạn bật cho một nhiệm vụ.',
+  'Controlled by server configuration ({value})': 'Được cố định bởi cấu hình máy chủ ({value})',
+  'Lets a manager handle small jobs itself (about 2 files, 40 lines), and prompts it to hand larger or multi-part work to workers. Onni warns it when it does a large job alone.': 'Cho phép quản lý tự làm việc nhỏ (khoảng 2 tệp, 40 dòng), và nhắc quản lý giao việc lớn hoặc nhiều bước cho worker. Onni sẽ cảnh báo khi quản lý tự làm trọn việc lớn.',
+  'Allow manager to merge': 'Cho phép quản lý tự gộp nhánh',
+  'The manager may merge worker branches into its own branch and its branch into the local base branch. Off by default; it never pushes. A single task can override this in its Task settings.': 'Quản lý được gộp nhánh worker vào nhánh của nó và gộp nhánh của nó vào nhánh gốc cục bộ. Mặc định tắt; không bao giờ push. Từng nhiệm vụ có thể ghi đè trong Cài đặt nhiệm vụ.',
+  'Allow managers to merge branches?': 'Cho phép quản lý gộp nhánh?',
+  'Managers record project lessons here and read them at the start of every Manager–Worker task. Keep entries short and specific.': 'Quản lý ghi lại các lưu ý của dự án tại đây để đọc mỗi khi bắt đầu nhiệm vụ Quản lý–Worker. Hãy giữ nội dung ngắn gọn và cụ thể.',
+  'Onni features (not exposed to agents)': 'Tính năng của Onni (không gửi cho agent)',
+  'Onni features': 'Tính năng của Onni',
+  'Check steps (workflow commands)': 'Các bước kiểm tra (lệnh quy trình)',
+  'Check steps': 'Các bước kiểm tra',
+  'Encrypted with a local key file (~/.onni/secrets/.key, mode 0600) because no OS keychain is available on this machine — a private file, not a vault.': 'Được mã hoá bằng tệp khoá cục bộ (~/.onni/secrets/.key, quyền 0600) do máy này không có keychain hệ điều hành — đây là tệp riêng tư, không phải kho bảo mật.',
+  'Available only to this project (e.g. test keys or staging credentials) for the selected targets — never shared with agents.': 'Chỉ dùng cho dự án này (ví dụ khoá kiểm thử, tài khoản staging) theo đúng phạm vi đã chọn — không bao giờ gửi vào phiên agent.',
+  'Values shared by every project on this machine — for checks and for Onni’s own features. A project secret of the same name wins, and secrets never reach an agent session.': 'Giá trị dùng chung cho mọi dự án trên máy này — cho các bước kiểm tra và tính năng của Onni. Secret cùng tên của dự án sẽ được ưu tiên, và secret không bao giờ vào phiên agent.',
+  'Pick at least one audience.': 'Chọn ít nhất một đối tượng nhận.',
+  'Agents never receive secrets: a secret cannot be handed to a Claude Code, Codex or OpenCode session.': 'Agent không bao giờ nhận secret: secret không thể được trao cho phiên Claude Code, Codex hay OpenCode.',
+  'Only affects folder browsing; cloned projects use the separate projects folder.': 'Chỉ ảnh hưởng đến việc duyệt thư mục; dự án đã sao chép dùng thư mục dự án riêng.',
+  'Default projects folder': 'Thư mục lưu dự án mặc định',
+  'Where cloned and newly created projects are saved.': 'Nơi lưu các dự án mới tạo hoặc sao chép từ GitHub.',
+  'Projects folder': 'Thư mục dự án',
+  'Only affects new projects; existing projects keep their location.': 'Chỉ ảnh hưởng đến dự án mới; dự án hiện có giữ nguyên vị trí.',
+  "The folders you have added. Unregistered folders show an Add project button. Tags group projects; “Max parallel” caps a project's tasks (empty inherits the workspace limit, {max}, which always applies). Removing a project only unregisters it — no files on disk are deleted.": 'Các thư mục bạn đã thêm. Thư mục chưa đăng ký có nút Thêm dự án. Thẻ giúp nhóm các dự án; “Song song tối đa” giới hạn số nhiệm vụ của một dự án (để trống sẽ kế thừa giới hạn workspace, {max}, vốn luôn được áp dụng). Xoá dự án chỉ bỏ đăng ký — không có tệp nào trên đĩa bị xoá.',
+  'Your home folder or a task worktree cannot be a project — start Onni in a project folder, or use Open local folder': 'Thư mục home hoặc worktree nhiệm vụ không thể là dự án — hãy khởi động Onni trong thư mục dự án, hoặc dùng Mở thư mục cục bộ',
+  'Onni is serving this folder — save it to your projects': 'Onni đang phục vụ thư mục này — hãy lưu nó vào dự án của bạn',
+  'This folder is open for the current session only. Add it to your saved projects to keep it in the sidebar and save project settings. No files on disk change.': 'Thư mục này chỉ đang mở tạm cho phiên hiện tại. Hãy thêm vào danh sách dự án để giữ trên thanh bên và lưu cài đặt riêng. Không có tệp nào trên đĩa thay đổi.',
+  'Max tasks of this project running at once. Leave empty to inherit the unlimited workspace setting; set a number to cap this project.': 'Số nhiệm vụ tối đa của dự án này chạy cùng lúc. Để trống để kế thừa cài đặt workspace không giới hạn; đặt một số để giới hạn riêng dự án này.',
+  'Max tasks of this project running at once. Leave empty to inherit the workspace limit ({limit}), which always applies as an overall ceiling.': 'Số nhiệm vụ tối đa của dự án này chạy cùng lúc. Để trống để kế thừa giới hạn workspace ({limit}), vốn luôn là mức trần chung.',
+  'Max tasks of this project running at once. Leave empty to inherit the workspace limit, which always applies as an overall ceiling.': 'Số nhiệm vụ tối đa của dự án này chạy cùng lúc. Để trống để kế thừa giới hạn workspace, vốn luôn là mức trần chung.',
+  'Details Onni keeps for this project folder.': 'Thông tin Onni lưu cho thư mục dự án này.',
+  'No (open for current session only)': 'Chưa (chỉ mở cho phiên hiện tại)',
+  'Notifications are blocked by your browser. Your preference is saved. Allow notifications in browser site settings to receive alerts.': 'Trình duyệt đang chặn thông báo cho trang này. Tuỳ chọn đã được lưu. Hãy bật quyền thông báo trong cài đặt trang của trình duyệt để nhận cảnh báo.',
+  'Drag a button to your bookmarks bar, then click it on any GitHub PR or issue to open it in Onni (while Onni is running):': 'Kéo một nút lên thanh dấu trang, rồi bấm khi đang xem PR hoặc issue trên GitHub để mở nhanh trong Onni (khi Onni đang chạy):',
+  'Onni ({project}): this PR/issue': 'Onni ({project}): PR/issue này',
+  'Onni: this PR/issue': 'Onni: PR/issue này',
+  'Prefills the new task form without starting': 'Chỉ điền sẵn biểu mẫu, không tự khởi chạy',
+  'Exports local diagnostic logs (secrets removed) to a folder you can attach to a bug report. Nothing is uploaded.': 'Xuất nhật ký chẩn đoán cục bộ (đã ẩn thông tin nhạy cảm) ra thư mục để bạn đính kèm khi báo lỗi. Không có dữ liệu nào được tải lên.',
+  'Reusable snippets offered in the new task form, the GitHub hand-over, and automation editors. Assign one to a skill to fill the prompt when you pick that skill and the prompt is empty.': 'Đoạn văn bản dùng lại được, có trong biểu mẫu nhiệm vụ mới, bàn giao GitHub và trình soạn tự động hoá. Gán cho một skill để tự điền prompt khi chọn skill đó và prompt còn trống.',
+  'Could not add that folder.': 'Không thể thêm thư mục này.',
 }

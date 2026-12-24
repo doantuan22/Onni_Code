@@ -98,7 +98,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
     <div data-slot="manager-worker-section" className="flex w-full min-w-0 flex-col gap-5">
       <SettingsField
         title={t('Presets')}
-        hint={t('A manager and the workers it may use. Choose one in the new-task composer, or adjust it for a single task there. Only the agents listed are ever used.')}
+        hint={t('A manager and the workers it may use. Choose one in the new task form, or adjust it for a single task there. Only the agents listed are ever used.')}
       >
         {presets.length === 0 ? <p data-slot="mw-empty" className="text-[12.5px] text-soft-foreground">{t('No presets yet.')}</p> : null}
         <ul className="flex flex-col gap-2">
@@ -137,7 +137,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
         )}
       </SettingsField>
 
-      <SettingsField title={t('Default')} hint={t('Opens the new-task composer with this preset switched on. None keeps manager–worker off until you turn it on for a task.')}>
+      <SettingsField title={t('Default')} hint={t('Opens the new task form with this preset switched on. None keeps Manager–Worker off until you turn it on for a task.')}>
         <AppSelect
           aria-label={t('Default preset')}
           data-slot="mw-default"
@@ -166,7 +166,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
             />
             <span className="text-[12.5px] text-muted-foreground">
               {config.agentMcp.locked
-                ? t('Locked by ONNI_AGENT_MCP={value}', { value: config.agentMcp.enabled ? '1' : '0' })
+                ? t('Controlled by server configuration ({value})', { value: config.agentMcp.enabled ? '1' : '0' })
                 : config.agentMcp.enabled ? t('On') : t('Off')}
             </span>
           </label>
@@ -175,7 +175,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Hand complex work to workers')}
-        hint={t('A manager may do a small job itself (about 2 files, 40 lines). Bigger or multi-part work it must hand to workers or split with them, and onni warns it when it does a big job alone. Off restores the old behaviour.')}
+        hint={t('Lets a manager handle small jobs itself (about 2 files, 40 lines), and prompts it to hand larger or multi-part work to workers. Onni warns it when it does a large job alone.')}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch
@@ -190,12 +190,12 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
       </SettingsField>
 
       <SettingsField
-        title={t('Full manager access')}
-        hint={t('The highest permission: the manager may merge worker branches into its own branch and its branch into the local base branch. Off by default; it never pushes. A single task can override this in its Task settings.')}
+        title={t('Allow manager to merge')}
+        hint={t('The manager may merge worker branches into its own branch and its branch into the local base branch. Off by default; it never pushes. A single task can override this in its Task settings.')}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch
-            aria-label={t('Full manager access')}
+            aria-label={t('Allow manager to merge')}
             data-slot="mw-full-access"
             checked={fullAccess}
             disabled={saveFullAccess.isPending}
@@ -207,7 +207,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
           open={confirmingAccess}
           onOpenChange={setConfirmingAccess}
           danger
-          title={t('Give managers full access?')}
+          title={t('Allow managers to merge branches?')}
           description={t('Every new manager–worker task will be allowed to merge worker branches into its own branch, and its branch into the base branch of its project (locally; it never pushes). You can still turn it off per task.')}
           confirmLabel={t('Allow merging')}
           onConfirm={() => {
@@ -219,7 +219,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Delete merged worker branches')}
-        hint={t('When a manager task finishes, onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.')}
+        hint={t('When a manager task finishes, Onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.')}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch

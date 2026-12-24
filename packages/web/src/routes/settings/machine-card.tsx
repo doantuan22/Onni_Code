@@ -126,13 +126,13 @@ export function MachineCard() {
 
       {view?.hasContainer === true ? (
         <p data-slot="machine-card-limits" className="mt-2 text-[11.5px] text-soft-foreground">
-          {view.source ? t('cgroup limits detected · {source}', { source: view.source }) : t('cgroup limits detected')}
+          {view.source ? t('Container limits detected ({source})', { source: view.source }) : t('Container limits detected')}
         </p>
       ) : null}
 
       {topicUnavailable ? (
         <p data-slot="machine-card-transport" className="mt-2 text-[11.5px] text-soft-foreground">
-          {t("The server refused this origin's host topic, so live values are polled from the authenticated route instead.")}
+          {t('Using periodic polling for live system metrics.')}
         </p>
       ) : null}
 

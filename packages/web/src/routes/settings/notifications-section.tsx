@@ -111,7 +111,7 @@ export function NotificationsSection() {
 
         {!unsupported && enabled && permission === 'denied' ? (
           <p data-slot="notifications-denied" className="text-[12px] leading-[1.55] text-danger">
-            {t("This browser is blocking notifications for the cockpit. The preference is saved, but nothing will be delivered here until you allow notifications in the browser's site settings.")}
+            {t('Notifications are blocked by your browser. Your preference is saved. Allow notifications in browser site settings to receive alerts.')}
           </p>
         ) : null}
       </SettingsField>

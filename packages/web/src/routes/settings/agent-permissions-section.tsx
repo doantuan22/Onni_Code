@@ -16,17 +16,17 @@ export const PERMISSION_LEVELS: readonly { id: AgentPermissionLevel; label: stri
   {
     id: 'files-only',
     label: 'Files only (default)',
-    hint: 'Onni grants no commands, but this does NOT stop them: on agy 1.5.30 (Windows) shell commands still run, including delete. Only agy’s own sandbox limited them — network access and writes outside the task worktree were refused (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.',
+    hint: 'Onni grants no commands here, but this does NOT stop them: on agy 1.5.30 (Windows) shell commands still run, including delete. Only agy’s own sandbox restricted them, refusing network access and writes outside the task worktree (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.',
   },
   {
     id: 'allow-rules',
     label: 'Narrow allow-rules — experimental',
-    hint: 'Grants these exact commands: git status, git status --short, git diff, git diff --stat, git log --oneline, git show, git ls-files, git rev-parse --show-toplevel, the step’s own test/build commands and the repo’s own checks. On agy 1.5.30 (Windows) the list is NOT enforced: other commands run too, including delete. Only agy’s own sandbox limited them — network access and writes outside the task worktree were refused (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.',
+    hint: 'Grants only these commands: git status, git status --short, git diff, git diff --stat, git log --oneline, git show, git ls-files, git rev-parse --show-toplevel, the step’s own test/build commands, and the repo’s own checks. On agy 1.5.30 (Windows) the list is NOT enforced: other commands run too, including delete. Only agy’s own sandbox restricted them, refusing network access and writes outside the task worktree (the system temp folder stays writable). Antigravity’s own file and web tools are not limited by this level.',
   },
   {
     id: 'bypass',
     label: 'Skip all confirmations',
-    hint: 'Antigravity approves everything it asks for — shell, browser and web tools included. Unattended tasks (autonomous, or a worker in a manager–worker tree) use the narrow allow-rules instead, unless you tick the box below.',
+    hint: 'Antigravity approves everything it asks for — shell, browser, and web tools included. Unattended tasks (autonomous, or a worker in a Manager–Worker tree) use the narrow allow-rules instead, unless you tick the box below.',
   },
 ]
 
@@ -68,7 +68,7 @@ function AgentPermissionsForm({ config }: { config: WorkspaceConfigResponse }) {
     <div data-slot="agent-permissions-section" className="flex w-full min-w-0 flex-col gap-5">
       <SettingsField
         title="Antigravity"
-        hint={t('agy cannot ask you before running a command when Onni drives it, so what it may do is decided here. It applies to every project.')}
+        hint={t('Antigravity cannot ask for approval before running a command when Onni drives it, so what it may do is decided here. This applies to every project.')}
       >
         <div role="radiogroup" aria-label={t('Antigravity permission level')} className="flex flex-col gap-2">
           {PERMISSION_LEVELS.map((level) => (
@@ -104,7 +104,7 @@ function AgentPermissionsForm({ config }: { config: WorkspaceConfigResponse }) {
           />
           <span className="flex flex-col gap-0.5">
             <span className="text-[12.5px] font-medium text-foreground">{t('Also apply to workers and autonomous tasks')}</span>
-            <span className="text-[12px] text-danger">{t('Nobody watches these runs. With this on they can read, write and delete anything your account can, and reach the network. When ONNI_ANTIGRAVITY_UNATTENDED_BYPASS is set, it overrides this box.')}</span>
+            <span className="text-[12px] text-danger">{t('Nobody watches these runs. With this on, they can read, write, and delete anything your account can access, and reach the network. If ONNI_ANTIGRAVITY_UNATTENDED_BYPASS is set, it overrides this box.')}</span>
           </span>
         </label>
         {current === 'bypass' ? (

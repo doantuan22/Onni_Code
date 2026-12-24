@@ -555,7 +555,7 @@ function SettingsSidebarContent({
         })}
         {/* Global settings are per USER, not per repo — worth saying once, where the choice to
             write there is being made. */}
-        {global.length > 0 ? <p className="shrink-0 px-2.5 pt-1 pb-2 text-[11px] text-soft-foreground">{t('Stored in ~/.onni')}</p> : null}
+        {global.length > 0 ? <p className="shrink-0 px-2.5 pt-1 pb-2 text-[11px] text-soft-foreground">{t('Applies across all projects')}</p> : null}
 
         {tree.projects.length > 0 && (needle === '' || project.length > 0) ? (
           <div data-slot="settings-project-tree" className="mt-1 flex shrink-0 flex-col gap-0.5 border-t border-border pt-3">

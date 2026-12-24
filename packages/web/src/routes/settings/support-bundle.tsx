@@ -28,7 +28,7 @@ export function SupportBundle() {
     <div data-slot="support-bundle">
       <SettingsGroup
         title={t('Support bundle')}
-        description={t('Copies the desktop log (secrets are already redacted) into a folder you can attach to a bug report. Nothing is uploaded.')}
+        description={t('Exports local diagnostic logs (secrets removed) to a folder you can attach to a bug report. Nothing is uploaded.')}
       >
         <div>
           <Button type="button" variant="outline" disabled={pending} aria-busy={pending} onClick={exportBundle}>

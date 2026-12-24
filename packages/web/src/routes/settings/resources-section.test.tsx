@@ -277,7 +277,7 @@ describe('Global settings → Resources', () => {
     renderResources()
     await waitFor(() => expect(parallelSelect()).not.toBeNull())
     expect(document.querySelector('[data-slot="resources-worktree-retention"]')).toBeNull()
-    expect(screen.queryByText('Keep last N worktrees')).toBeNull()
+    expect(screen.queryByText('Finished worktrees to keep')).toBeNull()
   })
 
   it('renders and saves New task On/Off/Inherit policy', async () => {

@@ -533,7 +533,7 @@ describe('the agents form', () => {
         'commandcode',
       ])
       // …and it is still called what it always was, because there is no account in play.
-      expect(document.body.textContent).toContain('Default runner')
+      expect(document.body.textContent).toContain('Default agent')
     })
 
     it('splits ONLY the agent that has a second login, and names each folder', async () => {

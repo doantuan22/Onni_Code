@@ -45,7 +45,7 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
     <>
       <SettingsField
         title={t('Development model')}
-        hint={t('Trunk-based: tasks work directly in the checkout one at a time, and changes that pass the required checks land on the base branch without a PR. Read-only questions run beside them. Every setting below stays adjustable.')}
+        hint={t('Trunk-based: tasks work directly in the project folder one at a time, and changes that pass the required checks land on the base branch without a PR. Read-only questions run alongside.')}
       >
         <AppSelect
           aria-label={t('Development model')}
@@ -61,13 +61,13 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
           className={selectClass}
         >
           <option value="branches">{t('Branch per task (default) — a worktree and branch per task, reviewed before merging')}</option>
-          <option value="trunk">{t('Trunk-based — work in the checkout, land checked changes on the base branch')}</option>
+          <option value="trunk">{t('Trunk-based — work in the project folder, put checked changes on the base branch')}</option>
         </AppSelect>
       </SettingsField>
 
       <SettingsField
         title={t('Where tasks work')}
-        hint={t('In the checkout: no worktree or branch per task. Write tasks take turns on the working tree, so two tasks started together never conflict. The composer can still ask for a worktree per task.')}
+        hint={t('In the project folder: no worktree or branch per task. Write tasks take turns, so two tasks started together never conflict. The new-task form can still ask for a worktree per task.')}
       >
         <AppSelect
           aria-label={t('Where tasks work')}
@@ -81,7 +81,7 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
         >
           <option value="">{t('Composer default (isolated worktree)')}</option>
           <option value="worktree">{t('Isolated worktree per task')}</option>
-          <option value="in-place">{t('The repo checkout, one write task at a time')}</option>
+          <option value="in-place">{t('The project folder, one write task at a time')}</option>
         </AppSelect>
       </SettingsField>
 
@@ -89,8 +89,8 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
         title={t('How changes land')}
         hint={
           inPlace
-            ? t("Auto-land: a finished task waits for your review — check Changes, send corrections, then use the task header's Commit to the base branch: it commits, rebases on the remote, runs the required checks and pushes. Autonomous tasks land on their own. A conflict or a failing check goes back to the agent. The agent is told this permission is granted.")
-            : t('Auto-land applies to tasks that work in the checkout — set "Where tasks work" first.')
+            ? t('Finished tasks wait for your review, then commit, rebase, run required checks, and push to the base branch. Autonomous tasks land on their own; a conflict or failed check returns to the agent, which is told this permission is granted.')
+            : t('Auto-land applies to tasks that work in the project folder — set “Where tasks work” first.')
         }
       >
         <label className="flex w-fit items-center gap-3">
@@ -107,7 +107,7 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
             }
           />
           <span className="text-[12.5px] text-muted-foreground">
-            {config.landing === 'auto' ? t('Auto-land on the base branch') : t('Review — nothing lands by itself (default)')}
+            {config.landing === 'auto' ? t('Auto-land on the base branch') : t('Review — changes wait for you (default)')}
           </span>
         </label>
         {config.landingBlocked ? (
@@ -121,7 +121,7 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
 
       <SettingsField
         title={t('Default skills')}
-        hint={t('Preselected in the composer when nothing is picked: one for a new task, one for a read-only question (the Ask chip). A trunk-based project picks Ask on its own when the message ends with a question mark.')}
+        hint={t('Preselected in the new task form: one for a new task, one for a read-only question (the Ask chip). A trunk-based project picks Ask automatically when the message ends with a question mark.')}
       >
         <div className="flex flex-col gap-2 sm:flex-row">
           <SkillSelect
@@ -147,8 +147,8 @@ export function TrunkBasedFields({ config }: { config: ConfigResponse }) {
         title={t('Team skill repositories')}
         hint={
           config.teamSkills
-            ? t('Skills from the shared team repositories. Turn off for a project whose skills live in the repo itself. Project-wide instructions for every task are under Instructions.')
-            : t('No team skill repository is configured. OnniCode ships none by default — add "skillsRepos" to .ai/onni/config.json to load skills from a repository of your own.')
+            ? t('Skills from the shared team repositories. Turn off if this project keeps its skills in its own repository. Project-wide instruction files are under Project instructions.')
+            : t('No team skill repository is configured. Add repositories under General settings → Skills, or set skillsRepos in .ai/onni/config.json for this project.')
         }
       >
         <label className="flex w-fit items-center gap-3">
@@ -219,7 +219,7 @@ function RequiredChecksField({ config }: { config: ConfigResponse }) {
   return (
     <SettingsField
       title={t('Required checks')}
-      hint={t('Shell commands, one per line, run in the checkout before every auto-land (e.g. npm test). A failure goes back to the agent with its output.')}
+      hint={t('Shell commands, one per line, run in the project folder before every auto-land (e.g. npm test). A failure goes back to the agent with its output.')}
     >
       <textarea
         aria-label={t('Required checks')}

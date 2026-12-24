@@ -8,8 +8,6 @@ export const viContent: Record<string, string> = {
   'Create a skill as a Markdown playbook agents can follow.':
     'Tạo một skill dạng playbook Markdown mà agent có thể làm theo.',
   'Create skill': 'Tạo skill',
-  'Delete “{name}”? This removes the skill from ~/.onni/skills (all projects).':
-    'Xoá “{name}”? Thao tác này xoá skill khỏi ~/.onni/skills (mọi dự án).',
   'Delete “{name}”? This removes the skill from this project.':
     'Xoá “{name}”? Thao tác này xoá skill khỏi dự án này.',
   'Delete skill': 'Xoá skill',
@@ -138,7 +136,6 @@ export const viContent: Record<string, string> = {
   'Filter skills': 'Lọc skill',
   'first to succeed': 'nhánh thành công đầu tiên',
   'fresh session': 'phiên mới',
-  'git fetch the team skills repos': 'git fetch các repo skill của nhóm',
   'http://localhost:5173 — empty: the first address a service prints':
     'http://localhost:5173 — để trống: địa chỉ đầu tiên mà một dịch vụ in ra',
   'implement, run the tests, then review…': 'triển khai, chạy test, rồi đánh giá…',
@@ -338,4 +335,8 @@ export const viContent: Record<string, string> = {
   'Worktree files': 'Tệp trong worktree',
   'Wrap long lines': 'Ngắt dòng dài',
   'Load diff': 'Tải diff',
+
+  // Copy refresh — settings, skills
+  'Delete “{name}”? This removes the global skill from all projects.': 'Xoá “{name}”? Thao tác này sẽ gỡ skill dùng chung khỏi tất cả dự án.',
+  'Fetch the latest team skills from Git': 'Lấy skill mới nhất của nhóm từ Git',
 }

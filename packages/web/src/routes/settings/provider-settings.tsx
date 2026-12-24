@@ -163,7 +163,7 @@ export function ProviderSettings() {
       setManual(null)
       toast(
         result.opened
-          ? t('Finish signing in in the terminal, then check again.')
+          ? t('Complete sign-in in the terminal, then click Check again.')
           : t('Provider is already connected.'),
       )
       await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.providerStatus })
@@ -321,7 +321,7 @@ export function ProviderSettings() {
                 </div>
                 {incidentId !== undefined ? (
                   <p className="mt-2 text-xs text-soft-foreground">
-                    {t('Use this after completing the provider sign-in flow. onni cannot validate the credential without a task/model request; it will verify it on the next task.')}
+                    {t('Click Try again after signing in. Credentials will be verified on your next task.')}
                   </p>
                 ) : null}
               </div>

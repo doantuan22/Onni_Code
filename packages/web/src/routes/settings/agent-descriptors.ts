@@ -33,7 +33,7 @@ export interface AgentDescriptor {
 }
 
 const EDITOR_PLUS_COMMIT =
-  'An editor-plus-commit: a saved change reaches a run after you commit it to the base branch.'
+  'Changes apply to new tasks after you commit them to the base branch.'
 
 function ownedBy(agent: Runner) {
   return (f: AgentConfigFile) => f.runners.includes(agent)

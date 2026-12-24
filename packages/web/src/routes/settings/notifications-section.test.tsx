@@ -116,7 +116,7 @@ describe('the notifications section', () => {
     await waitFor(() => expect(putBody()).toEqual({ notifications: { enabled: true } }))
     expect(toggle().getAttribute('aria-checked')).toBe('true')
     expect(document.querySelector('[data-slot="notifications-denied"]')?.textContent).toContain(
-      'blocking notifications',
+      'blocked by your browser',
     )
   })
 

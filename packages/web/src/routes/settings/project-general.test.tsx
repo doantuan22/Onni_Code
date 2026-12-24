@@ -220,7 +220,7 @@ describe('the General page', () => {
 
     await waitFor(() => expect(general()).not.toBeNull())
     expect(document.querySelector('[data-slot="project-general-unregistered"]')?.textContent).toContain(
-      'served because onni was started here',
+      'open for current session only',
     )
     expect(document.querySelector('[data-action="project-general-remove"]')).toBeNull()
     expect(document.querySelector('[data-slot="project-max-parallel"]')).toBeNull()

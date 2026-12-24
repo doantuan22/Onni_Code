@@ -90,7 +90,7 @@ describe('BookmarkletPanel repo-name labels (#422)', () => {
     serve({ '/api/v1/health': HEALTH, '/api/v1/launch-key': { key: 'sekret' } })
     renderPanel()
 
-    await waitFor(() => expect(label('onni (onni): this PR/issue')).toBeTruthy())
+    await waitFor(() => expect(label('Onni (onni): this PR/issue')).toBeTruthy())
     expect(label('/om-fix (onni)')).toBeTruthy()
   })
 
@@ -99,7 +99,7 @@ describe('BookmarkletPanel repo-name labels (#422)', () => {
     fetchMock.mockImplementation(() => new Promise<Response>(() => {}))
     renderPanel()
 
-    expect(label('onni: this PR/issue')).toBeTruthy()
+    expect(label('Onni: this PR/issue')).toBeTruthy()
     expect(label('/om-fix')).toBeTruthy()
     expect(label('/om-fix (onni)')).toBeFalsy()
   })
@@ -108,7 +108,7 @@ describe('BookmarkletPanel repo-name labels (#422)', () => {
     serve({ '/api/v1/health': { ...HEALTH, repo: null }, '/api/v1/launch-key': { key: 'sekret' } })
     renderPanel()
 
-    await waitFor(() => expect(label('onni: this PR/issue')).toBeTruthy())
+    await waitFor(() => expect(label('Onni: this PR/issue')).toBeTruthy())
     expect(label('/om-fix')).toBeTruthy()
   })
 })
@@ -158,7 +158,7 @@ describe('BookmarkletPanel project scoping (multi-project spec, step 3.6)', () =
     expect(hrefOf('bm-generic')).not.toContain('boot-key')
     // The name stamp comes from the registry entry for THIS project, not from `/api/v1/health`
     // (workspace-level: it always describes the boot repo).
-    expect(label('onni (acme-repo): this PR/issue')).toBeTruthy()
+    expect(label('Onni (acme-repo): this PR/issue')).toBeTruthy()
     expect(label('/om-fix (acme-repo)')).toBeTruthy()
   })
 

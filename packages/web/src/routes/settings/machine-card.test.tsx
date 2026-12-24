@@ -258,7 +258,7 @@ describe('MachineCard — local cockpit, desktop', () => {
       )
     })
 
-    await waitFor(() => expect(screen.getByText('cgroup limits detected · cgroup-v2')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Container limits detected (cgroup-v2)')).toBeTruthy())
     // `2 CPU · 50%` is the cgroup's own delta against effective cores, not the 31 % host figure.
     expect(screen.getByText('2 CPU · 50%')).toBeTruthy()
     expect(screen.getByText('1.5 GB / 2.0 GB')).toBeTruthy()
@@ -448,7 +448,7 @@ describe('MachineCard — review fixes (freshness basis, cache read, swap pair)'
       socket.refuse('host')
     })
 
-    await waitFor(() => expect(screen.getByText(/refused this origin's host topic/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Using periodic polling for live system metrics.')).toBeTruthy())
     // The route is POLLED at the sampler's cadence (#1363), so the card stays live, not last known.
     expect(screen.getByText('live')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('21%')).toBeTruthy())

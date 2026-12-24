@@ -57,7 +57,7 @@ function TasksForm({ config }: { config: ConfigResponse }) {
 
       <SettingsField
         title={t('Base branch')}
-        hint={t('New task worktrees branch from this and draft PRs target it. Also settable from the Git view.')}
+        hint={t('New task worktrees branch from this and draft PRs target it. You can also change it in the Git view.')}
       >
         {repo.data?.info ? (
           <AppSelect
@@ -84,7 +84,7 @@ function TasksForm({ config }: { config: ConfigResponse }) {
 
       <SettingsField
         title={t('Review changes before finishing')}
-        hint={t('When on, a task with changes pauses so you can Accept, Send back, or open a Draft PR. Autonomous tasks always skip this and finish on their own. Default: off — tasks finish without asking.')}
+        hint={t('Pause tasks with file changes for review before finishing. Autonomous tasks always skip review. Off by default.')}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch
@@ -108,7 +108,7 @@ function TasksForm({ config }: { config: ConfigResponse }) {
 
       <SettingsField
         title={t('Live title updates')}
-        hint={t("Refresh a task's short title through the namer model as the run progresses. A manual rename always wins and stops updates for that task.")}
+        hint={t("Refresh a task's short title as it runs. A manual rename always wins and stops updates for that task.")}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch

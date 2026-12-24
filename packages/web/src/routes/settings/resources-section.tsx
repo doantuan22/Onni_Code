@@ -160,7 +160,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
         title={t('Max parallel tasks')}
         hint={unlimited
           ? t('No workspace-wide cap: every queued task starts as soon as its project allows.')
-          : t('How many tasks run at once across every project. The rest wait in the queue. A non-git directory always runs one at a time.')}
+          : t('How many tasks run at once across every project. The rest wait in the queue. A folder without Git always runs one task at a time.')}
       >
         <div className="flex flex-wrap items-center gap-4">
           <IntegerStepper
@@ -218,7 +218,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
       <SettingsGroup title={t('Waiting sessions and memory')} description={t('When an idle session closes, and how much memory one task may use.')}>
       <SettingsField
         title={t('Waiting-session idle timeout')}
-        hint={t('How long a plain waiting session may stay open without activity before its live backend session ends. Continue resumes it; set 0 to keep it open indefinitely.')}
+        hint={t('How long a plain waiting session stays open without activity before its live agent session ends. Continue resumes it; set 0 to keep it open indefinitely.')}
       >
         <IntegerStepper
           aria-label={t('Waiting-session idle timeout')}
@@ -235,7 +235,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Per-task memory limit')}
-        hint={t("When a task's whole process tree crosses this, the engine pauses it with a warning and starts the next queued task. Leave empty for no limit.")}
+        hint={t("Pauses a task if its memory usage exceeds this limit and starts the next queued task. Leave empty for no limit.")}
       >
         <div className="flex items-center gap-2">
           <input
@@ -276,7 +276,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
       <SettingsGroup title={t('Monitoring and auto-resume')} description={t('How waiting tasks are re-checked and continued after a usage limit.')}>
       <SettingsField
         title={t('Monitoring wake-up')}
-        hint={t('Park uses no model turns. Re-check sends the same agent a follow-up on this cadence until work completes or the 40-wakeup safety cap is reached.')}
+        hint={t('Park waits without using AI turns. Re-check automatically pings the agent on this schedule (up to 40 times).')}
       >
         <div className="flex flex-wrap items-center gap-2">
           <AppSelect
@@ -317,7 +317,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Auto-resume after a usage limit')}
-        hint={t('When an agent stops because its provider usage limit is reached, onni waits for the reset the provider named and continues the task 30 seconds later — up to 12 times in a row without you. Off leaves the task failed with its Continue button.')}
+        hint={t('When an agent stops at its provider usage limit, Onni waits for the reset time and continues the task 30 seconds later — up to 12 times in a row. Off leaves the task failed with its Continue button.')}
       >
         <AppSelect
           aria-label={t('Auto-resume after a usage limit')}
@@ -338,7 +338,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
       <SettingsGroup title={t('New tasks')} description={t('Defaults the composer starts with.')}>
       <SettingsField
         title={t('New task defaults')}
-        hint={t('Set stable composer defaults across projects. Explicit choices and run-shape constraints still win.')}
+        hint={t('Defaults for new tasks across every project. Explicit choices in the new-task form still win.')}
       >
         <div className="grid gap-4 sm:grid-cols-2" data-slot="resources-composer-defaults">
           <label className="grid gap-1.5 text-[12.5px]">

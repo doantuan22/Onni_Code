@@ -176,7 +176,7 @@ describe('ProviderSettings', () => {
 
     expect(within(card('opencode')).getByRole('button', { name: 'Connect' })).toBeTruthy()
     expect(within(card('opencode')).getByRole('button', { name: 'Try again' })).toBeTruthy()
-    expect(within(card('opencode')).getByText(/onni cannot validate.*task/i)).toBeTruthy()
+    expect(within(card('opencode')).getByText(/Credentials will be verified on your next task/)).toBeTruthy()
     fireEvent.click(within(card('opencode')).getByRole('button', { name: 'Check again' }))
     await within(card('opencode')).findByText('Not connected')
     expect(within(card('opencode')).getByRole('button', { name: 'Try again' })).toBeTruthy()
@@ -227,7 +227,7 @@ describe('ProviderSettings', () => {
 
     await waitFor(() =>
       expect(document.querySelector('[data-slot="toast"]')?.textContent).toContain(
-        'Finish signing in in the terminal, then check again.',
+        'Complete sign-in in the terminal, then click Check again.',
       ),
     )
     expect(requests.find((request) => request.method === 'POST')).toEqual({

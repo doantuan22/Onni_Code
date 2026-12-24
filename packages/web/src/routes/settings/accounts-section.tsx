@@ -197,7 +197,7 @@ function AccountsPane({ data }: { data: AgentProfilesResponse }) {
       >
         <h2 className="text-[12.5px] font-semibold text-foreground">{t('Agent accounts')}</h2>
         <p data-slot="accounts-hosted" className="text-[12.5px] text-soft-foreground">
-          {t('Agent accounts are disabled for remote access. On a trusted, authenticated self-hosted deployment, set ONNI_REMOTE_AGENT_ACCOUNTS=1 and restart onni.')}
+          {t('Agent accounts are disabled for remote access. On a trusted, authenticated self-hosted server, set ONNI_REMOTE_AGENT_ACCOUNTS=1 and restart Onni.')}
         </p>
       </div>
     )
@@ -211,7 +211,7 @@ function AccountsPane({ data }: { data: AgentProfilesResponse }) {
       <div>
         <h2 className="text-[12.5px] font-semibold text-foreground">{t('Agent accounts')}</h2>
         <p className="text-[12.5px] text-muted-foreground">
-          {t('One list of agents: pick one to see whether it is installed, which logins you have and its defaults. Add a second config folder to keep a work account beside a personal one; each project picks which it uses in its own Agents settings.')}
+          {t('Pick an agent to see whether it is installed, its logins, and its defaults. Add a second config folder to keep a work account beside a personal one; each project picks its account in Agents settings.')}
         </p>
       </div>
 
@@ -345,8 +345,8 @@ function AgentTab({
         <Row label={t('Accounts')}>
           <span>
             {accounts.length === 1
-              ? t('the discovered one')
-              : t('{count} (1 discovered, {added} added)', { count: accounts.length, added: accounts.length - 1 })}
+              ? t('Default account')
+              : t('{count} (1 default, {added} added)', { count: accounts.length, added: accounts.length - 1 })}
           </span>
         </Row>
       </dl>
@@ -375,7 +375,7 @@ function AgentTab({
 
       {!canCarryAccounts ? (
         <p data-slot="accounts-single-only" className="text-[11.5px] text-soft-foreground">
-          {t('{provider} can only hold one account here: it keeps its credentials outside its config folder, so a second folder would change settings without changing the login — which would say “work account” while billing the other one.', { provider: PROVIDER_LABEL[provider] })}
+          {t('{provider} supports only one account here — its sign-in credentials are stored outside the config folder, so a second folder would change settings while still billing the same login.', { provider: PROVIDER_LABEL[provider] })}
         </p>
       ) : null}
     </div>
@@ -527,7 +527,7 @@ function AccountRow({ account, onRemove }: { account: AgentProfile; onRemove: ()
             <span className="text-[12.5px] font-medium text-foreground">{account.label}</span>
             {account.isDefault ? (
               <Badge variant="ghost" className="shrink-0 text-[10px] text-muted-foreground">
-                {t('discovered')}
+                {t('Default')}
               </Badge>
             ) : null}
           </div>
@@ -579,7 +579,7 @@ function AccountRow({ account, onRemove }: { account: AgentProfile; onRemove: ()
                   {
                     onSuccess: (result) =>
                       toast(result.opened
-                        ? t('Finish signing in in the terminal, then Check again.')
+                        ? t('Complete sign-in in the terminal, then click Check again.')
                         : t('This account is already connected.')),
                     // The server answers a copyable command when it cannot open a terminal (hosted
                     // mode, no emulator, a folder it refuses to embed). Showing it is the whole
@@ -820,7 +820,7 @@ function AccountDetails({
               {/* The label is onni's own; the folder is the account. Saying so here is what keeps
                   Rename from reading as "point this at a different directory". */}
               <span className="text-xs text-muted-foreground">
-                {t('Renaming changes what onni calls this account, not its folder.')}
+                {t('Renaming changes what Onni calls this account, not its folder.')}
               </span>
             </>
           )}

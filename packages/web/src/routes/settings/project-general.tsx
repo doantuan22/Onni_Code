@@ -95,7 +95,7 @@ export function ProjectGeneral({ capabilities }: { capabilities?: Partial<Pick<C
       {project.unregistered ? (
         <SettingsField
           title={t('Add to your projects')}
-          hint={t('onni is serving this folder because you started it here — starting onni somewhere new never adds it to your project list for you. Adding it keeps it in the sidebar between runs and gives it a registry entry to hold settings like the task cap. Nothing on disk changes either way.')}
+          hint={t('This folder is open for the current session only. Add it to your saved projects to keep it in the sidebar and save project settings. No files on disk change.')}
         >
           <AddBootProjectButton root={project.root} name={project.name} notAddable={project.notAddable === true} />
         </SettingsField>
@@ -107,9 +107,9 @@ export function ProjectGeneral({ capabilities }: { capabilities?: Partial<Pick<C
             hint={
               config.data
                 ? config.data.resources.maxParallelUnlimited
-                  ? t("How many of this project's tasks may run at once — leave it empty to inherit the workspace setting, which is unlimited. Set a number to cap just this project.")
-                  : t("How many of this project's tasks may run at once — leave it empty to inherit the workspace limit. The workspace limit ({limit}) still applies as an overall ceiling, so a higher value here has no extra effect until that one is raised.", { limit: config.data.resources.maxParallel })
-                : t("How many of this project's tasks may run at once — leave it empty to inherit the workspace limit. The workspace limit still applies as an overall ceiling.")
+                  ? t('Max tasks of this project running at once. Leave empty to inherit the unlimited workspace setting; set a number to cap this project.')
+                  : t('Max tasks of this project running at once. Leave empty to inherit the workspace limit ({limit}), which always applies as an overall ceiling.', { limit: config.data.resources.maxParallel })
+                : t('Max tasks of this project running at once. Leave empty to inherit the workspace limit, which always applies as an overall ceiling.')
             }
           >
             {config.data ? (
@@ -138,7 +138,7 @@ function ProjectFacts({ project, canRemove }: { project: ProjectListEntry; canRe
   return (
     <SettingsField
       title={t('Project')}
-      hint={t('The registry entry for this checkout — re-probed every time the project list is read.')}
+      hint={t('Details Onni keeps for this project folder.')}
     >
       <dl
         data-slot="project-facts"
@@ -174,7 +174,7 @@ function ProjectFacts({ project, canRemove }: { project: ProjectListEntry; canRe
           <>
             <dt className="text-muted-foreground">{t('In your projects')}</dt>
             <dd data-slot="project-general-unregistered" className="text-foreground">
-              {t('No — served because onni was started here')}
+              {t('No (open for current session only)')}
             </dd>
           </>
         ) : (

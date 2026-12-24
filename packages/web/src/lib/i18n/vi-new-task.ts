@@ -291,7 +291,7 @@ export const viNewTask: Record<string, string> = {
   'Type a {runner} model…': 'Nhập model {runner}…',
   'Not in the {runner} list on this machine — sent exactly as typed': 'Không có trong danh sách {runner} trên máy này — gửi đúng như đã nhập',
   'No {runner} models match.': 'Không có model {runner} nào khớp.',
-  'Default runner': 'Runner mặc định',
+  'Default runner': 'Agent mặc định',
   'Checking provider authentication…': 'Đang kiểm tra xác thực nhà cung cấp…',
   'This provider is disabled. Enable it above or choose another provider.': 'Nhà cung cấp này đang bị tắt. Bật ở trên hoặc chọn nhà cung cấp khác.',
   'Connect this provider before selecting it.': 'Kết nối nhà cung cấp này trước khi chọn.',

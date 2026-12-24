@@ -99,7 +99,7 @@ describe('Settings → Manager–Worker', () => {
     renderSection()
     const toggle = await screen.findByRole('switch', { name: 'Agent MCP (experimental)' })
     expect(toggle.getAttribute('aria-checked')).toBe(String(enabled))
-    expect(screen.getByText(`Locked by ONNI_AGENT_MCP=${Number(enabled)}`)).toBeTruthy()
+    expect(screen.getByText(`Controlled by server configuration (${Number(enabled)})`)).toBeTruthy()
     expect(toggle.hasAttribute('disabled')).toBe(true)
     fireEvent.click(toggle)
     expect(puts()).toHaveLength(0)

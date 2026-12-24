@@ -95,8 +95,8 @@ function WorktreesForm({ config }: { config: ConfigResponse }) {
       className="flex w-full min-w-0 flex-col gap-5"
     >
       <SettingsField
-        title={t('Keep last N worktrees')}
-        hint={t('Older finished worktrees are reclaimed to free disk; their branch is kept so the work stays recoverable. 0 = unlimited. In-review and running tasks are never reclaimed, so the count on disk can exceed this.')}
+        title={t('Finished worktrees to keep')}
+        hint={t('Older finished worktrees are reclaimed to free disk; their branch is kept, so the work stays recoverable. 0 = unlimited. Tasks in review or running are never reclaimed, so the count on disk may exceed this.')}
       >
         <div className="flex items-center gap-2">
           <input
@@ -105,7 +105,7 @@ function WorktreesForm({ config }: { config: ConfigResponse }) {
             min={WORKTREE_RETENTION_MIN}
             max={WORKTREE_RETENTION_MAX}
             step={1}
-            aria-label={t('Keep last N finished worktrees')}
+            aria-label={t('Finished worktrees to keep')}
             data-slot="resources-worktree-retention"
             value={retention}
             disabled={save.isPending}

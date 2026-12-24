@@ -307,7 +307,7 @@ describe('the agent accounts section', () => {
 
     // One tab at a time, so only the ACTIVE agent's rows are in the DOM.
     await waitFor(() => expect(rows()).toHaveLength(1))
-    expect(document.body.textContent).toContain('discovered')
+    expect(document.body.textContent).toContain('Default')
     // The discovered profile is what onni found — a Rename or Remove would imply a setting. Checked
     // with the panel OPEN, since that is now the only place either could appear.
     await openDetails('default')
@@ -914,7 +914,7 @@ describe('the agent accounts section', () => {
     await openTab('opencode')
     expect(document.querySelector('[data-action="accounts-add"]')).toBeNull()
     expect(document.querySelector('[data-slot="accounts-single-only"]')?.textContent).toContain(
-      'credentials outside its config folder',
+      'credentials are stored outside the config folder',
     )
   })
 

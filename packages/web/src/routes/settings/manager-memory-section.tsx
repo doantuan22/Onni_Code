@@ -114,7 +114,7 @@ function ManagerMemoryForm({ memory }: { memory: ManagerMemoryRead }) {
     <div data-slot="manager-memory-section" className="flex w-full min-w-0 flex-col gap-5">
       <SettingsField
         title={t('Lessons for later tasks')}
-        hint={t('Managers write here with "onni task memory add". Every manager–worker task in this project reads this list into its brief when it opens — keep it short and specific.')}
+        hint={t('Managers record project lessons here and read them at the start of every Manager–Worker task. Keep entries short and specific.')}
       >
         <textarea
           data-slot="memory-editor"

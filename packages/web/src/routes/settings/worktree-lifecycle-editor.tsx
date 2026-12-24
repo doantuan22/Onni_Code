@@ -16,7 +16,7 @@ const titles = { afterCreate: 'After worktree creation', beforeRemove: 'Before w
 const variables = [
   ['root_path', 'The selected project’s root directory'],
   ['worktree_path', 'The isolated worktree directory'],
-  ['worktree_id', 'Stable onni-prefixed resource identity'],
+  ['worktree_id', 'Stable ID for this worktree'],
   ['task_id', 'The original task ID'],
 ] as const
 const control = fieldClass
@@ -120,8 +120,8 @@ export function WorktreeLifecycleEditor({ config }: { config: ConfigResponse }) 
 
   return <div id="worktree-lifecycle-scripts" className="flex min-w-0 flex-col gap-5" data-slot="worktree-lifecycle-editor">
     <div className="rounded-md border border-border bg-muted/30 p-3 text-[12.5px] text-muted-foreground">
-      <p>{t('Scripts apply only to this project. Saving commands opts in to running them as the Onni host user, with that user’s local privileges.')}</p>
-      <p className="mt-1">{t('Runtime: noninteractive Bash, in the isolated worktree directory. Bash must be installed on the host. Commands run in order; the default timeout is 30 minutes.')}</p>
+      <p>{t('Scripts apply only to this project. Saving commands opts in to running them as the user running Onni, with that user’s local privileges.')}</p>
+      <p className="mt-1">{t('Runtime: noninteractive Bash, in the isolated worktree directory. Bash must be installed on this machine. Commands run in order; the default timeout is 30 minutes.')}</p>
       <p className="mt-1" id="lifecycle-variable-help">{t('Values are shell-escaped; do not wrap variable tokens in quotes. Use')} <code>{'\\{{'}</code> {t('for literal double braces, for example')} <code>{"docker inspect --format '\\{{.State.Status}}' container"}</code>.</p>
     </div>
     <label className="flex flex-col gap-1 text-[12.5px]">{t('Preview context')}

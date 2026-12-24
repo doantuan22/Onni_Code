@@ -130,17 +130,17 @@ function ProjectsPane({
         placeholder="~/"
         slot="browse"
         savedLabel={t('Browse folder')}
-        footer={t('Only affects folder browsing; GitHub checkouts use the separate checkout folder.')}
+        footer={t('Only affects folder browsing; cloned projects use the separate projects folder.')}
       />
       <WorkspaceRootField
         configKey="projectsDir"
         value={config.projectsDir}
-        title={t('Default checkout folder')}
-        hint={t('Where “Clone from GitHub” and “New project” put new projects: <folder>/<project name>.')}
+        title={t('Default projects folder')}
+        hint={t('Where cloned and newly created projects are saved.')}
         placeholder="~/onni/projects"
         slot="checkout"
-        savedLabel={t('Checkout folder')}
-        footer={t('Only affects new checkouts; projects already registered keep their location.')}
+        savedLabel={t('Projects folder')}
+        footer={t('Only affects new projects; existing projects keep their location.')}
         refreshProjects
       />
       <RegistryTable registry={registry} workspaceMax={config.resources.maxParallelUnlimited ? null : config.resources.maxParallel} />
@@ -279,7 +279,7 @@ function RegistryTable({
         <h2 className="text-[12.5px] font-semibold text-foreground">{t('Registered projects')}</h2>
         {/* A data grid, not a form control: the label/hint column of `SettingsField` would
             leave the six columns ~800px on a wide pane and clip Actions. */}
-        <p className="text-[12px] leading-[1.55] text-muted-foreground">{t("The folders you have added. While this list is empty the folder onni is serving is listed as “not registered” with an Add button; once you have projects, starting onni somewhere new neither registers nor lists that folder — use “Add project” when you want to keep it. “Tags” group connected repositories — give the API, the web app and the design system a shared “storefront” tag and the global Tasks page can show all three as one piece of work. “Max parallel” caps how many of that project's tasks run at once (leave it empty to inherit the workspace limit); the workspace limit ({max}) still applies as an overall ceiling, so a per-project value above it has no extra effect until the workspace limit is raised. Removing a project only unregisters it — no files on disk are deleted.", { max: workspaceMax === null ? t('Unlimited') : workspaceMax })}</p>
+        <p className="text-[12px] leading-[1.55] text-muted-foreground">{t("The folders you have added. Unregistered folders show an Add project button. Tags group projects; “Max parallel” caps a project's tasks (empty inherits the workspace limit, {max}, which always applies). Removing a project only unregisters it — no files on disk are deleted.", { max: workspaceMax === null ? t('Unlimited') : workspaceMax })}</p>
       </div>
       {/* Defensive: `GET /api/v1/projects` names at least the folder this server is serving
           whenever the registry is empty (the unregistered row), and the registry's own rows
@@ -478,8 +478,8 @@ export function AddBootProjectButton({
       aria-label={t('Add {name} to your projects', { name })}
       title={
         notAddable
-          ? t('Your home directory or a onni task worktree cannot be a project — start onni in a project folder, or use Open local folder')
-          : t('onni is serving this folder — save it to your projects')
+          ? t('Your home folder or a task worktree cannot be a project — start Onni in a project folder, or use Open local folder')
+          : t('Onni is serving this folder — save it to your projects')
       }
       disabled={disabled || notAddable || register.isPending}
       onClick={() =>

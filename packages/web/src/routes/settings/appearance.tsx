@@ -42,7 +42,7 @@ const THEME_OPTIONS: Array<{ value: Theme; label: string; icon: ComponentType<SV
 const DENSITY_OPTIONS: Array<{ value: Density; label: string }> = [
   { value: 'comfortable', label: 'Comfortable' },
   { value: 'compact', label: 'Compact' },
-  { value: 'ultra', label: 'Compact for real' },
+  { value: 'ultra', label: 'Ultra compact' },
 ]
 
 const WIDTH_OPTIONS: Array<{ value: Width; label: string }> = [
@@ -136,7 +136,7 @@ function LanguageField() {
   return (
     <SettingsField
       title={t('Language')}
-      hint={t('Applies to this browser only. Server messages, run output and agent replies stay in English.')}
+      hint={t('Applies to this browser only. Messages from Onni, task output and agent replies stay in English.')}
     >
       <Segmented
         slot="appearance-language"
@@ -166,7 +166,7 @@ function ProjectOrderField() {
   return (
     <SettingsField
       title={t('Project order')}
-      hint={t('The sidebar is in the order you dragged it into. Reset puts it back to most-recently-opened first. Shared with every browser signed in to this onni.')}
+      hint={t('Reset restores the sidebar project order to most recently opened first, in every browser signed in to Onni.')}
     >
       <Button
         type="button"
@@ -216,9 +216,9 @@ function BrandingFields() {
     }
   }, [branding?.name])
   return <>
-    <SettingsField title={t('Instance name')} hint={t('Shown in the sidebar and browser tab across this workspace.')}>
+    <SettingsField title={t('Workspace name')} hint={t('Shown in the sidebar and browser tab.')}>
       <div className="flex flex-wrap items-center gap-2">
-        <input data-slot="branding-name" aria-label={t('Instance name')} maxLength={80} value={name} onChange={(event) => setName(event.currentTarget.value)}
+        <input data-slot="branding-name" aria-label={t('Workspace name')} maxLength={80} value={name} onChange={(event) => setName(event.currentTarget.value)}
           onBlur={() => {
             const value = name.trim()
             if (!value) { setName(branding?.name ?? 'onni'); return }
@@ -232,7 +232,7 @@ function BrandingFields() {
     </SettingsField>
     <SettingsField title={t('Logo')} hint={t('PNG, JPEG, WebP, GIF, AVIF, or safe SVG up to 2 MB. Stored on this machine and shared by its browsers.')}>
       <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-card p-3">
-        {logoDraft ? <img src={logoDraft.url} alt={t('Logo preview')} className="size-10 rounded-md border border-border bg-background object-contain p-1" /> : branding?.logoUrl ? <img src={branding.logoUrl} alt={t('Current instance logo')} className="size-10 rounded-md border border-border bg-background object-contain p-1" /> : <span aria-hidden="true" className="size-10 rounded-md border border-dashed border-border bg-background" />}
+        {logoDraft ? <img src={logoDraft.url} alt={t('Logo preview')} className="size-10 rounded-md border border-border bg-background object-contain p-1" /> : branding?.logoUrl ? <img src={branding.logoUrl} alt={t('Current workspace logo')} className="size-10 rounded-md border border-border bg-background object-contain p-1" /> : <span aria-hidden="true" className="size-10 rounded-md border border-dashed border-border bg-background" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12.5px] font-medium text-foreground">{logoDraft?.file.name ?? (branding?.logoUrl ? t('Current logo') : t('No logo selected'))}</p>
           <p className="text-xs text-muted-foreground">{t('Choose an image to preview it before saving.')}</p>
@@ -276,7 +276,7 @@ export function AppearanceSection() {
 
       <SettingsField
         title={t('Density')}
-        hint={t('Compact tightens spacing across the cockpit — text stays the same size.')}
+        hint={t('Compact tightens spacing across the app — text stays the same size.')}
       >
         <Segmented slot="appearance-density" label={t('Density')} value={density} options={translateOptions(DENSITY_OPTIONS)} onChange={setDensity} />
       </SettingsField>

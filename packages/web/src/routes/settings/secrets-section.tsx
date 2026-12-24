@@ -17,14 +17,14 @@ import { useI18n } from '@/lib/i18n'
 /** What each audience means to the person storing the secret. */
 const AUDIENCE_LABELS: Record<SecretAudience, string> = {
   checks: 'Check steps (workflow commands)',
-  onni: 'onni itself (its own features — not the agents)',
+  onni: 'Onni features (not exposed to agents)',
 }
 
 /** The backend line under the list: a file fallback is never silent. */
 function keyBackendNote(keyBackend: SecretsList['keyBackend']): string {
   return keyBackend === 'keychain'
     ? 'Encrypted with a data key kept in your OS keychain.'
-    : 'Encrypted with a data key in ~/.onni/secrets/.key (0600) — no OS keychain is available on this machine, so this is a private file, not a vault.'
+    : 'Encrypted with a local key file (~/.onni/secrets/.key, mode 0600) because no OS keychain is available on this machine — a private file, not a vault.'
 }
 
 interface SecretsSectionProps {
@@ -70,7 +70,7 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
   const submit = () => {
     const issue = secretNameIssue(name)
     if (issue) { setError(issue); return }
-    if (audiences.length === 0) { setError(t('pick at least one audience')); return }
+    if (audiences.length === 0) { setError(t('Pick at least one audience.')); return }
     setError(null)
     saving.mutate()
   }
@@ -79,8 +79,8 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
 
   const title = scope === 'project' ? 'Project secrets' : 'Workspace secrets'
   const intro = scope === 'project'
-    ? 'Values for this project only — an e2e runner’s model key, a staging login. They reach the audiences you pick and never an agent session.'
-    : 'Values shared by every project on this machine — a key onni’s own features use, a token every project’s checks need. A project secret of the same name wins. They never reach an agent session.'
+    ? 'Available only to this project (e.g. test keys or staging credentials) for the selected targets — never shared with agents.'
+    : 'Values shared by every project on this machine — for checks and for Onni’s own features. A project secret of the same name wins, and secrets never reach an agent session.'
   const secrets = list.data?.secrets ?? []
 
   return (
@@ -129,7 +129,7 @@ function SecretsSection({ scope, list, save, remove, invalidate }: SecretsSectio
               {t(AUDIENCE_LABELS[audience])}
             </label>
           ))}
-          <p className="mt-1 text-xs text-muted-foreground">{t('Agents are never an audience: a secret cannot be handed to a Claude Code, Codex or OpenCode session.')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t('Agents never receive secrets: a secret cannot be handed to a Claude Code, Codex or OpenCode session.')}</p>
         </fieldset>
         {error && error !== nameIssue ? <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p> : null}
         <div className="mt-3">

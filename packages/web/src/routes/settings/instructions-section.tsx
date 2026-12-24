@@ -84,14 +84,14 @@ function InstructionsForm({ config }: { config: ConfigResponse }) {
     >
       <SettingsField
         title={t('System prompt')}
-        hint={t('Read by every agent step of every new task in this project, whichever runner executes it. Added after the global instructions (General settings → Instructions) and takes precedence over them.')}
+        hint={t('Read by every agent step of every new task in this project, regardless of agent. Overrides Global instructions where they conflict.')}
       >
         <Textarea
           aria-label={t('System prompt')}
           data-slot="instructions-system-prompt"
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
-          placeholder={t('Extra rules for every agent run — conventions, tone, review requirements…')}
+          placeholder={t('Extra rules for every task — conventions, tone, review requirements…')}
           className="min-h-32 max-w-xl"
         />
         <div className="flex max-w-xl items-center gap-3">

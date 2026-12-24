@@ -679,7 +679,7 @@ describe('the settings shell', () => {
     expect(h1.previousElementSibling?.textContent).toBe('/')
     expect(h1.previousElementSibling?.previousElementSibling?.getAttribute('data-slot')).toBe('settings-scope-chip')
     expect(h1.parentElement?.textContent).toBe('onni/Agents')
-    expect(header.textContent).toContain('Providers, default runner and models.')
+    expect(header.textContent).toContain('Connected agents, default agent, and models.')
     expect(header.querySelector('nav')).toBeNull()
     // Desktop only: below `md` the mobile bar titles the page, so the header hides itself.
     expect(header.className).toContain('hidden')
@@ -779,7 +779,7 @@ describe('the appearance section (global scope)', () => {
 
     expect(document.documentElement.hasAttribute('data-accent')).toBe(false)
     expect(screen.queryByRole('radio', { name: 'Violet' })).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: 'Compact for real' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Ultra compact' }))
 
     // The whole object, not a partial — the server's ui-state merge is shallow, so a bare
     // `{ density }` would silently drop the stored width.
@@ -813,7 +813,7 @@ describe('the appearance section (global scope)', () => {
     // Wait for a non-default server value to settle before writing, so the pending load cannot
     // clobber the width write we're about to make.
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Compact for real' }).getAttribute('aria-checked')).toBe('true')
+      expect(screen.getByRole('radio', { name: 'Ultra compact' }).getAttribute('aria-checked')).toBe('true')
     })
     expect(screen.getByRole('radio', { name: 'Full' }).getAttribute('aria-checked')).toBe('true')
 

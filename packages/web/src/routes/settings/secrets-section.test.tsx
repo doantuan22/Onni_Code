@@ -34,7 +34,7 @@ describe('Secrets settings', () => {
     setup()
     await screen.findByText('OPENAI_API_KEY')
     expect(screen.getByText('STAGING_TOKEN')).toBeTruthy()
-    expect(screen.getByText('Check steps · onni itself')).toBeTruthy()
+    expect(screen.getByText('Check steps · Onni features')).toBeTruthy()
     expect(screen.getByText(/kept in your OS keychain/)).toBeTruthy()
     // No value is rendered anywhere: the only inputs with content are the audience checkboxes.
     expect(screen.queryAllByDisplayValue(/.+/).every((el) => (el as HTMLInputElement).type === 'checkbox')).toBe(true)
@@ -53,7 +53,7 @@ describe('Secrets settings', () => {
     await screen.findByText('OPENAI_API_KEY')
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'NEW_KEY' } })
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: 's3cret' } })
-    fireEvent.click(screen.getByLabelText(/onni itself/))
+    fireEvent.click(screen.getByLabelText(/Onni features/))
     fireEvent.click(screen.getByRole('button', { name: /save secret/i }))
     await waitFor(() => expect((screen.getByLabelText('Value') as HTMLInputElement).value).toBe(''))
     const put = calls.find((c) => c.method === 'PUT')!

@@ -126,7 +126,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'agents',
     title: 'Agents',
-    description: 'Providers, default runner and models.',
+    description: 'Connected agents, default agent, and models.',
     icon: BotIcon,
     component: AgentsSection,
     scope: 'project',
@@ -134,7 +134,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'tasks',
     title: 'Tasks',
-    description: 'Development model, landing, required checks, base branch, review, live titles — and how many finished worktrees to keep.',
+    description: 'Development model, base branch, required checks, review, live titles, and how many worktrees to keep.',
     icon: ListChecksIcon,
     component: TasksWithWorktrees,
     scope: 'project',
@@ -183,7 +183,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'secrets',
     title: 'Project secrets',
-    description: 'Encrypted values for this project’s check steps and onni — never for agents.',
+    description: 'Encrypted secrets for checks and Onni — never shared with agents.',
     icon: KeyRoundIcon,
     component: ProjectSecretsSection,
     scope: 'project',
@@ -201,7 +201,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'appearance',
     title: 'Appearance',
-    description: 'Theme, accent and density.',
+    description: 'Name, logo, language, theme, density, and reading width.',
     icon: PaletteIcon,
     component: AppearanceSection,
     scope: 'global',
@@ -242,7 +242,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'agent-permissions',
     title: 'Agent permissions',
-    description: 'What Antigravity may do without asking.',
+    description: 'Permissions for Antigravity when running tasks.',
     icon: ShieldIcon,
     component: AgentPermissionsSection,
     nested: true,
@@ -275,7 +275,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'accounts',
     title: 'Agent accounts',
-    description: 'Second logins, the agent and models a project uses when it has chosen none, and what Antigravity may do without asking.',
+    description: 'Agent logins, project defaults, and Antigravity permissions.',
     icon: IdCardIcon,
     component: AccountsWithPermissions,
     scope: 'global',
@@ -284,7 +284,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'projects',
     title: 'Projects',
-    description: 'The workspace registry and where GitHub checkouts land.',
+    description: 'Your projects and where new projects are saved.',
     icon: FoldersIcon,
     component: ProjectsSection,
     scope: 'global',

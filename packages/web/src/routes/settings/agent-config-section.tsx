@@ -106,7 +106,7 @@ function AgentConfigView({ listing, installed }: { listing: AgentConfigListing; 
           data-slot="agent-config-readonly"
           className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-soft-foreground"
         >
-          {t('Read-only: agent config is edited from the machine that owns the checkout (this cockpit runs in hosted mode). You can still see every file and which one wins.')}
+          {t('Read-only when accessed remotely — edit these files directly on the machine running Onni. You can still see every file and which one takes precedence.')}
         </div>
       )}
 
@@ -236,7 +236,7 @@ function UserMcpBlock({ userMcp }: { userMcp: NonNullable<AgentConfigListing['us
       <h4 className="mb-1 text-[12px] font-semibold">{t('User & local scopes')}</h4>
       <p className="mb-2 text-[12px] text-soft-foreground">
         {t('Managed by')} <code className="font-mono">claude mcp add</code>{' '}
-        {t('in {path} — onni does not edit Claude’s state file.', { path: userMcp.path })}
+        {t('in {path} — Onni does not edit Claude’s state file.', { path: userMcp.path })}
       </p>
       {userMcp.readable ? (
         userMcp.servers.length > 0 ? (

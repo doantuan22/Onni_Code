@@ -101,7 +101,7 @@ function AgentsForm({
         hint={
           config.modelsLocked
             ? t('Models are locked to the defaults configured in the native coding-agent settings.')
-            : t('The model preselected in the composer for each runner. Auto lets the runner decide per task.')
+            : t('Default model preselected for each agent. Auto lets the agent choose per task.')
         }
       >
         <div className="flex max-w-md flex-col gap-2">
@@ -237,11 +237,11 @@ function DefaultAgentField({
 
   return (
     <SettingsField
-      title={hasAccounts ? t('Default agent') : t('Default runner')}
+      title={t('Default agent')}
       hint={
         hasAccounts
-          ? t('Preselected for new tasks in THIS repo, and used by the chain planner. Each task can still pick another agent or account. The account is stored on this machine only — it is never committed, so a teammate keeps their own.')
-          : t('Preselected for new tasks in THIS repo, and used by the chain planner. Each task can still pick another runner.')
+          ? t('Preselected for new tasks in this project and the chain planner. Tasks can still pick another agent or account. The account stays on this machine and is never committed, so teammates keep their own.')
+          : t('Preselected for new tasks in this project and the chain planner. Tasks can still pick another agent.')
       }
     >
       <DefaultAgentPicker

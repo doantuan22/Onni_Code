@@ -155,7 +155,7 @@ describe('AgentConfigSection', () => {
     expect(block).toBeTruthy()
     expect(block.textContent).toContain('github')
     expect(block.textContent).toContain('sentry')
-    expect(block.textContent).toContain('onni does not edit')
+    expect(block.textContent).toContain('Onni does not edit')
     // the block belongs to Claude's pane only
     fireEvent.click(agentTab('codex'))
     await waitFor(() => expect(document.querySelector('[data-slot="agent-config-user-mcp"]')).toBeNull())

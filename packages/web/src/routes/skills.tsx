@@ -231,7 +231,7 @@ function SkillsCatalog() {
           <button
             type="button"
             data-slot="skills-refresh"
-            title={t('git fetch the team skills repos')}
+            title={t('Fetch the latest team skills from Git')}
             disabled={refresh.isPending}
             onClick={() => refresh.mutate()}
             className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-55"
@@ -401,7 +401,7 @@ function SkillsCatalog() {
             <AlertDialogDescription>
               {deleting
                 ? (deleting.scope === 'global'
-                    ? t('Delete “{name}”? This removes the skill from ~/.onni/skills (all projects).', { name: deleting.name })
+                    ? t('Delete “{name}”? This removes the global skill from all projects.', { name: deleting.name })
                     : t('Delete “{name}”? This removes the skill from this project.', { name: deleting.name }))
                 : ''}
             </AlertDialogDescription>

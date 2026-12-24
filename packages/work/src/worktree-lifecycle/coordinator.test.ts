@@ -141,7 +141,8 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(p.git('show-ref', '--verify', `refs/heads/${first.branch}`)).toContain(first.branch);
     expect((await p.prepare()).ready).toBe(true);
     expect(await p.coordinator.store.readWorktree(p.id)).toMatchObject({worktreeId: identity!.worktreeId, generation: 2, preparedBy: 'completed'});
-    expect(await readFile(join(first.path, 'prepared'), 'utf8')).toBe('ready');
+    // The first setup's output survived on the branch; the new generation appended once more.
+    expect(await readFile(join(first.path, 'prepared'), 'utf8')).toBe('readyready');
   });
 
   it('retries current edited/reordered commands while crediting durable unchanged successes', async () => {
@@ -222,6 +223,51 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(second.records.get(second.id)?.status).toBe('cancelled');
     expect(existsSync(failed.path)).toBe(true);
     expect(await second.coordinator.store.readWorktree(second.id)).toMatchObject({autoCleanupSuppressed: true});
+  });
+
+  it('refuses gated rematerialization if the reclaimed branch disappeared', async () => {
+    const p = await project();
+    await p.config([], [entry('true')]);
+    const prepared = await p.prepare();
+    const removal = await p.coordinator.startRemoval({requestId: randomUUID(), runId: p.id, intent: 'reclaim'});
+    expect((await settled(p.coordinator, removal.id)).state).toBe('completed');
+    p.git('branch', '-D', '--', prepared.branch);
+    const retry = await p.prepare();
+    expect(retry.ready).toBe(false);
+    expect((await p.coordinator.operation(retry.operationId!)).error).toContain('missing or unreadable');
+    expect(existsSync(prepared.path)).toBe(false);
+  });
+
+  it('checkpoints before teardown and retains new hook writes', async () => {
+    const p = await project();
+    await p.config([], [entry('git show HEAD:draft > hook-copy')]);
+    const prepared = await p.prepare();
+    await writeFile(join(prepared.path, 'draft'), 'original');
+    await p.coordinator.reclaim(p.id);
+    const record = await p.coordinator.store.readWorktree(p.id);
+    const op = await settled(p.coordinator, record!.activeOperationId!);
+    expect(op.state).toBe('needs_attention');
+    expect(p.git('show', `${prepared.branch}:draft`)).toBe('original');
+    expect(await readFile(join(prepared.path, 'hook-copy'), 'utf8')).toBe('original');
+    expect(p.records.get(p.id)?.worktreeReclaimedAt).toBeUndefined();
+  });
+
+  it.each(['refused', 'failed'])('stops before teardown when the checkpoint is %s', async outcome => {
+    const p = await project();
+    await p.config([], [entry('touch hook-ran')]);
+    const prepared = await p.prepare();
+    if (outcome === 'refused') {
+      await writeFile(join(prepared.path, '.gitignore'), '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n');
+    } else {
+      const gitDir = p.git('-C', prepared.path, 'rev-parse', '--absolute-git-dir').trim();
+      await writeFile(join(gitDir, 'index'), 'broken');
+    }
+    const removal = await p.coordinator.startRemoval({requestId: randomUUID(), runId: p.id, intent: 'reclaim'});
+    const op = await settled(p.coordinator, removal.id);
+    expect(op.state).toBe('needs_attention');
+    expect(op.history).toHaveLength(0);
+    expect(existsSync(join(prepared.path, '.gitignore'))).toBe(true);
+    expect(existsSync(join(prepared.path, 'hook-ran'))).toBe(false);
   });
 
   it('retains a worktree after failed teardown and Keep suppresses automatic reclamation', async () => {

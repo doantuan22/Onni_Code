@@ -15,7 +15,7 @@ import type { RunStore } from '../runs/store.ts';
 import { pairRunMutationRefusal } from '../runs/pair-mutation.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { isSafeGitRef } from '../git-refs.ts';
-import { createWorktree, createWorktreeWithOutcome, removeWorktree, worktreePathFor, branchFor } from '../git-worktree.ts';
+import { checkpointForReclaim, createWorktree, createWorktreeWithOutcome, removeCleanWorktree, removeWorktree, worktreePathFor, branchFor } from '../git-worktree.ts';
 import { seedAgentConfigLocalLayer } from '../agent-config/seed.ts';
 import { collectSecretValues, redactSecrets } from '../core/secret-redaction.ts';
 import { LifecycleStore, LifecycleConflictError, LifecycleStoreError, withLifecycleFileLock } from './store.ts';
@@ -163,6 +163,7 @@ export class WorktreeLifecycleCoordinator {
   /** Caller already holds normal task admission. No second slot is acquired for setup. */
   async prepare(runId: string, base: string, pendingLaunch: LifecyclePendingLaunch, signal?: AbortSignal, choice: LifecycleBranchChoice = {}): Promise<{ready: boolean; path: string; branch: string; baseBranch: string; operationId?: string; seeded?: string[]}> {
     const initialBranch = choice.branch ?? branchFor(runId);
+    const requireExistingBranch = !!this.runs.getRun(runId)?.worktreePath;
     this.runs.flush();
     const prior = await this.readRecord(runId);
     let configured: Awaited<ReturnType<typeof readLifecycleConfig>>;
@@ -182,7 +183,7 @@ export class WorktreeLifecycleCoordinator {
       });
     }
     if (!prior && !configured.config.afterCreate.length && !configured.config.beforeRemove.length) {
-      const wt = await this.materialize(choice, branch => createWorktree(this.root, runId, base, {branch}));
+      const wt = await this.materialize(choice, branch => createWorktree(this.root, runId, base, {branch, requireExistingBranch}));
       const seeded = await seedAgentConfigLocalLayer(this.root, wt.path).catch(() => []);
       return {ready: true, ...wt, seeded};
     }
@@ -214,7 +215,7 @@ export class WorktreeLifecycleCoordinator {
         if (signal?.aborted) throw new Error('Preparation cancelled before materialization');
         {
           // Dry run mocks agents and script execution only; git and the store stay real (#1358 review).
-          const wt = await this.materialize({...choice, branch: record.branch ?? choice.branch}, branch => createWorktreeWithOutcome(this.root, runId, base, {branch}));
+          const wt = await this.materialize({...choice, branch: record.branch ?? choice.branch}, branch => createWorktreeWithOutcome(this.root, runId, base, {branch, requireExistingBranch}));
           record.worktreePath = wt.path; record.branch = wt.branch;
           this.runs.updateRun(runId, {worktreePath: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, worktreeReclaimedAt: undefined});
           await seedAgentConfigLocalLayer(this.root, wt.path).catch(() => []);
@@ -268,6 +269,11 @@ export class WorktreeLifecycleCoordinator {
     this.completions.set(operation.id, new Promise<void>(resolve => { complete = resolve; }));
     try {
       const context = this.context(record);
+      if (operation.intent === 'reclaim' && (this.options.isActive(record.runId)
+        || !await checkpointForReclaim(this.root, record.worktreePath))) {
+        await this.fail(record, operation, 'Could not safely checkpoint the worktree; directory retained', 'commit');
+        return;
+      }
       if (operation.decision?.action === 'force-delete' || operation.decision?.action === 'start-anyway') {
         try {
           const current = await readLifecycleConfig(this.root);
@@ -348,7 +354,8 @@ export class WorktreeLifecycleCoordinator {
         if (this.options.isActive(record.runId)) throw new LifecycleConflict('Task is still active; directory retained');
         this.context(record);
         {
-          await removeWorktree(this.root, record.worktreePath, operation.intent === 'reclaim' ? undefined : record.branch);
+          if (operation.intent === 'reclaim') await removeCleanWorktree(this.root, record.worktreePath);
+          else await removeWorktree(this.root, record.worktreePath, record.branch);
           if (existsSync(record.worktreePath)) throw new Error('Scripts completed but the worktree directory could not be removed');
           if (operation.intent !== 'reclaim' && record.branch) {
             const remains = await execFileAsync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${record.branch}`], {cwd: this.root, windowsHide: true}).then(() => true, error => {

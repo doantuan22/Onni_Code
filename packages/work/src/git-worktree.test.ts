@@ -18,6 +18,7 @@ import {
   parseShortstat,
   pruneOrphans,
   removeDetachedWorktree,
+  removeWorktree,
   resolveBaseRef,
   resolveReadOnlyDiffBase,
   sweepVerifyBaselines,
@@ -251,7 +252,56 @@ describe('uniqueBranchName (spec 2026-10-11-branch-naming-instructions, real git
   });
 });
 
+describe('removeWorktree containment', () => {
+  it('rejects external paths, the worktrees root and linked leaves or parents', async () => {
+    const repo = await fixtureRepo('onni-remove-');
+    const root = join(repo, '.ai/onni/worktrees');
+    const external = join(repo, 'external');
+    mkdirSync(root, {recursive: true});
+    mkdirSync(join(external, 'child'), {recursive: true});
+    const link = join(root, 'linked');
+    symlinkSync(external, link, process.platform === 'win32' ? 'junction' : 'dir');
+    await removeWorktree(repo, join(link, 'child'));
+    expect(existsSync(join(external, 'child'))).toBe(true);
+    await removeWorktree(repo, link);
+    expect(existsSync(link)).toBe(true);
+    await removeWorktree(repo, external);
+    expect(existsSync(external)).toBe(true);
+    await removeWorktree(repo, root);
+    expect(existsSync(root)).toBe(true);
+  });
+
+  it('still removes a dirty checkout on explicit delete', async () => {
+    const repo = await fixtureRepo('onni-delete-');
+    const wt = await createWorktree(repo, '11111111-0000-4000-8000-000000000001', 'main');
+    writeFileSync(join(wt.path, 'unsaved'), 'work');
+    await removeWorktree(repo, wt.path, wt.branch);
+    expect(existsSync(wt.path)).toBe(false);
+    expect(await localBranchExists(repo, wt.branch)).toBe(false);
+  });
+
+  it('refuses a redirected worktrees root', async () => {
+    const repo = await fixtureRepo('onni-redirect-');
+    const root = join(repo, '.ai/onni/worktrees');
+    const external = join(repo, 'elsewhere');
+    mkdirSync(join(repo, '.ai/onni'), {recursive: true});
+    mkdirSync(join(external, 'child'), {recursive: true});
+    symlinkSync(external, root, process.platform === 'win32' ? 'junction' : 'dir');
+    await removeWorktree(repo, join(root, 'child'));
+    expect(existsSync(join(external, 'child'))).toBe(true);
+  });
+});
+
 describe('pruneOrphans (spec 2026-10-11-branch-naming-instructions, real git)', () => {
+  it('keeps a dirty orphan and its branch', async () => {
+    const repo = await fixtureRepo('onni-prune-dirty-');
+    const wt = await createWorktree(repo, '22222222-0000-4000-8000-000000000001', 'main');
+    writeFileSync(join(wt.path, 'draft'), 'work');
+    expect(await pruneOrphans(repo, new Set())).toEqual([]);
+    expect(readFileSync(join(wt.path, 'draft'), 'utf8')).toBe('work');
+    expect(await localBranchExists(repo, wt.branch)).toBe(true);
+  });
+
   it('deletes the branch an orphan worktree actually has checked out, not a recomputed onni/<id8>', async () => {
     const repo = await fixtureRepo('onni-prune-named-');
     const runId = '88888888-8888-4888-8888-888888888888';

@@ -382,7 +382,8 @@ below; in automation JSON both go inside the `task` object, as `prompt` and `ste
 
 Agent steps accept `prompt`, `skill`, `runner`, and `model`. Check steps accept
 `command`, `onFail` (`{ retry, max, retryOn }`), and `secrets`. `{{task}}` is
-replaced with the task text. When a check fails and loops back, its failing
+replaced with the task text; the `{{nodes.<id>.<field>}}` references of the removed
+graph workflows are not, and stay in the prompt as written. When a check fails and loops back, its failing
 output — with host secrets, the run's registered secrets, and known token shapes
 redacted — is appended to the retried agent's prompt. `onFail.retryOn` narrows
 the loop to specific exit codes (e.g. `[1]` for test failures, failing fast on

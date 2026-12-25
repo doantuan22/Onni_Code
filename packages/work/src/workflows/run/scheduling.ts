@@ -154,6 +154,8 @@ export function fireAutoResume(context: SchedulingContext, runId: string): void 
   if (run.workflowDef?.graph) {
     clearAutoResume(context, runId);
     context.store.appendEvent(runId, { type: 'note', message: `automatic resume did not start — ${RETIRED_WORKFLOW_ERROR}` });
+    // It held its account's queue until now, and a release of that hold is not an event.
+    void context.pump();
     return;
   }
   const attempts = (run.autoResumeAttempts ?? 0) + 1;

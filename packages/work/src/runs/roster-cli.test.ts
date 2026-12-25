@@ -22,7 +22,7 @@ describe('onni run --manager / --workers', () => {
     expect(await startManagedRun({ task: 'do it', roster, port: '5000' }, {}, io)).toBe(0);
     const [url, init] = (fetchOk as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]!;
     expect(url).toBe('http://127.0.0.1:5000/api/v1/runs');
-    expect(JSON.parse(String(init.body))).toMatchObject({ task: 'do it', roster: { manager: { runner: 'claude' } } });
+    expect(JSON.parse(String(init.body))).toMatchObject({ workflow: 'quick-task', task: 'do it', roster: { manager: { runner: 'claude' } } });
     const refuse = { fetch: vi.fn(async () => new Response(JSON.stringify({ error: 'codex is not connected' }), { status: 409 })) as unknown as typeof fetch, log: vi.fn(), error: vi.fn() };
     expect(await startManagedRun({ task: 't', roster }, { ONNI_API_URL: 'http://x:1' }, refuse)).toBe(1);
     expect(refuse.error).toHaveBeenCalledWith(expect.stringContaining('codex is not connected'));

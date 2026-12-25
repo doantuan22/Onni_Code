@@ -1066,7 +1066,7 @@ describe('a run stopped by a usage limit resumes itself', () => {
     expect(leased).toEqual([record.id]);
   }, 40_000);
 
-  it.each(['running', 'waiting'] as const)('a %s task that followed a removed node graph stops with the reason instead of passing its gate', async (status) => {
+  it.each(['running', 'waiting', 'queued'] as const)('a %s task that followed a removed node graph stops with the reason instead of passing its gate', async (status) => {
     const sessions = mockRunnerSessions();
     manager = new RunManager(store, repoRoot);
     const record = manager.startRun(

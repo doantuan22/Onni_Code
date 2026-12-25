@@ -56,6 +56,34 @@ export async function recover(context: LifecycleContext): Promise<void> {
     'left running by a settled task (found at startup)',
   );
   for (const run of live) {
+    // The node graph this run followed is gone, and its gates with it: stop at the point it reached
+    // rather than resume past an approval, before the pair and queue rules below can keep it alive.
+    // A `waiting` run with no question open was already at its end, and a queued Continue is the
+    // user's own message: both go on below like any other.
+    const queuedContinue = run.steps.some((step) => step.status === 'pending' && step.id.startsWith('continue-'));
+    if (
+      run.workflowDef?.graph && !context.lifecycle.isBlocked(run.id)
+      && (run.status === 'running' || run.askParked || (run.status === 'queued' && !queuedContinue))
+    ) {
+      const stoppedAt = new Date().toISOString();
+      for (const step of run.steps) {
+        if (step.status === 'waiting' || step.status === 'running') {
+          context.store.updateStep(run.id, step.id, { status: 'failed', finishedAt: stoppedAt });
+        }
+      }
+      context.store.updateRun(run.id, {
+        status: 'failed',
+        error: RETIRED_WORKFLOW_ERROR,
+        finishedAt: stoppedAt,
+        currentStepId: undefined,
+        activity: undefined,
+        askParked: undefined,
+      });
+      await reapInterrupted(context, run.id);
+      stopFailedPairAndPeer(context, run.id);
+      await context.reportSettledChildToParent(run.id);
+      continue;
+    }
     // The worker owns the shared checkout until it reports. Recovering the older manager first
     // would refuse its continuation and stop the pair before the worker had a chance to resume.
     const pair = run.dispatch?.pair;
@@ -73,28 +101,6 @@ export async function recover(context: LifecycleContext): Promise<void> {
     }
     if (run.status === 'queued') {
       await context.reviveQueuedRun(run, 'onni restarted');
-      continue;
-    }
-    // The node graph this run followed is gone, and its gates with it: stop at the point it reached
-    // rather than resume past an approval. A `waiting` run with no question open was already at
-    // its end, so it settles below like any other.
-    if (run.workflowDef?.graph && (run.status === 'running' || run.askParked)) {
-      const stoppedAt = new Date().toISOString();
-      for (const step of run.steps) {
-        if (step.status === 'waiting' || step.status === 'running') {
-          context.store.updateStep(run.id, step.id, { status: 'failed', finishedAt: stoppedAt });
-        }
-      }
-      context.store.updateRun(run.id, {
-        status: 'failed',
-        error: RETIRED_WORKFLOW_ERROR,
-        finishedAt: stoppedAt,
-        currentStepId: undefined,
-        activity: undefined,
-        askParked: undefined,
-      });
-      stopFailedPairAndPeer(context, run.id);
-      await context.reportSettledChildToParent(run.id);
       continue;
     }
     // A walk that was running a check goes back to the queue and resumes AT that check:
@@ -223,15 +229,7 @@ export async function recover(context: LifecycleContext): Promise<void> {
     });
     // Reap any surviving child processes from the crashed server before spawning a replacement
     // session in the same worktree (prevents concurrent mutations on POSIX).
-    if (taskProcessReapEnabled()) {
-      const reaped = await reapTaskProcesses({ match: (id) => id === run.id, stillSettled: () => true }).catch(() => []);
-      if (reaped.length > 0) {
-        context.store.appendEvent(run.id, {
-          type: 'lifecycle',
-          message: `stopped ${describeReaped(reaped)} — left running by an interrupted task before restart`,
-        });
-      }
-    }
+    await reapInterrupted(context, run.id);
     const resumed = context.continueRun(
       run.id,
       {
@@ -742,4 +740,15 @@ export async function waitInactive(context: LifecycleContext, runId: string, tim
 /** Whether a run still owns a live, starting, or queued slot. */
 export function isActive(context: LifecycleContext, runId: string): boolean {
   return context.active.has(runId) || context.starting.has(runId) || context.queue.includes(runId);
+}
+
+/** Stop what a crashed server left running for this task, before it is resumed or settled. */
+async function reapInterrupted(context: LifecycleContext, runId: string): Promise<void> {
+  if (!taskProcessReapEnabled()) return;
+  const reaped = await reapTaskProcesses({ match: (id) => id === runId, stillSettled: () => true }).catch(() => []);
+  if (reaped.length === 0) return;
+  context.store.appendEvent(runId, {
+    type: 'lifecycle',
+    message: `stopped ${describeReaped(reaped)} — left running by an interrupted task before restart`,
+  });
 }

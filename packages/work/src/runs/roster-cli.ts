@@ -49,7 +49,7 @@ export async function startManagedRun(
     const response = await io.fetch(`${scope}/runs`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ task: args.task, roster: args.roster, ...(args.limits ? { limits: args.limits } : {}) }),
+      body: JSON.stringify({ workflow: 'quick-task', task: args.task, roster: args.roster, ...(args.limits ? { limits: args.limits } : {}) }),
       signal: AbortSignal.timeout(60_000),
     });
     if (!response.ok) {

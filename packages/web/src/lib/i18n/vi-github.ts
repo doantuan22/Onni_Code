@@ -3,7 +3,6 @@ export const viGithub: Record<string, string> = {
   // List chrome, tabs and frames
   ' (first matches)': ' (kết quả đầu tiên)',
   '— tap to start.': '— chạm để bắt đầu.',
-  '— tap a workflow or skill to start.': '— chạm vào một quy trình hoặc skill để bắt đầu.',
   '(no body)': '(không có nội dung)',
   '(no description)': '(không có mô tả)',
   '), and a repository with a GitHub remote. Everything else in Onni works without it.':
@@ -142,8 +141,6 @@ export const viGithub: Record<string, string> = {
   'Run…': 'Chạy…',
   'Run agent on …': 'Chạy agent trên …',
   'Run agent on {kind} #{number}': 'Chạy agent trên {kind} #{number}',
-  'Filter workflows and skills': 'Lọc quy trình và skill',
-  'Filter workflows and skills…': 'Lọc quy trình và skill…',
   'No merge method is available.': 'Không có phương thức hợp nhất nào khả dụng.',
   'not provided': 'GitHub không cung cấp',
   'binary file': 'tệp nhị phân',

@@ -356,7 +356,7 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
             </AppSelect>
             <span className="text-[11px] text-soft-foreground">
               {t('Inherited:')}{' '}{composerDefaults.inheritedAutonomous === 'source-dependent'
-                ? t('Source-dependent — skills on, workflows off')
+                ? t('Source-dependent — skills on, plain tasks off')
                 : composerDefaults.inheritedAutonomous ? t('On') : t('Off')}
             </span>
           </label>

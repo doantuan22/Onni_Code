@@ -77,7 +77,6 @@ export const viNewTask: Record<string, string> = {
   'Provider authentication could not be verified.': 'Không xác minh được xác thực nhà cung cấp.',
   'Connect an agent provider before starting a task.': 'Kết nối nhà cung cấp agent trước khi bắt đầu nhiệm vụ.',
   'Recover the original schedule before starting another task.': 'Khôi phục lịch ban đầu trước khi bắt đầu nhiệm vụ khác.',
-  'Still loading workflows and skills — try again in a second.': 'Vẫn đang tải quy trình và skill — thử lại sau giây lát.',
   'Check the start time again after changing the task settings.': 'Hãy kiểm tra lại thời gian bắt đầu sau khi đổi cài đặt nhiệm vụ.',
   'The original schedule was already cancelled.': 'Lịch ban đầu đã bị huỷ.',
   'Remove attachments to schedule this task.': 'Xoá tệp đính kèm để lên lịch nhiệm vụ này.',
@@ -140,7 +139,6 @@ export const viNewTask: Record<string, string> = {
 
   // ---- project + base branch --------------------------------------------------------------
   'Project': 'Dự án',
-  'Which project this task runs in — its skills, workflows, settings and draft': 'Dự án mà nhiệm vụ này chạy trong — skill, quy trình, cài đặt và bản nháp của nó',
   'search projects…': 'tìm dự án…',
   'Nothing matches.': 'Không có kết quả phù hợp.',
   'folder not found': 'không tìm thấy thư mục',
@@ -177,9 +175,7 @@ export const viNewTask: Record<string, string> = {
   'Still loading skills — try again in a second.': 'Vẫn đang tải skill — thử lại sau giây lát.',
   'Which project this task runs in — its skills, settings and draft': 'Dự án chạy nhiệm vụ này — skill, cài đặt và bản nháp của dự án',
   'Skills, settings, and your draft will update to match the selected project.': 'Skill, cài đặt và bản nháp sẽ cập nhật theo dự án đã chọn.',
-  'Choose a workflow': 'Chọn quy trình',
   Workflow: 'Quy trình',
-  'Search workflows…': 'Tìm quy trình…',
   'Choose skills': 'Chọn skill',
   'search skills…': 'tìm skill…',
   'Search skills…': 'Tìm skill…',
@@ -191,7 +187,6 @@ export const viNewTask: Record<string, string> = {
   'View skill {name}': 'Xem skill {name}',
 
   // ---- source pill ------------------------------------------------------------------------
-  'Choose a skill or workflow': 'Chọn skill hoặc quy trình',
   'No skill': 'Không dùng skill',
   'An isolated worktree, or your checkout directly.': 'Một worktree riêng, hoặc chạy thẳng trên thư mục làm việc của bạn.',
   'Autonomy & limits': 'Tự chủ và giới hạn',
@@ -202,18 +197,14 @@ export const viNewTask: Record<string, string> = {
   'Read-only questions, follow-ups, templates and dispatch.': 'Câu hỏi chỉ đọc, tin nhắn tiếp theo, mẫu và giao việc.',
   'Start from a saved way of working.': 'Bắt đầu từ một cách làm việc đã lưu.',
   'Task settings sections': 'Các mục cài đặt nhiệm vụ',
-  'The skill or workflow this task runs.': 'Skill hoặc workflow mà nhiệm vụ này chạy.',
   'The skill this task runs.': 'Skill mà nhiệm vụ này chạy.',
   'Whether it pauses, and what it may spend.': 'Có tạm dừng hay không, và được chi tiêu bao nhiêu.',
   'Who works': 'Ai làm việc',
   'Choose a default manager–worker preset in Settings → Manager–Worker first.': 'Hãy chọn một preset quản lý–worker mặc định trong Cài đặt → Quản lý–Worker trước.',
   'Skill': 'Skill',
-  'No skill — the task runs as one plain agent step. Pick a skill or workflow to change that.': 'Không dùng skill — nhiệm vụ chạy như một bước agent đơn giản. Chọn skill hoặc quy trình để thay đổi.',
   'Runs the {kind} "{ref}" — pick it again, or press ✕, to run without it': 'Chạy {kind} "{ref}" — chọn lại hoặc bấm ✕ để chạy không dùng nó',
   'Clear the {kind} {ref}': 'Bỏ chọn {kind} {ref}',
   'Run without it': 'Chạy không dùng mục này',
-  'search skills & workflows…': 'tìm skill và quy trình…',
-  'Workflows': 'Quy trình',
   'One agent run on your task — no ceremony.': 'Một lượt chạy agent trên nhiệm vụ của bạn — không rườm rà.',
 
   // ---- prompt templates -------------------------------------------------------------------

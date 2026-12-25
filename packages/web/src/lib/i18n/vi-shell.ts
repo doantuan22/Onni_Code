@@ -9,7 +9,6 @@ export const viShell: Record<string, string> = {
   Tracker: 'Tracker',
   Automations: 'Tự động hoá',
   Skills: 'Skill',
-  Workflows: 'Quy trình',
   Settings: 'Cài đặt',
   Dashboard: 'Bảng điều khiển',
   Meetings: 'Cuộc họp',

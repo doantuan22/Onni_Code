@@ -286,7 +286,7 @@ describe('Global settings → Resources', () => {
     const autonomous = await screen.findByLabelText('Autonomous by default')
     const worktree = screen.getByLabelText('Use a worktree by default')
     expect(selectValue(autonomous)).toBe('inherit')
-    expect(screen.getByText(/Source-dependent — skills on, workflows off/)).toBeTruthy()
+    expect(screen.getByText(/Source-dependent — skills on, plain tasks off/)).toBeTruthy()
 
     await pickOption(autonomous, 'off')
     await waitFor(() => expect(puts().at(-1)?.body).toEqual({

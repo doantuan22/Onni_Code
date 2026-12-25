@@ -174,8 +174,7 @@ export function ProjectGroups({
   }, [projects, order])
   const orderedIds = React.useMemo(() => ordered.map((project) => project.id), [ordered])
 
-  // dnd-kit, configured exactly as the workflow builder's step list (`routes/workflows`): the
-  // small pointer distance is what keeps a plain click on a group header a disclosure toggle
+  // dnd-kit: the small pointer distance is what keeps a plain click on a group header a disclosure toggle
   // rather than a drag, and the sortable coordinate getter is what makes Space/arrows/Space work.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -526,8 +525,7 @@ function ProjectGroup({
       data-project={project.id}
       data-status={project.status}
       data-collapsed={collapsed ? '' : undefined}
-      // Lifted, not gone: the row keeps its place in the flow (dnd-kit measures it) and fades,
-      // the way the workflow builder's step cards do.
+      // Lifted, not gone: the row keeps its place in the flow (dnd-kit measures it) and fades.
       data-dragging={isDragging ? '' : undefined}
       // "This is the project the URL names." Absent on the global pages, which name none — see
       // `scopedProjectId` above. An attribute rather than only a class because the highlight is

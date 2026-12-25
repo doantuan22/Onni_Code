@@ -335,7 +335,7 @@ function PanelBody({
           {!quickSection || quickSection === 'autonomy' ? <Section id="autonomy" variant="row" title="Autonomy & limits" description="Whether it pauses, and what it may spend.">
             {autonomy}
           </Section> : null}
-          {!quickSection || quickSection === 'skill' ? <Section id="skill" variant="row" title="Skill" description="The skill or workflow this task runs.">
+          {!quickSection || quickSection === 'skill' ? <Section id="skill" variant="row" title="Skill" description="The skill this task runs.">
             {skill}
           </Section> : null}
         </div> : null}

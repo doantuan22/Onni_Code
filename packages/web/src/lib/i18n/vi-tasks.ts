@@ -266,8 +266,6 @@ export const viTasks: Record<string, string> = {
   'Full view — hide everything but this layout (F)':
     'Chế độ xem đầy đủ — ẩn mọi thứ trừ bố cục này (F)',
   Graph: 'Đồ thị',
-  'Flow': 'Luồng',
-  'Graph view': 'Chế độ đồ thị',
   'Waiting for workers': 'Chờ worker',
   'Blocked by permission': 'Bị chặn quyền',
   'Cancelled': 'Đã huỷ',
@@ -859,7 +857,6 @@ export const viTasks: Record<string, string> = {
   'Loading terminal…': 'Đang tải terminal…',
   // View picker hints
   'The conversation with the agent': 'Cuộc trò chuyện với agent',
-  'The workflow, live, step by step': 'Quy trình trực tiếp, từng bước một',
   'What this task changed, as a diff': 'Các thay đổi của nhiệm vụ dưới dạng diff',
   'The commits on the task branch': 'Các commit trên nhánh của nhiệm vụ',
   'The worktree, file by file': 'Từng tệp trong worktree',

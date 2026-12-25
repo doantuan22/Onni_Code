@@ -5,7 +5,7 @@ means two narrower things:
 
 1. **Between workspaces** — `packages/contract`, `packages/api-client`, `packages/work`,
    `packages/web` and `packages/desktop` compile and talk to each other.
-2. **Between the user's own builds** — a run record, config file, skill, workflow or linked
+2. **Between the user's own builds** — a run record, config file, skill or linked
    checkout written by an older build still works in a newer one.
 
 It is **not** a semver promise to an outside audience. There is no published package, no public
@@ -33,8 +33,8 @@ keep them stable.
 | Command | What it does |
 | --- | --- |
 | *(none)* / `serve` | Start the cockpit for the current repo. `-p/--port` (default 4321), `--repo`, `--no-open`, `--bind-host`. |
-| `run "<task>"` | Headless run in the terminal. `--workflow` (default `quick-task`), `--model`. |
-| `init` | Scaffold `.ai/onni/`; never overwrites an existing file. |
+| `run "<task>"` | Headless run in the terminal (always runs `quick-task`; `--workflow` is accepted for compatibility and notes the fallback). `--model`. |
+| `init` | Scaffold an example skill under `.ai/onni/`; never overwrites an existing file. |
 | `projects [list|add|remove]` | Read or edit the workspace registry; no server needed. |
 | `task <create|report|list>` | Dispatch from inside a running task (`ONNI_DISPATCH=0` disables). |
 | `automation <add|create|check|run|list|…>` | Manage automations on a running cockpit. |
@@ -89,7 +89,8 @@ required to boot.
 | `runs/<id>.ndjson` | append-only events, one JSON object per line, replayed then streamed | `runs/store.ts` |
 | `runs/<id>.handoff.md`, `runs/<id>-images/` | handoff journal, attachments | `handoff.ts`, `runs/store.ts` |
 | `worktrees/<runId>` | one git worktree per task | `git-worktree.ts` |
-| `workflows/`, `skills/` | **committable** repo workflows and skills | `workflows/load.ts`, `skills.ts` |
+| `skills/` | **committable** repo skills | `skills.ts` |
+| `workflows/` | written by older builds that had custom workflows; no longer read, never deleted | — |
 | `config.json` | optional project config; every key defaulted, invalid → defaults | `config.ts` |
 | `ui-state.json` | per-repo GUI preferences (open bag, `.passthrough()`) | `ui-state.ts` |
 | `attachments/`, `drafts/`, `layouts/`, `tmp/` | attachment library, unsent composer text, task layouts, per-run agent temp dirs | various |
@@ -99,17 +100,22 @@ required to boot.
 | `webhooks/` | written by builds that had outbound webhooks (signing keys); no longer read, never deleted, still git-ignored | `data-gitignore.ts` |
 | `mcp.local.json`, `launch-key` | private per-project MCP servers, bookmarklet launch secret | `core/private-mcp.ts`, `server/launch-key.ts` |
 
-`workflows/` and `skills/` are the only committable entries. The `.gitignore` list is a per-entry
-allowlist, not a blanket `*`: a new state directory that is not named there is covered by
-nothing.
+`skills/` is the committable entry (any existing `workflows/` files are no longer read and never
+deleted). The `.gitignore` list is a per-entry allowlist, not a blanket `*`: a new state directory
+that is not named there is covered by nothing.
 
-## 4. Workflow YAML format
+## 4. Workflow YAML format (retired)
 
-`workflows/types.ts` + `load.ts`. A step is agent (`prompt`/`skill`) XOR check (`command`); a file
-has `steps` XOR the portable `skills` shorthand — both enforced by zod refinements.
-`onFail.retry` may only reference an earlier step. `{{task}}` is the substitution token.
-`version: 2` adds the node graph. `quick-task` is the built-in zero-config workflow, and built-ins
-always come back after deletion. New optional keys only.
+Custom workflows and node-graph workflows were removed on 2026-12-26. Files under
+`.ai/onni/workflows/` are no longer read and are never deleted. Every task runs the built-in
+`quick-task` (picked skills run as a chain of up to 8 steps, one step per skill); callers that
+name another workflow still start as `quick-task` with a note on the thread.
+
+Old tasks still open with their transcript, and old run records keep an opaque `workflowDef.graph`.
+An unfinished task that followed a node-graph workflow is stopped with a clear message instead of
+skipping its approval gate. Inline `steps` in `POST /runs` and automation JSON remain supported,
+including check steps (`command`, `onFail` `{ retry, max, retryOn }`, `secrets`, and per-step
+`runner`/`model`/`skill`).
 
 ## 5. Skills Markdown format
 

@@ -46,7 +46,7 @@ worktree **không thể** đảm bảo bằng code onni; đây là rủi ro còn
   chủ đích của "trunk-based projects" và là quyền owner cấp bằng cấu hình cục bộ. Nếu `config.baseBranch`
   đặt thì checkout phải đang ở nhánh đó (`landing.ts:105-111`). Không có upstream → chỉ commit local.
 - **Force push: không** (không có `--force`/`--force-with-lease` ở đâu trong `landing.ts` hay
-  `git-worktree.ts:813`). `pushBranch` (node `git.push`, `run.ts:6360-6373`) đẩy `run.branch` bằng
+  `git-worktree.ts:813`). `pushBranch` (`run.ts:6360-6373`) đẩy `run.branch` bằng
   `git push -u <remote> <branch>`; từ chối nhánh dạng option, nhưng **không kiểm tra** nhánh có phải
   `onni/*` hay nhánh mặc định không.
 - Merge PR: không tự động; chỉ qua `POST /api/v1/github/prs/:number/merge` do người bấm.
@@ -67,7 +67,7 @@ quyết định, xem Câu hỏi Q1.
 | Auto-resume sau usage limit | 12 lần, cửa sổ missed 24 h | `run.ts:704-719` |
 | Compaction continue | 3 | `run.ts:343` |
 | Land | 3 lần agent sửa, push thử 2 lần, fetch/push 60 s, check 10 phút | `run.ts:647`, `landing.ts:35-36` |
-| Loop node | `loop.max` mỗi node (`onFail.retry.max`), đếm trong `graphState.loops` | `run.ts:5693-5760` |
+| Retry check step | `onFail.retry.max` trên mỗi check step inline | `run.ts:5693-5760` |
 
 **Không có** trần wall-clock cho cả run, không có trần số vòng agent step, không có trần chi phí/token cho
 run thường. Giới hạn lý thuyết hiện tại của một run chỉ là tích các bộ đếm ở trên (rất lớn).
@@ -115,8 +115,8 @@ Kiểm tra trần ở turn-end (nơi `updateStep` cộng usage, `run.ts:4824-482
   nếu không mỗi lần restart sẽ reset ngân sách. Token/cost thì đã bền (cộng từ step); wall-clock phải
   tính từ `startedAt` bền chứ không từ timer trong bộ nhớ.
 - `waiting` có `askParked`/`attentionRequest` → `failed` + `awaitingAnswerSince`, không tự tiếp tục
-  (`run.ts:2200-2223`). `waiting` thường (tail tương tác) → settle thành công. Node không phải agent
-  → resume tại node.
+  (`run.ts:2200-2223`). `waiting` thường (tail tương tác) → settle thành công. Run chưa xong
+  theo node-graph workflow cũ → dừng với thông báo rõ ràng thay vì bỏ qua cổng duyệt.
 - Worktree mồ côi: `lifecycle.reconcile()` và dọn worktree khi mở project
   (`project-context.ts:24,248-278`). Worktree của run `review`/`failed` được **giữ** (là việc của người).
 

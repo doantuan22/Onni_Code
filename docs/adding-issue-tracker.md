@@ -8,7 +8,7 @@ For connecting an existing provider, see [issue-trackers.md](issue-trackers.md).
 ## Scope and invariants
 
 A tracker exposes this journey: discover a scope → connect it to a local repository
-→ browse/search tickets → read the full description → launch an existing workflow
+→ browse/search tickets → read the full description → launch an agent run
 with a description snapshot and the user's instruction.
 
 One repository has one saved tracker association. Each project has its own

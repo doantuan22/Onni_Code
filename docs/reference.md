@@ -6,11 +6,11 @@ Everything the [README](../README.md) leaves out: the full configuration, every 
 - [One & One recovery and verification](#one--one-recovery-and-verification)
 - [Cockpit tour](#cockpit-tour)
 - [Multiple projects, one cockpit](#multiple-projects-one-cockpit)
-- [Workflow format](#workflow-format)
+- [Inline steps](#inline-steps)
 - [How it runs agents](#how-it-runs-agents) (environment variables, troubleshooting)
 - [Talking to a running cockpit](#talking-to-a-running-cockpit) (`onni runs`, `onni task`, `onni automation`, the HTTP API)
 - [Coding agent backends](#coding-agent-backends)
-- [Remote access (host OnniCode on a server)](#remote-access-host-onni-work-on-a-server)
+- [Remote access (host OnniCode on a server)](#remote-access-host-onnicode-on-a-server)
 - [Configuration](#configuration-optional)
 - [Worktree lifecycle scripts](#worktree-lifecycle-scripts)
 - [Builds and releases](#builds-and-releases)
@@ -30,7 +30,7 @@ Report delivery retries are persisted, bounded and use the order ID as their ide
 
 ## Core concepts
 
-Three words, no jargon — **task**, **skill**, **chain**:
+Two words, no jargon — **task**, **skill**:
 
 - 📋 **Tasks** are the unit of work. Every task is a **run**: `queued → running →
   review / done / failed / cancelled`, with a live event log, per-step token and
@@ -44,9 +44,9 @@ Three words, no jargon — **task**, **skill**, **chain**:
   own skills from the Skills tab — a skill you author lives in `.ai/onni/skills/`
   (this project) or `~/.onni/skills/` (all projects), with a live Markdown
   preview; skills from other sources (team, built-in, `npx skills` installs) are
-  read-only. A workflow step references one by
-  `skill: <name>` and its body becomes the agent's extra system prompt — so you
-  shape *how* the agent reasons without touching code.
+  read-only. Pick skills on a task (up to 8, running as one step per skill) or
+  name one on an inline step with `skill: <name>` and its body becomes the
+  agent's extra system prompt — so you shape *how* the agent reasons without touching code.
   OnniCode also bundles nine offline coding playbooks: `onni-plan`, `onni-debug`,
   `onni-verify`, `onni-tdd`, `onni-design`, `onni-review`, `onni-react`,
   `onni-react-composition` and `onni-frontend-design`. They are optional pilot
@@ -65,11 +65,10 @@ Three words, no jargon — **task**, **skill**, **chain**:
   legacy body-based companion discovery. A complete local dependency closure
   skips the team-load wait. Skill writes notify other open cockpits; live slash
   messages refresh discovery and finish provisioning before reaching the agent.
-- 🔗 **Chains (workflows)** stitch steps into a pipeline: agent steps plus shell
-  checks, with bounded `onFail` retry loops. Write the YAML yourself — in an editor or
-  in the **Workflows** tab — or press **Plan first** and let the
-  AI draft a chain for your task that you review, trim and start. The built-in
-  `quick-task` (one agent step) works with zero setup.
+- ⚡ **Zero-setup runs.** Every task runs the built-in `quick-task` (one agent
+  run on the task); picked skills run in sequence as a chain of steps (up to 8,
+  one step per skill). For scripted verification loops, `POST /runs` and
+  automations accept inline `steps`.
 
 Five moves that make the cockpit worth the browser tab:
 
@@ -117,9 +116,8 @@ the WebSocket bus:
 | **Tasks** | Every task with its status, live event stream (agent text · tool calls · tool results · pasted/generated screenshots and file attachments), tokens and cost. Continue, cancel, open in terminal (`claude --resume`), review the diff, or push a draft PR. The composer can also **start a task later** — at a date and time in the server's time zone, or after the account's observed usage-limit reset — and such tasks wait under **Scheduled** until then (#1340). They are stored with the project's automations in `.ai/onni/automations.json`; observed reset times are cached, without any model call, in `~/.onni/usage-windows.json`. The server must be running at the start time. |
 | **All tasks** | Every *registered project's* tasks in one table, filtered and grouped by tag, project, status or workflow — see [Grouping connected repositories](#grouping-connected-repositories-tags-and-the-all-tasks-page). Appears once a second project is registered. |
 | **Git** | Branch, working-tree status, diff vs HEAD, recent commits (click one for its inline patch + GitHub link), and the configurable base branch that worktrees fork from and PRs target. **Files** browses the whole repository — the tree on the left, the file on the right (syntax-highlighted, images inline, Markdown rendered with a toggle to the source), and a filter box that finds a path as you type. Every file is its own URL (`/git/files/<path>`), so a view can be refreshed or pasted to a colleague. The tree is git's own view of the repository, so `.gitignore`d build output and `node_modules` never appear — and a file git does not list cannot be opened, which is what keeps an ignored `.env` out of reach. Read-only: nothing here edits the checkout. |
-| **GitHub** | Open issues and PRs of the repo's origin, read through your logged-in `gh`. Hand an issue straight to the agent — pick a workflow and skills, one click runs it. GitHub Enterprise works the same on any domain: a remote counts as GitHub when its host is `github.com`, `*.ghe.com`, or one `gh` is signed in to (`gh auth login --hostname <host>`, or `GH_HOST`). A self-hosted server on any other domain needs that login first. github.com and Enterprise projects work side by side; OnniCode pins the right host per repo, so `GH_HOST` never has to be exported. |
+| **GitHub** | Open issues and PRs of the repo's origin, read through your logged-in `gh`. Hand an issue straight to the agent — pick a backend and skills, one click runs it. GitHub Enterprise works the same on any domain: a remote counts as GitHub when its host is `github.com`, `*.ghe.com`, or one `gh` is signed in to (`gh auth login --hostname <host>`, or `GH_HOST`). A self-hosted server on any other domain needs that login first. github.com and Enterprise projects work side by side; OnniCode pins the right host per repo, so `GH_HOST` never has to be exported. |
 | **Skills** | Local skills plus the team skills repo, with a rendered body + prompt preview. Refresh pulls the latest from the remote. **New skill** authors a Markdown playbook into `.ai/onni/skills/` (this project) or `~/.onni/skills/` (all projects) with a live preview; skills you authored show Edit and Delete, while team, built-in and `npx skills`-installed skills are read-only. |
-| **Workflows** | Edit a workflow's YAML beside a read-only drawing of it, or let the planner draft one from a description; save, export or delete. A plain stack of skills stays in the portable `skills:` form. Built-ins always come back. |
 | **Settings** | Appearance (dark/light theme, accent, density), agent backends, notifications, and the skills catalog. |
 
 **Scheduled-start recovery:** a creation-key replay does not create another schedule, and the scheduler reconciles retained run records before retrying a partial start. This is not a global exactly-once execution guarantee: independent cockpits can recover the same queued run, and **Start missing runs** can recreate a run whose record was deleted manually or by retention. Check existing work before retrying; **Dismiss** closes an ambiguous entry without starting work.
@@ -128,7 +126,7 @@ the WebSocket bus:
 
 A task without a saved layout opens on full-width **Chat**. **Review** remains an explicit layout
 preset; saved arrangements are retained. On a phone, the task title and view selector stay compact;
-run metadata, workflow steps and additional views are available through the details disclosure and
+run metadata, steps and additional views (Activity stays; the Flow graph view is gone) are available through the details disclosure and
 **Context views**. On a wide screen the sidebar retains the project and task list unless you
 explicitly collapse it; a collapsed rail still identifies the project.
 
@@ -160,7 +158,7 @@ editor to the complete panel; the settings button opens the complete panel direc
   turning Autonomous on switches to one and direct checkout stays disabled until it is off.
 - **Autonomy & limits** — Autonomous (with its consequence spelled out) and the per-run Limits
   (Default / Custom / Unlimited ∞). Choosing Unlimited asks once; a draft never restores it.
-- **Skill** — the skill or workflow this task runs.
+- **Skill** — the skills this task runs (up to 8, one step per skill).
 - **Advanced** — read-only Ask, prompt templates and dispatch, folded by default.
 
 
@@ -202,7 +200,7 @@ a terminal).
 Project views are scoped to their repository; **Dashboard** at `/dashboard`, **All tasks**, and global settings span the workspace:
 
 ```
-/p/<projectId>/            tasks · git · github · skills · workflows · settings
+/p/<projectId>/            tasks · git · github · skills · settings
 ```
 
 `<projectId>` is a slug derived from the folder name (`my-app`, then `my-app-2`
@@ -342,75 +340,72 @@ that calls it needs the extra segment.
 
 ---
 
-## Workflow format
+## Inline steps
 
-A workflow is a small YAML file in `.ai/onni/workflows/`:
+Every interactive and CLI task runs the built-in `quick-task`: one agent run on
+the task, or a chain of up to 8 steps (one step per skill) when you pick skills.
+Custom YAML workflows, graph nodes, `ONNI:VERDICT`, the Workflows page, and
+"Plan first" are removed. Files left in `.ai/onni/workflows/` are no longer read
+and never deleted; old tasks still open with their transcript, and an unfinished
+task that followed a node-graph workflow is stopped with a clear message instead
+of skipping its approval gate.
 
-```yaml
-name: fix-and-verify
-description: Implement the task, then verify; retry with failing output on red.
-steps:
-  - id: implement
-    name: Implement
-    prompt: "{{task}}"
-    skill: project-conventions   # optional — from .ai/skills or .ai/onni/skills
-    # model: opus                # optional per-step model override
-    # runner: codex              # optional per-step backend: claude · codex · opencode
-    # allowedTools: [Read, Edit, Write, Grep, Glob, Bash]
-  - id: verify
-    name: Verify
-    command: "npm test"          # a check step: exit 0 passes
-    onFail:
-      retry: implement           # loop back to an earlier step…
-      max: 2                     # …at most twice
-      # retryOn: [1]             # optional: only these exit codes loop back
+An automation, script, or client that passes another workflow name (including
+`onni run --workflow <name>`) still starts as `quick-task`, with a note on the
+task thread. A one-off scheduled start confirmed with another workflow must be
+submitted again.
+
+When you need a multi-step loop for headless verification, `POST /api/v1/runs`
+(or `/api/v1/p/<projectId>/runs`) and automation JSON accept an inline `steps`
+array on `task`:
+
+```json
+{
+  "steps": [
+    {
+      "id": "implement",
+      "name": "Implement",
+      "prompt": "{{task}}",
+      "skill": "project-conventions"
+    },
+    {
+      "id": "verify",
+      "name": "Verify",
+      "command": "npm test",
+      "onFail": { "retry": "implement", "max": 2 }
+    }
+  ]
+}
 ```
 
-`{{task}}` is replaced with the task text you typed. When a check fails and loops
-back, its failing output — with host secrets, the run's registered secrets and
-known token shapes redacted — is appended to the retried agent's prompt so the
-next attempt can see what broke.
+Agent steps accept `prompt`, `skill`, `runner`, and `model`. Check steps accept
+`command`, `onFail` (`{ retry, max, retryOn }`), and `secrets`. `{{task}}` is
+replaced with the task text. When a check fails and loops back, its failing
+output — with host secrets, the run's registered secrets, and known token shapes
+redacted — is appended to the retried agent's prompt. `onFail.retryOn` narrows
+the loop to specific exit codes (e.g. `[1]` for test failures, failing fast on
+config or runner errors); see [browser and mobile e2e as a verification
+step](e2e-verification.md).
 
 A check step runs `bash -lc <command>` in the task's worktree with the server's
 environment plus the **secrets** it may read, which no agent step ever
-receives. A secret has a scope — the project (Settings → *Secrets*,
-`onni secrets …`) or the whole workspace (Settings → Global → *Secrets*,
-`onni secrets … --workspace`) — and audiences: `checks` (check steps) and/or
-`onni` (OnniCode's own features). By default a check step gets every
-`checks`-audience secret of the workspace and the project, the project's
-winning on a shared name; a step can bind exactly the ones it needs instead:
-
-```yaml
-- id: e2e
-  command: npx e2e run
-  secrets:
-    - E2E_GATEWAY_KEY                        # as itself
-    - { name: STAGING_LOGIN, as: APP_PASSWORD }   # renamed on the way in
-```
-
-A bound name that is not stored, or that `checks` may not read, is said on the
-step as a note; `secrets:` on an agent step is a load-time error. Manage secrets
-with `onni secrets list | set <NAME> [--audience checks,onni] | unset <NAME>`
-(`set` reads the value from stdin; nothing is taken from argv or printed back)
-or in Settings. Names are `[A-Z_][A-Z0-9_]*`; `ONNI_*`, `DYLD_*` and shell/loader
-variables (`PATH`, `HOME`, `NODE_OPTIONS`, `LD_PRELOAD`, …) are refused. This is
-where an e2e runner's model key belongs: an exported `ANTHROPIC_API_KEY` or
-`OPENAI_API_KEY` also reaches the agents and switches them to API billing.
+receives. Manage secrets per project (`onni secrets …` or Settings → *Secrets*)
+or workspace-wide (`--workspace` or Settings → Global → *Secrets*), with
+audiences `checks` and/or `onni`. By default a check step receives every
+`checks`-audience secret (project overrides workspace on shared names), or you
+can bind specific names (`["E2E_GATEWAY_KEY"]` or `[{ "name": "STAGING_LOGIN",
+"as": "APP_PASSWORD" }]`). Names are `[A-Z_][A-Z0-9_]*`; `ONNI_*`, `DYLD_*`,
+and shell/loader variables (`PATH`, `HOME`, `NODE_OPTIONS`, `LD_PRELOAD`, …) are
+refused.
 
 Values are stored encrypted (AES-256-GCM) under `~/.onni/secrets/`, with one
 per-machine data key in the OS keychain (macOS Keychain, Linux Secret Service,
-Windows Credential Manager) through the optional `@napi-rs/keyring` package.
-Without a usable keychain — a server, a container, an install that skipped
-optional packages, or `ONNI_SECRETS_KEYCHAIN=0` — the data key is a `0600` file
-beside the secrets, which makes the store exactly as strong as a private
-plaintext file; Settings and `onni secrets list` say which one is in use. A
-secret is written for one machine: a reset keychain or a deleted key file
-leaves the store unreadable (reported on the run as a note) until the secrets
-are stored again.
+Windows Credential Manager) via `@napi-rs/keyring`. Without a usable keychain
+(or with `ONNI_SECRETS_KEYCHAIN=0`), the data key is a `0600` file beside the
+secrets; Settings and `onni secrets list` say which is in use.
 
-OnniCode also tells a check step about the run it is verifying. These are set by
-OnniCode, not settings — a variable the run does not have is absent (never empty),
-and a value inherited from the server's own environment is replaced:
+OnniCode also sets run-context environment variables for each check step (absent
+when not applicable; inherited values are replaced):
 
 | Variable | Value |
 |---|---|
@@ -421,130 +416,16 @@ and a value inherited from the server's own environment is replaced:
 | `ONNI_BASE` | the recorded fork point |
 | `ONNI_STEP_ID` | this check step's id |
 | `ONNI_ATTEMPT` | 1-based attempt number of this check within the run |
-| `ONNI_SHARED_CACHE_DIR` | `~/.onni/cache/<projectId>` (`0700`), shared by the project's tasks — e.g. an e2e replay cache |
-| `ONNI_GITHUB_REPO`, `ONNI_GITHUB_NUMBER`, `ONNI_GITHUB_EVENT` | runs a GitHub automation launched only |
-| `ONNI_PR_HEAD_SHA`, `ONNI_PR_HEAD_REF`, `ONNI_PR_BASE_REF` | runs a `checkout: "pr-head"` automation launched on a pull request's head only |
+| `ONNI_SHARED_CACHE_DIR` | `~/.onni/cache/<projectId>` (`0700`), shared by the project's tasks |
+| `ONNI_GITHUB_REPO`, `ONNI_GITHUB_NUMBER`, `ONNI_GITHUB_EVENT` | runs launched by a GitHub automation only |
+| `ONNI_PR_HEAD_SHA`, `ONNI_PR_HEAD_REF`, `ONNI_PR_BASE_REF` | runs launched by a `checkout: "pr-head"` automation only |
 
 `ONNI_PROJECT_ID` is the one name in that table OnniCode also reads as an *input*
-(it is how `onni task` and `onni automation` address a cockpit, see
-[backward compatibility](../BACKWARD_COMPATIBILITY.md) §1). A run that knows its
-own project replaces it; a headless `onni run` that does not leaves whatever
-you exported alone, so a check step can still reach the cockpit you named.
-
-A GitHub automation whose events are all `pull_request.*` can set `"checkout": "pr-head"` in its `task`: each launched run forks its worktree from the matched PR's head (fetched into `refs/onni/pr/<n>`) instead of the base branch, so its check steps verify the PR itself. A closed PR or a fork head launches nothing (`skipped` in the execution log) unless `"allowForkHeads": true` admits forks — whose checks then run without secrets. Such a run cannot open a draft PR (`409`). See [Verify a pull request](e2e-verification.md#verify-a-pull-request).
-
-`onFail.retryOn` narrows the loop to the exit codes that mean *the work is
-wrong*. Omitted, any non-zero code loops back — right for `npm test`, which
-exits 1 whether a test failed or the runner could not start. A richer check
-distinguishes the two: an `e2e` browser run exits 1 on a failed test, but 2 on a
-config or credential error and 3 on an engine failure, none of which the agent
-can fix and each of which would otherwise cost a full agent attempt per retry.
-`retryOn: [1]` loops on the verdict and fails the run on the infrastructure,
-naming the code. See [browser and mobile e2e as a verification
-step](e2e-verification.md) for the worked chains, including an independent QA
-exploration as the gate.
-
-Prefer skills over steps? A workflow can also be written in the portable
-shorthand — an ordered list of skill names, each becoming one agent step:
-
-```yaml
-name: triage-and-fix
-skills: [reproduce, root-cause, implement, self-review]
-```
-
----
-
-### Workflow graphs (`version: 2`)
-
-A `version: 2` file describes a graph: which edge a failing check takes, where a
-loop goes back, what happens when it gives up. The **Workflows** page edits the YAML,
-validates it on the server as you type and draws the graph beside it, read-only. Both
-forms keep loading, and a step-list file draws as a graph:
-
-```yaml
-version: 2
-name: implement-test-review
-nodes:
-  - { id: start, type: start }
-  - { id: implement, type: agent, prompt: "{{task}}" }
-  - { id: tests, type: check, command: npm test }
-  - { id: retry, type: loop, max: 3 }
-  - id: fix
-    type: agent
-    session: { continue: implement }    # reopen implement's session (claude · codex)
-    prompt: "Tests failed ({{nodes.retry.iteration}}/{{nodes.retry.max}}): {{nodes.tests.output}}"
-  - { id: review, type: agent, skill: code-review, verdicts: [approve, changes] }
-  - { id: ok, type: end, status: success }
-edges:
-  - { from: start, to: implement }
-  - { from: implement.done, to: tests }
-  - { from: tests.pass, to: review }
-  - { from: tests.fail, to: retry }
-  - { from: retry.repeat, to: fix }
-  - { from: fix.done, to: tests }
-  - { from: review.approve, to: ok }
-  - { from: review.changes, to: retry }
-```
-
-**How a graph runs.** One node runs at a time. A node finishes by leaving through
-exactly one **output port**; the edge wired to that port is the next step. An unwired
-port ends the run — failed for failure ports (`failed`, `fail`, `exhausted`, `reject`,
-`red`, `timeout`), successful otherwise. Every cycle must pass through a **loop** node,
-whose counter never resets within a run, so every run is finite.
-
-| Node | Ports | Outputs (`{{nodes.<id>.<field>}}`) |
-| --- | --- | --- |
-| `start` / `end` | `next` / — (`status: success\|failed`) | — |
-| `loop` (`max`) | `repeat`, `exhausted` | `iteration`, `max` |
-| `agent` (`prompt`, `skill`, `runner`, `model`, `session.continue`, `verdicts`; after a fork also `review`, `budgetUsd`) | `done`, `failed` — or one port per verdict | `summary`, `verdict`, `costUsd` (a fork branch: `runId`, `status`, `summary`) |
-| `check` (`command`) | `pass`, `fail` | `exitCode`, `output` |
-| `gate.human` (`message`, `timeoutMs?`) | `approve`, `reject` (+`timeout`) | `comment` |
-| `ask-user` (`question`, `options?`, `timeoutMs?`) | `answered` (+`timeout`) | `answer` |
-| `dispatch` (`prompt`, `runner?`, `budgetUsd?`) | `done`, `failed` | `runId`, `status`, `summary` |
-| `git.commit` (`message`) | `done`, `nothing`, `failed` | `sha` |
-| `github.draft-pr` (`title?`) | `created`, `failed` | `url`, `number` |
-| `github.wait-ci` (`timeoutMs`, `pollMs`) | `green`, `red`, `timeout`, `failed` (the task has no PR) | `status` |
-| `github.pr-comment` (`body`) | `done`, `failed` | — |
-| `fork` (`branches: 2–4`) | `1` … `4`, each wired to an agent | `runIds` |
-| `join` (`wait: all\|any`) | `done`, `failed` | `succeeded`, `failed` |
-| `workflow` (`workflow`, `prompt?`, `runner?`, `budgetUsd?`) | `done`, `failed` | `runId`, `status`, `summary` |
-| `if` (`condition`) | `true`, `false` | `result`, `value` |
-| `git.push` | `done`, `failed` | — |
-| `git.sync-base` | `done`, `conflict`, `failed` | `conflicts` |
-| `github.pr-update` (`ready?`, `addLabels?`, `reviewers?`) | `done`, `failed` | — |
-| `github.issue-comment` (`body`, `issue?` — default: the task's issue) | `done`, `failed` | `issue` |
-| `notify.webhook` (`url`, `body?` — needs `ONNI_WORKFLOW_WEBHOOKS=1`) | `done`, `failed` | `status` |
-
-- **Fork / join.** Each fork port leads to one agent node, and every one of those agents
-  leads into the same `join`. The agents run at once as subtasks through dispatch — fresh
-  sessions, each in its own worktree forked from the task branch (the fork commits the
-  task's work first), with a budget carved from the parent's, at most `safety.dispatchMaxConcurrent`
-  (default 50) in flight — or unlimited when Settings → Resources → Limits → *Advanced* has the
-  concurrent-workers switch on. An
-  agent with `review: true` runs as a reviewer of the task branch instead of an
-  implementer. `wait: any` takes the first branch to succeed and cancels the rest.
-  Sub-workflows run as subtasks the same way.
-- **`if` conditions**: `diff-lines` / `diff-files` (`op`, `value`) on the task's own diff,
-  `paths-changed` (`glob`: `*` within a folder, `**` across), `output` (`ref:
-  <node>.<field>`, `op`, `value` — numeric when both sides are numbers) and `branch`
-  (`equals` / `matches` on the base branch).
-- **`git.sync-base`** merges the freshest base into the task branch. On a conflict it
-  leaves the merge in progress and leaves by `conflict` — wire that to an agent to
-  resolve it (`{{nodes.<id>.conflicts}}` lists the files).
-- **Built-in templates** — `implement-and-verify`, `implement-review-pr`, `review-council`
-  (three fresh reviewers at once, then a judge that ships or sends it back), `fix-ci` — sit
-  next to `quick-task` (still the default). Open one in the editor; it saves as your copy.
-- **Restarts** resume a walk parked at a gate, question, CI wait or subtask (or mid-check)
-  at that node; an interrupted agent node keeps the usual Continue path.
-- **Verdicts.** An agent with `verdicts` ends its turn with `ONNI:VERDICT <name>`; the
-  graph branches on it. No verdict → one reminder in the same session, then `failed`.
-- **Waits hold no slot.** A gate, question, subtask or CI wait gives its `maxParallel`
-  slot back while it waits, and always has an exit: the answer, Cancel, Finish, its
-  timeout, or a restart.
-- **`ONNI_DRY_RUN=1`** fakes the PR and reports CI green, so a graph can be walked end
-  to end offline.
-- **Watching a run.** A task started from a graph workflow gets a **Graph** tab: each
-  node's status, iterations and cost, loop counters, and the edges the run took.
+(see [backward compatibility](../BACKWARD_COMPATIBILITY.md) §1). A run that knows
+its own project replaces it; a headless `onni run` that does not leaves whatever
+you exported alone. A GitHub automation whose events are all `pull_request.*`
+can also set `"checkout": "pr-head"` in `task` to verify a PR's head (see
+[Verify a pull request](e2e-verification.md#verify-a-pull-request)).
 
 ## How it runs agents
 
@@ -576,7 +457,6 @@ Useful environment variables:
 | `ONNI_RUNS_KEEP=<n>` / `ONNI_ARCHIVED_RUNS_KEEP=<n>` | How many settled runs (and archived ones) a project's index keeps before the oldest are pruned. Defaults 300 / 500, minimum 1; live runs and runs pinned by an active dispatch tree are never pruned. |
 | `ONNI_DESIGN_MODE=0` | Turn off Design Mode in a task's **Preview** tab (spec `.ai/specs/2026-10-09-design-mode.md`). Unset, it is on for a local cockpit: switching it on makes OnniCode re-serve the previewed local `http://` dev server on a second `127.0.0.1` port with an element picker injected, so you can click an element and send the agent a note about it. The port opens only on that click and closes when idle. Always off on a hosted cockpit, where a loopback port reaches nobody — there is no `=1`. |
 | `ONNI_AUTOMATIONS=0` | Turn **automations** off. On by default since the automations redesign (spec `.ai/specs/2026-09-14-automations-redesign.md`): the Automations view lists GitHub-triggered and scheduled automations, and OnniCode polls GitHub or fires schedules on each enabled one while it is running — nothing runs until you enable an automation yourself. An agent can also **create an automation from a prompt**: type "whenever a PR is opened, review it" into New task — pick the built-in `create-onni-automation` skill, or just ask; every task's system prompt teaches it to recognise the intent — and the agent writes the definition and creates it through `onni automation create` (paused, with a `onni automation check` preview of what it would match), then links the Automations page. Only the exact value `0` opts out (`ONNI_AUTOMATIONS=1`, the old opt-in, is accepted and changes nothing); opted out, the nav item is absent, the endpoints answer `409`, and the workspace scheduler never starts. Read at boot, so restart after changing it; definitions, receipts and high-watermarks are kept either way. |
-| `ONNI_WORKFLOW_WEBHOOKS=1` | Let a workflow graph's **`notify.webhook`** node POST to the URL it names (JSON: `text`, `run`, `node`). Off by default: a workflow file — which can be imported from anywhere — calling out to an arbitrary URL widens exposure, so it is opt-in. Off, the node leaves by `failed` with a note; under `ONNI_DRY_RUN=1` nothing is sent either way. |
 | `ONNI_TERMINAL=1` / `=0` | The task view's interactive **terminal** (spec `.ai/specs/2026-10-07-task-workspace.md` §6). Unset it is on for a local cockpit and off on a hosted one (`ONNI_REMOTE=1` or a non-loopback bind). `1` allows it there too — without a sign-in in front of OnniCode this hands a shell on the server to anyone your reverse proxy admits. `0` turns it off everywhere. A platform with no prebuilt PTY binary reports the terminal unavailable with a reason instead of failing. |
 | `ONNI_DISPATCH=0` | Turn OFF **task dispatch**, which is on by default: a running task may start other OnniCode tasks with `onni task create` — each in its OWN worktree forked off the parent's branch, with a budget carved out of the parent's — and they report back into the parent's session when they settle (`onni task report`). Children appear nested under their parent in the task lists. Tasks talk through a tree directory (`.ai/onni/dispatch/<root>/`: the brief, each task's order/notes/report, an inbox per task) and OnniCode wakes a parked recipient when a file lands. A `--kind review` child judges another task's branch and answers with a verdict. ON by default (the owner-approved exception to "cost-widening features are opt-in"), and only the exact value `0` turns it off; with it off the `/runs/:id/dispatch` and `/runs/:id/report` routes answer `409`, no task is told about the CLI, and the cockpit hides the "Review open PRs" template. A headless `onni run` never dispatches either way — there is no cockpit for the CLI to reach, so no task is told about it. Read at boot, so restart after changing it. This is the widest cost-widening flag here — one task can start four more agents — so give dispatching tasks a budget. |
 | `ONNI_AUTH_TOKEN` | Optional shared secret for a hosted/remote cockpit. Unset (the default) means no gate. When set, every `/api/*` call except `/api/v1/health` and every WebSocket upgrade must send `Authorization: Bearer <token>` (compared in constant time), otherwise HTTP answers `401` and the upgrade is refused. The `onni task`, `runs`, `stop` and `automation` CLIs add the header themselves from this variable. A browser cockpit cannot send it, so front it with a proxy that injects the header. Read at boot. |
@@ -601,7 +481,7 @@ Useful environment variables:
 | `ONNI_PROJECTS_DIR=~/onni/projects` | Default destination for **Clone from GitHub**. Saved workspace settings override it, and missing directories are created recursively. |
 | `ONNI_HOME=/path/to/onni-state` | Override the workspace state directory (default `~/.onni`). Useful for isolated tests or container installs; different homes keep separate project registries and settings. Missing, corrupt, or read-only state degrades to defaults. |
 | `ONNI_SUPERVISED=1` | Marks a supervised launch — the desktop shell sets it beside `ONNI_SUPERVISOR_PID`. Off by default. |
-| `ONNI_AUTONOMOUS_DEFAULT=0` | Seed the New Task Autonomous default (`0` or `1`). Without a seed, skills default on and workflows off; a saved global Resources setting overrides it. |
+| `ONNI_AUTONOMOUS_DEFAULT=0` | Seed the New Task Autonomous default (`0` or `1`). Without a seed, tasks with picked skills default on and plain `quick-task` runs default off; a saved global Resources setting overrides it. |
 | `ONNI_WORKTREE_DEFAULT=1` | Seed the New Task Worktree default (`0` or `1`). Without a seed, eligible runs default on; a saved global Resources setting overrides it. |
 | `ONNI_DISABLE_REPO_LOCK=1` | **Dangerous escape hatch:** allow any run executing in the repository root — an explicit `worktree=false` run, non-Git degradation, or a continuation whose worktree cannot be restored — to proceed without OnniCode’s repository-root lease. Agents can overwrite each other’s files or Git state; isolated worktree runs are unaffected. Off by default; only the exact value `1` enables it. |
 | `ONNI_SINGLE_PROJECT=1` | Opt into a launch-project-only cockpit: only the exact value `1` enables it. Project add, edit, checkout, folder browsing, and removal are refused and only the launch project is shown. Off by default; stored registry rows are retained, so unsetting it and restarting restores the full multi-project workspace without migration or data loss. |
@@ -878,7 +758,7 @@ the run says so. Leaving `Skip all confirmations` unticks the box. A manager–w
   `DELETE /skills/:name` (create/edit/delete onni-managed skills; a 409 refuses
   a read-only source or a duplicate name).
 - **No built-in auth.** The cockpit binds `127.0.0.1` and trusts the machine;
-  see [Remote access](#remote-access-host-onni-work-on-a-server) before exposing it.
+  see [Remote access](#remote-access-host-onnicode-on-a-server) before exposing it.
 
 ---
 
@@ -924,26 +804,19 @@ is no longer advertised.
 
 1. **Config default** — `"defaultRunner": "codex"` in `.ai/onni/config.json`.
 2. **Per task** — the backend picker next to the task box in the cockpit.
-3. **Per workflow step** — `runner:` on any step in the YAML.
+3. **Per inline step** — `runner` on any step in `POST /runs` or automation JSON.
 
-Per-step overrides are what make **mixed-agent strategies** a one-liner:
+Per-step overrides let an automation mix backends in one `steps` array —
 implement with one agent, review with another, and let a shell check referee:
 
-```yaml
-name: implement-and-cross-review
-steps:
-  - id: implement
-    name: Implement
-    prompt: "{{task}}"
-    runner: codex                # one vendor writes the code…
-  - id: review
-    name: Cross-review
-    prompt: "Review the diff produced for: {{task}}. Fix real issues only."
-    runner: claude               # …another one reviews it
-  - id: verify
-    name: Verify
-    command: "npm test"
-    onFail: { retry: implement, max: 2 }
+```json
+{
+  "steps": [
+    { "id": "implement", "name": "Implement", "prompt": "{{task}}", "runner": "codex" },
+    { "id": "review", "name": "Cross-review", "prompt": "Review the diff for: {{task}}. Fix real issues only.", "runner": "claude" },
+    { "id": "verify", "name": "Verify", "command": "npm test", "onFail": { "retry": "implement", "max": 2 } }
+  ]
+}
 ```
 
 The seam is deliberately small: a backend is one class implementing the
@@ -998,7 +871,6 @@ never blocks startup; configured lifecycle transitions pause on malformed config
   "worktreeRetention": 3,    // keep the last N finished worktrees on disk; 0 = unlimited (branch always kept)
   "defaultRunner": "claude", // agent backend: "claude" (default) · "codex" · "opencode" · "cursor" · "copilot" · "cline" · "antigravity" · "commandcode"
   "modelsLocked": true,      // optional: native per-runner model is fixed/read-only; runner stays selectable
-  "plannerModel": "sonnet",  // model the "Plan first" button uses to draft chains
   "baseBranch": "develop",   // branch worktrees fork from + PRs target (also settable in the Git tab)
   "branchNaming": "your branch naming preferences",
                              // optional: task branches are named from the first prompt under these
@@ -1035,7 +907,8 @@ shown read-only and follows the selected runner's native settings; the runner
 itself remains selectable.
 
 Run data (`runs.json`, NDJSON event logs, worktrees) is
-git-ignored automatically; your workflows and skills stay committable.
+git-ignored automatically; your skills stay committable (existing files in
+`.ai/onni/workflows/` are left untouched and no longer read).
 
 Settings that belong to *you* rather than to a repo — the parallel cap
 (`maxParallel`, default **2**, range **1–50**, plus an **Unlimited** switch that ignores
@@ -1334,7 +1207,7 @@ npm run test:e2e     # real-browser cockpit suite (agent-browser)
 ```
 
 The stack is deliberately small: **TypeScript** (strict, ESM), **Hono** + SSE for
-the server, **Zod** at every boundary, **YAML** for workflows, and a **React 19 +
+the server, **Zod** at every boundary, and a **React 19 +
 Vite + Tailwind v4 + shadcn/ui** cockpit, built into `packages/work/web/dist/` and served by
 the service, so running `onni` never needs a bundler.
 Every module is meant to be read in one sitting.

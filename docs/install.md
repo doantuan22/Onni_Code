@@ -40,7 +40,7 @@ ONNI_DRY_RUN=1 node packages/work/dist/index.js
 
 ## First task
 
-1. Open **New task**, type what you want done and pick a backend and workflow.
+1. Open **New task**, type what you want done and pick a backend (and optionally skills).
 2. Watch the steps, tool calls and diff stream in. Each task has its own worktree and branch, so
    your checkout stays untouched.
 3. Review the diff. Nothing merges itself; opening a pull request or merging is always your click.

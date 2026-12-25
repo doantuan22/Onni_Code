@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Meeting, MeetingDecision } from '@onni/contract';
 import { mentionsInText } from './orchestrator.ts';
-import { meetingSystemPrompt } from './prompts.ts';
+import { finalReply, meetingSystemPrompt, parseReply } from './prompts.ts';
 
 const participants = [
   { id: 'claude', displayName: 'Claude', runner: 'claude' as const },
@@ -31,6 +31,25 @@ describe('meetingSystemPrompt', () => {
     expect(prompt).toContain('[accepted] Use REST — user note: owner: Ada');
     expect(prompt).not.toContain('Use RPC');
     expect(prompt).toContain('Keep v1 small.');
+  });
+});
+
+describe('reply parsing', () => {
+  it('drops narration written before tool calls but keeps long or marked text', () => {
+    expect(finalReply(['Let me read the file.', ' ', 'It is on line 12.'])).toBe('It is on line 12.');
+    const answer = 'x'.repeat(500);
+    expect(finalReply([answer, 'Done.'])).toBe(`${answer}\n\nDone.`);
+    expect(finalReply(['[DECISION]Ship it[/DECISION]', 'Done.'])).toContain('Ship it');
+    expect(finalReply(['Only text', ''])).toBe('Only text');
+  });
+
+  it('treats an explained pass as a pass and strips a stray one', () => {
+    expect(parseReply('[PASS] nothing to add')).toEqual({ content: '', pass: true, asks: [] });
+    expect(parseReply('Port is 4321.\n[PASS]')).toEqual({ content: 'Port is 4321.', pass: false, asks: [] });
+  });
+
+  it('reads asks and shows them as plain mentions', () => {
+    expect(parseReply('Use REST.\n[ASK @ada] Is v1 frozen?')).toEqual({ content: 'Use REST.\n@ada Is v1 frozen?', pass: false, asks: ['ada'] });
   });
 });
 

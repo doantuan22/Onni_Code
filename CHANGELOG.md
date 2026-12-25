@@ -3,6 +3,14 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
+## 2026-12-26 — Shorter meetings
+
+- **Meetings.** Replies keep only the answer: short notes an agent writes between tool calls are
+  dropped, and every turn ends with a reminder of who asked and how much to say. The first agent
+  answers a question to the room, the others only add or correct. An agent gets a turn from another
+  one only when it is really asked (`[ASK @id]`), not when it is merely mentioned. One agent that
+  fails no longer stops the whole room, and the same decision is not proposed twice.
+
 ## 2026-12-25 — Release preparation
 
 - **Version.** Package numbering restarts: the next desktop package is `0.1`. The version shown in

@@ -163,8 +163,8 @@ User gửi tin nhắn
 Khi chạy 1 lượt Agent X:
   ├── Stream UiEvent ra WS topic `meeting:<id>`
   ├── Lưu câu trả lời của X vào `messages.ndjson`
-  ├── Nếu trong câu trả lời, X @mention Agent Y (và chưa vượt `maxAutoTurns`):
-  │     └── Đẩy Y vào đầu turnQueue để phản hồi lại X
+  ├── Nếu trong câu trả lời, X viết `[ASK @Y] câu hỏi` (và chưa vượt `maxAutoTurns`):
+  │     └── Đẩy Y vào đầu turnQueue để phản hồi lại X (chỉ nhắc `@Y` thì không gọi lượt)
   ├── Nếu X trả lời `[PASS]` (không có ý kiến bổ sung):
   │     └── Bỏ qua, không ghi nhiễu (hoặc ghi system note nhỏ), chuyển lượt tiếp theo
   └── Kiểm tra điều kiện dừng:
@@ -174,6 +174,8 @@ Khi chạy 1 lượt Agent X:
         ──► Chuyển trạng thái về `waiting_user`
 ```
 
+- **Câu trả lời gọn**: mỗi lượt kết thúc bằng một dòng nhắc theo lý do được gọi (`turnDirective`): người nói đầu trả lời chính, người sau chỉ bổ sung hoặc `[PASS]`. Lời dẫn ngắn trước mỗi lần gọi tool bị bỏ (`finalReply`).
+- **Một Agent lỗi không dừng cả phòng**: lượt lỗi hiện ở trạng thái của Agent đó, các Agent còn lại vẫn được gọi.
 - **User Interject (Xen ngang)**: Khi User gửi tin nhắn lúc một Agent đang chạy, Engine gọi `abort` lên phiên runner hiện tại (dùng cơ chế hủy của `AgentRunner`), dọn `turnQueue` cũ và xử lý ngay tin nhắn mới của User.
 
 ### 5.3. Quy ước Prompt & An toàn đa dự án

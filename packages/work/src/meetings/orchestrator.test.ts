@@ -28,7 +28,7 @@ class FakeRunner implements AgentRunner {
   readonly backend = 'claude' as const;
   readonly specs: AgentRunSpec[] = [];
   readonly sessions: Array<{ interrupted: boolean }> = [];
-  constructor(private readonly respond: (spec: AgentRunSpec, index: number) => Promise<string> | string) {}
+  constructor(private readonly respond: (spec: AgentRunSpec, index: number) => Promise<string> | string | string[]) {}
   run(): Promise<AgentRunResult> { throw new Error('startSession is expected'); }
   startSession(spec: AgentRunSpec, onEvent?: (event: AgentEvent) => void, _options?: SessionOptions): AgentSession {
     this.specs.push(spec);
@@ -37,9 +37,14 @@ class FakeRunner implements AgentRunner {
     let interrupt: (() => void) | undefined;
     const result = new Promise<AgentRunResult>((resolve, reject) => {
       interrupt = () => { state.interrupted = true; resolve({ text: '', toolCalls: [], tokensUsed: 0 }); };
-      Promise.resolve(this.respond(spec, this.specs.length - 1)).then((text) => {
+      Promise.resolve(this.respond(spec, this.specs.length - 1)).then((reply) => {
         if (state.interrupted) return;
-        onEvent?.({ type: 'text', text });
+        const parts = [reply].flat();
+        const text = parts.join('');
+        parts.forEach((part, index) => {
+          if (index) onEvent?.({ type: 'tool-call', id: `t${index}`, tool: 'Read', input: {} });
+          onEvent?.({ type: 'text', text: part });
+        });
         onEvent?.({ type: 'session', sessionId: `session-${this.specs.length}` });
         resolve({ text, toolCalls: [], tokensUsed: 12, sessionId: `session-${this.specs.length}` });
       }, reject);
@@ -111,7 +116,7 @@ describe('MeetingOrchestrator', () => {
     }
     expect(runner.specs[1]?.resume).toBe(true);
     expect(runner.specs[1]?.sessionId).toBe('session-1');
-    expect(runner.specs[1]?.userPrompt).toBe('[User]: Question 1');
+    expect(runner.specs[1]?.userPrompt).toMatch(/^\[User\]: Question 1\n\n\(Your turn\./);
     await orchestrator.dispose();
   });
 
@@ -145,7 +150,7 @@ describe('MeetingOrchestrator', () => {
     const meeting = { ...makeMeeting(), maxAutoTurns: 2 };
     await store.createWorkspace(meeting.id);
     await store.saveMeeting(meeting);
-    const runner = new FakeRunner((_spec, index) => index === 0 ? '@builder please respond' : '@reviewer one more thought');
+    const runner = new FakeRunner((_spec, index) => index % 2 === 0 ? '[ASK @builder] please respond' : '[ASK @reviewer] one more thought');
     const events: MeetingEvent[] = [];
     const orchestrator = new MeetingOrchestrator({ store, createRunner: () => runner, emit: (_id, event) => events.push(event) });
     orchestrator.register(meeting);
@@ -153,6 +158,42 @@ describe('MeetingOrchestrator', () => {
     await orchestrator.userMessage(meeting, message);
     await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
     expect(runner.specs).toHaveLength(3);
+    await orchestrator.dispose();
+  });
+
+  it('does not wake an agent that is only mentioned, and keeps narration out of the message', async () => {
+    const store = new MeetingStore(directory());
+    const meeting = makeMeeting();
+    await store.createWorkspace(meeting.id);
+    await store.saveMeeting(meeting);
+    const runner = new FakeRunner(() => ['Let me check.', '@builder was right: port 4321.']);
+    const events: MeetingEvent[] = [];
+    const orchestrator = new MeetingOrchestrator({ store, createRunner: () => runner, emit: (_id, event) => events.push(event) });
+    orchestrator.register(meeting);
+    const message = await store.appendMessage(meeting.id, { id: 'u1', authorType: 'user', displayName: 'User', content: 'Port?', mentions: ['reviewer'], createdAt: '2026-11-27T00:00:00.000Z' });
+    await orchestrator.userMessage(meeting, message);
+    await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
+    expect(runner.specs).toHaveLength(1);
+    expect((await store.getMessages(meeting.id)).at(-1)?.content).toBe('@builder was right: port 4321.');
+    await orchestrator.dispose();
+  });
+
+  it('lets the room go on after one agent fails, and the next one gives the answer itself', async () => {
+    const store = new MeetingStore(directory());
+    const meeting = makeMeeting([participant('one', 'One'), participant('two', 'Two'), participant('three', 'Three')]);
+    await store.createWorkspace(meeting.id);
+    await store.saveMeeting(meeting);
+    const runner = new FakeRunner((_spec, index) => index === 0 ? Promise.reject(new Error('usage limit reached')) : `reply ${index}`);
+    const events: MeetingEvent[] = [];
+    const orchestrator = new MeetingOrchestrator({ store, createRunner: () => runner, emit: (_id, event) => events.push(event) });
+    orchestrator.register(meeting);
+    const message = await store.appendMessage(meeting.id, { id: 'u1', authorType: 'user', displayName: 'User', content: 'Thoughts?', createdAt: '2026-11-27T00:00:00.000Z' });
+    await orchestrator.userMessage(meeting, message);
+    await until(() => events.some((event) => event.type === 'status_changed' && event.status === 'waiting_user'));
+    expect(runner.specs).toHaveLength(3);
+    expect(runner.specs[1]?.userPrompt).toContain('you speak first');
+    expect(runner.specs[2]?.userPrompt).toContain('others already spoke');
+    expect(orchestrator.participantStates(meeting.id)[0]).toMatchObject({ state: 'error', error: 'usage limit reached' });
     await orchestrator.dispose();
   });
 

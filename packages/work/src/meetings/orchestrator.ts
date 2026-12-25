@@ -4,11 +4,12 @@ import { effectiveAntigravityLevel } from '../core/antigravity-permissions.ts';
 import type { AgentEvent, AgentRunner, AgentRunSpec, AgentSession } from '../core/agent-runner.ts';
 import { createRunner } from '../core/runner-factory.ts';
 import { DEFAULT_ALLOWED_TOOLS } from '../workflows/types.ts';
-import { formatUnseenTranscript, meetingSystemPrompt } from './prompts.ts';
+import { finalReply, formatUnseenTranscript, meetingSystemPrompt, parseReply, turnDirective, type MeetingTurnReason } from './prompts.ts';
 import { MeetingStore } from './store.ts';
 
 type RunnerFactory = (backend: MeetingParticipant['runner']) => AgentRunner;
 type Clock = () => string;
+type TurnOutcome = 'spoke' | 'passed' | 'failed';
 
 interface ActiveTurn {
   runner: AgentRunner;
@@ -18,6 +19,7 @@ interface ActiveTurn {
 interface QueuedTurn {
   participantId: string;
   automatic: boolean;
+  reason: MeetingTurnReason;
 }
 
 interface MeetingState {
@@ -29,6 +31,7 @@ interface MeetingState {
   active?: ActiveTurn;
   activeParticipantId?: string;
   activeAutomatic?: boolean;
+  activeReason?: MeetingTurnReason;
   task?: Promise<void>;
   states: Map<string, { state: 'idle' | 'thinking' | 'error'; tokensUsed?: number; costUsd?: number; error?: string }>;
 }
@@ -84,7 +87,11 @@ export class MeetingOrchestrator {
       ? unique(requested)
       : meeting.participants.map((participant) => participant.id);
     state.autoTurns = 0;
-    state.queue.push(...targets.map((participantId) => ({ participantId, automatic: false })));
+    state.queue.push(...targets.map((participantId, index): QueuedTurn => ({
+      participantId,
+      automatic: false,
+      reason: requested.length ? 'asked' : index === 0 ? 'room-first' : 'room-follow-up',
+    })));
     if (!state.draining) this.kick(state);
   }
 
@@ -107,7 +114,7 @@ export class MeetingOrchestrator {
       if (action === 'pause') {
         if (state.activeParticipantId && !state.queue.some((turn) => turn.participantId === state.activeParticipantId)) {
           if (state.activeAutomatic) state.autoTurns = Math.max(0, state.autoTurns - 1);
-          state.queue.unshift({ participantId: state.activeParticipantId, automatic: state.activeAutomatic ?? false });
+          state.queue.unshift({ participantId: state.activeParticipantId, automatic: state.activeAutomatic ?? false, reason: state.activeReason ?? 'asked' });
         }
       } else {
         state.queue = [];
@@ -186,14 +193,16 @@ export class MeetingOrchestrator {
       if (queued.automatic) state.autoTurns += 1;
       state.activeParticipantId = participant.id;
       state.activeAutomatic = queued.automatic;
-      const success = await this.runTurn(state, participant, generation);
+      state.activeReason = queued.reason;
+      // A failed turn shows on its own participant; one agent out of quota must not silence the rest.
+      const outcome = await this.runTurn(state, participant, generation, queued.reason);
       state.activeParticipantId = undefined;
       state.activeAutomatic = undefined;
+      state.activeReason = undefined;
       if (generation !== state.generation) break;
-      if (!success) {
-        state.queue = [];
-        break;
-      }
+      // Whoever follows a pass or a failure still has to give the answer itself.
+      const next = state.queue[0];
+      if (queued.reason === 'room-first' && outcome !== 'spoke' && next?.reason === 'room-follow-up') next.reason = 'room-first';
     }
     if (generation === state.generation && state.meeting.status === 'discussing') await this.setStatus(state, 'waiting_user');
   }
@@ -207,12 +216,13 @@ export class MeetingOrchestrator {
     if (state.activeParticipantId) this.setParticipantState(state, state.activeParticipantId, { state: 'error', error: message });
     state.activeParticipantId = undefined;
     state.activeAutomatic = undefined;
+    state.activeReason = undefined;
     if (state.meeting.status === 'discussing') await this.setStatus(state, 'waiting_user').catch(() => undefined);
     // Say it even when the save failed, or the cockpit keeps showing a discussion that has ended.
     this.emit(state.meeting.id, { type: 'status_changed', status: state.meeting.status });
   }
 
-  private async runTurn(state: MeetingState, participant: MeetingParticipant, generation: number, forceFresh = false): Promise<boolean> {
+  private async runTurn(state: MeetingState, participant: MeetingParticipant, generation: number, reason: MeetingTurnReason, forceFresh = false): Promise<TurnOutcome> {
     const meeting = state.meeting;
     const sessions = await this.store.getSessions(meeting.id);
     const prior = sessions[participant.id];
@@ -224,11 +234,12 @@ export class MeetingOrchestrator {
     const messages = resume
       ? history.filter((message) => message.seq > prior!.lastSeenSeq)
       : fallback ? history.slice(-RECENT_WINDOW) : history;
-    if (generation !== state.generation) return false;
+    if (generation !== state.generation) return 'failed';
     const latestSeq = messages.at(-1)?.seq ?? prior?.lastSeenSeq ?? 0;
     const turnId = randomUUID();
     const runner = this.makeRunner(participant.runner);
-    let text = '';
+    // The reply so far, split at tool calls (see `finalReply`).
+    const segments: string[] = [''];
     let streamError: string | undefined;
     let costBaselineUsd = prior?.costBaselineUsd ?? 0;
     let session: AgentSession;
@@ -241,9 +252,9 @@ export class MeetingOrchestrator {
       // and the agent can only read. Grant the same tools as an ordinary task.
       allowedTools: DEFAULT_ALLOWED_TOOLS,
       systemPrompt: meetingSystemPrompt(meeting, participant, this.store.workspaceDir(meeting.id), await this.store.getDecisions(meeting.id)),
-      userPrompt: fallback
+      userPrompt: `${fallback
         ? formatRecoveryContext(await this.store.readSummary(meeting.id), history.slice(0, -RECENT_WINDOW), messages)
-        : formatUnseenTranscript(messages),
+        : formatUnseenTranscript(messages)}\n\n${turnDirective(reason)}`,
       model: participant.model,
       sessionId,
       resume,
@@ -254,9 +265,10 @@ export class MeetingOrchestrator {
     const onEvent = (event: AgentEvent): void => {
       if (generation !== state.generation) return;
       if (event.type === 'text') {
-        text += event.text;
+        segments[segments.length - 1] += event.text;
         this.emit(meeting.id, { type: 'turn_delta', participantId: participant.id, turnId, text: event.text });
       } else if (event.type === 'tool-call') {
+        if (segments.at(-1)?.trim()) segments.push('');
         this.emit(meeting.id, { type: 'turn_delta', participantId: participant.id, turnId, tool: event.tool });
       } else if (event.type === 'session') {
         sessions[participant.id] = { sessionId: event.sessionId, lastSeenSeq: prior?.lastSeenSeq ?? 0, costBaselineUsd, model: participant.model };
@@ -278,21 +290,21 @@ export class MeetingOrchestrator {
       session = runner.startSession(spec, onEvent, { autoEndAfterFirstTurn: true });
       state.active = { runner, session };
       const result = await session.result;
-    if (generation !== state.generation) {
-      this.setParticipantState(state, participant.id, { state: 'idle' });
-      this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
-      return false;
-    }
+      if (generation !== state.generation) {
+        this.setParticipantState(state, participant.id, { state: 'idle' });
+        this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
+        return 'failed';
+      }
       if (result.sessionId) sessions[participant.id] = { sessionId: result.sessionId, lastSeenSeq: prior?.lastSeenSeq ?? 0, costBaselineUsd, model: participant.model };
       if (streamError) throw new Error(streamError);
-      if (!text) text = result.text;
-      const clean = text.trim();
-      if (/^\[PASS\]$/i.test(clean)) {
+      const reply = parseReply(finalReply(segments) || result.text);
+      const clean = reply.content;
+      if (reply.pass || !clean) {
         sessions[participant.id] = { sessionId: sessions[participant.id]?.sessionId ?? sessionId, lastSeenSeq: latestSeq, costBaselineUsd, model: participant.model };
         await this.store.saveSessions(meeting.id, sessions);
         this.setParticipantState(state, participant.id, { state: 'idle', tokensUsed: result.tokensUsed });
         this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
-        return true;
+        return 'passed';
       }
       const decisions = [...clean.matchAll(/\[DECISION\]([\s\S]*?)\[\/DECISION\]/gi)];
       const createdAt = this.now();
@@ -302,6 +314,8 @@ export class MeetingOrchestrator {
         const detail = match[1]?.trim() ?? '';
         if (!detail) continue;
         const title = (detail.split(/\r?\n/)[0] ?? '').replace(/^#*\s*/, '').slice(0, 300) || 'Proposed decision';
+        // Two agents often propose the same thing; the user should judge it once.
+        if (parsedDecisions.some((known) => known.title.toLowerCase() === title.toLowerCase())) continue;
         const decision = meetingDecisionSchema.parse({
           id: randomUUID(), title, detail, proposedBy: participant.id, status: 'proposed', createdAt,
           sourceMessageSeq,
@@ -310,7 +324,7 @@ export class MeetingOrchestrator {
         this.emit(meeting.id, { type: 'decision_updated', decision });
       }
       if (decisions.length) await this.store.saveDecisions(meeting.id, parsedDecisions);
-      const mentions = mentionsInText(clean, meeting.participants);
+      const mentions = unique(reply.asks.flatMap((ask) => mentionsInText(`@${ask}`, meeting.participants)));
       const message = await this.store.appendMessage(meeting.id, {
         id: randomUUID(), authorType: 'agent', participantId: participant.id, displayName: participant.displayName,
         content: clean, createdAt, ...(mentions.length ? { mentions } : {}), ...(decisions.length ? { isDecisionCandidate: true } : {}),
@@ -322,26 +336,26 @@ export class MeetingOrchestrator {
       const queuedIds = new Set(state.queue.map((turn) => turn.participantId));
       const validMentions = mentions.filter((id) => id !== participant.id && !queuedIds.has(id));
       const remainingAutoTurns = Math.max(0, meeting.maxAutoTurns - state.autoTurns - state.queue.filter((turn) => turn.automatic).length);
-      state.queue.unshift(...validMentions.slice(0, remainingAutoTurns).reverse().map((id) => ({ participantId: id, automatic: true })));
+      state.queue.unshift(...validMentions.slice(0, remainingAutoTurns).reverse().map((id): QueuedTurn => ({ participantId: id, automatic: true, reason: 'agent-asked' })));
       this.setParticipantState(state, participant.id, { state: 'idle', tokensUsed: result.tokensUsed });
       this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
-      return true;
+      return 'spoke';
     } catch (error) {
       if (generation !== state.generation) {
         this.setParticipantState(state, participant.id, { state: 'idle' });
         this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId });
-        return false;
+        return 'failed';
       }
       const message = error instanceof Error ? error.message : String(error);
       if (resume && !forceFresh && isMissingSessionError(message)) {
         delete sessions[participant.id];
         await this.store.saveSessions(meeting.id, sessions);
         state.active = undefined;
-        return this.runTurn(state, participant, generation, true);
+        return this.runTurn(state, participant, generation, reason, true);
       }
       this.setParticipantState(state, participant.id, { state: 'error', error: message });
       this.emit(meeting.id, { type: 'turn_completed', participantId: participant.id, turnId, error: message });
-      return false;
+      return 'failed';
     }
   }
 

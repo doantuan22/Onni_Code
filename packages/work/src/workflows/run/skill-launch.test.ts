@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { runAgentStep } from './agent-step.ts';
 import { createRunner } from '../../core/runner-factory.ts';
 import type { AgentStepActiveRun, AgentStepContext } from './internal-types.ts';
+import { DEFAULT_SKILL_TOOLS } from '@onni/contract';
 import type { Skill } from '../../skills.ts';
 
 vi.mock('../../core/runner-factory.ts', () => ({ createRunner: vi.fn() }));
@@ -18,6 +19,7 @@ describe('skill payload at the runner boundary', () => {
       const state = { cwd: '/worker', cancelled: false, skills } as AgentStepActiveRun;
       const context = {
         repoRoot: '/project', dataDir: '/project/.ai/onni',
+        skillTools: () => DEFAULT_SKILL_TOOLS,
         store: { getRun: () => ({ steps: [] }), updateRun: vi.fn(), updateStep: vi.fn() },
         provisionTaskSkills: vi.fn(async () => []), flushPendingReports: vi.fn(), flushInbox: vi.fn(),
         prepareAttachmentLibrary: vi.fn(), makeUiSink: vi.fn(), configuredModelProvider: vi.fn(),

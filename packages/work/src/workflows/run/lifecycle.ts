@@ -91,7 +91,9 @@ export async function recover(context: LifecycleContext): Promise<void> {
         finishedAt: stoppedAt,
         currentStepId: undefined,
         activity: undefined,
+        askParked: undefined,
       });
+      stopFailedPairAndPeer(context, run.id);
       await context.reportSettledChildToParent(run.id);
       continue;
     }

@@ -352,7 +352,10 @@ export async function launchTrackerAutomationRun(options: {
     key: candidate.key,
     url: candidate.url,
   };
-  for (const run of runs) options.store.updateRun(run.id, { automationTracker: provenance });
+  for (const run of runs) {
+    options.store.updateRun(run.id, { automationTracker: provenance });
+    if (note) options.store.appendEvent(run.id, { type: 'note', message: note });
+  }
   const first = runs[0];
   if (!first) throw new Error('run manager did not create a run');
   // Receipt/checkpoint acknowledgement must follow durable run provenance, not its debounce.

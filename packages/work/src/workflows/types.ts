@@ -198,7 +198,7 @@ export const QUICK_TASK_WORKFLOW: WorkflowDef = {
 
 /** Why a run recorded under a removed node-graph workflow does not go on. */
 export const RETIRED_WORKFLOW_ERROR =
-  'this task followed a custom workflow, and custom workflows were removed — continue it with a message, or start a new task';
+  'this task followed a custom workflow, and custom workflows were removed — start a new task, or send a message to go on in its last session';
 
 /**
  * The one workflow there is. A saved automation, script or older client may still name another:

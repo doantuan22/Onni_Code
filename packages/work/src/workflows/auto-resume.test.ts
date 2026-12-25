@@ -1093,6 +1093,19 @@ describe('a run stopped by a usage limit resumes itself', () => {
     expect(sessions).toHaveLength(started);
   }, 40_000);
 
+  it('never resumes a task of a removed node graph on its own when the limit resets', async () => {
+    const sessions = mockRunnerSessions();
+    manager = new RunManager(store, repoRoot);
+    const record = manager.startRun(QUICK_TASK_WORKFLOW, { task: 'mock:limit plan it', worktree: false });
+    await settle(record.id);
+    const def = store.getRun(record.id)!.workflowDef!;
+    store.updateRun(record.id, { workflowDef: { ...def, source: 'file', graph: { nodes: [{ id: 'gate', type: 'gate.human' }] } } });
+    fireNow(record.id);
+    expect(store.getRun(record.id)?.status).toBe('failed');
+    expect(store.getRun(record.id)?.autoResumeAt).toBeUndefined();
+    expect(sessions).toHaveLength(1);
+  }, 30_000);
+
   it('cancelling a fired resume while it waits in the queue starts nothing', async () => {
     const sessions = mockRunnerSessions();
     const chain: WorkflowDef = {

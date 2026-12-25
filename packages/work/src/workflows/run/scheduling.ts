@@ -11,7 +11,7 @@ import { parseUsageLimit } from '../../core/usage-limit.ts';
 import { chooseFallbackTarget, fallbacksEnabled } from './fallback.ts';
 import { compactionEnabled } from '../continuation-context.ts';
 import { describeHit, evaluateLimits, indexLimitTree, type LimitTree, raiseLimits, subtreeOf, subtreeOfIndexed } from '../limits.ts';
-import { stepKind, type WorkflowDef } from '../types.ts';
+import { RETIRED_WORKFLOW_ERROR, stepKind, type WorkflowDef } from '../types.ts';
 import type { LimitHit } from '@onni/contract';
 import type { StartRunInput } from '../run.ts';
 import type { SchedulingActiveRun, SchedulingAutoResumeReason, SchedulingContext } from './internal-types.ts';
@@ -148,6 +148,12 @@ export function fireAutoResume(context: SchedulingContext, runId: string): void 
   // off in the window between the last pump and this tick.
   if (!context.semaphore.autoResumeOnUsageLimit()) {
     clearAutoResume(context, runId);
+    return;
+  }
+  // Its remaining steps and gates are gone: only the user may take it further.
+  if (run.workflowDef?.graph) {
+    clearAutoResume(context, runId);
+    context.store.appendEvent(runId, { type: 'note', message: `automatic resume did not start — ${RETIRED_WORKFLOW_ERROR}` });
     return;
   }
   const attempts = (run.autoResumeAttempts ?? 0) + 1;

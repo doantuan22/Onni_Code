@@ -106,7 +106,7 @@ describe('createOnniClient<AppType>', () => {
   });
 
   it('infers a route parameter, so the scoped call cannot forget it', async () => {
-    const call = client.api.v1.p[':projectId'].workflows.$get;
+    const call = client.api.v1.p[':projectId'].skills.$get;
     expectTypeOf<Parameters<typeof call>[0]>().toExtend<{ param: { projectId: string } }>();
   });
 

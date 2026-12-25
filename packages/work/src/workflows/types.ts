@@ -72,6 +72,11 @@ export const workflowStepSchema = z
 
 export type WorkflowStepDef = z.infer<typeof workflowStepSchema>;
 
+/** `custom` on purpose: it keeps every key of the old graph when the record is written back. */
+const retiredGraphSchema = z.custom<{ nodes: { id: string; type: string }[] }>(
+  (value) => typeof value === 'object' && value !== null && Array.isArray((value as { nodes?: unknown }).nodes),
+);
+
 /**
  * What a run executes: the built-in task, a skill chain ("(planned)") or a dispatched worker's
  * order. A SCHEMA and not an interface because `RunStore` persists one of these on the run record
@@ -85,7 +90,7 @@ export const workflowDefSchema = z.object({
   /** Only on records written before user workflows were removed (2026-12-26): the node graph the
    *  run followed. Kept as opaque data so the record round-trips; a run that still needs it is
    *  stopped (`RETIRED_WORKFLOW_ERROR`), never walked without its gates. */
-  graph: z.record(z.string(), z.unknown()).optional(),
+  graph: retiredGraphSchema.optional(),
   source: z.enum(['built-in', 'file']),
   path: z.string().optional(),
 });

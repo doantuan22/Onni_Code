@@ -55,11 +55,9 @@ const configSchema = z.object({
   /**
    * Which agent backend a task uses unless overridden per task (GUI) or per
    * step (workflow). The GUI only offers runners actually installed; this is
-   * the preselected default. Also the runner the chain planner uses.
+   * the preselected default.
    */
   defaultRunner: z.enum(RUNNER_IDS).default('claude').catch('claude'),
-  /** Model for the chain planner (spec 008) — cheap but reliable at JSON. */
-  plannerModel: z.string().min(1).default('sonnet'),
   /** Model for the task namer (spec 2026-07-17-task-auto-naming) — the cheapest
    *  alias that answers strict JSON; naming is fire-and-forget and never blocks. */
   namerModel: z.string().min(1).default('haiku'),

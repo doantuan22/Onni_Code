@@ -46,8 +46,7 @@ A GitHub poll:
   },
   "task": {                                          // the ordinary onni task each match launches
     "prompt": "Review pull request #{{github.number}} ({{github.title}}) at {{github.url}}: read the diff, run the tests, and post your findings as a review.",
-    "workflow": "quick-task",                        // a workflow name — OR inline "steps", never both
-    "steps": [{ "id": "task", "skill": "om-auto-review-pr", "prompt": "{{task}}" }],  // to run a skill: one agent step naming it
+    "steps": [{ "id": "task", "skill": "om-auto-review-pr", "prompt": "{{task}}" }],  // optional, to run a skill: one agent step naming it
     "runner": "claude",                              // optional: ${RUNNER_IDS.join(' | ')}
     "agentProfile": "work",                          // optional: an agent account id of that runner; omitted = the project's selection at launch
     "model": "sonnet",                               // optional
@@ -126,7 +125,7 @@ Always through the cockpit's own binary, node "$ONNI_BIN", because a onni on you
 
   onni automation schema                              the definition shape, every key, every bound, the prompt placeholders
   onni automation create --file <def.json> [--enable]  create one from JSON (paused unless --enable); --json '<json>' or stdin work too
-  onni automation add --name <n> (--cron "0 4 * * *" | --at "2026-10-05 23:00" | --on <event> --every 5m) --prompt <p> [--workflow w] [--runner r] [--model m] [--autonomous] [--dispatch [--max-subtasks N] [--review-child]] [--label l] [--author a] [--enable]
+  onni automation add --name <n> (--cron "0 4 * * *" | --at "2026-10-05 23:00" | --on <event> --every 5m) --prompt <p> [--runner r] [--model m] [--autonomous] [--dispatch [--max-subtasks N] [--review-child]] [--label l] [--author a] [--enable]
                                                      the same, from flags — for the common shapes; JSON carries every filter
   onni automation check <id> [--execute]              GitHub or tracker poll: preview what the filter matches right now (launches nothing without --execute)
   onni automation run <id>                            schedule: launch it once, now, by hand — paused or not
@@ -153,7 +152,7 @@ Every automation answers two questions. Find both in the user's message before w
 - **Tracker trigger** — for connected Jira/Linear, obtain supported events, the exact association and status/label IDs from GET /api/v1/p/:projectId/tracker/automation-options. Use \`trackerTrigger.events\` and \`targetStatusIds\` for a supported status transition. Current status alone is never a trigger. Use \`{{tracker.key}}\`, \`{{tracker.title}}\` and other tracker placeholders. Never invent unsupported history events.
 - **Task** — what the launched task must do for each match, as a prompt template. Write it the way you would brief a colleague who sees only that text plus the item's number, title, URL, author and labels: the goal, the checks to run, how to finish (a review comment, a draft PR, a report). Use \`{{github.number}}\`, \`{{github.title}}\`, \`{{github.url}}\` (GitHub) or \`{{date}}\`, \`{{project}}\` (schedule) and the other placeholders \`onni automation schema\` lists.
 
-If the user named a skill, workflow, runner or model for the launched tasks, use it (a skill is one inline step: \`"steps": [{ "id": "task", "skill": "<name>", "prompt": "{{task}}" }]\`). Otherwise leave those keys out so the cockpit's defaults apply. Default \`"worktree": true\` and \`"autonomous": true\` — an automation runs unattended, so a task that parks to ask a question waits forever. For a poll, pick an interval that matches how urgent a match is (300 seconds is the default; an hourly triage needs 3600). If the user named a time, use it as they said it — the cockpit's zone is theirs. If the request leaves the trigger or the task genuinely open, ask one precise question and stop; do not guess a filter that could launch tasks on the wrong items.
+If the user named a skill, runner or model for the launched tasks, use it (a skill is one inline step: \`"steps": [{ "id": "task", "skill": "<name>", "prompt": "{{task}}" }]\`). Otherwise leave those keys out so the cockpit's defaults apply. Default \`"worktree": true\` and \`"autonomous": true\` — an automation runs unattended, so a task that parks to ask a question waits forever. For a poll, pick an interval that matches how urgent a match is (300 seconds is the default; an hourly triage needs 3600). If the user named a time, use it as they said it — the cockpit's zone is theirs. If the request leaves the trigger or the task genuinely open, ask one precise question and stop; do not guess a filter that could launch tasks on the wrong items.
 
 ## 2. Create it
 

@@ -6,7 +6,6 @@ import { RunStore, type RunRecord } from '../runs/store.ts';
 import { RunManager } from './run.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import type { WorkflowDef } from './types.ts';
-import { forkShape, type WorkflowGraph } from './graph.ts';
 
 vi.mock('../git-worktree.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../git-worktree.ts')>(),
@@ -18,10 +17,6 @@ let root: string, store: RunStore, manager: RunManager;
 type Runtime = {
   pump(): Promise<void>;
   agentEnvForStep: RunManager['agentEnvForStep'];
-  runSystemNode: RunManager['runSystemNode'];
-  runFork: RunManager['runFork'];
-  awaitChildren: RunManager['awaitChildren'];
-  findWorkflow: RunManager['findWorkflow'];
 };
 const runtime = () => manager as unknown as Runtime;
 function boot() {
@@ -65,29 +60,9 @@ async function restart() {
   await manager.recover();
 }
 
-it.each(['dispatch', 'fork branch', 'subworkflow'] as const)('guards a queued %s child after restart without reusing the scheduled identity', async kind => {
+it('guards a queued child after restart without reusing the scheduled identity', async () => {
   const scheduled = parent();
-  vi.spyOn(runtime(), 'awaitChildren').mockResolvedValue('finished');
-  vi.spyOn(runtime(), 'findWorkflow').mockResolvedValue(workflow);
-  const state = { cwd: root } as Parameters<Runtime['runSystemNode']>[1];
-  const outputs = new Map<string, Record<string, string | number>>();
-  if (kind === 'fork branch') {
-    const fork = { id: 'fork', type: 'fork' as const, branches: 2 };
-    const graph: WorkflowGraph = {
-      nodes: [fork, { id: 'agent', type: 'agent', prompt: '{{task}}' }, { id: 'second', type: 'agent', prompt: '{{task}}' }, { id: 'join', type: 'join', wait: 'all' }],
-      edges: [{ from: 'fork.1', to: 'agent' }, { from: 'agent', to: 'join' }, { from: 'fork.2', to: 'second' }, { from: 'second', to: 'join' }],
-    };
-    const shape = forkShape(graph, 'fork');
-    if (typeof shape === 'string') throw new Error(shape);
-    await runtime().runFork(graph, scheduled.id, state, fork, shape, outputs, 'task', () => {}, () => {}, false);
-  } else {
-    const node = kind === 'dispatch'
-      ? { id: 'child', type: 'dispatch' as const, prompt: '{{task}}' }
-      : { id: 'child', type: 'workflow' as const, workflow: workflow.name };
-    await runtime().runSystemNode(scheduled.id, state, node, outputs, 'task', () => {});
-  }
-  const admitted = store.listRuns().filter(run => run.dispatch?.parentRunId === scheduled.id);
-  expect(admitted).toHaveLength(kind === 'fork branch' ? 2 : 1);
+  const admitted = [child(scheduled.id), child(scheduled.id, workflow)];
   for (const run of admitted) {
     expect(run.id).not.toBe(scheduled.id);
     expect(run.automationTrigger).toBeUndefined();

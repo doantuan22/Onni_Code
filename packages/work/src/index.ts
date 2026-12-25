@@ -86,8 +86,7 @@ Options:
 
 Zero config: uses your logged-in \`claude\` CLI (and \`gh\` for GitHub bits).
 Skills live in .ai/skills/, .ai/onni/skills/ and any team skills repos you
-configure (none by default — set skillsRepos in .ai/onni/config.json);
-workflows in .ai/onni/workflows/.
+configure (none by default — set skillsRepos in .ai/onni/config.json).
 
 Manager/workers: onni run "<task>" --manager claude:opus --workers codex,opencode (needs a running cockpit)
 Limits: onni run "<task>" --no-limit, or --limit cost=5,time=120,tokens=5000000,iterations=20

@@ -10,13 +10,6 @@ import type {
   importableSkillSchema,
   skillSchema,
 } from '@onni/contract';
-import type {
-  deleteWorkflowResponseSchema,
-  parsedWorkflowSchema,
-  planResponseSchema,
-  saveWorkflowResponseSchema,
-  workflowsResponseSchema,
-} from '@onni/contract';
 import type { AppType } from './app-type.ts';
 
 /**
@@ -34,14 +27,6 @@ describe('src/contract workflows/skills/agent-config schemas match the routes ex
   type Exact<Schema, Route> = Mutual<Schema, Route>;
   type Assert<T extends true> = T;
 
-  // ---- workflows -------------------------------------------------------------------------
-  type Workflows200 = InferResponseType<typeof client.api.v1.workflows.$get, 200>;
-  type SaveWorkflow201 = InferResponseType<typeof client.api.v1.workflows.$post, 201>;
-  type DeleteWorkflow200 = InferResponseType<(typeof client.api.v1.workflows)[':name']['$delete'], 200>;
-  type ParseWorkflow200 = InferResponseType<typeof client.api.v1.workflows.parse.$post, 200>;
-  type Plan200 = InferResponseType<typeof client.api.v1.plan.$post, 200>;
-  type SaveGraph201 = InferResponseType<typeof client.api.v1.workflows.graph.$post, 201>;
-
   // ---- skills --------------------------------------------------------------------
   type Skills200 = InferResponseType<typeof client.api.v1.skills.$get, 200>;
   type SkillsRefresh200 = InferResponseType<typeof client.api.v1.skills.refresh.$post, 200>;
@@ -53,12 +38,6 @@ describe('src/contract workflows/skills/agent-config schemas match the routes ex
   type AgentConfigPut200 = InferResponseType<(typeof client.api.v1)['agent-config'][':id']['$put'], 200>;
 
   type _Checks = [
-    Assert<Exact<z.infer<typeof workflowsResponseSchema>, Workflows200>>,
-    Assert<Exact<z.infer<typeof saveWorkflowResponseSchema>, SaveWorkflow201>>,
-    Assert<Exact<z.infer<typeof deleteWorkflowResponseSchema>, DeleteWorkflow200>>,
-    Assert<Exact<z.infer<typeof parsedWorkflowSchema>, ParseWorkflow200>>,
-    Assert<Exact<z.infer<typeof planResponseSchema>, Plan200>>,
-    Assert<Exact<z.infer<typeof saveWorkflowResponseSchema>, SaveGraph201>>,
     Assert<Exact<z.infer<typeof skillSchema>[], Skills200>>,
     Assert<Exact<z.infer<typeof skillSchema>[], SkillsRefresh200>>,
     Assert<Exact<z.infer<typeof importableSkillSchema>[], Importable200>>,

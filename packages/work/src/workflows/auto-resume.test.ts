@@ -8,7 +8,6 @@ import type { AgentBackend, AgentRunSpec } from '../core/agent-runner.ts';
 import * as runnerFactory from '../core/runner-factory.ts';
 import { removeWorktree } from '../git-worktree.ts';
 import { lf } from '../test-fixtures/lf.testkit.ts';
-import { graphToSteps, type WorkflowGraph } from './graph.ts';
 import { READ_ONLY_PROMPT, READ_ONLY_TOOLS } from './landing.ts';
 import { RunStore } from '../runs/store.ts';
 import { mergeWriteAgentAccounts } from '../workspace/agent-accounts.ts';
@@ -19,7 +18,7 @@ import {
   MAX_AUTO_RESUMES,
   RunManager,
 } from './run.ts';
-import { QUICK_TASK_WORKFLOW, type WorkflowDef } from './types.ts';
+import { QUICK_TASK_WORKFLOW, RETIRED_WORKFLOW_ERROR, type WorkflowDef } from './types.ts';
 import { seedRepo } from '../git-seed.testkit.ts';
 
 const run = promisify(execFile);
@@ -1067,42 +1066,31 @@ describe('a run stopped by a usage limit resumes itself', () => {
     expect(leased).toEqual([record.id]);
   }, 40_000);
 
-  it('resumes a graph-native workflow at its interrupted agent node', async () => {
+  it.each(['running', 'waiting'] as const)('a %s task that followed a removed node graph stops with the reason instead of passing its gate', async (status) => {
     const sessions = mockRunnerSessions();
-    const graph: WorkflowGraph = {
-      nodes: [
-        { id: 'start', type: 'start' },
-        { id: 'prepare', type: 'agent', prompt: 'mock:done prepare' },
-        { id: 'plan', type: 'agent', prompt: '{{task}}' },
-        { id: 'review', type: 'agent', prompt: 'mock:done review the plan' },
-        { id: 'ok', type: 'end', status: 'success' },
-      ],
-      edges: [
-        { from: 'start', to: 'prepare' },
-        { from: 'prepare', to: 'plan' },
-        { from: 'plan', to: 'review' },
-        { from: 'review', to: 'ok' },
-      ],
-    };
     manager = new RunManager(store, repoRoot);
     const record = manager.startRun(
-      { name: 'graph', source: 'file', steps: graphToSteps(graph), graph },
+      { name: 'plan-and-review', source: 'built-in', steps: [{ id: 'plan', prompt: '{{task}}' }, { id: 'ship', prompt: 'mock:done ship it' }] },
       { task: 'mock:limit plan it', worktree: false },
     );
     await settle(record.id);
-    const failed = store.getRun(record.id);
-    expect(failed?.autoResumeAt).toBeDefined();
-    const planSession = failed?.steps.find((step) => step.id === 'plan')?.sessionId;
-    store.updateRun(record.id, { task: 'mock:done plan it' });
-    fireNow(record.id);
-    await expect.poll(() => store.getRun(record.id)?.status, { timeout: 20_000 }).toMatch(/^(done|review)$/);
-    const resumed = store.getRun(record.id);
-    expect(resumed?.steps.map((step) => [step.id, step.status])).toEqual([
-      ['prepare', 'done'], ['plan', 'done'], ['review', 'done'],
-    ]);
-    expect(resumed?.steps.find((step) => step.id === 'prepare')?.iterations).toBe(1);
-    expect(sessions).toHaveLength(4);
-    expect(sessions[2]?.spec).toMatchObject({ sessionId: planSession, resume: true });
+    const started = sessions.length;
+    const def = store.getRun(record.id)!.workflowDef!;
+    // onni died while the old build held the run at a gate between the two agents.
+    store.updateRun(record.id, {
+      status,
+      ...(status === 'waiting' ? { askParked: true } : {}),
+      finishedAt: undefined,
+      autoResumeAt: undefined,
+      workflowDef: { ...def, source: 'file', graph: { nodes: [{ id: 'plan', type: 'agent' }, { id: 'gate', type: 'gate.human' }, { id: 'ship', type: 'agent' }] } },
+      graphState: { loops: {}, taken: [], cursor: 'gate' },
+    });
+    await restartAndRecover();
+    const stopped = store.getRun(record.id);
+    expect(stopped?.status).toBe('failed');
+    expect(stopped?.error).toBe(RETIRED_WORKFLOW_ERROR);
+    expect(stopped?.workflowDef?.graph?.nodes).toHaveLength(3);
+    expect(sessions).toHaveLength(started);
   }, 40_000);
 
   it('cancelling a fired resume while it waits in the queue starts nothing', async () => {
@@ -1128,42 +1116,4 @@ describe('a run stopped by a usage limit resumes itself', () => {
     expect(store.getRun(record.id)?.autoResumeAt).toBeUndefined();
     expect(sessions).toHaveLength(1);
   }, 30_000);
-
-  it('a failed agent behind a wired failed port never hijacks a later restart cursor', async () => {
-    const sessions = mockRunnerSessions();
-    const graph: WorkflowGraph = {
-      nodes: [
-        { id: 'start', type: 'start' },
-        { id: 'plan', type: 'agent', prompt: '{{task}}' },
-        { id: 'note', type: 'check', command: 'true' },
-        { id: 'ok', type: 'end', status: 'success' },
-      ],
-      edges: [
-        { from: 'start', to: 'plan' },
-        { from: 'plan', to: 'note' },
-        { from: 'plan.failed', to: 'note' },
-        { from: 'note', to: 'ok' },
-      ],
-    };
-    manager = new RunManager(store, repoRoot);
-    const record = manager.startRun(
-      { name: 'graph', source: 'file', steps: graphToSteps(graph), graph },
-      { task: 'mock:limit plan it', worktree: false },
-    );
-    await settle(record.id);
-    const walked = store.getRun(record.id);
-    expect(walked?.steps.find((step) => step.id === 'plan')?.status).toBe('failed');
-    expect(walked?.steps.find((step) => step.id === 'plan')?.error).toContain('usage limit reached|');
-    // onni died while the walk was on the check node.
-    store.updateRun(record.id, {
-      status: 'running',
-      finishedAt: undefined,
-      graphState: { loops: {}, taken: [], ...walked?.graphState, cursor: 'note' },
-    });
-    await restartAndRecover();
-    await expect.poll(() => store.getRun(record.id)?.status, { timeout: 20_000 }).toMatch(/^(done|review)$/);
-    expect(sessions).toHaveLength(1);
-    const events = store.readEvents(record.id);
-    expect(events.some((event) => String(event.message ?? '').includes('resuming the workflow at "note" after a restart'))).toBe(true);
-  }, 40_000);
 });

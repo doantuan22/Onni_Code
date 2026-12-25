@@ -2,41 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   chainStepNote,
-  normalizeWorkflowDoc,
   retryableExit,
-  skillStackOf,
-  skillsToSteps,
   stepsIssue,
-  workflowFileSchema,
+  workflowStepSchema,
   type WorkflowStepDef,
 } from '../../src/workflows/types.js';
-
-test('portable skill stacks normalize into unique agent steps', () => {
-  const parsed = workflowFileSchema.parse({
-    name: 'review-twice',
-    skills: ['code-review', 'code-review'],
-  });
-
-  assert.deepEqual(normalizeWorkflowDoc(parsed), {
-    name: 'review-twice',
-    steps: [
-      { id: 'code-review', name: 'code-review', skill: 'code-review', prompt: '{{task}}' },
-      { id: 'code-review-2', name: 'code-review', skill: 'code-review', prompt: '{{task}}' },
-    ],
-  });
-});
-
-test('workflow files require exactly one step representation', () => {
-  assert.equal(workflowFileSchema.safeParse({ name: 'empty' }).success, false);
-  assert.equal(
-    workflowFileSchema.safeParse({
-      name: 'ambiguous',
-      skills: ['review'],
-      steps: [{ id: 'review', prompt: '{{task}}' }],
-    }).success,
-    false,
-  );
-});
 
 test('retry targets must refer to an earlier unique step', () => {
   assert.equal(
@@ -62,14 +32,9 @@ test('retry targets must refer to an earlier unique step', () => {
   );
 });
 
-test('only plain agent skill steps compact back to a portable stack', () => {
-  assert.deepEqual(skillStackOf(skillsToSteps(['implement', 'review'])), ['implement', 'review']);
-  assert.equal(skillStackOf([{ id: 'verify', command: 'npm test' }]), null);
-  assert.equal(
-    skillStackOf([{ id: 'review', name: 'Custom name', skill: 'review', prompt: '{{task}}' }]),
-    null,
-  );
-});
+/** The chain the cockpit sends for picked skills (`skillChainSteps` in the web app). */
+const skillsToSteps = (skills: string[]): WorkflowStepDef[] =>
+  skills.map((skill) => ({ id: skill, name: skill, skill, prompt: '{{task}}' }));
 
 // #410: a chain of 2+ skills gave every step the SAME task text and shared
 // one run-level handoff journal — a later step's fresh session had nothing
@@ -157,18 +122,13 @@ test('retryableExit loops only on the listed codes', () => {
 });
 
 test('a retryOn of 0 is a load-time error, not a silent no-op', () => {
-  const file = (retryOn: number[]) => ({
-    name: 'implement-and-e2e',
-    steps: [
-      { id: 'implement', prompt: '{{task}}' },
-      { id: 'e2e', command: 'npx e2e run', onFail: { retry: 'implement', max: 2, retryOn } },
-    ],
+  const step = (retryOn: number[]) => ({
+    id: 'e2e', command: 'npx e2e run', onFail: { retry: 'implement', max: 2, retryOn },
   });
 
   // A check that exits 0 passed and never reaches the loop, so listing it is a
-  // misreading of the field — one the loader says out loud.
-  assert.equal(workflowFileSchema.safeParse(file([0, 1])).success, false);
-  const ok = workflowFileSchema.safeParse(file([1]));
-  assert.equal(ok.success, true);
-  assert.deepEqual(ok.success && ok.data.steps?.[1]?.onFail, { retry: 'implement', max: 2, retryOn: [1] });
+  // misreading of the field — one the schema says out loud.
+  assert.equal(workflowStepSchema.safeParse(step([0, 1])).success, false);
+  const ok = workflowStepSchema.safeParse(step([1]));
+  assert.deepEqual(ok.success && ok.data.onFail, { retry: 'implement', max: 2, retryOn: [1] });
 });

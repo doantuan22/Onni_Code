@@ -57,7 +57,7 @@ export const workflowDefSchema = z.object({
   description: z.string().optional(),
   steps: z.array(workflowStepDefSchema),
   /** Only on runs recorded before custom workflows were removed (2026-12-26); opaque, never drawn. */
-  graph: z.record(z.string(), z.unknown()).optional(),
+  graph: z.object({ nodes: z.array(z.object({ id: z.string(), type: z.string() })) }).optional(),
   source: z.enum(['built-in', 'file']),
   path: z.string().optional(),
 });

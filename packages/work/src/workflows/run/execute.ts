@@ -15,6 +15,7 @@ import { createOrSwitchBranch } from '../../server/git-changes.ts';
 import { loadWorkspaceConfig } from '../../workspace/config.ts';
 import { discoverSkills } from '../../skills.ts';
 import { compileV1 } from '../graph.ts';
+import { RETIRED_WORKFLOW_ERROR } from '../types.ts';
 import { landingPromptPart, READ_ONLY_PROMPT } from '../landing.ts';
 import {
   composeSystemPrompt,

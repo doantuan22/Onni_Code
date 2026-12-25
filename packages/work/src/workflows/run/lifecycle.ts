@@ -4,6 +4,7 @@ import { describeReaped, reapTaskProcesses, taskProcessReapEnabled } from '../..
 import { isTerminalStatus } from '../../dispatch/engine.ts';
 import { continuePromptRefusal, messageText, queuedStackRefusal } from '../queued-bounds.ts';
 import { compileV1 } from '../graph.ts';
+import { RETIRED_WORKFLOW_ERROR } from '../types.ts';
 import { removeAgentTmpDir, sweepAgentTmpDirs } from '../../runs/agent-tmpdir.ts';
 import { recoverPairDeletions } from '../../runs/pair-deletion.ts';
 import { RESTART_CONTINUATION_PROMPT, type PastedContent } from './preparation.ts';

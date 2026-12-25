@@ -48,7 +48,7 @@ const USAGE = `onni automation — create and manage automations (GitHub/Jira/Li
                                                 create one from a JSON definition (stdin when neither flag is given);
                                                 paused unless --enable
   onni automation add --name <name> (--cron "<M H * * *>" | --at "YYYY-MM-DD HH:MM" | --on <event>[,<event>] --every <5m|1h>)
-                     [--prompt <text> | --prompt-file <path>] [--workflow <w>] [--runner ${RUNNER_IDS.join('|')}]
+                     [--prompt <text> | --prompt-file <path>] [--runner ${RUNNER_IDS.join('|')}]
                      [--model <m>] [--autonomous | --no-autonomous] [--dispatch [--max-subtasks N] [--review-child]]
                      [--label <l>]... [--author <a>]... [--enable]
                                                 the same, from flags: --cron takes "M H * * *" (daily), "M H * * 1-5"

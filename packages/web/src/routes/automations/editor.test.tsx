@@ -37,14 +37,6 @@ const PROVIDERS = {
   ],
 }
 
-const WORKFLOWS = {
-  workflows: [
-    { name: 'quick-task', description: 'Single step', source: 'built-in', steps: [] },
-    { name: 'fix-and-verify', source: 'built-in', steps: [] },
-  ],
-  issues: [],
-}
-
 const SKILLS = [
   { name: 'om-review', description: 'Review a pull request', path: '/repo/.claude/skills/om-review/SKILL.md', source: 'project' },
 ]
@@ -99,7 +91,6 @@ function stubFetch(
     if (method === 'GET' && path === '/api/v1/providers/status') return jsonResponse(PROVIDERS)
     if (method === 'GET' && path === '/api/v1/config') return jsonResponse({ defaultRunner: 'claude', defaultModels: {}, modelsLocked: false })
     if (method === 'GET' && path === '/api/v1/models?runner=claude') return jsonResponse({ runner: 'claude', models: [{ id: 'opus', label: 'opus' }, { id: 'sonnet', label: 'sonnet' }], source: 'live', stale: false })
-    if (method === 'GET' && path === '/api/v1/workflows') return jsonResponse(WORKFLOWS)
     if (method === 'GET' && path.startsWith('/api/v1/skills')) return jsonResponse(SKILLS)
     if (method === 'GET' && path === '/api/v1/repo') return jsonResponse(REPO)
     if (method === 'GET' && path === '/api/v1/ui-state') return jsonResponse({})
@@ -133,7 +124,7 @@ function renderEditor(props: Partial<Parameters<typeof AutomationEditor>[0]> = {
   return { onBack, onSaved, onLog, client }
 }
 
-const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill or workflow' })
+const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill' })
 const saveButton = () => screen.getByRole('button', { name: /^Save/ })
 const fillRequired = (name = 'Nightly bump', prompt = 'Bump the deps.') => {
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } })
@@ -192,7 +183,7 @@ describe('AutomationEditor — new', () => {
     fillRequired()
     await waitFor(() => expect((sourcePill() as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
+    await screen.findByPlaceholderText('search skills…')
     fireEvent.click(document.querySelector('[data-source-ref="om-review"]')!)
     expect(sourcePill().getAttribute('data-source-kind')).toBe('skill')
     fireEvent.click(saveButton())
@@ -256,7 +247,7 @@ describe('AutomationEditor — new', () => {
     })
     stubFetch({ 'GET /api/v1/workspace/automation-templates': () => jsonResponse({ templates: [template('om-review'), template('not-here')] }) })
     renderEditor()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose a skill or workflow' })).not.toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose a skill' })).not.toBeNull())
     fireEvent.click(screen.getByRole('tab', { name: 'From your other projects' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Use this: Review with not-here' }))
     expect(sourcePill().getAttribute('data-source-kind')).toBe('none')
@@ -280,7 +271,6 @@ describe('AutomationEditor — new', () => {
     expect(document.querySelector('[data-slot="editor-cron"]')?.textContent).toBe('0 2 * * 2')
     expect(screen.getByRole('switch', { name: 'Dispatch' }).getAttribute('aria-checked')).toBe('true')
     expect(document.querySelector('[data-slot="editor-dispatch-hint"]')?.textContent).toBe('≤ 9 agents')
-    // Built-in templates name no workflow, so the cockpit default (no skill = quick-task) stays.
     expect(sourcePill().getAttribute('data-source-kind')).toBe('none')
     expect((saveButton() as HTMLButtonElement).disabled).toBe(false)
   })
@@ -333,7 +323,7 @@ describe('AutomationEditor — new', () => {
     fillRequired()
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(
-      'onni automation add --name "Nightly bump" --cron "0 4 * * *" --workflow "quick-task" --autonomous --prompt "Bump the deps."',
+      'onni automation add --name "Nightly bump" --cron "0 4 * * *" --autonomous --prompt "Bump the deps."',
     ))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onBack).toHaveBeenCalledTimes(1)
@@ -375,7 +365,7 @@ describe('AutomationEditor — edit', () => {
       name: 'Nightly deps',
       kind: 'schedule',
       schedule: { type: 'daily', hour: 4, minute: 0 },
-      task: { prompt: 'Run npm outdated and bump.', workflow: 'fix-and-verify', autonomous: true },
+      task: { prompt: 'Run npm outdated and bump.', workflow: 'quick-task', autonomous: true },
       enabled: true,
       expectedRevision: 4,
     })

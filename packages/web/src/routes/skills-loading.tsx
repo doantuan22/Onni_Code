@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n'
 /**
  * The `/skills` Suspense fallback — the static page header while the lazy catalog chunk (and
  * its markdown stack) loads. A SEPARATE lightweight module on purpose: importing it must not
- * pull `skills.tsx`'s markdown chain into the main bundle (mirrors workflows-loading.tsx).
+ * pull `skills.tsx`'s markdown chain into the main bundle.
  */
 export function SkillsLoading() {
   const { t } = useI18n()

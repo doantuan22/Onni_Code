@@ -62,7 +62,7 @@ describe('ProjectScopeProvider', () => {
   // routed subtree under a provider whose projectId changed in the same commit. React runs
   // every destroy before any create, so a reset in the `[projectId]` effect's cleanup would
   // fire between the provider's render and the fresh children's mount effects — and their
-  // first requests (the arriving project's skills, workflows, config) would go out unscoped.
+  // first requests (the arriving project's skills, config) would go out unscoped.
   it('never dips back to unscoped while remounting children across a projectId change', () => {
     const seen: (string | null)[] = []
     /** Records the scope its mount effect sees — a child query's fetch timing, exactly. */

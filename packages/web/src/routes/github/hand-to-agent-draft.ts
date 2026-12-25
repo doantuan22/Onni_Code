@@ -7,7 +7,7 @@ import { RUNNERS } from '@/routes/new-task-form'
  * same store-per-file convention, just two stores instead of one because the two pieces of
  * state have different lifetimes:
  *
- *  - The PICKER PICK (workflow + skills + engine) is a "way of working, not a property of one
+ *  - The PICKER PICK (skills + engine) is a "way of working, not a property of one
  *    item" (see `HandToAgent`'s doc block) — it already survives switching between GitHub items
  *    within a session via route state (`github.tsx`). This adds survival across a full page
  *    reload, and — read on FIRST mount — doubles as the "remembered last selection" (#408 item
@@ -21,10 +21,9 @@ import { RUNNERS } from '@/routes/new-task-form'
  */
 
 export interface FollowupSelection {
-  workflow: string | null
   skills: string[]
   /**
-   * The engine pick (#906). It belongs here for the reason the workflow does — it is a way of
+   * The engine pick (#906). It belongs here for the reason the skills do — it is a way of
    * working, not a property of one item — and it MUST be here, because an unremembered pick is
    * indistinguishable from "never touched", and "never touched" is precisely the state that lets
    * the NATIVE agent default (`~/.claude/settings.json`) override the user's own repeated choice
@@ -37,7 +36,7 @@ export interface FollowupSelection {
   model: string | null
 }
 
-const EMPTY_SELECTION: FollowupSelection = { workflow: null, skills: [], runner: null, model: null }
+const EMPTY_SELECTION: FollowupSelection = { skills: [], runner: null, model: null }
 
 const SELECTION_KEY = 'onni-followup-selection'
 
@@ -49,7 +48,6 @@ const KNOWN_RUNNERS: readonly Runner[] = RUNNERS.map((option) => option.id)
 function normalizeSelection(raw: unknown): FollowupSelection {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   return {
-    workflow: typeof obj.workflow === 'string' ? obj.workflow : null,
     skills: Array.isArray(obj.skills) ? obj.skills.filter((s): s is string => typeof s === 'string') : [],
     // A runner this build does not know (an older/newer onni, or a hand-edited value) is not a
     // runner — the pill would render nothing selectable and the POST would name a dead backend.
@@ -70,13 +68,13 @@ export function readFollowupSelection(): FollowupSelection {
 /**
  * Read-modify-write, so one owner of the selection never clobbers another's keys — the same
  * stance `PUT /api/config` takes on the raw `config.json`. It matters here because the pieces
- * have separate owners: `github.tsx` writes the workflow/skills pick, and the engine pick is
+ * have separate owners: `github.tsx` writes the skills pick, and the engine pick is
  * written by the shared hook in `engine-pills.tsx`. A full overwrite would let whichever
  * effect ran last erase the other's choice.
  */
 export function writeFollowupSelection(patch: Partial<FollowupSelection>): void {
   try {
-    localStorage.setItem(SELECTION_KEY, JSON.stringify({ ...readFollowupSelection(), ...patch }))
+    localStorage.setItem(SELECTION_KEY, JSON.stringify(normalizeSelection({ ...readFollowupSelection(), ...patch })))
   } catch {
     // Storage disabled/full — the picker still works this session, just won't be remembered.
   }

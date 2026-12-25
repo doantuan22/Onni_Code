@@ -4,12 +4,11 @@ import {
   EyeIcon,
   PlusIcon,
   SparklesIcon,
-  WorkflowIcon,
   XIcon,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-import type { Skill, WorkflowDef } from '@onni/api-client'
+import type { Skill } from '@onni/api-client'
 import { chevron, chipClass } from '@/components/picker-pill'
 import { SkillPreviewDialog } from '@/components/skill-detail'
 import {
@@ -27,45 +26,23 @@ import {
   partitionSkillsForDisplay,
   queryScore,
   searchSkills,
-  searchWorkflows,
   skillKeywords,
 } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { QUICK_TASK, type TaskSource } from '@/lib/task-source'
 
-/**
- * The workflow/skill picker (#385's searchable cmdk dropdown, #519's tier ordering): ONE pill
- * for both kinds of source — and one that can be EMPTY.
- *
- * `null` — no skill, no workflow — is a first-class state rather than a hidden default. It is
- * what a fresh `/new` opens on, and there are three ways back to it: the ✕ on the pill (one
- * click, no menu), picking the selected row again (the toggle the GitHub hand-off's workflow
- * row already had — this picker was the one that swallowed the second click), and the "No
- * skill" row at the head of the list. Before that the only exit was picking the `quick-task`
- * WORKFLOW, which reads as a third mode to learn rather than as "none of the above" — the
- * report this fixes was a user hunting for it.
- *
- * `quick-task` is therefore not a row of its own: it IS the run an empty picker performs, and
- * one run behind two names is what made the exit invisible. The "No skill" row carries the
- * catalog's own description for it, so a workspace whose file shadows the built-in still
- * describes what it will actually run.
- *
- * Groups render No skill, Most used (skills picked before, frequency descending), Project
- * skills (bold), Workflows, then Global.
- */
+/** No skill runs the plain task. Group skills by usage, then project and global scope. */
 export function SourcePill({
   source,
   ready,
   skills,
   skillUsage,
-  workflows,
   onPick,
 }: {
   source: TaskSource | null
   ready: boolean
   skills: readonly Skill[]
   skillUsage: Readonly<Record<string, number>> | undefined
-  workflows: readonly WorkflowDef[]
   onPick: (source: TaskSource | null) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -77,19 +54,16 @@ export function SourcePill({
   // ranked matches into the #519 display tiers so each group stays match-ordered.
   const matched = searchSkills(skills, search, skillUsage)
   const { mostUsed, project, global } = partitionSkillsForDisplay(matched, skillUsage)
-  const quickTask = workflows.find((workflow) => workflow.name === QUICK_TASK)
-  const matchedWorkflows = searchWorkflows(workflows, search).filter((workflow) => workflow.name !== QUICK_TASK)
   // The empty row answers to what people type when they mean "none of these" — including the
   // built-in's own name, which is no longer a row of its own. Same match signal as every other
   // row, so one query ranks the whole list.
   const noneMatches =
-    queryScore('no skill', `none plain ${QUICK_TASK} ${quickTask?.description ?? ''}`, search) > 0
+    queryScore('no skill', `none plain ${QUICK_TASK}`, search) > 0
   const nothingMatches =
     !noneMatches
     && mostUsed.length === 0
     && project.length === 0
     && global.length === 0
-    && matchedWorkflows.length === 0
   const pick = (next: TaskSource | null) => {
     onPick(next)
     setOpen(false)
@@ -141,7 +115,7 @@ export function SourcePill({
     )
   }
 
-  const SourceIcon = source === null ? PlusIcon : source.source === 'skill' ? SparklesIcon : WorkflowIcon
+  const SourceIcon = source === null ? PlusIcon : SparklesIcon
   // An empty picker looks empty: dashed, quiet, an invitation rather than a value. Every other
   // pill in this row shows a resolved choice, so a filled-looking pill that nobody chose was
   // read as one that could not be changed.
@@ -150,10 +124,10 @@ export function SourcePill({
       type="button"
       data-slot="source-pill"
       data-source-kind={source?.source ?? 'none'}
-      aria-label={t('Choose a skill or workflow')}
+      aria-label={t('Choose a skill')}
       title={
         source === null
-          ? t('No skill — the task runs as one plain agent step. Pick a skill or workflow to change that.')
+          ? t('No skill — the task runs as one plain agent step. Pick a skill to change that.')
           : t('Runs the {kind} "{ref}" — pick it again, or press ✕, to run without it', { kind: source.source, ref: source.ref })
       }
       disabled={!ready}
@@ -219,7 +193,7 @@ export function SourcePill({
         >
           <Command shouldFilter={false}>
             <CommandInput
-              placeholder={t('search skills & workflows…')}
+              placeholder={t('search skills…')}
               value={search}
               onValueChange={setSearch}
               onInput={() => listRef.current?.scrollTo(0, 0)}
@@ -246,7 +220,7 @@ export function SourcePill({
                     <CircleSlashIcon aria-hidden="true" className="size-3.5 shrink-0 text-soft-foreground" />
                     <span className="shrink-0 text-xs font-medium">{t('No skill')}</span>
                     <span className="min-w-0 flex-1 truncate text-xs text-soft-foreground">
-                      {quickTask?.description ?? t('One agent run on your task — no ceremony.')}
+                      {t('One agent run on your task — no ceremony.')}
                     </span>
                     {source === null ? (
                       <CheckIcon aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-primary" />
@@ -264,34 +238,6 @@ export function SourcePill({
               {project.length > 0 ? (
                 <CommandGroup heading={t('Project skills')}>
                   {project.map((skill) => skillItem(skill, true))}
-                </CommandGroup>
-              ) : null}
-              {matchedWorkflows.length > 0 ? (
-                <CommandGroup heading={t('Workflows')}>
-                  {matchedWorkflows.map((workflow) => {
-                    const selected = source?.source === 'workflow' && source.ref === workflow.name
-                    return (
-                      <CommandItem
-                        key={workflow.name}
-                        value={`workflow ${workflow.name}`}
-                        keywords={skillKeywords(workflow.name, workflow.description)}
-                        data-slot="source-option"
-                        data-source-kind="workflow"
-                        data-source-ref={workflow.name}
-                        onSelect={() => toggle({ source: 'workflow', ref: workflow.name })}
-                      >
-                        <span className="shrink-0 font-mono text-xs">{workflow.name}</span>
-                        {workflow.description ? (
-                          <span className="min-w-0 flex-1 truncate text-xs text-soft-foreground">
-                            {workflow.description}
-                          </span>
-                        ) : null}
-                        {selected ? (
-                          <CheckIcon aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-primary" />
-                        ) : null}
-                      </CommandItem>
-                    )
-                  })}
                 </CommandGroup>
               ) : null}
               {global.length > 0 ? (

@@ -3,11 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
-import type { Skill, TrackerItem, WorkflowDef } from '@onni/api-client'
+import type { Skill, TrackerItem } from '@onni/api-client'
 import { createRun } from '@/api/client'
 import { queryKeys } from '@/api/queries'
 import { EnginePills, engineRunBody, useResolvedEngine, type EnginePick } from '@/components/engine-pills'
-import { WorkflowPicker, SkillsPicker } from '@/components/agent-task-pickers'
+import { SkillsPicker } from '@/components/agent-task-pickers'
 import { isSubmitShortcut, submitShortcutHint } from '@/lib/use-submit-shortcut'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -20,27 +20,24 @@ import { TRACKER_TASK_LIMIT, trackerLosses, trackerRunBody, trackerTaskPrompt } 
 export type TrackerDraftCache = Map<string, { instruction: string; supplemental: string; acknowledgedSnapshot: string | null }>
 
 export type TrackerHandoffSelection = {
-  workflow: string | null
   selectedSkills: readonly string[]
   engine: EnginePick
 }
 
-export function TrackerHandoff({ item, workflows, skills, selection, onSelectionChange, drafts, scopePending = false, detailUnavailable = false }: {
+export function TrackerHandoff({ item, skills, selection, onSelectionChange, drafts, scopePending = false, detailUnavailable = false }: {
   item: TrackerItem
   scopePending?: boolean
   detailUnavailable?: boolean
   drafts?: TrackerDraftCache
   selection?: TrackerHandoffSelection
   onSelectionChange?: React.Dispatch<React.SetStateAction<TrackerHandoffSelection>>
-  workflows: readonly WorkflowDef[]
   skills: readonly Skill[]
 }) {
   const queryClient = useQueryClient()
   const { t } = useI18n()
-  const [localSelection, setLocalSelection] = useState<TrackerHandoffSelection>({ workflow: null, selectedSkills: [], engine: { runner: null, model: null, account: null } })
-  const { workflow, selectedSkills, engine } = selection ?? localSelection
+  const [localSelection, setLocalSelection] = useState<TrackerHandoffSelection>({ selectedSkills: [], engine: { runner: null, model: null, account: null } })
+  const { selectedSkills, engine } = selection ?? localSelection
   const updateSelection = onSelectionChange ?? setLocalSelection
-  const setWorkflow = (workflow: string | null) => updateSelection(current => ({ ...current, workflow }))
   const setEngine = (engine: EnginePick) => updateSelection(current => ({ ...current, engine }))
   const setSelectedSkills = (update: (current: readonly string[]) => readonly string[]) => updateSelection(current => ({ ...current, selectedSkills: update(current.selectedSkills) }))
   const [instruction, setInstruction] = useState(drafts?.get(item.url)?.instruction ?? '')
@@ -54,19 +51,18 @@ export function TrackerHandoff({ item, workflows, skills, selection, onSelection
   const losses = trackerLosses(item)
   const emptyDescription = item.body.trim() === ''
   const validSkills = selectedSkills.filter((name) => skills.some((skill) => skill.name === name))
-  const skillChainOverLimit = workflow === null && validSkills.length > MAX_CHAIN_STEPS
+  const skillChainOverLimit = validSkills.length > MAX_CHAIN_STEPS
   const composition = useMemo(() => {
     try {
-      const task = trackerTaskPrompt(item, { skills: workflow ? validSkills : [], instruction, supplemental })
+      const task = trackerTaskPrompt(item, { instruction, supplemental })
       return { task, error: null }
     } catch (error) {
       return { task: '', error: (error as Error).message }
     }
-  }, [item, workflow, validSkills.join('\0'), instruction, supplemental])
+  }, [item, instruction, supplemental])
   const start = useMutation({
     mutationFn: () => createRun(trackerRunBody(
       item,
-      workflow,
       validSkills,
       engineRunBody(resolved),
       { instruction, supplemental, acknowledgeLoss },
@@ -81,7 +77,7 @@ export function TrackerHandoff({ item, workflows, skills, selection, onSelection
 
   const toggleSkill = (name: string) => setSelectedSkills((current) => {
     if (current.includes(name)) return current.filter((entry) => entry !== name)
-    if (workflow === null && validSkills.length >= MAX_CHAIN_STEPS) return current
+    if (validSkills.length >= MAX_CHAIN_STEPS) return current
     return [...current, name]
   })
 
@@ -93,13 +89,12 @@ export function TrackerHandoff({ item, workflows, skills, selection, onSelection
         <ZapIcon className="size-3.5 text-violet" /> {t('Hand this to the agent')}
       </h2>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <WorkflowPicker workflows={workflows} value={workflow} onChange={setWorkflow} slotPrefix="tracker" />
-        <SkillsPicker skills={skills} skillUsage={undefined} selected={validSkills} onToggle={toggleSkill} maxSelections={workflow === null ? MAX_CHAIN_STEPS : undefined} slotPrefix="tracker" />
+        <SkillsPicker skills={skills} skillUsage={undefined} selected={validSkills} onToggle={toggleSkill} maxSelections={MAX_CHAIN_STEPS} slotPrefix="tracker" />
         <EnginePills pick={engine} onChange={setEngine} accounts disabled={start.isPending || !resolved.canRun} />
         <AgentProviderGate resolved={resolved} dataSlot="tracker-provider-gate" />
       </div>
       {validSkills.length ? <div className="mt-2.5 flex flex-wrap gap-1.5">{validSkills.map(name => <button type="button" key={name} aria-label={t('Remove skill {name}', { name })} onClick={() => toggleSkill(name)} className="inline-flex items-center gap-1 rounded-sm border border-border bg-muted px-2 py-px font-mono text-[11px] font-medium text-foreground transition-colors hover:bg-danger/10 hover:text-danger">{name}<XIcon aria-hidden="true" className="size-3" /></button>)}</div> : null}
-      {workflow === null && validSkills.length >= MAX_CHAIN_STEPS ? (
+      {validSkills.length >= MAX_CHAIN_STEPS ? (
         <p className={`mt-2 text-xs ${skillChainOverLimit ? 'text-danger' : 'text-muted-foreground'}`}>
           {t('Skill chains support at most {count} skills. Remove one before selecting another.', { count: MAX_CHAIN_STEPS })}
         </p>

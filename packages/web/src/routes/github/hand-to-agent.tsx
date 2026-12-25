@@ -11,14 +11,14 @@ import { Link } from '@/lib/project-router'
 
 import { createRun, putUiState } from '@/api/client'
 import { queryKeys, useHealth, useUiState } from '@/api/queries'
-import type { GithubItem, Skill, WorkflowDef } from '@onni/api-client'
+import type { GithubItem, Skill } from '@onni/api-client'
 import { EnginePills, engineRunBody, useResolvedEngine, type EnginePick } from '@/components/engine-pills'
-import { WorkflowPicker, SkillsPicker } from '@/components/agent-task-pickers'
+import { SkillsPicker } from '@/components/agent-task-pickers'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toaster'
 import { PromptTemplateMenu } from '@/components/prompt-template-menu'
-import { githubRunBody, githubTaskRef } from '@/lib/github-task'
+import { githubRunBody, githubTaskRef, MAX_CHAIN_STEPS } from '@/lib/github-task'
 import {
   autoApplyText,
   availablePromptTemplates,
@@ -34,12 +34,9 @@ import { readFollowupPrompt, writeFollowupPrompt } from './hand-to-agent-draft'
 
 /**
  * The detail pane's "Hand this to the agent" panel: the legacy chip walls replaced by
- * searchable cmdk dropdowns (#385) — one single-select for the workflow, one multi-select for
- * skills, project skills first and bold (#377), the same grammar as the /new composer's
- * source picker. The run body is `githubRunBody`'s three-way rule (lib/github-task.ts), so
- * the POST is exactly the legacy tab's.
+ * a searchable skills dropdown (#385), project skills first and bold (#377).
  *
- * Picker state lives in the ROUTE, not here (legacy parity: your workflow/skill selection
+ * Picker state lives in the ROUTE, not here (legacy parity: your skill selection
  * survives switching between issues — it is a way of working, not a property of one item) —
  * `github.tsx` also persists it to localStorage (#408) so it survives a reload and pre-fills a
  * hand-off you have never touched (`hand-to-agent-draft.ts`). `skills` arrives already ordered
@@ -57,10 +54,7 @@ import { readFollowupPrompt, writeFollowupPrompt } from './hand-to-agent-draft'
  */
 export function HandToAgent({
   item,
-  workflows,
   skills,
-  workflow,
-  onWorkflowChange,
   selectedSkills,
   onSkillsChange,
   engine,
@@ -69,10 +63,7 @@ export function HandToAgent({
   onQueued,
 }: {
   item: GithubItem
-  workflows: readonly WorkflowDef[]
   skills: readonly Skill[]
-  workflow: string | null
-  onWorkflowChange: (workflow: string | null) => void
   selectedSkills: readonly string[]
   onSkillsChange: (skills: readonly string[]) => void
   /** Which backend runs it (#401) — route state, like the pickers above. */
@@ -87,7 +78,7 @@ export function HandToAgent({
   const uiState = useUiState()
   const kindLabel = item.kind === 'pr' ? 'PR' : 'issue'
   // A skill deleted since it was toggled must not reach the server (legacy rule).
-  const validSkills = selectedSkills.filter((name) => skills.some((skill) => skill.name === name))
+  const validSkills = selectedSkills.filter((name) => skills.some((skill) => skill.name === name)).slice(0, MAX_CHAIN_STEPS)
   // The box is PRE-FILLED with the item's reference (#524) rather than starting empty: what you
   // see is what the agent gets, and it is editable — the previous "empty means the default
   // prompt" contract made the composed text invisible, so a user typing their own instruction
@@ -167,7 +158,7 @@ export function HandToAgent({
   const start = useMutation({
     mutationFn: async () => {
       if (!resolved.canRun) return null
-      return createRun(githubRunBody(item, workflow, validSkills, prompt, engineRunBody(resolved)))
+      return createRun(githubRunBody(item, validSkills, prompt, engineRunBody(resolved)))
     },
     onSuccess: (created) => {
       if (created === null) return
@@ -237,12 +228,12 @@ export function HandToAgent({
       </h3>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <WorkflowPicker workflows={workflows} value={workflow} onChange={onWorkflowChange} />
         <SkillsPicker
           skills={skills}
           skillUsage={uiState.data?.skillUsage}
           selected={validSkills}
           onToggle={toggleSkill}
+          maxSelections={MAX_CHAIN_STEPS}
         />
         {/* `accounts`: this hand-off posts to `/api/v1/runs`, which takes `agentProfile` — so
             the runner pill may offer the agent's logins as rows (spec 2026-07-29-agent-profiles).

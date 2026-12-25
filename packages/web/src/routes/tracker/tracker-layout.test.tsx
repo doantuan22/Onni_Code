@@ -19,7 +19,7 @@ function mount(path = '/tracker', missing = false) {
     if (url.endsWith('/tracker/association')) return json({ association })
     if (new URL(url, 'http://localhost').pathname.endsWith('/tracker/OPS-1')) return json({ available: true, item: item('OPS-1') })
     if (new URL(url, 'http://localhost').pathname.endsWith('/tracker/OPS-2')) return json(missing ? { available: false, code: 'unavailable', reason: 'Offline' } : { available: true, item: item('OPS-2') })
-    if (url.endsWith('/workflows')) return json({ workflows: [{ name: 'review', description: 'Review the task', steps: [] }] })
+    if (url.endsWith('/skills')) return json([{ name: 'review', path: '.ai/skills/review', description: 'Review the task' }])
     if (url.includes('/tracker?') || url.includes('/tracker/search?')) return json({ available: true, items: url.includes('nothing') ? [] : [item('OPS-1'), item('OPS-2')], truncated: false })
     return new Promise<never>(() => {})
   }))
@@ -48,17 +48,17 @@ it('mobile deep link loads detail without starting list demand and exposes back 
   expect(screen.queryByText('Full description OPS-2')).toBeNull()
 })
 
-it('retains per-issue draft and shared workflow choice while switching rows', async () => {
+it('retains per-issue draft and shared skill choice while switching rows', async () => {
   mount()
   await screen.findByText('Full description OPS-1')
   fireEvent.change(screen.getByLabelText('Custom instruction'), { target: { value: 'Keep issue one draft' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a workflow' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Choose skills' }))
   fireEvent.click(await screen.findByRole('option', { name: /review/i }))
   const list = document.querySelector('[data-slot="tracker-list"]') as HTMLElement
   fireEvent.click(within(list).getByText('Title OPS-2'))
   await screen.findByText('Full description OPS-2')
   expect((screen.getByLabelText('Custom instruction') as HTMLTextAreaElement).value).toBe('')
-  expect(screen.getByRole('button', { name: 'Choose a workflow' }).textContent).toBe('review')
+  expect(screen.getByRole('button', { name: 'Choose skills' }).textContent).toContain('Skills · 1')
   fireEvent.click(within(list).getByText('Title OPS-1'))
   await screen.findByText('Full description OPS-1')
   expect((screen.getByLabelText('Custom instruction') as HTMLTextAreaElement).value).toBe('Keep issue one draft')

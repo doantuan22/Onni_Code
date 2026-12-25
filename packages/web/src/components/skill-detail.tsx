@@ -1,4 +1,3 @@
-import { ArrowRightIcon } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import { Link } from '@/lib/project-router'
 
@@ -89,15 +88,11 @@ export function SkillSourceTag({
 
 export function SkillDetailBody({
   skill,
-  usedBy,
   heading: Heading = 'h2',
   enabled = true,
   activation,
 }: {
   skill: Skill
-  /** "workflow › step" breadcrumbs (`skillUsedBy`). Omit to hide the section (the pickers'
-   *  preview has no workflow catalog at hand — absence must not read as "unused"). */
-  usedBy?: readonly string[]
   heading?: 'h2' | 'h3'
   enabled?: boolean
   activation?: SkillActivation
@@ -136,28 +131,6 @@ export function SkillDetailBody({
         </div>
 
         {enabled ? <SkillBookmarklet skill={skill} /> : null}
-
-        {usedBy !== undefined ? (
-          <section data-slot="skill-used-by" className="mt-4 border-t border-border pt-4">
-            <h3 className="text-[11px] font-semibold tracking-[.04em] text-soft-foreground uppercase">
-              {t('Used by')}
-            </h3>
-            {usedBy.length > 0 ? (
-              <ul className="mt-1.5 flex flex-col gap-1">
-                {usedBy.map((entry) => (
-                  <li key={entry} className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
-                    <ArrowRightIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
-                    {entry}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1.5 text-xs text-soft-foreground">
-                {t('Not referenced by any workflow yet — quick-task picks it up when the task mentions it.')}
-              </p>
-            )}
-          </section>
-        ) : null}
       </section>
 
       <section data-slot="skill-content" className="mt-6 min-w-0 border-t border-border pt-5">

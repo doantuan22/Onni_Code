@@ -1,99 +1,13 @@
-import { CheckIcon, ChevronDownIcon, EyeIcon, SparklesIcon, WorkflowIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, EyeIcon, SparklesIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
-import type { Skill, WorkflowDef } from '@onni/api-client'
+import type { Skill } from '@onni/api-client'
 import { chipClass } from '@/components/picker-pill'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SkillPreviewDialog } from '@/components/skill-detail'
 import { useI18n } from '@/lib/i18n'
-import { isProjectSkill, partitionSkillsForDisplay, searchSkills, searchWorkflows, skillKeywords } from '@/lib/skills'
+import { isProjectSkill, partitionSkillsForDisplay, searchSkills, skillKeywords } from '@/lib/skills'
 import { cn } from '@/lib/utils'
-
-/**
- * The workflow dropdown: single-select, and — legacy parity — selecting the chosen workflow
- * again deselects it (no workflow means the toggled skills, or quick-task, drive the run).
- */
-export function WorkflowPicker({
-  workflows,
-  value,
-  onChange,
-  slotPrefix = 'gh',
-}: {
-  workflows: readonly WorkflowDef[]
-  value: string | null
-  onChange: (workflow: string | null) => void
-  slotPrefix?: string
-}) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const listRef = useRef<HTMLDivElement>(null)
-  // #484: rank matches in JS rather than trusting cmdk's built-in score-sort.
-  const matched = searchWorkflows(workflows, search)
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) setSearch('')
-      }}
-    >
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-slot={`${slotPrefix}-workflow-trigger`}
-          aria-label={t('Choose a workflow')}
-          className={cn(chipClass, value && 'border-foreground/60 font-mono text-[11.5px] font-semibold text-foreground')}
-        >
-          <WorkflowIcon aria-hidden="true" className="size-3 shrink-0 text-violet" />
-          <span className="max-w-44 truncate">{value ?? t('Workflow')}</span>
-          <ChevronDownIcon aria-hidden="true" className="size-2.5 shrink-0 text-soft-foreground" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={8} className="w-[320px] max-w-[calc(100vw-2rem)] p-0">
-        <Command label={t('Choose a workflow')} shouldFilter={false}>
-          <CommandInput
-            placeholder={t('Search workflows…')}
-            value={search}
-            onValueChange={setSearch}
-            onInput={() => listRef.current?.scrollTo(0, 0)}
-          />
-          <CommandList ref={listRef} data-slot={`${slotPrefix}-workflow-menu`} className="max-h-[min(16rem,calc(var(--radix-popover-content-available-height)-3rem))]">
-            {matched.length === 0 ? <CommandEmpty>{t('Nothing matches.')}</CommandEmpty> : null}
-            <CommandGroup>
-              {matched.map((workflowDef) => {
-                const selected = value === workflowDef.name
-                return (
-                  <CommandItem
-                    key={workflowDef.name}
-                    value={`workflow ${workflowDef.name}`}
-                    keywords={skillKeywords(workflowDef.name, workflowDef.description)}
-                    data-slot={`${slotPrefix}-workflow-option`}
-                    data-workflow={workflowDef.name}
-                    onSelect={() => {
-                      onChange(selected ? null : workflowDef.name)
-                      setOpen(false)
-                    }}
-                  >
-                    <span className="shrink-0 font-mono text-xs">{workflowDef.name}</span>
-                    {workflowDef.description ? (
-                      <span className="min-w-0 flex-1 truncate text-xs text-soft-foreground">
-                        {workflowDef.description}
-                      </span>
-                    ) : null}
-                    {selected ? (
-                      <CheckIcon aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-primary" />
-                    ) : null}
-                  </CommandItem>
-                )
-              })}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 /**
  * The skills dropdown: multi-select — toggling keeps it open, because picking a chain is

@@ -303,7 +303,7 @@ function isSource(raw: unknown): raw is TaskSource {
   return (
     !!raw &&
     typeof raw === 'object' &&
-    ((raw as TaskSource).source === 'skill' || (raw as TaskSource).source === 'workflow') &&
+    (raw as TaskSource).source === 'skill' &&
     typeof (raw as TaskSource).ref === 'string'
   )
 }

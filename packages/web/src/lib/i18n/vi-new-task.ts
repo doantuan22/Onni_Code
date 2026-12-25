@@ -172,6 +172,11 @@ export const viNewTask: Record<string, string> = {
   'Use “{value}”': 'Dùng “{value}”',
 
   // ---- workflow + skill pickers -----------------------------------------------------------
+  'Choose a skill': 'Chọn skill',
+  'No skill — the task runs as one plain agent step. Pick a skill to change that.': 'Không dùng skill — nhiệm vụ chạy một bước agent đơn giản. Chọn skill để thay đổi.',
+  'Still loading skills — try again in a second.': 'Vẫn đang tải skill — thử lại sau giây lát.',
+  'Which project this task runs in — its skills, settings and draft': 'Dự án chạy nhiệm vụ này — skill, cài đặt và bản nháp của dự án',
+  'Skills, settings, and your draft will update to match the selected project.': 'Skill, cài đặt và bản nháp sẽ cập nhật theo dự án đã chọn.',
   'Choose a workflow': 'Chọn quy trình',
   Workflow: 'Quy trình',
   'Search workflows…': 'Tìm quy trình…',
@@ -198,6 +203,7 @@ export const viNewTask: Record<string, string> = {
   'Start from a saved way of working.': 'Bắt đầu từ một cách làm việc đã lưu.',
   'Task settings sections': 'Các mục cài đặt nhiệm vụ',
   'The skill or workflow this task runs.': 'Skill hoặc workflow mà nhiệm vụ này chạy.',
+  'The skill this task runs.': 'Skill mà nhiệm vụ này chạy.',
   'Whether it pauses, and what it may spend.': 'Có tạm dừng hay không, và được chi tiêu bao nhiêu.',
   'Who works': 'Ai làm việc',
   'Choose a default manager–worker preset in Settings → Manager–Worker first.': 'Hãy chọn một preset quản lý–worker mặc định trong Cài đặt → Quản lý–Worker trước.',

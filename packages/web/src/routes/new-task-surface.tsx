@@ -40,7 +40,6 @@ import {
   useSkills,
   useUiState,
   useWorkspaceConfig,
-  useWorkflows,
   workspaceQueryKeys,
 } from '@/api/queries'
 import type {
@@ -219,7 +218,6 @@ export function NewTaskSurface({
   const [deepLink] = useState(() => parseNewTaskParams(search))
 
   const health = useHealth()
-  const workflows = useWorkflows()
   const skills = useSkills()
   const repo = useRepo()
   const uiState = useUiState()
@@ -289,7 +287,6 @@ export function NewTaskSurface({
     () => orderSkillsByUsage(skillsData ?? [], skillUsage),
     [skillsData, skillUsage],
   )
-  const workflowList = workflows.data?.workflows ?? []
   // The registry the project pill offers. Empty while it loads or when it errors — the pill
   // simply does not render, which is the honest state: there is no second project to offer.
   const projectList = projects.data?.projects ?? []
@@ -304,12 +301,10 @@ export function NewTaskSurface({
   const scopeKeyOf = (id: string): string | null =>
     projects.data?.bootProject === id ? null : id
   // A catalog fetch that FAILED is settled, not loading: waiting on `data` alone left a remote
-  // cockpit whose /skills or /workflows request errored saying "Still loading" forever (31eda062).
-  const catalogFailed =
-    (skills.isError && skills.data === undefined) || (workflows.isError && workflows.data === undefined)
-  const sourcesReady = !skills.isPending && !workflows.isPending && !uiState.isPending
-  // The draft's pick alone — a fresh `/new` selects nothing (see `resolveSource` for what the
-  // persisted `lastTask` preselection was load-bearing for, and why it is gone).
+  // cockpit whose /skills request errored saying "Still loading" forever (31eda062).
+  const catalogFailed = skills.isError && skills.data === undefined
+  const sourcesReady = !skills.isPending && !uiState.isPending
+  // Only the draft preselects a skill; lastTask is written for older clients.
   // Trunk-based projects (spec 2026-10-20-trunk-based-projects): an in-place project offers
   // the Ask chip, a trunk-based project asks on its own when the message is a question, and nothing
   // picked falls back to the project's default (or Ask) skill.
@@ -323,7 +318,7 @@ export function NewTaskSurface({
   // Without a catalog the draft's pick cannot be checked here — send it and let the server judge,
   // rather than silently swapping the user's skill for quick-task.
   const source =
-    (catalogFailed ? draft.source : resolveSource(draft.source, skillList, workflowList)) ??
+    (catalogFailed && draft.source?.source === 'skill' ? draft.source : resolveSource(draft.source, skillList)) ??
     projectDefaultSource(config.data, askWanted, catalogFailed ? null : skillList)
   const selectedSkill = source?.source === 'skill'
     ? skillList.find((skill) => skill.name === source.ref)
@@ -868,7 +863,7 @@ export function NewTaskSurface({
     }
     if (!sourcesReady) {
       // Rejection restores the draft — nothing typed is lost to a race with the pickers.
-      throw new Error(t('Still loading workflows and skills — try again in a second.'))
+      throw new Error(t('Still loading skills — try again in a second.'))
     }
     const body = taskBody(text, submitted)
     if (startChoice) {
@@ -887,8 +882,7 @@ export function NewTaskSurface({
       // Recency is a list of PICKS: a task that chose nothing did not pick quick-task, and
       // filling the list with the default would push real choices out of it.
       ...(source ? { recentSources: pushRecentSource(recentSources, source) } : {}),
-      // Frequency sort (#408): only a SKILL pick counts — the map is keyed by skill name, and a
-      // workflow choice here doesn't select one directly. Gated on the CURRENT map being known:
+      // Only bump skill usage with a known current map:
       // the PUT merge is shallow, so bumping off an errored ui-state query (`sourcesReady` only
       // rules out `isPending`, not a failed fetch) would send a one-entry map and wipe every
       // accumulated count.
@@ -1346,7 +1340,6 @@ export function NewTaskSurface({
                   ready={sourcesReady}
                   skills={skillList}
                   skillUsage={skillUsage}
-                  workflows={workflowList}
                   onPick={(next) => update({ source: next })}
                 />
               </div>
@@ -1631,7 +1624,7 @@ function matchProjects(
  *
  * Picking a project NAVIGATES to that project's composer rather than swapping local state:
  * `/p/<id>/new` is the single place the scope is decided (the step-3.2 route gate), and every
- * part of this screen that must re-resolve already keys off it — the skill/workflow picker and
+ * part of this screen that must re-resolve already keys off it — the skill picker and
  * `/`-autocomplete (`/api/p/<id>/skills`), the runner and model probes, the base-branch pill,
  * the per-project draft, and the `POST /api/p/<id>/runs` submit target. Doing it any other way
  * would mean a second, parallel notion of "the active project" living in this component.
@@ -1667,7 +1660,7 @@ function ProjectPill({
           type="button"
           data-slot="project-pill"
           aria-label={t('Project')}
-          title={t('Which project this task runs in — its skills, workflows, settings and draft')}
+          title={t('Which project this task runs in — its skills, settings and draft')}
           className={cn(chipClass, 'border-foreground/60 font-semibold text-foreground')}
         >
           <FolderOpenIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
@@ -1723,7 +1716,7 @@ function ProjectPill({
           {/* The mockup's `dd-note`. Worth the two lines: picking here does far more than
               relabel a pill, and nothing else on screen says so. */}
           <p className="border-t border-border px-3 py-2 text-[11px] leading-snug text-soft-foreground">
-            {t('Skills, workflows, settings, and your draft will update to match the selected project.')}
+            {t('Skills, settings, and your draft will update to match the selected project.')}
           </p>
         </Command>
       </PopoverContent>

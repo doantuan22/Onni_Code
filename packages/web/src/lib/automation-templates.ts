@@ -4,9 +4,7 @@ import type { AutomationDispatch, AutomationEvent, AutomationSchedule } from '@o
  * The editor's built-in automation templates (spec 2026-09-14-automations-redesign § UI/UX 4,
  * from the design's `data.js`): six starting points that fill the whole form. They ship in code
  * — nothing to configure, nothing persisted — and cost nothing on a cockpit that never opens
- * the palette. None names a workflow: the cockpit's default (`quick-task`) is the one workflow
- * every repo has, and a template that named another would launch into "unknown workflow" on a
- * repo without it.
+ * the palette. They run as plain tasks unless the user picks a skill.
  */
 export interface AutomationTemplateDraft {
   name: string
@@ -17,7 +15,6 @@ export interface AutomationTemplateDraft {
   events?: AutomationEvent[]
   intervalSeconds?: number
   prompt: string
-  workflow?: string
   dispatch?: AutomationDispatch
 }
 

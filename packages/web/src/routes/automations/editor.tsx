@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type { AutomationListEntry, AutomationsResponse } from '@onni/api-client'
 import { ApiError, createAutomation, updateAutomation } from '@/api/client'
-import { useHealth, useRepo, useSkills, useUiState, useWorkflows } from '@/api/queries'
+import { useHealth, useRepo, useSkills, useUiState } from '@/api/queries'
 import { Chip } from '@/components/chip'
 import { Pill } from '@/components/pill'
 import { Button } from '@/components/ui/button'
@@ -82,7 +82,6 @@ export function AutomationEditor({ data, automation, actions, onBack, onSaved, o
   const navigate = useNavigate()
   const health = useHealth()
   const uiState = useUiState()
-  const workflows = useWorkflows()
   const skills = useSkills()
   const repo = useRepo()
   const { t } = useI18n()
@@ -115,13 +114,11 @@ export function AutomationEditor({ data, automation, actions, onBack, onSaved, o
     () => availablePromptTemplates(normalizePromptTemplates(uiState.data?.promptTemplates), health.data?.capabilities),
     [uiState.data?.promptTemplates, health.data?.capabilities],
   )
-  const workflowList = workflows.data?.workflows ?? []
-  const workflowNames = workflowList.map((workflow) => workflow.name)
   const skillsData = skills.data
   const skillNames = (skillsData ?? []).map((skill) => skill.name)
   const skillUsage = uiState.data?.skillUsage
   const skillList = useMemo(() => orderSkillsByUsage(skillsData ?? [], skillUsage), [skillsData, skillUsage])
-  const sourcesReady = skills.data !== undefined && workflows.data !== undefined && !uiState.isPending
+  const sourcesReady = skills.data !== undefined && !uiState.isPending
   const baseBranch = repo.data?.baseBranch ?? repo.data?.info?.branch ?? undefined
   const cli = useMemo(() => cliDefinitionOf(draft), [draft])
   const unenforcedLogins = useMemo(() => unenforcedPromptLogins(draft), [draft])
@@ -205,11 +202,10 @@ export function AutomationEditor({ data, automation, actions, onBack, onSaved, o
             {showTemplates && !automation ? (
               <TemplatePalette
                 onPick={(template) => {
-                  // A template from another project may name a workflow or skill this repo does
+                  // A template from another project may name a skill this repo does
                   // not have; only what the cockpit lists survives, else the default applies.
-                  const workflow = template.workflow && workflowNames.includes(template.workflow) ? template.workflow : undefined
                   const steps = template.steps?.every((step) => !step.skill || skillNames.includes(step.skill)) ? template.steps : undefined
-                  setDraft((current) => applyTemplate(current, { ...template, workflow, steps }))
+                  setDraft((current) => applyTemplate(current, { ...template, steps }))
                   setShowTemplates(false)
                 }}
               />
@@ -294,7 +290,6 @@ export function AutomationEditor({ data, automation, actions, onBack, onSaved, o
                 sourcesReady={sourcesReady}
                 skills={skillList}
                 skillUsage={skillUsage}
-                workflows={workflowList}
                 onSource={(source) => patch(pickSource(source))}
                 pick={{ runner: draft.runner, model: draft.model, account: draft.account }}
                 onPick={(pick) => patch({ runner: pick.runner, model: pick.model, account: pick.account })}

@@ -31,10 +31,10 @@ export function bookmarkletRunBody(
   runner: Runner,
   defaultRunner: Runner,
 ): CreateRunInput {
-  const source: TaskSource =
+  const source: TaskSource | null =
     params.skill !== ''
       ? { source: 'skill', ref: params.skill }
-      : { source: 'workflow', ref: 'quick-task' }
+      : null
   return buildCreateRunBody({
     task: params.ref,
     source,

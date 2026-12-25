@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MODEL_DISCOVERY_RUNNERS, runnerDiscoversModels } from '@onni/api-client'
-import type { BackendCheck, Skill, WorkflowDef } from '@onni/api-client'
+import type { BackendCheck, Skill } from '@onni/api-client'
 
 import {
   looksLikeQuestion,
@@ -32,7 +32,6 @@ const skill = (name: string, source: Skill['source'] = 'ai'): Skill => ({
   source,
 })
 
-const workflow = (name: string): WorkflowDef => ({ name, source: 'built-in', steps: [] })
 
 describe('availableRunners (legacy renderChrome rule)', () => {
   it('offers exactly the detected backends, in RUNNERS order', () => {
@@ -263,30 +262,27 @@ describe('model option resolution', () => {
 
 describe('resolveSource (the draft pick, validated — no cold default)', () => {
   const skills = [skill('om-fix'), skill('deploy', 'global')]
-  const workflows = [workflow('quick-task'), workflow('fix-and-verify')]
 
   it('keeps a pick the catalog still has', () => {
-    expect(resolveSource({ source: 'workflow', ref: 'fix-and-verify' }, skills, workflows))
-      .toEqual({ source: 'workflow', ref: 'fix-and-verify' })
-    expect(resolveSource({ source: 'skill', ref: 'om-fix' }, skills, workflows))
+    expect(resolveSource({ source: 'skill', ref: 'om-fix' }, skills))
       .toEqual({ source: 'skill', ref: 'om-fix' })
   })
 
   it('resolves to NOTHING when there is no pick, or the pick is gone', () => {
     // The empty composer state: `/new` opens here, and nothing preselects it away.
-    expect(resolveSource(null, skills, workflows)).toBeNull()
-    expect(resolveSource(undefined, skills, workflows)).toBeNull()
+    expect(resolveSource(null, skills)).toBeNull()
+    expect(resolveSource(undefined, skills)).toBeNull()
     // A skill deleted since it was drafted must not stay in the pill.
-    expect(resolveSource({ source: 'skill', ref: 'gone' }, skills, workflows)).toBeNull()
-    expect(resolveSource({ source: 'workflow', ref: 'gone' }, skills, workflows)).toBeNull()
+    expect(resolveSource({ source: 'skill', ref: 'gone' }, skills)).toBeNull()
+    expect(resolveSource({ source: 'workflow', ref: 'gone' }, skills)).toBeNull()
     // An empty catalog is the same answer, with no quick-task/first-skill fallback left.
-    expect(resolveSource({ source: 'skill', ref: 'om-fix' }, [], [])).toBeNull()
+    expect(resolveSource({ source: 'skill', ref: 'om-fix' }, [])).toBeNull()
   })
 
   it('sourceExists checks the matching catalog only', () => {
     // A workflow name does not validate a skill ref, and vice versa.
-    expect(sourceExists({ source: 'skill', ref: 'quick-task' }, skills, workflows)).toBe(false)
-    expect(sourceExists({ source: 'workflow', ref: 'om-fix' }, skills, workflows)).toBe(false)
+    expect(sourceExists({ source: 'skill', ref: 'quick-task' }, skills)).toBe(false)
+    expect(sourceExists({ source: 'workflow', ref: 'om-fix' }, skills)).toBe(false)
   })
 })
 
@@ -465,9 +461,10 @@ describe('pushRecentSource (recency, #picker)', () => {
     expect(after).toEqual([s('b'), s('a')])
   })
 
-  it('treats skill and workflow with the same ref as distinct', () => {
-    const after = pushRecentSource([s('x', 'skill')], s('x', 'workflow'))
-    expect(after).toEqual([s('x', 'workflow'), s('x', 'skill')])
+  it('drops legacy workflows from recents, retaining a skill with the same ref', () => {
+    const after = pushRecentSource([s('old', 'workflow'), s('x')], s('x', 'workflow'))
+    expect(after).toEqual([s('x')])
+    expect(pushRecentSource([s('old', 'workflow')], s('x'))).toEqual([s('x')])
   })
 
   it('caps the list length', () => {

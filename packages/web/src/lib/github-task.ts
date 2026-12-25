@@ -8,7 +8,7 @@ import type { CreateRunInput, GithubItem, WorkflowStepDef } from '@onni/api-clie
  * worth pinning independently of any dropdown.
  */
 
-/** A skills-as-chain run carries at most 8 steps — the workflow builder's own limit. */
+/** A skills-as-chain run carries at most 8 steps. */
 export const MAX_CHAIN_STEPS = 8
 
 /**
@@ -27,22 +27,16 @@ export function githubTaskRef(item: GithubItem): string {
 /**
  * The full auto-generated prompt: the ref block plus the item's body quoted below a rule —
  * the drag-into-the-composer path's text, and the fallback when a hand-off carries no prompt of
- * its own. `skillNames` ride along as a hint ONLY on workflow runs (legacy rule: when the skills
- * ARE the chain, the steps already carry them).
+ * its own. Skills travel only as inline steps.
  *
  * The hand-off composer no longer defaults to THIS — it pre-fills the editable box with
  * `githubTaskRef` alone, per #524: a wall of quoted issue body is unreadable in a textarea the
  * user is meant to edit, and the agent can read the item itself from the URL.
  */
-export function githubTaskPrompt(item: GithubItem, skillNames: readonly string[] = []): string {
+export function githubTaskPrompt(item: GithubItem): string {
   let task = githubTaskRef(item)
   if (item.body?.trim()) task += `\n\n---\n\n${item.body.trim()}`
-  if (skillNames.length) task += skillsHint(skillNames)
   return task
-}
-
-function skillsHint(skillNames: readonly string[]): string {
-  return `\n\nUse these skills where relevant: ${skillNames.join(', ')}.`
 }
 
 /**
@@ -92,17 +86,16 @@ export function mentionsItem(text: string, item: GithubItem): boolean {
  * (the pre-filled box's own text does, so keeping the default costs no duplicate).
  *
  * Ordering is context FIRST, the user's instruction LAST, so their words are the most recent
- * thing the agent reads. The skills hint keeps its place at the very end, as it always had.
+ * thing the agent reads.
  *
  * A blank or whitespace-only prompt yields byte-for-byte the previous default text.
  */
 export function composeGithubTask(
   item: GithubItem,
-  skillNames: readonly string[],
   customPrompt?: string,
 ): string {
   const raw = (customPrompt ?? '').trim()
-  if (!raw) return githubTaskPrompt(item, skillNames)
+  if (!raw) return githubTaskPrompt(item)
   const ref = githubTaskRef(item)
   // Substitute tokens only in what the USER contributed. The box is pre-filled with `ref`, which
   // embeds `item.title` — and a title may itself contain a token ("Support {{url}} in prompt
@@ -111,11 +104,11 @@ export function composeGithubTask(
     ? ref + applyItemTokens(raw.slice(ref.length), item)
     : applyItemTokens(raw, item)
   const task = mentionsItem(custom, item) ? custom : `${ref}\n\n${custom}`
-  return skillNames.length ? task + skillsHint(skillNames) : task
+  return task
 }
 
 /**
- * Skills → a workflow chain (spec 008): one `{{task}}` step per skill, ids deduped the way
+ * Skills → an inline chain (spec 008): one `{{task}}` step per skill, ids deduped the way
  * the legacy builder deduped them (`om-fix`, `om-fix-2`, …), capped at `MAX_CHAIN_STEPS`.
  */
 export function skillChainSteps(names: readonly string[]): WorkflowStepDef[] {
@@ -131,8 +124,7 @@ export function skillChainSteps(names: readonly string[]): WorkflowStepDef[] {
 
 /**
  * The `POST /api/runs` body for one issue/PR, given what the pickers hold:
- *  - a workflow selected → that workflow (skills ride along as a prompt hint);
- *  - no workflow but skills toggled → the skills ARE the chain (spec 008);
+ *  - skills toggled → the skills ARE the chain;
  *  - nothing selected → quick-task.
  *
  * `backend` (#401) is the already-resolved runner/model/account triple —
@@ -142,21 +134,16 @@ export function skillChainSteps(names: readonly string[]): WorkflowStepDef[] {
  */
 export function githubRunBody(
   item: GithubItem,
-  workflow: string | null,
   skills: readonly string[],
   customPrompt?: string,
   backend: Pick<CreateRunInput, 'model' | 'runner' | 'agentProfile'> = {},
 ): CreateRunInput {
-  // A custom prompt EXTENDS the item context rather than replacing it (#524) — see
-  // `composeGithubTask`. The workflow/skill routing and the #401 `backend` spread are unchanged;
-  // only the task text is.
-  if (workflow) return { ...backend, workflow, task: composeGithubTask(item, skills, customPrompt) }
   if (skills.length) {
     return {
       ...backend,
       steps: skillChainSteps(skills),
-      task: composeGithubTask(item, [], customPrompt),
+      task: composeGithubTask(item, customPrompt),
     }
   }
-  return { ...backend, workflow: 'quick-task', task: composeGithubTask(item, [], customPrompt) }
+  return { ...backend, workflow: 'quick-task', task: composeGithubTask(item, customPrompt) }
 }

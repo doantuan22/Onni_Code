@@ -1,3 +1,4 @@
+import { QUICK_TASK } from '@/lib/task-source'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -68,14 +69,14 @@ function ScheduledTask({ item, onAlreadyStarted }: { item: AutomationListEntry; 
     }
   }, [anchor, location.hash, location.key])
   const inlineSkills = item.task.steps?.flatMap(step => step.skill ? [step.skill] : []) ?? []
-  const workflowLabel = item.task.workflow ?? (inlineSkills.length ? t('Skills: {skills}', { skills: inlineSkills.join(', ') }) : t('Inline steps'))
+  const sourceLabel = item.task.steps?.length ? (inlineSkills.length ? t('Skills: {skills}', { skills: inlineSkills.join(', ') }) : t('Inline steps')) : QUICK_TASK
   const modelLabel = state.binding.models?.map(m => `${m.step ? `${m.step}: ` : ''}${m.runner} / ${m.model ?? t('Provider default')}`).join('; ') ?? item.task.model ?? t('Resolved step models unavailable')
   const label = state.status === 'failed' ? t("Couldn't start") : state.status === 'missed' ? t('Missed') : state.status === 'launching' ? t('Starting…') : state.holdUntil ? t('Waiting for reset') : t('Scheduled')
   return <details id={anchor} open={open} onToggle={e => setOpen(e.currentTarget.open)} className="rounded-md border p-3">
     <summary className="cursor-pointer text-[12.5px]"><span className="font-medium">{item.name}</span><span className="ml-2 text-muted-foreground">{label} · {new Date(state.notBefore).toLocaleString(locale, { timeZone: state.timeZone })} · {state.timeZone}</span></summary>
     <div className="mt-3 space-y-3 text-[12.5px]">
       <p className="whitespace-pre-wrap break-words">{item.task.prompt}</p>
-      <p className="text-muted-foreground">{workflowLabel} · {modelLabel} · {state.binding.accounts.map(a => `${a.runner} / ${a.id}`).join(', ')}</p>
+      <p className="text-muted-foreground">{sourceLabel} · {modelLabel} · {state.binding.accounts.map(a => `${a.runner} / ${a.id}`).join(', ')}</p>
       <p className="text-muted-foreground">{t('The server must be running. This is the earliest start; account holds and queue limits still apply.')}</p>
       {state.holdUntil && <p>{t('Waiting until {date} for a newer observed reset.', { date: new Date(state.holdUntil).toLocaleString(locale, { timeZone: state.timeZone }) })}</p>}
       {state.error && <p role="status">{state.error}</p>}

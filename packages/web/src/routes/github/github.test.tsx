@@ -13,7 +13,6 @@ import type {
   ProviderStatusResponse,
   Runner,
   Skill,
-  WorkflowsResponse,
 } from '@onni/api-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { githubTaskRef } from '@/lib/github-task'
@@ -132,14 +131,6 @@ const REVIEW_CHANGES: GithubComment = {
 
 const THREAD: GithubCommentsData = { available: true, comments: [COMMENT_TEXT, COMMENT_IMAGE] }
 
-const WORKFLOWS: WorkflowsResponse = {
-  workflows: [
-    { name: 'quick-task', description: 'one step', steps: [], source: 'built-in' },
-    { name: 'ship-it', description: 'plan, build, review', steps: [], source: 'file' },
-  ],
-  issues: [],
-}
-
 // Server order is global-first ON PURPOSE: the dropdown must reorder project-first (#377).
 const SKILLS: Skill[] = [
   { name: 'g-review', description: 'global review', body: '', path: '/g/g-review.md', source: 'global' },
@@ -224,7 +215,6 @@ function stubFetch(
       if (method === 'GET' && (path === '/api/v1/github' || path.startsWith('/api/v1/github?'))) {
         return jsonResponse(GITHUB)
       }
-      if (method === 'GET' && path === '/api/v1/workflows') return jsonResponse(WORKFLOWS)
       if (method === 'GET' && path === '/api/v1/skills') return jsonResponse(SKILLS)
       if (method === 'GET' && path === '/api/v1/providers/status') {
         return jsonResponse(PROVIDERS_CONNECTED)
@@ -2035,35 +2025,6 @@ async function selectSkill(name: string): Promise<void> {
 }
 
 describe('the hand-to-agent pickers (#385)', () => {
-  it('the workflow dropdown lists, filters, selects — and re-selecting deselects', async () => {
-    stubFetch()
-    await openDetail()
-
-    fireEvent.click(document.querySelector('[data-slot="gh-workflow-trigger"]')!)
-    await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="gh-workflow-option"]')).toHaveLength(2),
-    )
-
-    // cmdk filtering: a query narrows the list.
-    fireEvent.change(screen.getByPlaceholderText('Search workflows…'), { target: { value: 'ship' } })
-    await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="gh-workflow-option"]')).toHaveLength(1),
-    )
-
-    fireEvent.click(document.querySelector('[data-workflow="ship-it"]')!)
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="gh-workflow-trigger"]')?.textContent).toContain('ship-it'),
-    )
-
-    // Click the selected workflow again → deselected (legacy chip parity).
-    fireEvent.click(document.querySelector('[data-slot="gh-workflow-trigger"]')!)
-    await waitFor(() => expect(document.querySelector('[data-workflow="ship-it"]')).not.toBeNull())
-    fireEvent.click(document.querySelector('[data-workflow="ship-it"]')!)
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="gh-workflow-trigger"]')?.textContent).not.toContain('ship-it'),
-    )
-  })
-
   it('the skills dropdown is project-first with bold project rows (#377), and keeps selection visible as chips', async () => {
     stubFetch()
     await openDetail()
@@ -2202,24 +2163,22 @@ describe('the hand-to-agent run (legacy three-way body)', () => {
     expect(task).toContain(ISSUE_142.url)
   })
 
-  it('a selected workflow rides the POST, with toggled skills as a prompt hint', async () => {
+  it('turns a mixed legacy selection into skill steps and strips workflow from storage', async () => {
+    localStorage.setItem('onni-followup-selection', JSON.stringify({ workflow: 'ship-it', skills: ['om-fix'] }))
     const sent = stubFetch()
     await openDetail()
-
-    fireEvent.click(document.querySelector('[data-slot="gh-workflow-trigger"]')!)
-    await waitFor(() => expect(document.querySelector('[data-workflow="ship-it"]')).not.toBeNull())
-    fireEvent.click(document.querySelector('[data-workflow="ship-it"]')!)
-
-    await selectSkill('om-fix')
-
+    await waitFor(() => expect(document.querySelector('[data-slot="gh-skill-chip"]')).not.toBeNull())
+    expect(document.querySelector('[data-slot="gh-workflow-trigger"]')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('onni-followup-selection')!)).not.toHaveProperty('workflow')
     fireEvent.click(screen.getByRole('button', { name: /Run agent on this issue/ }))
 
     await waitFor(() =>
       expect(sent.some((request) => request.method === 'POST' && request.path === '/api/v1/runs')).toBe(true),
     )
     const posted = sent.find((request) => request.method === 'POST' && request.path === '/api/v1/runs')
-    expect(posted?.body).toMatchObject({ workflow: 'ship-it' })
-    expect((posted?.body as { task: string }).task).toContain('Use these skills where relevant: om-fix.')
+    expect(posted?.body).toMatchObject({ steps: [{ skill: 'om-fix' }] })
+    expect(posted?.body).not.toHaveProperty('workflow')
+    expect((posted?.body as { task: string }).task).not.toContain('Use these skills')
   })
 
   it('skills without a workflow become the steps chain (spec 008)', async () => {
@@ -2330,13 +2289,9 @@ describe('the skills dropdown frequency sort (#408 item 1, re-tiered by #519)', 
     )
   })
 
-  it('picking a workflow only (no skills) never touches skillUsage', async () => {
+  it('a plain task (no skills) never touches skillUsage', async () => {
     const sent = stubFetch()
     await openDetail()
-
-    fireEvent.click(document.querySelector('[data-slot="gh-workflow-trigger"]')!)
-    await waitFor(() => expect(document.querySelector('[data-workflow="ship-it"]')).not.toBeNull())
-    fireEvent.click(document.querySelector('[data-workflow="ship-it"]')!)
 
     fireEvent.click(screen.getByRole('button', { name: /Run agent on this issue/ }))
     await waitFor(() => expect(document.querySelector('[data-slot="gh-queued"]')).not.toBeNull())
@@ -2350,13 +2305,9 @@ describe('the skills dropdown frequency sort (#408 item 1, re-tiered by #519)', 
 // ---- #408: remembered last selection -----------------------------------------------------------
 
 describe('the remembered last selection (#408 item 3)', () => {
-  it('a repeat hand-off pre-selects the previous workflow + skills on a fresh mount', async () => {
+  it('a repeat hand-off pre-selects the previous skills on a fresh mount', async () => {
     stubFetch()
     await openDetail()
-
-    fireEvent.click(document.querySelector('[data-slot="gh-workflow-trigger"]')!)
-    await waitFor(() => expect(document.querySelector('[data-workflow="ship-it"]')).not.toBeNull())
-    fireEvent.click(document.querySelector('[data-workflow="ship-it"]')!)
 
     await selectSkill('om-fix')
     await waitFor(() =>
@@ -2369,70 +2320,26 @@ describe('the remembered last selection (#408 item 3)', () => {
     stubFetch()
     await openDetail()
 
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="gh-workflow-trigger"]')?.textContent).toContain(
-        'ship-it',
-      ),
-    )
-    expect(
+    await waitFor(() => expect(
       [...document.querySelectorAll<HTMLElement>('[data-slot="gh-skill-chip"]')].map(
         (chip) => chip.dataset.skill,
       ),
-    ).toEqual(['om-fix'])
+    ).toEqual(['om-fix']))
   })
 })
 
 // ---- #408: a remembered pick that no longer exists ----------------------------------------------
 
 /**
- * Remembering the pick gave it a lifetime beyond the files that justify it. A workflow can be
+ * Remembering the pick gave it a lifetime beyond the files that justify it. A skill can be
  * renamed, a skill deleted — and because every cockpit shares one `localhost:<port>` origin
  * (`pickPort`, src/index.ts), a name can even arrive from a DIFFERENT repo's cockpit, where it
  * never existed here. What is restored must be checked against the catalog, or Run POSTs a name
  * the server 404s on, on every press and every reload.
  */
 describe('a remembered pick the catalog no longer has (#408)', () => {
-  const WITHOUT_SHIP_IT: WorkflowsResponse = {
-    workflows: [{ name: 'quick-task', description: 'one step', steps: [], source: 'built-in' }],
-    issues: [],
-  }
-
-  it('a workflow deleted since it was remembered is dropped from the trigger, the POST and storage', async () => {
-    writeFollowupSelection({ workflow: 'ship-it', skills: [] })
-    const sent = stubFetch({ 'GET /api/v1/workflows': () => jsonResponse(WITHOUT_SHIP_IT) })
-    await openDetail()
-
-    const trigger = () => document.querySelector('[data-slot="gh-workflow-trigger"]')
-    await waitFor(() => expect(trigger()?.textContent).not.toContain('ship-it'))
-    expect(trigger()?.textContent).toContain('Workflow') // back to the unselected placeholder
-
-    fireEvent.click(screen.getByRole('button', { name: /Run agent on this issue/ }))
-    await waitFor(() => expect(document.querySelector('[data-slot="gh-queued"]')).not.toBeNull())
-    // The run falls back to quick-task instead of 404-ing on a workflow that is gone.
-    expect(sent.find((request) => request.method === 'POST' && request.path === '/api/v1/runs')?.body)
-      .toMatchObject({ workflow: 'quick-task' })
-    // Dropped from storage too — otherwise the next reload restores it right back.
-    expect(readFollowupSelection().workflow).toBeNull()
-  })
-
-  it('a remembered workflow that still exists survives — the guard only drops the unknown', async () => {
-    writeFollowupSelection({ workflow: 'ship-it', skills: [] })
-    const sent = stubFetch()
-    await openDetail()
-
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="gh-workflow-trigger"]')?.textContent).toContain('ship-it'),
-    )
-    fireEvent.click(screen.getByRole('button', { name: /Run agent on this issue/ }))
-    await waitFor(() =>
-      expect(sent.some((request) => request.method === 'POST' && request.path === '/api/v1/runs')).toBe(true),
-    )
-    expect(sent.find((request) => request.method === 'POST' && request.path === '/api/v1/runs')?.body)
-      .toMatchObject({ workflow: 'ship-it' })
-  })
-
   it('a deleted skill is dropped from the chips, the counter AND the POST — never shown but unsent', async () => {
-    writeFollowupSelection({ workflow: null, skills: ['om-fix', 'deleted-skill'] })
+    writeFollowupSelection({ skills: ['om-fix', 'deleted-skill'] })
     const sent = stubFetch()
     await openDetail()
 
@@ -3294,7 +3201,7 @@ const swipePosted = (sent: SentRequest[]) =>
     | undefined
 
 describe('swipe a row to run (mobile)', () => {
-  it('a left swipe opens the launcher without navigating, and a workflow tap starts the run', async () => {
+  it('a left swipe opens the launcher without navigating, and a No skill tap starts the run', async () => {
     const sent = stubFetch()
     renderAt('/github/issues/142')
     await waitFor(() => expect(rows()).toHaveLength(2))
@@ -3307,14 +3214,14 @@ describe('swipe a row to run (mobile)', () => {
     expect(rows()[0]?.getAttribute('aria-current')).toBe('page')
 
     const ship = await waitFor(() => {
-      const button = document.querySelector<HTMLButtonElement>('[data-slot="gh-swipe-workflow"][data-name="ship-it"]')
+      const button = document.querySelector<HTMLButtonElement>('[data-slot="gh-swipe-plain"]')
       expect(button?.disabled).toBe(false)
       return button!
     })
     fireEvent.click(ship)
 
     await waitFor(() => expect(swipePosted(sent)).toBeDefined())
-    expect(swipePosted(sent)).toMatchObject({ workflow: 'ship-it' })
+    expect(swipePosted(sent)).toMatchObject({ workflow: 'quick-task' })
     expect(swipePosted(sent)?.task).toBe(githubTaskRef(ISSUE_139))
     await waitFor(() => expect(screen.getByText('Added to the queue — issue #139')).toBeTruthy())
     await waitFor(() => expect(swipeSheet()).toBeNull())

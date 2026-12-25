@@ -21,7 +21,7 @@ describe('CopyAsCliCard', () => {
         <Toaster />
       </>,
     )
-    const line = 'onni automation add --name "Nightly" --cron "0 4 * * *" --workflow "quick-task" --autonomous --prompt "Bump"'
+    const line = 'onni automation add --name "Nightly" --cron "0 4 * * *" --autonomous --prompt "Bump"'
     expect(screen.getByText(line)).not.toBeNull()
     expect(screen.getByText(/onni automation schema/)).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))

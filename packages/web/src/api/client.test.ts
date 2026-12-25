@@ -7,6 +7,10 @@ import {
   cancelRun,
   connectProvider,
   continueRun,
+  createAutomation,
+  getAutomations,
+  getAutomationTemplates,
+  updateAutomation,
   createRun,
   createRunPr,
   deleteRun,
@@ -32,7 +36,6 @@ import {
   getWorkspaceConfig,
   uploadWorkspaceBrandingLogo,
   deleteWorkspaceBrandingLogo,
-  getWorkflows,
   openRunInCli,
   patchRun,
   putUiState,
@@ -95,6 +98,27 @@ function lastCall(): { path: string; method: string; body: unknown; headers: Hea
 }
 
 describe('request shapes', () => {
+  it('normalizes legacy automation lists, templates, copies and edits without changing inline steps', async () => {
+    const task = { prompt: 'Inspect', workflow: 'old' }
+    const plain = { ...task, workflow: 'quick-task' }
+    const steps = [{ id: 'custom', skill: 'review', prompt: '{{task}}', runner: 'codex' as const }]
+    const mixed = { ...task, steps }
+    const items = [{ task }, { task: mixed }, { task: { ...task, steps: [] } }]
+    const expected = [{ task: plain }, { task: { prompt: task.prompt, steps } }, { task: plain }]
+    reply({ automations: items })
+    expect((await getAutomations()).automations).toEqual(expected)
+    reply({ templates: items })
+    expect((await getAutomationTemplates(null)).templates).toEqual(expected)
+    const copy = { name: 'Copy', kind: 'schedule' as const, schedule: { type: 'daily' as const }, task }
+    reply({})
+    await createAutomation(copy)
+    expect(lastCall().body).toEqual({ ...copy, task: plain })
+    reply({})
+    await updateAutomation('old', { ...copy, task: mixed, expectedRevision: 1 })
+    expect(lastCall().body).toMatchObject({ task: expected[1]!.task })
+    expect(lastCall().body).not.toHaveProperty('task.workflow')
+  })
+
   const cases: Array<{
     name: string
     call: () => Promise<unknown>
@@ -146,7 +170,6 @@ describe('request shapes', () => {
     { name: 'getRunHandoff', call: () => getRunHandoff('run-1'), path: '/api/v1/runs/run-1/handoff', method: 'GET' },
     { name: 'getRunPair', call: () => getRunPair('run-1'), path: '/api/v1/runs/run-1/pair', method: 'GET' },
     { name: 'getUiState', call: () => getUiState(), path: '/api/v1/ui-state', method: 'GET' },
-    { name: 'getWorkflows', call: () => getWorkflows(), path: '/api/v1/workflows', method: 'GET' },
     { name: 'getSkills', call: () => getSkills(), path: '/api/v1/skills', method: 'GET' },
     {
       name: 'getSkillsWhenReady',
@@ -652,18 +675,14 @@ describe('errors', () => {
     // The manual way out has to reach the UI — a 409 the user cannot act on is a dead end.
     expect(error.manual).toBe('git merge onni/abc')
     expect(error.command).toBeUndefined()
-    expect(error.exists).toBeUndefined()
   })
 
-  it.each([
-    { name: 'command (open-in-cli)', body: { error: 'no terminal emulator found', command: "cd '/r' && claude --resume x" } },
-    { name: 'exists (save workflow)', body: { error: 'workflow file already exists: /r/x.yaml', exists: true } },
-  ])('carries $name', async ({ body }) => {
+  it('carries the open-in-cli command', async () => {
+    const body = { error: 'no terminal emulator found', command: "cd '/r' && claude --resume x" }
     fail(409, JSON.stringify(body))
     const error = (await cancelRun('run-1').catch((e: unknown) => e)) as ApiError
     expect(error.message).toBe(body.error)
-    if ('command' in body) expect(error.command).toBe(body.command)
-    if ('exists' in body) expect(error.exists).toBe(true)
+    expect(error.command).toBe(body.command)
   })
 
   it('turns a non-JSON 500 into a sane ApiError rather than a parse error', async () => {

@@ -117,7 +117,7 @@ const TILE_ORDER: readonly ViewId[] = [
 /** One line per view, for the tiles of an empty layout. */
 const VIEW_HINTS: Record<ViewId, string> = {
   session: 'The conversation with the agent',
-  graph: 'The workflow, live, step by step',
+  graph: 'The task’s live activity, step by step',
   changes: 'What this task changed, as a diff',
   commits: 'The commits on the task branch',
   files: 'The worktree, file by file',

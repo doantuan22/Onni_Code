@@ -4,7 +4,6 @@ import {
   SettingsIcon,
   SparklesIcon,
   SquareTerminalIcon,
-  WorkflowIcon,
   ZapIcon,
   TicketIcon,
 } from 'lucide-react'
@@ -48,7 +47,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/automations', label: 'Automations', icon: ZapIcon, match: ['/automations'], automations: true },
   { to: '/terminal', label: 'Terminal', icon: SquareTerminalIcon, match: ['/terminal'] },
   { to: '/skills', label: 'Skills', icon: SparklesIcon, match: ['/skills'] },
-  { to: '/workflows', label: 'Workflows', icon: WorkflowIcon, match: ['/workflows'] },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, match: ['/settings'] },
 ]
 

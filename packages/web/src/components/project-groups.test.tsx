@@ -195,7 +195,6 @@ describe('ProjectGroups', () => {
       '/p/shop/github',
       '/p/shop/terminal',
       '/p/shop/skills',
-      '/p/shop/workflows',
       '/p/shop/settings',
     ])
     // Only the group that owns the URL lights a nav row — `/p/onni/` is the Tasks area of

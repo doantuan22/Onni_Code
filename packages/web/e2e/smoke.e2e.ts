@@ -55,7 +55,6 @@ function expectedNavLabels(): string[] {
     ...(forgeAvailable ? ['GitHub'] : []),
     ...(forgeAvailable && automationsAvailable ? ['Automations'] : []),
     'Skills',
-    'Workflows',
     'Settings',
   ]
 }

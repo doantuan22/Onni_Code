@@ -356,6 +356,7 @@ export const viContent: Record<string, string> = {
   'Fetch the latest team skills from Git': 'Lấy skill mới nhất của nhóm từ Git',
 
   // Workflow graph & preview additions
+  'The task’s live activity, step by step': 'Hoạt động trực tiếp của nhiệm vụ, từng bước một',
   'Node details': 'Chi tiết bước',
   Start: 'Bắt đầu',
   End: 'Kết thúc',

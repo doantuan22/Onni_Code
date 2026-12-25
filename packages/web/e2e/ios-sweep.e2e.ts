@@ -156,10 +156,6 @@ describe('iOS sweep — every primary view at 390×844', () => {
     sweep('github', '/github', '[data-slot="gh-header"]')
   })
 
-  it('/workflows (YAML editor)', () => {
-    sweep('workflows', '/workflows', '.react-flow__node')
-  })
-
   // Global settings live outside `/p/:projectId` (step 3.5) — swept at their real URLs.
   it('/settings/global/appearance', () => {
     sweep('settings-appearance', '/settings/global/appearance', '[data-route="settings-global-appearance"]')

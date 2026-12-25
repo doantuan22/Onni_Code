@@ -2208,7 +2208,7 @@ describe('meta line, tabs, pill and resume hint', () => {
           name: 'g',
           source: 'file',
           steps: [],
-          graph: { nodes: [{ id: 'start', type: 'start' }], edges: [] },
+          graph: { nodes: [{ id: 'start', type: 'start' }] },
         },
       }),
     )

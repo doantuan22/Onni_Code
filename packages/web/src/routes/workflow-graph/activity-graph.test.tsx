@@ -11,9 +11,8 @@ import { TaskGraphView } from './task-graph'
 
 /**
  * The Activity mode of the task Graph tab (P9). The mapping from runs to nodes is table-tested in
- * `lib/activity-graph.test.ts`; here the view itself: it draws the live tree from the run list,
- * shows each state with a label (not colour alone), keeps the flow view one click away, and
- * remembers the choice.
+ * `lib/activity-graph.test.ts`; here the view itself: it draws the live tree from the run list
+ * and shows each state with a label (not colour alone).
  */
 beforeEach(() => {
   window.localStorage.clear()
@@ -68,13 +67,13 @@ describe('TaskGraphView — Activity mode', () => {
     expect(cards()[0]!.getAttribute('data-role')).toBe('solo')
   })
 
-  it('switches to the flow view and remembers the choice', async () => {
+  it('always shows the Activity view with no Flow switch', async () => {
     mount([MANAGER, W1])
     await waitFor(() => expect(cards().length).toBeGreaterThan(0))
-    expect(document.querySelector('[data-mode="activity"]')!.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(document.querySelector('[data-mode="flow"]')!)
-    expect(window.localStorage.getItem('onni.graph.mode')).toBe('flow')
-    expect(document.querySelector('[data-slot="activity-graph"]')).toBeNull()
+    expect(document.querySelector('[data-slot="graph-mode"]')).toBeNull()
+    expect(document.querySelector('[data-mode="flow"]')).toBeNull()
+    expect(document.querySelector('[data-mode="activity"]')).toBeNull()
+    expect(document.querySelector('[data-slot="activity-graph"]')).not.toBeNull()
   })
 
   it('degrades to a message when the runs cannot be read', { timeout: 30_000 }, async () => {

@@ -171,7 +171,6 @@ describe('pageTitleContext', () => {
     ['/p/onni/git/commits/abc123', 'Git'],
     ['/p/onni/github/issues/543', 'GitHub'],
     ['/p/onni/skills', 'Skills'],
-    ['/p/onni/workflows/quick-task', 'Workflows'],
     ['/p/onni/settings/agents', 'Settings'],
     ['/settings/global/projects', 'Settings'],
   ])('labels %s as %s', (pathname, pageLabel) => {
@@ -216,10 +215,6 @@ const ROUTE_CASES: Array<[url: string, route: string, title: string]> = [
   ['/github/prs', 'github', 'Loading GitHub…'],
   ['/github/issues/42', 'github', 'Loading GitHub…'],
   ['/github/prs/7', 'github', 'Loading GitHub…'],
-  // The real workflow builder (R6 Step 1.6): with fetch never answering both the list URL
-  // and a named deep link are honestly loading.
-  ['/workflows', 'workflows', 'Loading workflows…'],
-  ['/workflows/ship-it', 'workflows', 'Loading workflows…'],
   ['/skills', 'skills', 'Skills'],
   // Project settings only (step 3.5) — appearance/notifications/resources/projects moved to
   // the unscoped `/settings/global/*` area, covered in its own describe below. The project
@@ -323,6 +318,27 @@ describe('scoped route map (/p/:projectId)', () => {
     )
     expect((screen.getByLabelText('Search tasks') as HTMLInputElement).value).toBe('')
   })
+})
+
+/** The workflow editor is gone: old editor URLs redirect to Skills instead of dead-ending. */
+describe('removed workflow editor URLs redirect to skills', () => {
+  it.each(['/workflows', '/workflows/anything', '/workflows-new', '/workflows-new/anything'])(
+    '/p/%s redirects to skills',
+    (url) => {
+      renderAt(`/p/${BOOT}${url}`)
+      expect(currentPathname()).toBe(`/p/${BOOT}/skills`)
+      expect(routeName()).toBe('skills')
+    },
+  )
+
+  it.each(['/workflows', '/workflows/anything', '/workflows-new'])(
+    'the legacy flat %s lands on the scoped skills route',
+    (url) => {
+      renderAt(url)
+      expect(currentPathname()).toBe(`/p/${BOOT}/skills`)
+      expect(routeName()).toBe('skills')
+    },
+  )
 })
 
 /**

@@ -3,7 +3,7 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
-## 2026-12-26 — Shorter meetings, skill tools
+## 2026-12-26 — Shorter meetings, skill tools, one built-in workflow
 
 - **Meetings.** Replies keep only the answer: short notes an agent writes between tool calls are
   dropped, and every turn ends with a reminder of who asked and how much to say. The first agent
@@ -15,6 +15,13 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
   load a skill when one is needed. They are a separate MCP server (`onni-skills`), apart from the
   Manager–Worker ones, and each has a switch on the Skills page. Cursor and Cline use them as
   `onni skill <tool>`.
+- **One built-in workflow.** Custom workflows are gone: the Workflows page, the node editor, the
+  Flow view of a task and "Plan first". Every task runs the built-in default, or one step per
+  picked skill (up to 8). Files in `.ai/onni/workflows/` are not deleted, only no longer read. Old
+  tasks still open; an unfinished one that followed a node-graph workflow stops with a clear
+  message instead of skipping its approval. An automation or script that names another workflow
+  runs the default and says so on the task. Inline `steps` keep working. A one-off scheduled start
+  that was confirmed with another workflow must be submitted again.
 
 ## 2026-12-25 — Release preparation
 

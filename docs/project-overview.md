@@ -11,7 +11,7 @@
 
 OnniCode là cockpit **local** để chạy và theo dõi nhiều task của AI coding agent trên một repo.
 Người dùng nhập task, chọn backend (`claude`, `codex`, `opencode`, `cursor`,
-`copilot`, `cline`, `antigravity`, `commandcode`) (và skill nếu cần); mỗi task chạy trong **một git worktree riêng**, stream realtime các bước,
+`copilot`, `cline`, `antigravity`, `commandcode`), kèm skill nếu cần; mỗi task chạy trong **một git worktree riêng**, stream realtime các bước,
 tool call, token và diff, rồi dừng ở một trạng thái kết thúc do người dùng quyết định.
 
 Ba nguyên tắc:

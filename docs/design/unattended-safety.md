@@ -67,7 +67,7 @@ quyết định, xem Câu hỏi Q1.
 | Auto-resume sau usage limit | 12 lần, cửa sổ missed 24 h | `run.ts:704-719` |
 | Compaction continue | 3 | `run.ts:343` |
 | Land | 3 lần agent sửa, push thử 2 lần, fetch/push 60 s, check 10 phút | `run.ts:647`, `landing.ts:35-36` |
-| Retry check step | `onFail.retry.max` trên mỗi check step inline | `run.ts:5693-5760` |
+| Retry check step | `onFail.max` trên mỗi check step inline | `workflows/graph.ts`, `workflows/run/graph.ts` |
 
 **Không có** trần wall-clock cho cả run, không có trần số vòng agent step, không có trần chi phí/token cho
 run thường. Giới hạn lý thuyết hiện tại của một run chỉ là tích các bộ đếm ở trên (rất lớn).

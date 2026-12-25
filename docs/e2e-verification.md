@@ -44,16 +44,20 @@ exit codes, use inline `steps` in an automation or `POST /runs` instead.
 ## Option 2 — Inline `steps` in an automation or `POST /runs`
 
 An inline check step is a shell command: exit 0 passes, non-zero can loop an
-earlier agent step back with the failing output. Pass `steps` inside
-`task` in automation JSON (or in `POST /api/v1/runs`):
+earlier agent step back with the failing output. In automation JSON, `steps`
+goes inside `task`, next to the automation's `prompt`; in a step, `{{task}}` is
+that prompt. (In `POST /api/v1/runs`, `task` is the prompt string and `steps`
+sits beside it.)
 
 ```json
 {
   "name": "Implement and verify with e2e",
   "kind": "github",
-  "events": ["issues.labeled"],
+  "events": ["issue.labeled"],
+  "intervalSeconds": 300,
+  "filters": { "changedLabels": ["needs-agent"] },
   "task": {
-    "prompt": "{{task}}",
+    "prompt": "Implement the issue at {{github.url}}: {{github.title}}",
     "steps": [
       {
         "id": "deps",

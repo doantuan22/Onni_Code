@@ -357,10 +357,12 @@ submitted again.
 
 When you need a multi-step loop for headless verification, `POST /api/v1/runs`
 (or `/api/v1/p/<projectId>/runs`) and automation JSON accept an inline `steps`
-array on `task`:
+array. In `POST /runs`, `task` is the prompt string and `steps` sits beside it, as
+below; in automation JSON both go inside the `task` object, as `prompt` and `steps`:
 
 ```json
 {
+  "task": "Describe the change to make",
   "steps": [
     {
       "id": "implement",

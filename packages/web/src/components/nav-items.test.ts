@@ -19,8 +19,9 @@ describe('activeNavPath', () => {
     ['/github/prs/7', '/github'],
     ['/tracker', '/tracker'],
     ['/tracker/OPS-7', '/tracker'],
-    ['/workflows', '/workflows'],
-    ['/workflows/ship-it', '/workflows'],
+    // Workflows was removed: its old URLs redirect to Skills and own no nav item.
+    ['/workflows', null],
+    ['/workflows/ship-it', null],
 
     // Skills is its own top-level surface now (was /settings/skills).
     ['/skills', '/skills'],
@@ -72,7 +73,6 @@ describe('NAV_ITEMS', () => {
       'Automations',
       'Terminal',
       'Skills',
-      'Workflows',
       'Settings',
     ])
   })
@@ -96,7 +96,7 @@ describe('visibleNavItems', () => {
 
   it('with everything available, the full nav renders', () => {
     expect(labelsOf({ forge: true, automations: true, tracker: 'jira' })).toEqual([
-      'Tasks', 'Git', 'GitHub', 'Jira', 'Automations', 'Terminal', 'Skills', 'Workflows', 'Settings',
+      'Tasks', 'Git', 'GitHub', 'Jira', 'Automations', 'Terminal', 'Skills', 'Settings',
     ])
   })
 
@@ -113,7 +113,6 @@ describe('visibleNavItems', () => {
       'Automations',
       'Terminal',
       'Skills',
-      'Workflows',
       'Settings',
     ])
   })
@@ -125,7 +124,6 @@ describe('visibleNavItems', () => {
       'GitHub',
       'Terminal',
       'Skills',
-      'Workflows',
       'Settings',
     ])
   })
@@ -142,7 +140,6 @@ describe('visibleNavItems', () => {
       'Git',
       'Terminal',
       'Skills',
-      'Workflows',
       'Settings',
     ])
   })

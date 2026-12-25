@@ -24,7 +24,6 @@ import { NotFoundRoute } from './routes/not-found'
 import { RepoGitLoading } from './routes/repo-git/repo-git-loading'
 import { SkillsLoading } from './routes/skills-loading'
 import { UnknownProjectRoute } from './routes/unknown-project'
-import { WorkflowsLoading } from './routes/workflows/workflows-loading'
 import { GitTabLoading } from './routes/task-git/git-tab-loading'
 import { ThreadLoading } from './routes/task-thread/thread-loading'
 import { visibleSettingsSections, type SettingsSectionId } from './routes/settings/registry'
@@ -70,13 +69,6 @@ const GithubRoute = lazyRoute(() =>
 )
 const TrackerRoute = lazyRoute(() =>
   import('./routes/tracker/tracker').then((m) => ({ default: m.TrackerRoute })),
-)
-
-
-/** The workflow YAML editor — the Workflows surface. Lazy so React Flow stays out of the main
- *  bundle. */
-const WorkflowEditorRoute = lazyRoute(() =>
-  import('./routes/workflows/workflow-editor').then((m) => ({ default: m.WorkflowEditorRoute })),
 )
 
 /** Lazy because the skill detail renders the skill body through the same markdown stack the
@@ -327,7 +319,6 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/automations/*', pageLabel: 'Automations' },
   { pattern: '/meetings/*', pageLabel: 'Meetings' },
   { pattern: '/skills', pageLabel: 'Skills' },
-  { pattern: '/workflows/*', pageLabel: 'Workflows' },
   { pattern: '/terminal', pageLabel: 'Terminal' },
   { pattern: '/settings/*', pageLabel: 'Settings' },
 ] as const
@@ -622,26 +613,11 @@ export const AppRoutes = memo(function AppRoutes() {
           }
         />
 
-        {/* The workflow node editor (spec 2026-09-30-workflow-node-editor): /workflows opens a new
-            new file, /workflows/:name deep-links a saved workflow (v1 files open as graphs). */}
-        <Route
-          path="workflows"
-          element={
-            <Suspense fallback={<WorkflowsLoading />}>
-              <WorkflowEditorRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="workflows/:name"
-          element={
-            <Suspense fallback={<WorkflowsLoading />}>
-              <WorkflowEditorRoute />
-            </Suspense>
-          }
-        />
-        {/* The editor's preview address while it was built beside the old builder. */}
-        <Route path="workflows-new/*" element={<ScopedNavigate to="/workflows" replace />} />
+        {/* The workflow editor is gone: every task runs the built-in default. Saved links and
+            bookmarks land on Skills instead of dead-ending, scoped to the active project. */}
+        <Route path="workflows" element={<ScopedNavigate to="/skills" replace />} />
+        <Route path="workflows/:name" element={<ScopedNavigate to="/skills" replace />} />
+        <Route path="workflows-new/*" element={<ScopedNavigate to="/skills" replace />} />
 
         {/* Settings (R6 Step 1.3): registry-driven — the section list, nav and routes all come
             from routes/settings/registry.tsx. Hidden sections are NOT routed, so their URLs are

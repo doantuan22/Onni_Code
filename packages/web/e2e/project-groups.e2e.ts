@@ -56,7 +56,6 @@ function expectedNavHrefs(project: ProjectListEntry): string[] {
     ...(project.tracker ? [scoped(projectId, '/tracker')] : []),
     ...(automationsAvailable ? [scoped(projectId, '/automations')] : []),
     scoped(projectId, '/skills'),
-    scoped(projectId, '/workflows'),
     scoped(projectId, '/settings'),
   ]
 }
@@ -387,7 +386,7 @@ describe('the grouped multi-project sidebar', () => {
    * shared workspace file, which is the whole point: the order is one considered choice, so the
    * phone and the desktop must agree on it. The keyboard path is the one exercised here because
    * it is the accessible path and the deterministic one; the pointer path rides the same dnd-kit
-   * sensors as the workflow builder's step list, which `workflows.e2e.ts` drives the same way.
+   * sensors as a sortable list drag.
    */
   it('drags a project to a new place and keeps it there, in the workspace file', async ({ skip }) => {
     if (singleProject) skip()

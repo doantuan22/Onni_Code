@@ -323,8 +323,8 @@ function RunHeaderView({
                   <TabLink to={`/tasks/${run.id}/files`} active={tab === 'files'}>
                     {t('Files')}
                   </TabLink>
-                  {/* The live workflow graph (#1322) — every run with a definition: a step list opens as
-                      its graph. */}
+                  {/* The live activity graph (#1322) — every run with a definition: a step list opens
+                      as its live activity. */}
                   {run.workflowDef ? (
                     <TabLink to={`/tasks/${run.id}/graph`} active={tab === 'graph'}>
                       {t('Graph')}

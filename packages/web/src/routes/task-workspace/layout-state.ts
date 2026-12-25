@@ -24,9 +24,9 @@ import { drawerStorageKey } from './drawer-state'
  *  not a column — and an unavailable view must never be representable in saved state (spec §5.1,
  *  no placeholder that implies it works).
  *
- *  `graph` is the task's live workflow graph. It is offered on every task, like `browser` and for
+ *  `graph` is the task's live activity graph. It is offered on every task, like `browser` and for
  *  the same reason: a task with no stored definition gets the view's own honest empty state
- *  ("No workflow graph") rather than a tile that silently is not there. */
+ *  rather than a tile that silently is not there. */
 export type ViewId =
   | 'session'
   | 'changes'
@@ -64,7 +64,7 @@ export type DeepLinkViewId = Exclude<ViewId, 'files-tree' | 'editor' | 'tree'>
  *  last; the ` key docks it as a drawer instead. */
 export const FIXED_VIEW_ORDER: readonly DeepLinkViewId[] = ['session', 'changes', 'commits', 'files', 'graph', 'notes', 'pair', 'browser', 'terminal']
 
-/** The views a task's tab row offers: Graph needs a stored workflow, One & One a pair, Terminal a shell. */
+/** The views a task's tab row offers: Graph needs a run with a task definition to draw live activity, One & One a pair, Terminal a shell. */
 export function taskStripViews(
   run: { workflowDef?: unknown; dispatch?: { pair?: unknown; pairMember?: unknown } | undefined },
   terminalAllowed: boolean,

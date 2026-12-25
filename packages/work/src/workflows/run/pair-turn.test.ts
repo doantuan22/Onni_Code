@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SKILL_TOOLS } from '@onni/contract';
 import type { AgentEvent, AgentSession } from '../../core/agent-runner.ts';
 import { createRunner } from '../../core/runner-factory.ts';
 import type { RunRecord } from '../../runs/store.ts';
@@ -94,6 +95,7 @@ function fixture(dataDir: string) {
     provisionTaskSkills: vi.fn(async () => []),
     flushPendingReports: vi.fn(() => ''),
     flushInbox: vi.fn(() => ''),
+    skillTools: () => DEFAULT_SKILL_TOOLS,
     prepareAttachmentLibrary: vi.fn(),
     attachmentLibraryHint: vi.fn(() => ''),
     configuredModelProvider: vi.fn(async () => undefined),

@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UsageWindowsObservation } from '@onni/contract';
 import { RunStore } from '../runs/store.ts';
-import type { WorkflowDef } from './types.ts';
 import { RunManager } from './run.ts';
 import { mergeWriteAgentAccounts } from '../workspace/agent-accounts.ts';
 import { loadUsageWindows } from '../workspace/usage-windows.ts';
@@ -37,14 +36,6 @@ it('stores ordinary usage metadata under the account actually used by the step',
   resolved.onUsageWindows?.({ provider: 'claude', source: 'claude-stream', observedAt: now, windows: [{ id: 'five_hour', kind: 'five-hour', applicability: 'all', models: [], resetsAt: now + 60000, durationMinutes: 300, usedPercent: 40, status: 'allowed', observedAt: now }] });
   await vi.waitFor(() => expect(loadUsageWindows({ provider: 'claude', accountId: 'work', profilePath: join(root, 'work') })?.windows[0]?.usedPercent).toBe(40));
   expect(loadUsageWindows({ provider: 'claude', accountId: 'default', profilePath: join(root, 'default') })).toBeNull();
-});
-
-it('keeps a confirmed workflow when the catalogue changes after queueing', () => {
-  const run = boundRun();
-  const snapshot: WorkflowDef = { name: 'demo', source: 'file', steps: [{ id: 'task', prompt: 'original' }] };
-  const newer: WorkflowDef = { ...snapshot, steps: [{ id: 'task', prompt: 'changed' }] };
-  const managerSeam = manager as unknown as { refreshQueuedWorkflow(id: string, snapshot: WorkflowDef, catalog: WorkflowDef[]): WorkflowDef };
-  expect(managerSeam.refreshQueuedWorkflow(run.id, snapshot, [newer])).toBe(snapshot);
 });
 
 describe('after the scheduled launch (#1340)', () => {

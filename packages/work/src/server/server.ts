@@ -67,8 +67,6 @@ import { createDraftsRoutes } from './routes/drafts.ts';
 import { createLayoutsRoutes } from './routes/layouts.ts';
 import { createWorkspacePanesRoutes } from './routes/workspace-panes.ts';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { createWorkflowsRoutes } from './routes/workflows.ts';
-import { createPlanRoutes } from './routes/plan.ts';
 import { createConfigRoutes } from './routes/config.ts';
 import { createAgentConfigRoutes } from './routes/agent-config.ts';
 import { createSseRoutes } from './routes/sse.ts';
@@ -1759,13 +1757,6 @@ export function createApp(deps: ServerDeps) {
     workspaceBrowseRoot,
   });
 
-  // ---- chained family: workflows (project-scoped) --------------------------
-  // The factory returns one chain so Hono carries these routes into the typed client.
-  const workflowsRoutes = createWorkflowsRoutes();
-
-  // ---- chained family: plan (project-scoped) ----
-  const planRoutes = createPlanRoutes({ providerActionError });
-
   // ---- GitHub automations --------------------------------------------------
 
   /**
@@ -2199,8 +2190,6 @@ export function createApp(deps: ServerDeps) {
     .route('/', uiStateRoutes({ uiStateBody, maxBodySize: UI_STATE_BODY_LIMIT,
       onSkillsChanged: (project) => workspaceEvents.emit('skills-changed', { project, scope: 'project' }),
     }))
-    .route('/', workflowsRoutes)
-    .route('/', planRoutes)
     .route('/', automationsRoutes)
     .route('/', dispatchRoutes)
     .route('/', memoryRoutes)

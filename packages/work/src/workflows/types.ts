@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { stepSecretsSchema } from '@onni/contract';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { workflowGraphSchema } from './graph.ts';
 
 /**
  * A workflow is an ordered list of steps. Two step kinds:
@@ -71,87 +70,27 @@ export const workflowStepSchema = z
     message: 'secrets: is for check steps only — an agent step never receives a secret',
   });
 
-/**
- * A workflow file names either full `steps` or the portable `skills` shorthand
- * (spec 012 — what the builder exports): an ordered list of skill names, each
- * becoming one agent step that applies that skill to `{{task}}`.
- */
-export const workflowFileSchema = z
-  .object({
-    name: z.string().min(1),
-    description: z.string().optional(),
-    steps: z.array(workflowStepSchema).min(1).optional(),
-    skills: z.array(z.string().trim().min(1)).min(1).optional(),
-  })
-  .refine((d) => Boolean(d.steps) !== Boolean(d.skills), {
-    message: 'a workflow lists either "steps" or "skills", not both',
-  });
-
 export type WorkflowStepDef = z.infer<typeof workflowStepSchema>;
-export type WorkflowDoc = z.infer<typeof workflowFileSchema>;
 
 /**
- * A resolved workflow: a catalog entry, or the ad-hoc "(planned)" chain a task
- * was started with. A SCHEMA and not an interface because `RunStore` persists
- * one of these on the run record (`workflowDef`) and has to parse it back —
- * `src/server/contract-parity.workflows.test.ts` is what keeps this shape and
- * the contract's `workflowDefSchema` from drifting.
+ * What a run executes: the built-in task, a skill chain ("(planned)") or a dispatched worker's
+ * order. A SCHEMA and not an interface because `RunStore` persists one of these on the run record
+ * (`workflowDef`) and has to parse it back — `src/server/contract-parity.workflows.test.ts` is
+ * what keeps this shape and the contract's `workflowDefSchema` from drifting.
  */
 export const workflowDefSchema = z.object({
   name: z.string(),
   description: z.string().optional(),
   steps: z.array(workflowStepSchema),
-  /** A `version: 2` graph workflow (spec 2026-09-30-workflow-node-editor). When present the
-   *  executor walks the graph; `steps` is then derived from its agent/check nodes
-   *  (`graphToSteps`) so every step-reading path keeps working. Absent on v1 workflows. */
-  graph: workflowGraphSchema.optional(),
+  /** Only on records written before user workflows were removed (2026-12-26): the node graph the
+   *  run followed. Kept as opaque data so the record round-trips; a run that still needs it is
+   *  stopped (`RETIRED_WORKFLOW_ERROR`), never walked without its gates. */
+  graph: z.record(z.string(), z.unknown()).optional(),
   source: z.enum(['built-in', 'file']),
   path: z.string().optional(),
 });
 
 export type WorkflowDef = z.infer<typeof workflowDefSchema>;
-
-/** `skills: [a, b]` → agent steps, one per skill, each running `{{task}}`. */
-export function skillsToSteps(skills: string[]): WorkflowStepDef[] {
-  const used = new Set<string>();
-  return skills.map((skill) => {
-    let id = skill;
-    for (let n = 2; used.has(id); n++) id = `${skill}-${n}`;
-    used.add(id);
-    return { id, name: skill, skill, prompt: '{{task}}' };
-  });
-}
-
-/** Resolve the steps/skills XOR into plain steps. */
-export function normalizeWorkflowDoc(doc: WorkflowDoc): {
-  name: string;
-  description?: string;
-  steps: WorkflowStepDef[];
-} {
-  return {
-    name: doc.name,
-    ...(doc.description ? { description: doc.description } : {}),
-    steps: doc.steps ?? skillsToSteps(doc.skills ?? []),
-  };
-}
-
-/**
- * The inverse of `skillsToSteps`: when every step is a plain "apply this
- * skill to the task" agent step, return the skill list — the workflow can be
- * written in the portable compact form. Anything richer (checks, custom
- * prompts, per-step models/tools, loops) returns null.
- */
-export function skillStackOf(steps: WorkflowStepDef[]): string[] | null {
-  const skills: string[] = [];
-  for (const s of steps) {
-    if (stepKind(s) !== 'agent' || !s.skill) return null;
-    if (s.prompt !== undefined && s.prompt !== '{{task}}') return null;
-    if (s.name !== undefined && s.name !== s.skill) return null;
-    if (s.model || s.runner || s.allowedTools || s.bashAllowlist || s.onFail) return null;
-    skills.push(s.skill);
-  }
-  return skills.length ? skills : null;
-}
 
 export function stepKind(step: WorkflowStepDef): 'agent' | 'check' {
   return step.command ? 'check' : 'agent';
@@ -218,8 +157,8 @@ export function chainStepNote(steps: WorkflowStepDef[], index: number): string |
 /**
  * Structural checks beyond the per-step schema: ids must be unique and every
  * `onFail.retry` must reference an *earlier* step (loops only go backwards).
- * Returns a human-readable problem, or null when the list is sound. Shared by
- * the file loader and the inline-steps / save-workflow API routes (spec 008).
+ * Returns a human-readable problem, or null when the list is sound. Checked
+ * wherever inline steps come in (spec 008).
  */
 export function stepsIssue(steps: WorkflowStepDef[]): string | null {
   const ids = steps.map((s) => s.id);
@@ -251,3 +190,19 @@ export const QUICK_TASK_WORKFLOW: WorkflowDef = {
     },
   ],
 };
+
+/** Why a run recorded under a removed node-graph workflow does not go on. */
+export const RETIRED_WORKFLOW_ERROR =
+  'this task followed a custom workflow, and custom workflows were removed — continue it with a message, or start a new task';
+
+/**
+ * The one workflow there is. A saved automation, script or older client may still name another:
+ * the task runs as the built-in one, and `note` says so on its thread.
+ */
+export function builtInWorkflow(requested?: string): { workflow: WorkflowDef; note?: string } {
+  if (!requested || requested === QUICK_TASK_WORKFLOW.name) return { workflow: QUICK_TASK_WORKFLOW };
+  return {
+    workflow: QUICK_TASK_WORKFLOW,
+    note: `workflow "${requested}" was not used — custom workflows were removed, so this ran as the default task`,
+  };
+}

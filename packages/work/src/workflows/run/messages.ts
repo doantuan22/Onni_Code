@@ -30,7 +30,7 @@ export function managerAskPending(run: RunRecord | undefined): boolean {
 
 function expireIfParked(ctx: MessageContext, runId: string, id: string): boolean {
   const live = ctx.active.get(runId);
-  if (!live?.graphAnswer && live?.askPark !== 'waiting' && !managerAskPending(ctx.store.getRun(runId))) return false;
+  if (live?.askPark !== 'waiting' && !managerAskPending(ctx.store.getRun(runId))) return false;
   ctx.recordManagerDeliveryTransition(runId, id, 'expired', 'guard-pending');
   return true;
 }
@@ -426,20 +426,6 @@ export function deliverMessage(
   // — the ordinary way a Guard ask is answered — leaves it alone, so the card keeps its question.
   const answering = userAuthored ? ctx.softAskFor(runId, replyTo) : undefined;
   const state = ctx.active.get(runId);
-  // A graph gate/question parked with no session (1c) takes the user's reply as its answer.
-  // Only a USER-authored message answers it: a child report or a wake nudge must not approve a gate.
-  if (state && !state.cancelled && !state.session?.open && state.graphAnswer && userAuthored) {
-    const text = content
-      .filter((b): b is Extract<ContentBlock, { type: 'text' }> => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n');
-    ctx.store.appendEvent(runId, { type: 'user-message', stepId: state.currentStepId, text, imageCount: 0, images: [] });
-    ctx.clearPendingAsk(runId);
-    const answer = state.graphAnswer;
-    state.graphAnswer = undefined;
-    answer(text);
-    return true;
-  }
   if (!state?.session?.open || state.cancelled) return false;
   // Acceptance and execution are separate when an in-place task has yielded the repository
   // lease. Persist the user's message at acceptance time so the thread acknowledges it at once,

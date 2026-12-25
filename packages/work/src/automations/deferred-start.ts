@@ -5,9 +5,7 @@ import { constants } from 'node:fs';
 import { localTimeZone, onceInstant, type DeferredBinding, type DeferredPreviewInput, type DeferredPreview, type DeferredOptions, type AutomationSchedule } from '@onni/contract';
 import { loadConfig } from '../config.ts';
 import { agentModelsLocked } from '../core/agent-model-policy.ts';
-import { loadWorkflows } from '../workflows/load.ts';
-import { forkOfBranch } from '../workflows/graph.ts';
-import { stepsIssue, stepKind, workflowStepSchema, type WorkflowDef } from '../workflows/types.ts';
+import { builtInWorkflow, stepsIssue, stepKind, workflowStepSchema, type WorkflowDef } from '../workflows/types.ts';
 import { loadAgentAccounts, DEFAULT_AGENT_ACCOUNT_ID, selectionFor } from '../workspace/agent-accounts.ts';
 import { selectProfile } from '../workspace/agent-profiles.ts';
 import type { AutomationDefinition } from './types.ts';
@@ -25,74 +23,35 @@ export function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
 }
 
-/** Expand actual workflow runners before requiring any provider profile directory. */
+/** Collect the runners the steps use before requiring any provider profile directory. */
 async function resolveDeferredPlan(root: string, task: DeferredPreviewInput['task']) {
   const config = await loadConfig(root);
   if (agentModelsLocked(root) && task.model?.trim()) throw new Error('Model selection is locked for this project.');
-  const catalog = (await loadWorkflows(root)).workflows;
-  let workflow: WorkflowDef | undefined;
+  let workflow: WorkflowDef;
   if (task.steps) {
     const parsedSteps = task.steps.map(step => workflowStepSchema.parse(step));
     const issue = stepsIssue(parsedSteps);
     if (issue) throw new Error(issue);
     workflow = { name: '(planned)', source: 'built-in', steps: parsedSteps };
-  } else workflow = catalog.find(w => w.name === task.workflow);
-  if (!workflow) throw new Error('The selected workflow is unavailable.');
+  } else workflow = builtInWorkflow(task.workflow).workflow;
   const runner = task.runner ?? config.defaultRunner;
   const store = await loadAgentAccounts();
   const locked = agentModelsLocked(root);
   const models: { runner: string; model?: string; step?: string }[] = [];
-  const references: WorkflowDef[] = [];
-  type Context = { runner: typeof runner; model?: string; agentProfile?: string };
-  type Work = Context & { step: string };
-  const work: Work[] = [];
-  let visits = 0;
-  // Bounds apply to expanded occurrences, not unique names: a wide DAG can grow exponentially.
-  function visit(def: WorkflowDef, context: Context, ancestors: string[], prefix = ''): void {
-    if (ancestors.includes(def.name)) throw new DeferredResolutionError(`Workflow reference cycle: ${[...ancestors, def.name].join(' → ')}.`);
-    if (ancestors.length >= 32) throw new DeferredResolutionError('Workflow reference depth limit (32) exceeded.');
-    const childContext = (node: { runner?: typeof runner; model?: string }): Context => {
-      const childRunner = node.runner ?? task.dispatch?.runner ?? context.runner;
-      // Mirrors dispatch() in run.ts: an inherited model only follows its own runner (43bdda11).
-      const inherited = (model: string | undefined, owner: typeof runner) => owner === childRunner ? model : undefined;
-      return {
-        runner: childRunner,
-        model: locked ? undefined : (node.model || (inherited(task.dispatch?.model, task.dispatch?.runner ?? context.runner)
-          ?? inherited(context.model, context.runner))) || undefined,
-        // dispatch() does not carry the parent's composer account override into startRun().
-      };
-    };
-    for (const node of def.graph?.nodes ?? def.steps) {
-      if (++visits > 4096) throw new DeferredResolutionError('Workflow expansion limit (4096 nodes) exceeded.');
-      const step = `${prefix}${node.id}`;
-      if (!('type' in node)) {
-        if (stepKind(node) !== 'agent') continue;
-        const backend = node.runner ?? context.runner;
-        // Same rule as runAgentStep: the task's model only follows its own runner.
-        work.push({ ...context, runner: backend, model: locked ? undefined : node.model ?? (backend === context.runner ? context.model : undefined),
-          agentProfile: backend === context.runner ? context.agentProfile : undefined, step });
-      } else if (node.type === 'workflow') {
-        const child = catalog.find(w => w.name === node.workflow);
-        if (!child) throw new DeferredResolutionError(`Referenced workflow "${node.workflow}" is unavailable.`);
-        references.push(child);
-        visit(child, childContext(node), [...ancestors, def.name], `${step}/`);
-      } else if (node.type === 'dispatch' || node.type === 'agent' && def.graph && forkOfBranch(def.graph, node.id)) {
-        work.push({ ...childContext(node), step });
-      } else if (node.type === 'agent') {
-        const backend = node.runner ?? context.runner;
-        // Same rule as runAgentStep: the task's model only follows its own runner.
-        work.push({ ...context, runner: backend, model: locked ? undefined : node.model ?? (backend === context.runner ? context.model : undefined),
-          agentProfile: backend === context.runner ? context.agentProfile : undefined, step });
-      }
-    }
+  const work: { runner: typeof runner; model?: string; agentProfile?: string; step: string }[] = [];
+  for (const node of workflow.steps) {
+    if (stepKind(node) !== 'agent') continue;
+    const backend = node.runner ?? runner;
+    // Same rule as runAgentStep: the task's model and account only follow its own runner.
+    const own = backend === runner;
+    work.push({ runner: backend, model: locked ? undefined : node.model ?? (own ? task.model : undefined), agentProfile: own ? task.agentProfile : undefined, step: node.id });
   }
-  visit(workflow, { runner, model: locked ? undefined : task.model, agentProfile: task.agentProfile }, []);
   models.push(...work.map(step => ({ runner: step.runner, step: step.step, model: step.model })));
-  return { workflow, runner, store, references, work, models };
+  return { workflow, runner, store, work, models };
 }
 
 async function bindDeferredPlan(root: string, plan: Awaited<ReturnType<typeof resolveDeferredPlan>>) {
-  const { workflow, runner, store, references, work, models } = plan;
+  const { workflow, runner, store, work, models } = plan;
   const accounts: DeferredBinding['accounts'] = [];
   for (const step of work) {
     const backend = step.runner;
@@ -107,7 +66,7 @@ async function bindDeferredPlan(root: string, plan: Awaited<ReturnType<typeof re
     }
     if (!accounts.some(a => a.runner === account.runner)) accounts.push(account);
   }
-  const binding: DeferredBinding = { runner, accounts, models, revision: digest({ root, workflow, ...(references.length ? { references } : {}), runner, accounts, models: models.map(({ runner, model }) => ({ runner, model })), modelPolicy: agentModelsLocked(root) }) };
+  const binding: DeferredBinding = { runner, accounts, models, revision: digest({ root, workflow, runner, accounts, models: models.map(({ runner, model }) => ({ runner, model })), modelPolicy: agentModelsLocked(root) }) };
   return { workflow, binding, models };
 }
 
@@ -143,7 +102,7 @@ function unresolvedReason(error: unknown): string {
   if (error instanceof DeferredResolutionError) return error.message;
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   if (code === 'ENOENT' || code === 'EACCES') return "The selected account's profile directory is missing or unreadable. Sign in with this agent once, or choose another account.";
-  const known = ['The selected account no longer exists.', 'The selected workflow is unavailable.', 'Model selection is locked for this project.'];
+  const known = ['The selected account no longer exists.', 'Model selection is locked for this project.'];
   return error instanceof Error && known.includes(error.message) ? error.message : 'The workflow or account cannot be verified. Check the selected account and workflow.';
 }
 

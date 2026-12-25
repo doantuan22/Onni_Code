@@ -18,7 +18,6 @@ import { pushGuardEnv } from '../push-guard.ts';
 import { treeDir } from '../../dispatch/tree-fs.ts';
 import { resolveLimits } from '../limits.ts';
 import { isUnattended } from '../unattended.ts';
-import { graphRailSteps } from '../graph.ts';
 import { stepKind, type WorkflowDef } from '../types.ts';
 import type { StartContext } from './internal-types.ts';
 import type { RunRecord } from '../../runs/store.ts';
@@ -315,9 +314,7 @@ export function startRun(ctx: StartContext,
     // Persist the explicit opt-out so queued-run restart recovery and the
     // session Git routes can distinguish it from a removed isolated worktree.
     worktree: oneAndOne || (!input.dispatchIntent && !input.forkRef && input.worktree === false) ? false : undefined,
-    steps: workflow.graph
-      ? graphRailSteps(workflow.graph)
-      : workflow.steps.map((s) => ({ id: s.id, name: s.name ?? s.id, kind: stepKind(s) })),
+    steps: workflow.steps.map((s) => ({ id: s.id, name: s.name ?? s.id, kind: stepKind(s) })),
   });
   // Persist the full definition so a queued run survives a restart (#367) —
   // ad-hoc "(planned)" chains exist nowhere else to re-resolve from.

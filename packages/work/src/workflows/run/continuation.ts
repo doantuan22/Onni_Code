@@ -43,12 +43,6 @@ export function finish(ctx: ContinuationContext, runId: string): boolean {
     const record = ctx.store.getRun(runId);
     if (isPairMember(record) || isPairRoot(record)) return false;
     const state = ctx.active.get(runId);
-    if (state?.graphFinish && !state.session?.open) {
-      ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'finished by user at a workflow wait' });
-      state.finishedAtWait = true;
-      state.graphFinish();
-      return true;
-    }
     if (
       state?.session?.open &&
       state.autoLand &&

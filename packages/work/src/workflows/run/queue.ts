@@ -3,7 +3,6 @@ import type { AccountHolds } from '../../workspace/semaphore.ts';
 import { loadConfig } from '../../config.ts';
 import { getRepoInfo } from '../../server/git.ts';
 import type { RunRecord } from '../../runs/store.ts';
-import { loadWorkflows } from '../load.ts';
 import type { WorkflowDef } from '../types.ts';
 import type { PendingContinuation, QueueContext } from './internal-types.ts';
 import { RESTART_CONTINUATION_PROMPT } from './preparation.ts';
@@ -100,10 +99,6 @@ export async function pump<Input, Workflow extends WorkflowDef>(context: QueueCo
         if (context.startNowRequested.has(id)) return repo !== null || busySlots(context) < 1;
         return capacity();
       };
-      // Load the current catalog once per sweep, and only when a fresh workflow can start.
-      const catalog = context.queue.some((id) => context.pendingJobs.has(id) && startable(id))
-        ? await loadWorkflows(context.repoRoot).then((loaded) => loaded.workflows, () => undefined)
-        : undefined;
       while (context.queue.length > 0) {
         // FIFO among startable runs; a held run keeps its place in the queue.
         const next = context.queue.findIndex(startable);
@@ -140,11 +135,10 @@ export async function pump<Input, Workflow extends WorkflowDef>(context: QueueCo
           continue;
         }
         if (!job) continue;
-        // Read the latest prompt and workflow in the same synchronous dequeue tick.
+        // Read the latest prompt in the same synchronous dequeue tick.
         const input = context.hydrateQueuedInput(runId, job.input);
-        const workflow = catalog ? context.refreshQueuedWorkflow(runId, job.workflow, catalog) : job.workflow;
         const ownerToken = Symbol('run-owner');
-        void context.execute(runId, workflow, input, ownerToken).catch((err: unknown) => {
+        void context.execute(runId, job.workflow, input, ownerToken).catch((err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);
           const state = context.active.get(runId);
           if (!state || state.ownerToken !== ownerToken || state.cancelled) return;

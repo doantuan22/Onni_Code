@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { z } from 'zod';
 import { loadConfig } from '../config.ts';
 import { createRunner } from '../core/runner-factory.ts';
-import { parseStructured } from '../planner.ts';
+import { parseStructured } from '../structured.ts';
 import { autoNamingActive, NAMER_TIMEOUT_MS } from '../runs/auto-name.ts';
 import { resolveProfileEnvForRoot } from '../workspace/agent-profiles.ts';
 import type { StagedChange } from './landing.ts';

@@ -820,10 +820,6 @@ export function messageFor(ctx: ManagerControlContext,
     if (managerAskPending(target)) {
       return { denied: 'worker is waiting for the user to answer its Guard/ask; a manager message cannot answer it', status: 409 };
     }
-    const live = ctx.active.get(target.id);
-    if (live?.graphAnswer) {
-      return { denied: 'worker is waiting for a workflow answer; a manager message cannot answer it', status: 409 };
-    }
 
     const rawText = input.text.trim();
     if (!rawText || rawText.length > MANAGER_MESSAGE_MAX_CHARS) {

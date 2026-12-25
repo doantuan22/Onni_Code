@@ -367,7 +367,6 @@ import { commentOnIssue, commentOnPr, fetchGithubChecks, updatePr } from '../ser
 import { createDraftPr } from '../server/pr.ts';
 import { createOrSwitchBranch } from '../server/git-changes.ts';
 import { getHeadCommit, getRepoInfo } from '../server/git.ts';
-import { loadWorkflows, newerCatalogWorkflow } from './load.ts';
 import type { QueuedMessage, RunRecord, RunStore, StepState } from '../runs/store.ts';
 // Task dispatch (spec 2026-09-10-dispatch). Every import below is inert unless the feature is
 // ON *and* the run carries a `dispatch`: `dispatchOf()` is the single gate, and a run without one
@@ -466,12 +465,13 @@ import type { UiEvent } from '../core/ui-events.ts';
 import {
   chainStepNote,
   DEFAULT_ALLOWED_TOOLS,
+  QUICK_TASK_WORKFLOW,
   retryableExit,
   stepKind,
   type WorkflowDef,
   type WorkflowStepDef,
 } from './types.ts';
-import { compileV1, stripVerdictMarker, type WorkflowGraph } from './graph.ts';
+import type { WorkflowGraph } from './graph.ts';
 
 import {
   ATTACHMENT_ONLY_TASK,
@@ -494,17 +494,8 @@ import {
 } from './run/preparation.ts';
 import type { PersistedAttachment, PastedContent } from './run/preparation.ts';
 import {
-  awaitChildren as graphAwaitChildren,
-  evaluateCondition as graphEvaluateCondition,
   executeGraph as executeGraphTask,
-  findWorkflow as graphFindWorkflow,
-  graphResumeSession as graphResumeGraphSession,
-  parkForUser as graphParkForUser,
-  parkGraphNode as graphParkGraphNode,
   provisionTaskSkills as graphProvisionTaskSkills,
-  resumeInterruptedAgent as graphResumeInterruptedAgent,
-  runFork as graphRunFork,
-  runSystemNode as graphRunSystemNode,
   sessionCostUsd as graphSessionCostUsd,
 } from './run/graph.ts';
 import type { PendingContinuation, PersistedAttachments, PreparedUserMessage } from './run/internal-types.ts';
@@ -635,12 +626,6 @@ interface ActiveRun {
   /** Live claude session of the currently running agent step, if any. */
   session?: AgentSession;
   currentStepId?: string;
-  /** Graph node parks with no agent session (spec 2026-09-30-workflow-node-editor, 1c):
-   *  `deliverMessage` hands a user's reply to `graphAnswer`, `finish()` calls `graphFinish`,
-   *  and a settling dispatch child resolves its entry in `graphChildWaits`. */
-  graphAnswer?: (text: string) => void;
-  graphFinish?: () => void;
-  graphChildWaits?: Map<string, (child: { status: string; summary: string }) => void>;
   idleTimer?: NodeJS.Timeout;
   /** The inactivity watchdog closed this session; a plain final wait is not success evidence. */
   idleClosed?: boolean;
@@ -648,9 +633,6 @@ interface ActiveRun {
   waitExpired?: boolean;
   /** The user pressed Finish on this owner; a repeat while it settles is the same request (6a3cecee). */
   finishRequested?: boolean;
-  /** Finish pressed at a graph wait — not `finishRequested`, which would also turn the settle into
-   *  `done`; read only by `deferredStopReason` so a held message does not resume the run. */
-  finishedAtWait?: boolean;
   /** Review accepted while the engine was still tearing down; `dropActive` applies it. */
   acceptReviewOnDrop?: boolean;
   /** The session is over and only teardown (the turn-end autosave) remains, so a record that
@@ -1517,7 +1499,6 @@ export class RunManager {
       },
       hydrateQueuedInput: (runId, input) => this.hydrateQueuedInput(runId, input),
       hydrateQueuedContinuation: (runId, continuation) => this.hydrateQueuedContinuation(runId, continuation),
-      refreshQueuedWorkflow: (runId, snapshot, catalog) => this.refreshQueuedWorkflow(runId, snapshot, catalog),
       execute: (runId, workflow, input, ownerToken) => this.execute(runId, workflow, input, ownerToken),
       runContinuation: (runId, stepId, sessionId, backend, prompt, images, persistedImages, persistedAttachments, ownerToken, compact) =>
         this.runContinuation(runId, stepId, sessionId, backend, prompt, images, persistedImages, persistedAttachments, ownerToken, compact),
@@ -1699,36 +1680,14 @@ export class RunManager {
     return lifecycleRecover(this.lifecycleContext());
   }
 
-  /**
-   * Swap a dequeued run's snapshot for the catalog's current definition when it changed while the
-   * run was queued (#1078; see `newerCatalogWorkflow` for which runs qualify). The record follows
-   * — `workflowDef` and the step rail both — so the run shows the workflow it actually runs. A
-   * run that already started a step (a re-queue from inside `execute`) keeps what it has.
-   */
-  private refreshQueuedWorkflow(runId: string, snapshot: WorkflowDef, catalog: readonly WorkflowDef[]): WorkflowDef {
-    // Scheduled tasks were confirmed against this exact workflow and account binding.
-    if (this.store.getRun(runId)?.deferredBinding) return snapshot;
-    const current = newerCatalogWorkflow(snapshot, catalog);
-    if (!current) return snapshot;
-    const steps = current.steps.map((s) => ({ id: s.id, name: s.name ?? s.id, kind: stepKind(s) }));
-    if (!this.store.replacePendingSteps(runId, steps)) return snapshot;
-    this.store.updateRun(runId, { workflowDef: current });
-    this.store.appendEvent(runId, {
-      type: 'lifecycle',
-      message: `workflow "${current.name}" changed while the task was queued — starting with the current version`,
-    });
-    return current;
-  }
-
-  /** The persisted definition when it looks sane, else the catalog by name. */
+  /** The persisted definition when it looks sane, else the built-in task for a run that was one. */
   private async reviveWorkflow(run: RunRecord): Promise<WorkflowDef | null> {
     // "Looks sane" is the STORE's job now: it parses `workflowDef` against the definition schema
     // and `.catch`es a def that no longer fits to `undefined`, so anything present here already
     // has the `steps` array the old inline `Array.isArray` check was asking for.
     const def = run.workflowDef;
     if (def) return def;
-    const { workflows } = await loadWorkflows(this.repoRoot);
-    return workflows.find((w) => w.name === run.workflow) ?? null;
+    return run.workflow === QUICK_TASK_WORKFLOW.name ? QUICK_TASK_WORKFLOW : null;
   }
 
   /**
@@ -3083,13 +3042,8 @@ export class RunManager {
     return {
       store: this.store,
       repoRoot: this.repoRoot,
-      dataDir: this.dataDir,
-      active: this.active,
-      waiting: this.waiting,
       autosaveCheckpointBlockedRuns: this.autosaveCheckpointBlockedRuns,
       resumableBackends: RESUMABLE_BACKENDS,
-      applyTemplate,
-      cardReply,
       autoResumeReasonFor,
       currentCheckExclusions,
       captureCheckArtifacts,
@@ -3099,33 +3053,9 @@ export class RunManager {
       finishStep: (runId, stepId, status, error, emit) => this.finishStep(runId, stepId, status, error, emit),
       idleClosedFails: (runId, state) => this.idleClosedFails(runId, state as ActiveRun),
       inactivityFailureMessage: (runId, state) => this.inactivityFailureMessage(runId, state as ActiveRun | undefined),
-      dispatch: (parentId, input, opts) => this.dispatch(parentId, input, opts),
-      cancel: runId => this.cancel(runId),
-      releaseSlot: () => this.releaseSlot(),
-      parkRepoRoot: (runId, state) => this.parkRepoRoot(runId, state as ActiveRun),
-      claimFreeRepoRoot: state => this.claimFreeRepoRoot(state as ActiveRun),
-      resumeRepoRoot: (runId, state) => this.resumeRepoRoot(runId, state as ActiveRun),
-      makeUiSink: (runId, stepId) => this.makeUiSink(runId, stepId),
-      recordAttention: (requestId, input) => this.recordAttention(requestId, input),
-      runFork: (graph, runId, state, fork, shape, outputs, task, emit, onOutputs, resuming) =>
-        this.runFork(graph, runId, state, fork, shape, outputs, task, emit, onOutputs, resuming),
-      runSystemNode: (runId, state, node, outputs, task, emit, onOutputs, resuming) =>
-        this.runSystemNode(runId, state, node, outputs, task, emit, onOutputs, resuming),
-      awaitChildren: (runId, state, nodeId, childIds, mode) => this.awaitChildren(runId, state, nodeId, childIds, mode),
-      findWorkflow: name => this.findWorkflow(name),
     };
   }
 
-  /**
-   * Walk a graph workflow (spec 2026-09-30-workflow-node-editor, phase 1): the graph twin of the
-   * v1 step loop in `execute`, using the same step runners, rail updates and settlement. Each
-   * finished node emits one port; `advance` follows it through loop nodes to the next agent or
-   * check node, or to the run's end. Returns the run error, or null for a successful end.
-   *
-   * Semantics kept from v1: a failing check's output is handed to the next agent it reaches
-   * (the retry prompt); an agent node whose `done` ends the run is the interactive tail; a
-   * mid-graph `ONNI:ASK` park ends the walk and the settlement in `execute` owns the outcome.
-   */
   // executeGraphTask owns this async boundary; an async pass-through races a cancel (worktree-lifecycle.test.ts).
   private executeGraph(
     runId: string,
@@ -3151,60 +3081,6 @@ export class RunManager {
 
   private sessionCostUsd(runId: string, sessionId: string): number {
     return graphSessionCostUsd(this.graphContext(), runId, sessionId);
-  }
-
-  private resumeInterruptedAgent(
-    ...args: Parameters<typeof graphResumeInterruptedAgent> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphResumeInterruptedAgent> {
-    return graphResumeInterruptedAgent(this.graphContext(), ...args);
-  }
-
-  private runFork(
-    ...args: Parameters<typeof graphRunFork> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphRunFork> {
-    return graphRunFork(this.graphContext(), ...args);
-  }
-
-  private runSystemNode(
-    ...args: Parameters<typeof graphRunSystemNode> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphRunSystemNode> {
-    return graphRunSystemNode(this.graphContext(), ...args);
-  }
-
-  private awaitChildren(
-    ...args: Parameters<typeof graphAwaitChildren> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphAwaitChildren> {
-    return graphAwaitChildren(this.graphContext(), ...args);
-  }
-
-  private findWorkflow(
-    ...args: Parameters<typeof graphFindWorkflow> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphFindWorkflow> {
-    return graphFindWorkflow(this.graphContext(), ...args);
-  }
-
-  private evaluateCondition(
-    ...args: Parameters<typeof graphEvaluateCondition> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphEvaluateCondition> {
-    return graphEvaluateCondition(this.graphContext(), ...args);
-  }
-
-  private parkForUser(
-    ...args: Parameters<typeof graphParkForUser> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphParkForUser> {
-    return graphParkForUser(this.graphContext(), ...args);
-  }
-
-  private parkGraphNode(
-    ...args: Parameters<typeof graphParkGraphNode> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphParkGraphNode> {
-    return graphParkGraphNode(this.graphContext(), ...args);
-  }
-
-  private graphResumeSession(
-    ...args: Parameters<typeof graphResumeGraphSession> extends [GraphContext, ...infer Rest] ? Rest : never
-  ): ReturnType<typeof graphResumeGraphSession> {
-    return graphResumeGraphSession(this.graphContext(), ...args);
   }
 
   private provisionTaskSkills(

@@ -23,7 +23,6 @@ import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
 import { READ_ONLY_TOOLS } from '../landing.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import { DEFAULT_ALLOWED_TOOLS, stepKind, type WorkflowStepDef } from '../types.ts';
-import { stripVerdictMarker } from '../graph.ts';
 import { UiEventSink } from '../../runs/ui-event-sink.ts';
 import { freshContinuationContext } from '../continuation-context.ts';
 import { promptBlockHashes, type AgentRunSpec } from '../../core/agent-runner.ts';
@@ -63,7 +62,7 @@ export async function runAgentStep(
   /** Graph-workflow hooks (spec 2026-09-30-workflow-node-editor): reopen an earlier session
    *  instead of minting one, and hand back the last turn's text for verdict parsing.
    *  `usageLimitResume` reopens a step a usage limit interrupted (#1300). */
-  graphHooks?: { resumeSessionId?: string; lastTurn?: { text: string }; usageLimitResume?: StepState },
+  graphHooks?: { resumeSessionId?: string; usageLimitResume?: StepState },
 ): Promise<string | null> {
   const resumeStep = graphHooks?.usageLimitResume;
   let systemPrompt: string | undefined;
@@ -171,9 +170,7 @@ export async function runAgentStep(
       // `ONNI:TITLE=` lines, so running it first lets the two trailing-marker strippers see a
       // `ONNI:MONITORING` / `ONNI:DONE` that an agent put ABOVE its task references. Outside-in
       // they saw those references and left the protocol marker in the transcript.
-      const text = stripVerdictMarker(
-          stripAskMarker(ctx.stripMonitoringMarker(ctx.stripDoneMarker(stripTaskMarkers(event.text)))),
-      );
+      const text = stripAskMarker(ctx.stripMonitoringMarker(ctx.stripDoneMarker(stripTaskMarkers(event.text))));
       if (text) emit({ type: 'text', text, stepId: step.id });
       return;
     }
@@ -211,7 +208,6 @@ export async function runAgentStep(
         const markerless = compacted && ctx.markerlessTurn(turnText);
       if (!compacted) state.compactionContinues = 0;
       if (!compacted && isPairWorkerHandoffTurn(ctx.store.getRun(runId), turnText, ctx.endsWithDoneMarker(turnText))) {
-        if (graphHooks?.lastTurn) graphHooks.lastTurn.text = turnText;
         const pairReportText = turnText;
         pairTurn ??= (async () => {
           try {
@@ -288,7 +284,6 @@ export async function runAgentStep(
         state.askPark = undefined;
         if (ctx.store.getRun(runId)?.askParked) ctx.store.updateRun(runId, { askParked: undefined });
       }
-      if (graphHooks?.lastTurn) graphHooks.lastTurn.text = turnText;
       turnText = '';
       for (const note of askNotes) emit({ type: 'note', stepId: step.id, ...note });
       if (done) {
@@ -808,9 +803,7 @@ export async function autoNameRun(
     // A scheduled launch names under its bound account with the ordinary namer model; a live
     // refresh is ordinary naming and must not re-probe the binding (#1340).
     if (!live && scheduled && ctx.deferredBindingActive(scheduled, ctx.store.listRuns())) {
-      const first = scheduled.workflowDef?.graph
-        ? Object.values(scheduled.workflowDef.graph.nodes).find(node => node.type === 'agent')
-        : scheduled.workflowDef?.steps.find(s => stepKind(s) === 'agent');
+      const first = scheduled.workflowDef?.steps.find(s => stepKind(s) === 'agent');
       const runner = first?.runner ?? scheduled.runner ?? 'claude';
       const profile = await ctx.agentEnvForStep(runId, runner);
       const { namerModel } = await loadConfig(ctx.repoRoot);

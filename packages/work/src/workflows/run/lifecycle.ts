@@ -74,16 +74,34 @@ export async function recover(context: LifecycleContext): Promise<void> {
       await context.reviveQueuedRun(run, 'onni restarted');
       continue;
     }
-    // A graph walk that was mid-node — running, or parked at a gate/question — goes back to the
-    // queue and resumes AT that node (spec 2026-09-30-workflow-node-editor): `executeGraph`
-    // reads the persisted cursor, loop counters and node outputs. A live interactive tail
-    // (`waiting` without `askParked`) keeps the settlement below, as it always had.
+    // The node graph this run followed is gone, and its gates with it: stop at the point it reached
+    // rather than resume past an approval. A `waiting` run with no question open was already at
+    // its end, so it settles below like any other.
+    if (run.workflowDef?.graph && (run.status === 'running' || run.askParked)) {
+      const stoppedAt = new Date().toISOString();
+      for (const step of run.steps) {
+        if (step.status === 'waiting' || step.status === 'running') {
+          context.store.updateStep(run.id, step.id, { status: 'failed', finishedAt: stoppedAt });
+        }
+      }
+      context.store.updateRun(run.id, {
+        status: 'failed',
+        error: RETIRED_WORKFLOW_ERROR,
+        finishedAt: stoppedAt,
+        currentStepId: undefined,
+        activity: undefined,
+      });
+      await context.reportSettledChildToParent(run.id);
+      continue;
+    }
+    // A walk that was running a check goes back to the queue and resumes AT that check:
+    // `executeGraph` reads the persisted cursor and retry counters.
     //
-    // NOT for an agent node: its interrupted session keeps the Continue path below (#1076's
-    // guarantee — a parked agent resumes in its session and the graph does not walk past it on
-    // a markerless restart turn). Resuming the walk is for nodes onni itself runs.
+    // NOT for an agent step: its interrupted session keeps the Continue path below (#1076's
+    // guarantee — a parked agent resumes in its session and the walk does not go past it on
+    // a markerless restart turn).
     const cursor = run.graphState?.cursor;
-    const walkedGraph = run.workflowDef ? (run.workflowDef.graph ?? compileV1(run.workflowDef.steps)) : undefined;
+    const walkedGraph = run.workflowDef ? compileV1(run.workflowDef.steps) : undefined;
     const cursorNode = walkedGraph?.nodes.find((n) => n.id === cursor);
     if (cursor && cursorNode && cursorNode.type !== 'agent' && (run.status === 'running' || (run.status === 'waiting' && run.askParked))) {
       for (const step of run.steps) {
@@ -403,7 +421,7 @@ function deferredStopReason(
   if (state?.cancelled) return 'the run was cancelled';
   if (acceptReview) return 'the review was accepted';
   // A Continue taken in the same window supersedes a Finish, and its session flushes the buffer.
-  if ((state?.finishRequested || state?.finishedAtWait) && !queuedContinue) return 'the task was finished';
+  if (state?.finishRequested && !queuedContinue) return 'the task was finished';
   if (context.memoryPausing.has(runId)) return 'the task was paused for exceeding the memory limit';
   return undefined;
 }

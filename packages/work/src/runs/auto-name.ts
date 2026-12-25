@@ -2,7 +2,7 @@ import type { AgentRunSpec, RunnerId } from '../core/agent-runner.ts';
 import { z } from 'zod';
 import { loadConfig } from '../config.ts';
 import { createRunner } from '../core/runner-factory.ts';
-import { parseStructured } from '../planner.ts';
+import { parseStructured } from '../structured.ts';
 import { resolveProfileEnvForRoot } from '../workspace/agent-profiles.ts';
 import { extractTaskRefs, refineTaskRefs, titleRefNumber, type TaskRefs } from './task-refs.ts';
 
@@ -221,7 +221,7 @@ export function postValidateTitle(title: string, refNumber?: number): string {
  * The one-shot runner call: never throws, never blocks a run — every failure
  * path (runner error, timeout, junk twice) answers null and the caller keeps
  * the heuristic title. `namerModel` is a Claude alias, so it is passed only
- * when the namer runs on Claude (the `plannerModel` precedent).
+ * when the namer runs on Claude.
  */
 export async function generateRunName(repoRoot: string, ctx: NamerContext, execution?: { runner: RunnerId; model?: string; env: Record<string, string>; onUsageWindows?: AgentRunSpec['onUsageWindows'] }): Promise<NameResult | null> {
   try {

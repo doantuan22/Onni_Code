@@ -20,7 +20,7 @@ import { armRepoHandle } from './runs/arm-repo-handle.ts';
 import { RunStore } from './runs/store.ts';
 import { RunManager } from './workflows/run.ts';
 import { resolveTrackerAgentEnv } from './server/tracker/agent-credentials.ts';
-import { loadWorkflows } from './workflows/load.ts';
+import { builtInWorkflow } from './workflows/types.ts';
 import { resolveCapabilities } from './server/capabilities.ts';
 import { startServer, WorkspaceEventBus } from './server/server.ts';
 import { registerServeFatalHandlers } from './server/fatal-handlers.ts';
@@ -64,7 +64,7 @@ Usage:
   onni automation <add|create|check|run|list|…>  create and manage automations (GitHub polls, schedules) on a running cockpit
   onni skill <tool>       run a skill tool in this checkout (onni skill --help)
   onni runs list           list a running cockpit's tasks from a shell (ONNI_API_URL=http://127.0.0.1:4321)
-  onni init                scaffold .ai/onni/ (example workflow + skill)
+  onni init                scaffold .ai/onni/ (example skill)
   onni projects            list the projects this cockpit serves
                             (also: projects add [<dir>] · projects remove <id>)
   onni tracker-connections <list|remove ID>  inspect or delete local project credentials
@@ -78,7 +78,6 @@ Usage:
 Options:
   -p, --port <n>              cockpit port (default 4321)
       --repo <dir>            repo to operate on (default: cwd)
-      --workflow <name>       workflow for \`run\` (default: quick-task)
       --model <model>         model override for \`run\`
       --no-open               don't open the browser
       --bind-host <host>      host the cockpit binds (default 127.0.0.1). onni has NO
@@ -437,20 +436,13 @@ async function runCommand(
   limits?: RunLimitsRequest,
 ): Promise<void> {
   if (!task) {
-    console.error('usage: onni run "<task>" [--workflow name] [--model model] [--no-limit | --limit cost=5,time=120,tokens=5000000,iterations=20]');
+    console.error('usage: onni run "<task>" [--model model] [--no-limit | --limit cost=5,time=120,tokens=5000000,iterations=20]');
     process.exitCode = 1;
     return;
   }
   await initWorkspace(repoRoot);
-  const { workflows, issues } = await loadWorkflows(repoRoot);
-  for (const issue of issues) console.error(`! skipped ${issue.path}: ${issue.message}`);
-  const name = workflowName ?? 'quick-task';
-  const workflow = workflows.find((w) => w.name === name);
-  if (!workflow) {
-    console.error(`unknown workflow: ${name} (available: ${workflows.map((w) => w.name).join(', ')})`);
-    process.exitCode = 1;
-    return;
-  }
+  const { workflow, note } = builtInWorkflow(workflowName);
+  if (note) console.error(`! ${note}`);
 
   const providerAuth = new ProviderAuthService();
   const requiredProviders = providersRequiredByWorkflow(
@@ -557,28 +549,10 @@ async function runCommand(
 // ---- init --------------------------------------------------------------------
 
 function initCommand(repoRoot: string): void {
-  const workflowsDir = join(repoRoot, '.ai/onni', 'workflows');
   const skillsDir = join(repoRoot, '.ai/onni', 'skills');
-  mkdirSync(workflowsDir, { recursive: true });
   mkdirSync(skillsDir, { recursive: true });
 
   const examples: Array<{ path: string; content: string }> = [
-    {
-      path: join(workflowsDir, 'fix-and-verify.yaml'),
-      content: `name: fix-and-verify
-description: Implement the task, then run your test command; on failure the agent retries with the failing output.
-steps:
-  - id: implement
-    name: Implement
-    prompt: "{{task}}"
-  - id: verify
-    name: Verify
-    command: "echo 'replace me with: npm test / yarn test / pytest'"
-    onFail:
-      retry: implement
-      max: 2
-`,
-    },
     {
       path: join(skillsDir, 'project-conventions.md'),
       content: `---
@@ -589,7 +563,7 @@ description: House rules the agent should follow in this repo.
 # Project conventions
 
 - Describe your stack, style and testing conventions here.
-- Reference this skill from a workflow step via \`skill: project-conventions\`.
+- Pick this skill in the composer, or mention it in a task.
 `,
     },
   ];

@@ -881,15 +881,6 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
       // written state, never required
     }
 
-    // A graph `dispatch` node is awaiting exactly this child (1c): hand it the outcome directly —
-    // cancelled included, so the node takes its `failed` port instead of waiting forever.
-    const waiter = context.active.get(parentId)?.graphChildWaits?.get(child.id);
-    if (waiter) {
-      context.ackPendingReport(parentId, child.id, at);
-      waiter({ status: child.status, summary: text });
-      return;
-    }
-
     // A CANCELLED child is persisted and nothing more: a cancel cascades children-first, so the
     // parent is already cancelled — or about to be — and every live rung below would fight that.
     if (child.status === 'cancelled' && !managerCancelled) return;

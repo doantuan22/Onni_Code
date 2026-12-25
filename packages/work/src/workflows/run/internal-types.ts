@@ -1,6 +1,6 @@
 ﻿import type { AgentSession, ContentBlock, RunnerId } from '../../core/agent-runner.ts';
 import type { WorkflowStepDef } from '../types.ts';
-import type { ExecutableNode, ForkShape, GraphNode, GraphTransition, WorkflowGraph } from '../graph.ts';
+import type { WorkflowGraph } from '../graph.ts';
 import type { AgentEvent } from '../../core/agent-runner.ts';
 import type { UiEvent } from '../../core/ui-events.ts';
 import type { UiEventSink } from '../../runs/ui-event-sink.ts';
@@ -147,7 +147,6 @@ export interface QueueContext<Input, Workflow extends WorkflowDef = WorkflowDef>
 
   hydrateQueuedInput(runId: string, input: Input): Input;
   hydrateQueuedContinuation(runId: string, continuation: PendingContinuation): HydratedQueuedContinuation;
-  refreshQueuedWorkflow(runId: string, snapshot: Workflow, catalog: readonly WorkflowDef[]): Workflow;
   execute(runId: string, workflow: Workflow, input: Input, ownerToken?: symbol): Promise<void>;
   runContinuation(
     runId: string,
@@ -216,7 +215,6 @@ export type ManagerControlDispatchResult = { id: string; branch?: string; pair?:
 /** The small live-session surface manager controls inspect for state and receipt support. */
 export interface ManagerControlActiveRun {
   currentStepId?: string;
-  graphAnswer?: unknown;
   session?: {
     open: boolean;
     sendMessageWithReceipt?: unknown;
@@ -357,7 +355,6 @@ export interface LifecycleActiveRun {
   sessionEverOpened?: boolean;
   cancellationTimer?: NodeJS.Timeout;
   finishRequested?: boolean;
-  finishedAtWait?: boolean;
   acceptReviewOnDrop?: boolean;
   continueOnDrop?: { opts: LifecycleContinueOptions; deferForCapacity: boolean };
   mcpTokenHash?: string;
@@ -429,12 +426,11 @@ export interface LifecycleContext {
   ): void;
 }
 
-/** The live-run fields dispatch needs when it records a child or resolves a graph waiter. */
+/** The live-run fields dispatch needs when it records a child. */
 export interface DispatchActiveRun {
   cancelled?: boolean;
   currentStepId?: string;
   dispatchedThisTurn?: boolean;
-  graphChildWaits?: ReadonlyMap<string, (child: { status: string; summary: string }) => void>;
 }
 
 /** The narrow RunManager state and seams used by worker dispatch and child reports. */
@@ -472,7 +468,6 @@ export interface MessageActiveRun {
   sessionEverOpened?: boolean;
   session?: Pick<AgentSession, 'open' | 'sendMessage' | 'sendMessageWithReceipt'>;
   currentStepId?: string;
-  graphAnswer?: (text: string) => void;
   repoRootParked?: boolean;
   repoRootResume?: Promise<boolean>;
   skills?: import('../../skills.ts').Skill[];
@@ -740,12 +735,10 @@ export interface ContinuationActiveRun {
   autosaveCheckpointBlocked: boolean;
   session?: AgentSession;
   currentStepId?: string;
-  graphFinish?: () => void;
   idleTimer?: NodeJS.Timeout;
   idleClosed?: boolean;
   waitExpired?: boolean;
   finishRequested?: boolean;
-  finishedAtWait?: boolean;
   acceptReviewOnDrop?: boolean;
   turnSettled?: boolean;
   pairFinishRequested?: boolean;
@@ -896,11 +889,6 @@ export interface GraphActiveRun {
   cwd: string;
   interrupt: () => void;
   askPark?: 'waiting' | 'abandoned';
-  graphAnswer?: (text: string) => void;
-  graphFinish?: () => void;
-  graphChildWaits?: Map<string, (child: { status: string; summary: string }) => void>;
-  repoRootParked?: boolean;
-  repoRootResume?: Promise<boolean>;
   skills?: Skill[];
   autosaveExcludedPaths: Map<string, string>;
   checkInProgress: boolean;
@@ -911,13 +899,8 @@ export interface GraphActiveRun {
 export interface GraphContext {
   store: RunStore;
   repoRoot: string;
-  dataDir: string;
-  active: ReadonlyMap<string, GraphActiveRun>;
-  waiting: Set<string>;
   autosaveCheckpointBlockedRuns: Set<string>;
   resumableBackends: ReadonlySet<RunnerId>;
-  applyTemplate(template: string, task: string): string;
-  cardReply(text: string, header: string): string;
   autoResumeReasonFor(error: string | undefined): SchedulingAutoResumeReason | undefined;
   currentCheckExclusions(dir: string, owned: Map<string, string>): Promise<string[]>;
   captureCheckArtifacts(dir: string, owned: Map<string, string>): Promise<void>;
@@ -936,7 +919,7 @@ export interface GraphContext {
     extraSystemPrompt: string | undefined,
     chainNote: string | undefined,
     attachments?: PersistedAttachment[],
-    graphHooks?: { resumeSessionId?: string; lastTurn?: { text: string }; usageLimitResume?: StepState },
+    graphHooks?: { resumeSessionId?: string; usageLimitResume?: StepState },
   ): Promise<string | null>;
   runCheckStep(
     runId: string,
@@ -953,56 +936,6 @@ export interface GraphContext {
   ): void;
   idleClosedFails(runId: string, state: GraphActiveRun): Promise<boolean>;
   inactivityFailureMessage(runId?: string, state?: GraphActiveRun): string;
-  dispatch(
-    parentId: string,
-    input: DispatchInput,
-    opts?: {
-      workflow?: WorkflowDef;
-      antigravityLevel?: AgentPermissionLevel;
-      redirectOrigin?: RedirectDispatchOrigin;
-      preflightOnly?: boolean;
-    },
-  ): { id: string; branch?: string; pair?: import('@onni/contract').PairDispatchResult } | { refused: string };
-  cancel(runId: string): boolean;
-  releaseSlot(): void;
-  parkRepoRoot(runId: string, state: GraphActiveRun): void;
-  claimFreeRepoRoot(state: GraphActiveRun): boolean;
-  resumeRepoRoot(runId: string, state: GraphActiveRun): Promise<boolean>;
-  makeUiSink(runId: string, stepId: string): UiEventSink;
-  recordAttention(
-    requestId: string,
-    input: readonly { question: string; options?: readonly { label: string; description?: string }[] }[],
-  ): AttentionRequest;
-  runFork(
-    graph: WorkflowGraph,
-    runId: string,
-    state: GraphActiveRun,
-    fork: Extract<GraphNode, { type: 'fork' }>,
-    shape: ForkShape,
-    outputs: Map<string, Record<string, string | number>>,
-    task: string,
-    emit: (event: { type: string; stepId?: string; [k: string]: unknown }) => void,
-    onOutputs: () => void,
-    resuming: boolean,
-  ): Promise<{ port: 'done' | 'failed'; join: string; transitions: GraphTransition[] } | 'finished'>;
-  runSystemNode(
-    runId: string,
-    state: GraphActiveRun,
-    node: Exclude<ExecutableNode, { type: 'agent' | 'check' | 'fork' | 'join' }>,
-    outputs: Map<string, Record<string, string | number>>,
-    task: string,
-    emit: (event: { type: string; stepId?: string; [k: string]: unknown }) => void,
-    onOutputs?: () => void,
-    resuming?: boolean,
-  ): Promise<string | 'finished'>;
-  awaitChildren(
-    runId: string,
-    state: GraphActiveRun,
-    nodeId: string,
-    childIds: string[],
-    mode: 'all' | 'any',
-  ): Promise<Map<string, { status: string; summary: string }> | 'finished'>;
-  findWorkflow(name: string): Promise<WorkflowDef | undefined>;
 }
 
 /** The owner fields a running check step reads or updates while its child process is live. */

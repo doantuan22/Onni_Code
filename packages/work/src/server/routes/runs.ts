@@ -80,8 +80,7 @@ import {
   type ProviderAccountScope,
 } from '../provider-action-gate.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../../core/agent-model-policy.ts';
-import { loadWorkflows } from '../../workflows/load.ts';
-import { stepsIssue, workflowStepSchema, type WorkflowDef } from '../../workflows/types.ts';
+import { builtInWorkflow, stepsIssue, workflowStepSchema, type WorkflowDef } from '../../workflows/types.ts';
 import { readHandoff } from '../../handoff.ts';
 import { readUpload } from '../../uploads.ts';
 import { toPastedContent, type PastedContent } from '../../workflows/run.ts';
@@ -436,12 +435,13 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
     )
 
     .post('/runs', jsonZodValidator(startRunSchema), async (c) => {
-      const { root: repoRoot, dataDir, manager } = c.get('project');
+      const { root: repoRoot, store, manager } = c.get('project');
       const parsed = { data: c.req.valid('json') };
       if (agentModelsLocked(repoRoot) && parsed.data.model?.trim()) {
         return c.json({ error: AGENT_MODELS_LOCKED_ERROR }, 409);
       }
-      let workflow: WorkflowDef | undefined;
+      let workflow: WorkflowDef;
+      let workflowNote: string | undefined;
       if (parsed.data.steps) {
         // Inline chain (spec 008): an approved plan runs as an ad-hoc workflow.
         const issue = stepsIssue(parsed.data.steps);
@@ -452,9 +452,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
           steps: parsed.data.steps,
         };
       } else {
-        const { workflows } = await loadWorkflows(repoRoot);
-        workflow = workflows.find((w) => w.name === parsed.data.workflow);
-        if (!workflow) return c.json({ error: `unknown workflow: ${parsed.data.workflow}` }, 404);
+        ({ workflow, note: workflowNote } = builtInWorkflow(parsed.data.workflow));
       }
       const roster = parsed.data.roster;
       if (roster) {
@@ -505,6 +503,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         ...(parsed.data.dispatch && capabilities().dispatch ? { dispatchIntent: parsed.data.dispatch } : {}),
       };
       const run = manager.startRun(workflow, input);
+      if (workflowNote) store.appendEvent(run.id, { type: 'note', message: workflowNote });
       return c.json(run, 201);
     })
 

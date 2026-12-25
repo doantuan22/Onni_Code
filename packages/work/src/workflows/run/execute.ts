@@ -426,11 +426,8 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
 
     if (stale()) return;
 
-    // ONE engine (spec 2026-09-30-workflow-node-editor): a step-list workflow is compiled to its
-    // graph (`compileV1`: `onFail {retry, max}` becomes `check.fail → loop(max) → retry`) and
-    // walked like any `version: 2` one. The run's rail and record keep the v1 steps; only the
-    // walk changed hands — the v1 run suites are what prove the two behave the same.
-    runError = await ctx.executeGraph(runId, state, workflow, workflow.graph ?? compileV1(workflow.steps), {
+    // Step lists are compiled to a walk (`compileV1`: `onFail {retry, max}` becomes a bounded loop).
+    runError = workflow.graph ? RETIRED_WORKFLOW_ERROR : await ctx.executeGraph(runId, state, workflow, compileV1(workflow.steps), {
       input,
       skills,
       emit,

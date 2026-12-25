@@ -892,6 +892,9 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
       return;
     }
     if (context.deferMessage(parentId, blocks)) return;
+    // A graph run stopped because its workflow is gone must not run on past its gate because a child
+    // finished: the report stays pending and opens the turn if the user continues the task.
+    if (parent.status === 'failed' && parent.workflowDef?.graph) return;
     // `cancelled` is deliberately NOT continuable from a child's report: nothing a child says may
     // restart a task a human cancelled.
     if (['done', 'failed', 'review'].includes(parent.status)) {

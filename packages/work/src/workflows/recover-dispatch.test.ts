@@ -165,6 +165,37 @@ describe('recover() and the dispatch field', () => {
     }
   });
 
+  it('keeps a child report pending instead of waking a parent whose graph workflow was removed', async () => {
+    vi.stubEnv('ONNI_DISPATCH', '1');
+    try {
+      const parent = store.createRun({
+        title: 'gated', workflow: 'gated', task: 'hold', steps: [{ id: 'work', name: 'Work', kind: 'agent' }],
+      });
+      store.updateStep(parent.id, 'work', { status: 'running', sessionId: 'session-1' });
+      store.updateRun(parent.id, {
+        status: 'running',
+        dispatch: { rootRunId: parent.id },
+        workflowDef: { ...WORKFLOW_DEF, name: 'gated', graph: { nodes: [{ id: 'gate', type: 'human' }] } },
+      });
+      const child = store.createRun({
+        title: 'flank left', workflow: 'quick-task', task: 'flank', steps: [{ id: 'work', name: 'Work', kind: 'agent' }],
+      });
+      store.updateRun(child.id, {
+        status: 'running', workflowDef: WORKFLOW_DEF, dispatch: { rootRunId: parent.id, parentRunId: parent.id },
+      });
+      const manager = new RunManager(store, repoRoot, { semaphore: frozen() });
+      const woken = vi.spyOn(manager, 'continueRun');
+      store.updateRun(child.id, { status: 'waiting' });
+      await manager.recover();
+      expect(store.getRun(child.id)?.status).toBe('done');
+      expect(woken.mock.calls.filter(([id]) => id === parent.id)).toEqual([]);
+      expect(store.getRun(parent.id)?.status).toBe('failed');
+      expect(store.getRun(parent.id)?.dispatch?.pendingReports).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   /**
    * The Guard across a restart (audit R9): a child parked on its own `ONNI:ASK` is force-settled
    * like any other `waiting` run — but what reaches its commander must say BLOCKED, naming the

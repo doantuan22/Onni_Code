@@ -1,13 +1,10 @@
 import { useI18n } from '@/lib/i18n'
 
 /**
- * The "no skills yet" copy shared by every empty state that tells a user where to drop skill
- * files — the Skills tab (`routes/skills.tsx`) and the workflow builder's skill palette
- * (`routes/workflows/workflows.tsx`). #374 (follow-up to #342): both used to mention only
- * `.ai/skills/`, while discovery also scans `.ai/onni/skills/`, `.agents/skills/` (+ its
+ * The Skills tab lists the discovery roots. In addition to
+ * `.ai/skills/`, discovery also scans `.ai/onni/skills/`, `.agents/skills/` (+ its
  * per-agent mirrors, e.g. `.claude/skills/`), the global `~/.onni/skills` / `~/.agents/skills` /
- * `~/.claude/skills`, and the team skills repo (`src/skills.ts`). One shared list, so the two
- * SURFACES render the same copy.
+ * `~/.claude/skills`, and the team skills repo (`src/skills.ts`).
  *
  * That is all this module can guarantee on its own: the list below is a hand-copy of the
  * server's actual discovery order, which lives in another process (`SKILL_DIRS` in

@@ -2,6 +2,7 @@
 export const viGithub: Record<string, string> = {
   // List chrome, tabs and frames
   ' (first matches)': ' (kết quả đầu tiên)',
+  '— tap to start.': '— chạm để bắt đầu.',
   '— tap a workflow or skill to start.': '— chạm vào một quy trình hoặc skill để bắt đầu.',
   '(no body)': '(không có nội dung)',
   '(no description)': '(không có mô tả)',

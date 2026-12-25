@@ -1,4 +1,4 @@
-import type { Skill, WorkflowDef } from '@onni/api-client'
+import type { Skill } from '@onni/api-client'
 
 /**
  * The shared skill presentation rules (#377/#380): the ⌘K palette, the composer's `/`
@@ -81,7 +81,7 @@ export function partitionSkillsForDisplay<T extends SkillSummary>(
 /**
  * The flat frequency order (#408, re-tiered by #519): the `partitionSkillsForDisplay` tiers
  * flattened — most-used first (frequency descending, capped), then project, then global — so
- * flat surfaces (the workflows palette, the ⌘K palette, the `/` autocomplete's base order)
+ * flat surfaces (the ⌘K palette, the `/` autocomplete's base order)
  * agree with the grouped pickers. With no usage data this is exactly `orderSkills`.
  */
 export function orderSkillsByUsage<T extends SkillSummary>(
@@ -129,18 +129,6 @@ export function fuzzyMatch(candidate: string, query: string): boolean {
     at += 1
   }
   return true
-}
-
-/** Workflows referencing a skill, as "workflow › step" breadcrumbs — the skill detail's
- *  "Used by" list (legacy `skillUsedBy`, ported). Steps fall back to their id when unnamed. */
-export function skillUsedBy(workflows: readonly WorkflowDef[], name: string): string[] {
-  const out: string[] = []
-  for (const workflow of workflows) {
-    for (const step of workflow.steps ?? []) {
-      if (step.skill === name) out.push(`${workflow.name} › ${step.name ?? step.id}`)
-    }
-  }
-  return out
 }
 
 /** Characters that begin a new "word" inside a skill value ("skill om-auto-review-pr /path"):
@@ -212,7 +200,7 @@ export function matchScore(text: string, query: string): number {
   return fuzzyMatch(haystack, needle) ? 1 : 0
 }
 
-/** Split a skill/workflow name on hyphens so each part is independently searchable as a
+/** Split a skill name on hyphens so each part is independently searchable as a
  *  cmdk keyword — keeps the description keyword too. */
 export function skillKeywords(name: string, description?: string | null): string[] {
   const parts = name.split('-').filter(Boolean)
@@ -229,7 +217,7 @@ const NAME_MATCH_BONUS = 10
  *  word contributes its `matchScore` quality (exact > prefix > word-boundary > substring >
  *  subsequence), and a word that lands in the NAME is boosted over one that only lands in the
  *  description — so the total ranks (almost-)exact name matches to the top (#484). Empty query
- *  is a neutral match (1). The shared match signal behind every skill/workflow search surface. */
+ *  is a neutral match (1). The shared match signal behind every skill search surface. */
 export function queryScore(name: string, description: string | null | undefined, query: string): number {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return 1
@@ -285,11 +273,6 @@ export function searchSkills(
   usage?: Readonly<Record<string, number>>,
 ): Skill[] {
   return rankByQuery(skills, query, usage)
-}
-
-/** Rank workflows for a picker by match quality — the workflow counterpart of `searchSkills`. */
-export function searchWorkflows(workflows: readonly WorkflowDef[], query: string): WorkflowDef[] {
-  return rankByQuery(workflows, query)
 }
 
 /** The `/` autocomplete's list for a typed query: ordered most-used → project → global (#519,

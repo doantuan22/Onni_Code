@@ -5,7 +5,6 @@ import { MAX_CHAIN_STEPS, skillChainSteps } from './github-task'
 export const TRACKER_TASK_LIMIT = 100_000
 
 export type TrackerPromptOptions = {
-  skills?: readonly string[]
   supplemental?: string
   instruction?: string
 }
@@ -27,7 +26,6 @@ export function trackerTaskPrompt(item: TrackerItem, options: TrackerPromptOptio
   ]
   const losses = trackerLosses(item)
   if (losses.length) parts.push(`Snapshot limitations:\n${losses.map((loss) => `- ${loss}`).join('\n')}`)
-  if (options.skills?.length) parts.push(`Use these skills where relevant: ${options.skills.join(', ')}.`)
   if (options.supplemental?.trim()) parts.push(`Supplemental context:\n${options.supplemental.trim()}`)
   if (options.instruction?.trim()) parts.push(options.instruction.trim())
   const task = parts.join('\n\n')
@@ -39,22 +37,17 @@ export function trackerTaskPrompt(item: TrackerItem, options: TrackerPromptOptio
 
 export function trackerRunBody(
   item: TrackerItem,
-  workflow: string | null,
   skills: readonly string[],
   backend: Pick<CreateRunInput, 'model' | 'runner' | 'agentProfile'>,
   options: TrackerPromptOptions & { acknowledgeLoss?: boolean },
 ): CreateRunInput {
-  if (!workflow && skills.length > MAX_CHAIN_STEPS) {
+  if (skills.length > MAX_CHAIN_STEPS) {
     throw new Error(`A skill chain can contain at most ${MAX_CHAIN_STEPS} skills. Remove a skill before launching.`)
   }
   if (trackerLosses(item).length > 0 && !options.acknowledgeLoss) {
     throw new Error('Acknowledge the snapshot limitations before handing this issue to an agent.')
   }
-  const task = trackerTaskPrompt(item, {
-    ...options,
-    skills: workflow ? skills : [],
-  })
-  if (workflow) return { ...backend, workflow, task }
+  const task = trackerTaskPrompt(item, options)
   if (skills.length) return { ...backend, steps: skillChainSteps(skills), task }
   return { ...backend, workflow: 'quick-task', task }
 }

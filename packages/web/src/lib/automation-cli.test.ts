@@ -7,14 +7,14 @@ describe('automation-cli', () => {
     expect(cliOf({
       name: 'Nightly dependency bump', kind: 'schedule', schedule: { type: 'daily', hour: 4, minute: 0 },
       task: { prompt: 'Bump deps', workflow: 'fix-and-verify', runner: 'claude', model: 'sonnet', autonomous: true, dispatch: { maxSubtasks: 4, reviewChild: true } },
-    })).toBe('onni automation add --name "Nightly dependency bump" --cron "0 4 * * *" --workflow "fix-and-verify" --runner "claude" --model "sonnet" --autonomous --dispatch --max-subtasks 4 --review-child --prompt "Bump deps"')
+    })).toBe('onni automation add --name "Nightly dependency bump" --cron "0 4 * * *" --runner "claude" --model "sonnet" --autonomous --dispatch --max-subtasks 4 --review-child --prompt "Bump deps"')
   })
 
-  it('quotes --workflow/--runner/--model so a shell metacharacter in either cannot escape the flag (a cross-project template or an "automation from a prompt" run can name either)', () => {
+  it('quotes --runner/--model so a shell metacharacter in either cannot escape the flag (a cross-project template or an "automation from a prompt" run can name either)', () => {
     expect(cliFlagsOf({
       name: 'x', kind: 'schedule', schedule: { type: 'hours', every: 1 },
       task: { prompt: 'p', workflow: '`touch pwned`', runner: 'a; rm -rf /', model: '$(whoami)' },
-    })).toBe('onni automation add --name "x" --cron "0 */1 * * *" --workflow "\\`touch pwned\\`" --runner "a; rm -rf /" --model "\\$(whoami)" --prompt "p"')
+    })).toBe('onni automation add --name "x" --cron "0 */1 * * *" --runner "a; rm -rf /" --model "\\$(whoami)" --prompt "p"')
   })
 
   it('emits --no-autonomous when a saved automation was explicitly set non-autonomous, so Copy as CLI round-trips it instead of defaulting back to autonomous', () => {
@@ -70,4 +70,11 @@ it('preserves required tracker labels in Copy as CLI JSON', () => {
   const trackerTrigger = { association: { kind: 'jira' as const, source: { id: 'cloud', webUrl: 'https://fixture.atlassian.net' }, externalId: '1', externalName: 'Project' }, events: ['issue.opened' as const], requiredLabels: ['bug', 'urgent'] }
   const command = cliOf({ name: 'bugs', kind: 'tracker', trackerTrigger, task: { prompt: 'Fix' } })
   expect(command).toContain('"requiredLabels":["bug","urgent"]')
+})
+
+it('copies inline steps in JSON even for a flag-compatible schedule with a legacy workflow', () => {
+  const steps = [{ id: 'fix', skill: 'fix', prompt: '{{task}}' }, { id: 'check', prompt: 'Check the diff' }]
+  const command = cliOf({ name: 'Nightly', kind: 'schedule', schedule: { type: 'daily' }, task: { prompt: 'Review', workflow: 'old', steps } })
+  expect(command).toMatch(/^onni automation create --json '/)
+  expect(JSON.parse(command.split("'")[1]!).task).toEqual({ prompt: 'Review', steps })
 })

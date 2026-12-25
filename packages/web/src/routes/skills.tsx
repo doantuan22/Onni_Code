@@ -11,7 +11,6 @@ import {
   useImportableSkills,
   useSkills,
   useUiState,
-  useWorkflows,
 } from '@/api/queries'
 import type { Skill, UiState } from '@onni/api-client'
 import { CenteredState } from '@/components/centered-state'
@@ -26,7 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toaster'
 import { translate, useI18n, type Translate } from '@/lib/i18n'
-import { filterSkills, groupSkillsByRepo, isProjectSkill, orderSkills, skillUsedBy } from '@/lib/skills'
+import { filterSkills, groupSkillsByRepo, isProjectSkill, orderSkills } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { AppSelect } from '@/components/ui/app-select'
 
@@ -97,7 +96,6 @@ function SkillsCatalog() {
   const { t } = useI18n()
   const projectId = useActiveProjectId() ?? ''
   const skillsQuery = useSkills()
-  const workflowsQuery = useWorkflows()
   const importableQuery = useImportableSkills()
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
@@ -374,7 +372,6 @@ function SkillsCatalog() {
                 skill={selected}
                 enabled={selected.enabled}
                 activation={selectedActivation}
-                usedBy={skillUsedBy(workflowsQuery.data?.workflows ?? [], selected.name)}
               />
             </>
           ) : skillsQuery.isPending ? null : (

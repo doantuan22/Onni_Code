@@ -14,24 +14,25 @@ const ISSUE_B = 'https://github.com/acme/demo/issues/2'
 beforeEach(() => localStorage.clear())
 afterEach(resetFollowupSelection)
 
-const EMPTY = { workflow: null, skills: [], runner: null, model: null }
+const EMPTY = { skills: [], runner: null, model: null }
 
 describe('the follow-up "remembered last selection" store (#408 item 3)', () => {
   it('starts empty — no workflow, no skills, no engine pick', () => {
     expect(readFollowupSelection()).toEqual(EMPTY)
   })
 
-  it('round-trips a workflow + skills pick', () => {
-    writeFollowupSelection({ workflow: 'ship-it', skills: ['om-fix', 'om-review'] })
+  it('keeps engine and skills but drops a legacy workflow on write', () => {
+    const legacy = { workflow: 'ship-it', skills: ['om-fix', 'om-review'], runner: 'codex' as const }
+    writeFollowupSelection(legacy)
+    expect(JSON.parse(localStorage.getItem('onni-followup-selection')!)).not.toHaveProperty('workflow')
     expect(readFollowupSelection()).toEqual({
-      ...EMPTY,
-      workflow: 'ship-it',
+      ...EMPTY, runner: 'codex',
       skills: ['om-fix', 'om-review'],
     })
   })
 
   it('survives a cold read (page reload) via localStorage, not just an in-memory cache', () => {
-    writeFollowupSelection({ workflow: null, skills: ['om-fix'] })
+    writeFollowupSelection({ skills: ['om-fix'] })
     const raw = localStorage.getItem('onni-followup-selection') as string
     expect(JSON.parse(raw)).toEqual({ ...EMPTY, skills: ['om-fix'] })
   })
@@ -64,7 +65,6 @@ describe('the remembered engine pick (#906)', () => {
     localStorage.setItem('onni-followup-selection', '{"workflow":"ship-it","skills":["om-fix"]}')
     expect(readFollowupSelection()).toEqual({
       ...EMPTY,
-      workflow: 'ship-it',
       skills: ['om-fix'],
       runner: null,
       model: null,
@@ -78,18 +78,17 @@ describe('the remembered engine pick (#906)', () => {
     expect(readFollowupSelection()).toMatchObject({ runner: null, model: null })
   })
 
-  it('merges rather than overwrites, so the engine and the workflow cannot clobber each other', () => {
+  it('merges rather than overwrites, so the engine and the skills cannot clobber each other', () => {
     writeFollowupSelection({ runner: 'claude', model: '' })
-    writeFollowupSelection({ workflow: 'ship-it', skills: ['om-fix'] })
+    writeFollowupSelection({ skills: ['om-fix'] })
     expect(readFollowupSelection()).toEqual({
-      workflow: 'ship-it',
       skills: ['om-fix'],
       runner: 'claude',
       model: '',
     })
 
     writeFollowupSelection({ runner: 'codex', model: 'gpt-5' })
-    expect(readFollowupSelection()).toMatchObject({ workflow: 'ship-it', skills: ['om-fix'] })
+    expect(readFollowupSelection()).toMatchObject({ skills: ['om-fix'] })
   })
 })
 

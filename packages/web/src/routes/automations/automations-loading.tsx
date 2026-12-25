@@ -2,7 +2,7 @@
  * The `/automations` Suspense fallback — the static page header while the lazy automations
  * chunk (editor, week/day calendars, template palette, log) loads. A SEPARATE lightweight
  * module on purpose: importing it must not pull `automations-route.tsx`'s heavier chunk into
- * the main bundle (mirrors skills-loading.tsx / workflows-loading.tsx).
+ * the main bundle (mirrors skills-loading.tsx).
  */
 import { LoadingSplash } from '@/components/loading-splash'
 import { useI18n } from '@/lib/i18n'

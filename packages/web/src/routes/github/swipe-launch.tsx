@@ -1,17 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { PlayIcon, SearchIcon, SparklesIcon, WorkflowIcon } from 'lucide-react'
+import { PlayIcon, SearchIcon, SparklesIcon } from 'lucide-react'
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 
 import { createRun, putUiState } from '@/api/client'
 import { queryKeys, useUiState } from '@/api/queries'
-import type { GithubItem, Skill, WorkflowDef } from '@onni/api-client'
+import type { GithubItem, Skill } from '@onni/api-client'
 import { AgentProviderGate } from '@/components/agent-provider-gate'
 import { engineRunBody, useResolvedEngine, type EnginePick } from '@/components/engine-pills'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { toast } from '@/components/ui/toaster'
 import { githubRunBody, githubTaskRef } from '@/lib/github-task'
 import { useI18n } from '@/lib/i18n'
-import { bumpSkillUsage, searchSkills, searchWorkflows } from '@/lib/skills'
+import { bumpSkillUsage, searchSkills } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 
 /** How far a row must travel left before releasing it opens the launcher. */
@@ -107,7 +107,7 @@ export function SwipeReveal({ offset }: { offset: number }) {
 }
 
 /**
- * The swipe's launcher: a bottom sheet listing workflows and skills, where ONE tap starts the
+ * The swipe's launcher: a bottom sheet listing skills, where ONE tap starts the
  * run. The body is `githubRunBody` with the item reference as the prompt — the same run the
  * detail pane's untouched "Run agent" button would start for that one pick. It deliberately
  * leaves the detail pane's remembered picker selection alone: a swipe is a one-off.
@@ -116,7 +116,6 @@ export function SwipeLaunchSheet({
   item,
   open,
   onOpenChange,
-  workflows,
   skills,
   engine,
   onQueued,
@@ -124,7 +123,6 @@ export function SwipeLaunchSheet({
   item: GithubItem | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  workflows: readonly WorkflowDef[]
   /** Already ordered most-used → project → global (`orderSkillsByUsage`). */
   skills: readonly Skill[]
   engine: EnginePick
@@ -137,10 +135,9 @@ export function SwipeLaunchSheet({
   const [query, setQuery] = useState('')
 
   const start = useMutation({
-    mutationFn: async (pick: { target: GithubItem; workflow: string | null; skill: string | null }) => {
+    mutationFn: async (pick: { target: GithubItem; skill: string | null }) => {
       const body = githubRunBody(
         pick.target,
-        pick.workflow,
         pick.skill ? [pick.skill] : [],
         githubTaskRef(pick.target),
         engineRunBody(resolved),
@@ -168,12 +165,11 @@ export function SwipeLaunchSheet({
     onError: (error) => toast(error.message, { tone: 'danger' }),
   })
 
-  const launch = (workflow: string | null, skill: string | null) => {
+  const launch = (skill: string | null) => {
     if (!item || start.isPending || !resolved.canRun) return
-    start.mutate({ target: item, workflow, skill })
+    start.mutate({ target: item, skill })
   }
   const disabled = start.isPending || !resolved.canRun
-  const shownWorkflows = searchWorkflows(workflows, query)
   const shownSkills = searchSkills([...skills], query, uiState.data?.skillUsage)
 
   return (
@@ -201,7 +197,7 @@ export function SwipeLaunchSheet({
               : t('Run agent on …')}
           </SheetTitle>
           <SheetDescription className="truncate text-xs">
-            {item?.title ?? ''} {t('— tap a workflow or skill to start.')}
+            {item?.title ?? ''} {t('— tap to start.')}
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-2 px-4 pb-2">
@@ -214,8 +210,8 @@ export function SwipeLaunchSheet({
             <input
               type="search"
               data-slot="gh-swipe-filter"
-              aria-label={t('Filter workflows and skills')}
-              placeholder={t('Filter workflows and skills…')}
+              aria-label={t('Filter skills')}
+              placeholder={t('Filter skills…')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="w-full rounded-md border border-input bg-card py-2 pr-2 pl-7 text-[14px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -223,20 +219,15 @@ export function SwipeLaunchSheet({
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          {shownWorkflows.length > 0 ? (
-            <LaunchGroup label={t('Workflows')}>
-              {shownWorkflows.map((def) => (
-                <LaunchOption
-                  key={def.name}
-                  slot="gh-swipe-workflow"
-                  name={def.name}
-                  description={def.description}
-                  icon={<WorkflowIcon aria-hidden="true" className="size-4 shrink-0 text-violet" />}
-                  disabled={disabled}
-                  onClick={() => launch(def.name, null)}
-                />
-              ))}
-            </LaunchGroup>
+          {!query.trim() ? (
+            <LaunchOption
+              slot="gh-swipe-plain"
+              name={t('No skill')}
+              description={t('One agent run on your task — no ceremony.')}
+              icon={<PlayIcon aria-hidden="true" className="size-4 shrink-0" />}
+              disabled={disabled}
+              onClick={() => launch(null)}
+            />
           ) : null}
           {shownSkills.length > 0 ? (
             <LaunchGroup label={t('Skills')}>
@@ -248,12 +239,12 @@ export function SwipeLaunchSheet({
                   description={skill.description}
                   icon={<SparklesIcon aria-hidden="true" className="size-4 shrink-0 text-success" />}
                   disabled={disabled}
-                  onClick={() => launch(null, skill.name)}
+                  onClick={() => launch(skill.name)}
                 />
               ))}
             </LaunchGroup>
           ) : null}
-          {shownWorkflows.length === 0 && shownSkills.length === 0 ? (
+          {query.trim() && shownSkills.length === 0 ? (
             <p className="px-2 py-3 text-[12.5px] text-soft-foreground">
               {t('Nothing matches “{query}”.', { query: query.trim() })}
             </p>

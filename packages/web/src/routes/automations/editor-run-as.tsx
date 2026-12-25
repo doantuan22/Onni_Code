@@ -1,4 +1,4 @@
-import type { Skill, WorkflowDef } from '@onni/api-client'
+import type { Skill } from '@onni/api-client'
 import { EnginePills, type EnginePick } from '@/components/engine-pills'
 import { PickerPill } from '@/components/picker-pill'
 import { Label } from '@/components/ui/label'
@@ -9,7 +9,7 @@ import type { TaskSource } from '@/lib/task-source'
 
 /**
  * The "runs as" row of What to run (spec 2026-09-14-automations-redesign § UI/UX 4.4): the
- * composer's own pills — skill or workflow (`SourcePill`), runner + model (`EnginePills`, so the automation cannot pick
+ * composer's own pills — skill (`SourcePill`), runner + model (`EnginePills`, so the automation cannot pick
  * a backend the Inbox could not), the read-only base branch — and the Autonomous switch on the
  * right.
  */
@@ -18,7 +18,6 @@ export function EditorRunAs({
   sourcesReady,
   skills,
   skillUsage,
-  workflows,
   onSource,
   pick,
   onPick,
@@ -30,7 +29,6 @@ export function EditorRunAs({
   sourcesReady: boolean
   skills: readonly Skill[]
   skillUsage: Readonly<Record<string, number>> | undefined
-  workflows: readonly WorkflowDef[]
   onSource: (source: TaskSource | null) => void
   pick: EnginePick
   onPick: (pick: EnginePick) => void
@@ -46,7 +44,6 @@ export function EditorRunAs({
         ready={sourcesReady}
         skills={skills}
         skillUsage={skillUsage}
-        workflows={workflows}
         onPick={onSource}
       />
       <EnginePills pick={pick} onChange={onPick} accounts />

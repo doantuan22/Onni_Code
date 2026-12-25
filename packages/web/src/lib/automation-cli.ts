@@ -1,4 +1,5 @@
-import { cronOf, hm, normalizeSchedule, type AutomationDefinition, type AutomationDispatch, type AutomationEvent, type AutomationFilters, type AutomationSchedule } from '@onni/api-client'
+import { automationTask } from '@/lib/task-source'
+import { cronOf, hm, normalizeSchedule, type AutomationDefinition, type AutomationDispatch, type AutomationEvent, type AutomationFilters, type AutomationSchedule, type CreateAutomationInput } from '@onni/api-client'
 
 /**
  * The editor's "Copy as CLI" card (spec 2026-09-14-automations-redesign Q1): the flag form of
@@ -21,6 +22,7 @@ export interface CliDefinition {
   task: {
     prompt: string
     workflow?: string
+    steps?: CreateAutomationInput['task']['steps']
     runner?: string
     model?: string
     autonomous?: boolean
@@ -39,7 +41,7 @@ export function everyFlag(seconds: number): string {
 }
 
 export function flagExpressible(definition: CliDefinition): boolean {
-  if (definition.kind === 'tracker') return false
+  if (definition.task.steps?.length || definition.kind === 'tracker') return false
   if (definition.kind === 'schedule') return !!definition.schedule && (definition.schedule.type !== 'once' || !!definition.schedule.date)
   if (!definition.events?.length) return false
   const filters = definition.filters ?? {}
@@ -50,8 +52,9 @@ export function flagExpressible(definition: CliDefinition): boolean {
   return true
 }
 
-/** The flag form. Callers check `flagExpressible` first; an inexpressible poll gets JSON. */
+/** Flags cannot carry inline steps, even for a simple schedule. */
 export function cliFlagsOf(definition: CliDefinition): string {
+  if (definition.task.steps?.length) return cliJsonOf(definition)
   const parts = ['onni automation add', `--name ${shellQuote(definition.name || 'untitled')}`]
   if (definition.kind === 'schedule' && definition.schedule?.type === 'once') {
     const s = normalizeSchedule(definition.schedule)
@@ -65,7 +68,6 @@ export function cliFlagsOf(definition: CliDefinition): string {
     for (const author of definition.filters?.authors ?? []) parts.push(`--author ${shellQuote(author)}`)
   }
   const { task } = definition
-  if (task.workflow) parts.push(`--workflow ${shellQuote(task.workflow)}`)
   if (task.runner) parts.push(`--runner ${shellQuote(task.runner)}`)
   if (task.model) parts.push(`--model ${shellQuote(task.model)}`)
   if (task.autonomous === false) parts.push('--no-autonomous')
@@ -90,7 +92,7 @@ export function cliJsonOf(definition: CliDefinition): string {
       : definition.kind === 'tracker'
         ? { trackerTrigger: definition.trackerTrigger, intervalSeconds: definition.intervalSeconds ?? 1800, filters: { lookbackDays: 7, maxRecords: 25, ...definition.filters } }
         : { events: definition.events, intervalSeconds: definition.intervalSeconds ?? 300, filters: { lookbackDays: 7, maxRecords: 25, ...definition.filters } }),
-    task: definition.task,
+    task: automationTask(definition.task),
     ...(definition.enable ? { enable: true } : {}),
   }
   return `onni automation create --json '${JSON.stringify(body).replace(/'/g, `'\\''`)}'`

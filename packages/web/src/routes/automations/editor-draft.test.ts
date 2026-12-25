@@ -90,7 +90,6 @@ describe('newDraft', () => {
       name: '',
       kind: 'schedule',
       schedule: { type: 'daily', hour: 4, minute: 0 },
-      workflow: 'quick-task',
       autonomous: true,
       dispatch: false,
       enabled: false,
@@ -100,8 +99,9 @@ describe('newDraft', () => {
 })
 
 describe('fromDefinition / toBody', () => {
-  it('round-trips a schedule definition', () => {
+  it('opens an old named workflow as a plain task and saves quick-task', () => {
     const draft = fromDefinition(SCHEDULE_DEF)
+    expect(sourceOf(draft)).toBeNull()
     expect(draft.enabled).toBe(true)
     expect(draft.dispatch).toBe(true)
     expect(draft.maxSubtasks).toBe(6)
@@ -111,7 +111,7 @@ describe('fromDefinition / toBody', () => {
       name: 'Nightly dependency bump',
       kind: 'schedule',
       schedule: { type: 'weekly', hour: 16, minute: 30, day: 5 },
-      task: SCHEDULE_DEF.task,
+      task: { ...SCHEDULE_DEF.task, workflow: QUICK_TASK },
     })
   })
 
@@ -166,9 +166,13 @@ describe('fromDefinition / toBody', () => {
     const custom = fromDefinition({ ...SCHEDULE_DEF, task: { prompt: 'p', steps: planSteps } })
     expect(sourceOf(custom)).toBeNull()
     expect(toBody(custom).task.steps).toEqual(planSteps)
+    const imported = [{ ...skillSteps[0]!, runner: 'codex' as const }]
+    const legacy = fromDefinition({ ...SCHEDULE_DEF, task: { ...SCHEDULE_DEF.task, steps: imported } })
+    expect(toBody(legacy).task.steps).toEqual(imported)
+    expect(toBody(legacy).task).not.toHaveProperty('workflow')
     // A pick replaces the custom chain.
     expect(toBody({ ...custom, ...pickSource({ source: 'workflow', ref: 'fix-and-verify' }) }).task)
-      .toEqual({ prompt: 'p', workflow: 'fix-and-verify', autonomous: false })
+      .toEqual({ prompt: 'p', workflow: QUICK_TASK, autonomous: false })
   })
 
   it('sends the picked agent account, and a template naming a runner drops it', () => {
@@ -211,14 +215,12 @@ describe('applyTemplate', () => {
       kind: 'schedule',
       schedule: { type: 'weekly', day: 2, hour: 2, minute: 0 },
       prompt: 'Run the suite 5×',
-      workflow: 'fix-and-verify',
       dispatch: { maxSubtasks: 8, reviewChild: true },
     })
     expect(next).toMatchObject({
       name: 'Flaky test hunt',
       schedule: { type: 'weekly', day: 2, hour: 2, minute: 0 },
       prompt: 'Run the suite 5×',
-      workflow: 'fix-and-verify',
       dispatch: true,
       maxSubtasks: 8,
       reviewChild: true,
@@ -293,7 +295,8 @@ describe('applyTemplate', () => {
       task: { prompt: 'Review it', steps: [{ id: 'task', skill: 'om-auto-review-pr', prompt: '{{task}}' }], checkout: 'pr-head', allowForkHeads: true },
     }))
     const next = applyTemplate(copied, { name: 'Triage new issues', kind: 'github', events: ['issue.opened'], prompt: 'Read it' })
-    expect(next).toMatchObject({ filters: DEFAULT_FILTERS, skill: null, customSteps: null, workflow: QUICK_TASK })
+    expect(next).toMatchObject({ filters: DEFAULT_FILTERS, skill: null, customSteps: null })
+    expect(toBody(next).task.workflow).toBe(QUICK_TASK)
     const body = toBody(next)
     expect(body.filters).toEqual({ lookbackDays: 7, maxRecords: 25 })
     expect(body.task).not.toHaveProperty('steps')

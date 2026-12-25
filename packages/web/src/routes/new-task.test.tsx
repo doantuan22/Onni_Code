@@ -15,7 +15,6 @@ import type {
   RepoResponse,
   Skill,
   WorkspaceConfigResponse,
-  WorkflowsResponse,
 } from '@onni/api-client'
 import { resetToasts, Toaster } from '@/components/ui/toaster'
 import { readWorkspaceState, resetWorkspaceStateStores } from '@/lib/workspace-state'
@@ -154,14 +153,6 @@ const SKILLS: Skill[] = [
   { name: 'deploy', description: 'Deploy from anywhere', body: '', path: '/g/deploy.md', source: 'global' },
 ]
 
-const WORKFLOWS: WorkflowsResponse = {
-  workflows: [
-    { name: 'quick-task', description: 'Single step, no gates', source: 'built-in', steps: [] },
-    { name: 'fix-and-verify', source: 'built-in', steps: [] },
-  ],
-  issues: [],
-}
-
 const REPO: RepoResponse = {
   info: { root: '/repo', branch: 'main' },
   status: [],
@@ -246,14 +237,12 @@ function serve(overrides: {
   providerStatus?: ProviderStatusResponse | (() => Promise<Response>)
   providerStatusStatus?: number
   skills?: Skill[]
-  workflows?: WorkflowsResponse
   repo?: RepoResponse
   uiState?: Record<string, unknown>
   /** Non-2xx `GET /api/v1/ui-state` answers (the query-errored path: `data` stays undefined). */
   uiStateStatus?: number
   /** Non-2xx catalog answers, or a request that never settles (`'pending'`). */
   skillsStatus?: number | 'pending'
-  workflowsStatus?: number | 'pending'
   deferredPreview?: () => Promise<Response>
   createRun?: unknown
   /** Non-2xx `POST /api/v1/runs` answers (the auto-start failure path). */
@@ -273,12 +262,10 @@ function serve(overrides: {
     providerStatus: PROVIDERS_CONNECTED,
     providerStatusStatus: 200,
     skills: SKILLS,
-    workflows: WORKFLOWS,
     repo: REPO,
     uiState: {},
     uiStateStatus: 200,
     skillsStatus: 200 as number | 'pending',
-    workflowsStatus: 200 as number | 'pending',
     createRun: { id: 'r1' },
     createRunStatus: 201,
     launchKey: 'k-real',
@@ -313,10 +300,6 @@ function serve(overrides: {
       if (url === '/api/v1/skills') {
         if (data.skillsStatus === 'pending') return new Promise<never>(() => {})
         return json(data.skills, data.skillsStatus)
-      }
-      if (url === '/api/v1/workflows' && method === 'GET') {
-        if (data.workflowsStatus === 'pending') return new Promise<never>(() => {})
-        return json(data.workflows, data.workflowsStatus)
       }
       if (url === '/api/v1/repo') return json(data.repo)
       if (url === '/api/v1/launch-key') return json({ key: data.launchKey })
@@ -439,7 +422,7 @@ const paste = (target: HTMLTextAreaElement, files: File[]) =>
   })
 
 const attachmentChips = () => screen.queryAllByLabelText(/^Remove /)
-const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill or workflow' })
+const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill' })
 const location = () => screen.getByTestId('location').textContent
 
 /** Seed the composer draft with a picked source — the ONLY thing that preselects one now.
@@ -490,7 +473,7 @@ async function openPanel() {
   if (!document.querySelector('[data-slot="task-settings-panel"]')) fireEvent.click(open)
 }
 
-/** The pickers resolve once workflows+skills+ui-state answered — wait for the real label.
+/** The pickers resolve once skills+ui-state answered — wait for the real label.
  *  The default is the EMPTY source pill: `/new` opens with no skill and no workflow picked. */
 async function pillReady(label = 'Skill') {
   await openPanel()
@@ -830,11 +813,11 @@ describe('picker data flows', () => {
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(4)
   })
 
-  it('opens with NOTHING picked, whatever the last run used', async () => {
+  it.each(['skill', 'workflow'] as const)('opens with NOTHING picked after a %s run', async (source) => {
     // The report this fixes: a skill picked once sat in the pill for every task afterwards,
     // and the composer offered no way to take it out. `lastTask` is still recorded — it just
     // no longer decides what the next task runs.
-    serve({ uiState: { lastTask: { source: 'skill', ref: 'om-fix' } } })
+    serve({ uiState: { lastTask: { source, ref: 'om-fix' } } })
     renderNewTask()
     await pillReady()
     expect(sourcePill().getAttribute('data-source-kind')).toBe('none')
@@ -842,10 +825,10 @@ describe('picker data flows', () => {
   })
 
   it('preselects the draft pick, and drops it when the catalog no longer has it', async () => {
-    draftSource({ source: 'workflow', ref: 'fix-and-verify' })
+    draftSource({ source: 'skill', ref: 'om-fix' })
     serve()
     renderNewTask()
-    await pillReady('fix-and-verify')
+    await pillReady('om-fix')
 
     cleanup()
     resetDraft()
@@ -856,24 +839,24 @@ describe('picker data flows', () => {
     expect(sourcePill().getAttribute('data-source-kind')).toBe('none')
   })
 
-  it('the source menu groups: Project skills (bold), Workflows, Global last', async () => {
+  it('the source menu groups: Project skills (bold), Global last', async () => {
     serve()
     renderNewTask()
     await pillReady()
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
+    await screen.findByPlaceholderText('search skills…')
 
     const options = [...document.querySelectorAll('[data-slot="source-option"]')]
     // "No skill" leads, heading-less; `quick-task` is NOT a row of its own — that row is it.
     expect(options.map((o) => o.getAttribute('data-source-kind'))).toEqual([
-      'none', 'skill', 'workflow', 'skill',
+      'none', 'skill', 'skill',
     ])
     expect(options.map((o) => o.getAttribute('data-source-ref'))).toEqual([
-      null, 'om-fix', 'fix-and-verify', 'deploy',
+      null, 'om-fix', 'deploy',
     ])
     expect(options[0]!.textContent).toContain('No skill')
     const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map((h) => h.textContent)
-    expect(headings).toEqual(['Project skills', 'Workflows', 'Global'])
+    expect(headings).toEqual(['Project skills', 'Global'])
   })
 
   it('multi-keyword search: "fix issue" matches om-fix via hyphen-split keywords (#411)', async () => {
@@ -881,7 +864,7 @@ describe('picker data flows', () => {
     renderNewTask()
     await pillReady()
     fireEvent.click(sourcePill())
-    const input = await screen.findByPlaceholderText('search skills & workflows…')
+    const input = await screen.findByPlaceholderText('search skills…')
 
     // "fix issue" should match "om-fix" because both "fix" and "issue" appear in the
     // combined value+keywords text (name splits: "om","fix" + description "Fix an issue end to end").
@@ -897,7 +880,7 @@ describe('picker data flows', () => {
     renderNewTask()
     await pillReady()
     fireEvent.click(sourcePill())
-    const input = await screen.findByPlaceholderText('search skills & workflows…')
+    const input = await screen.findByPlaceholderText('search skills…')
 
     fireEvent.change(input, { target: { value: 'deploy fix' } })
     await waitFor(() => {
@@ -910,11 +893,11 @@ describe('picker data flows', () => {
 
 // ---- clearing the source (the reported bug: no way to deselect a skill) -----------------------
 
-describe('clearing the picked skill or workflow', () => {
+describe('clearing the picked skill', () => {
   const clearButton = () => document.querySelector<HTMLButtonElement>('[data-slot="source-pill-clear"]')
   const openMenu = async () => {
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
+    await screen.findByPlaceholderText('search skills…')
   }
   const option = (kind: string, ref?: string) =>
     document.querySelector<HTMLElement>(
@@ -934,7 +917,7 @@ describe('clearing the picked skill or workflow', () => {
 
     await waitFor(() => expect(sourcePill().getAttribute('data-source-kind')).toBe('none'))
     // No menu was ever opened — the whole point of the affordance.
-    expect(screen.queryByPlaceholderText('search skills & workflows…')).toBeNull()
+    expect(screen.queryByPlaceholderText('search skills…')).toBeNull()
     // And the run really does go out as the plain built-in.
     fireEvent.change(textarea(), { target: { value: 'Ship it plain' } })
     await startTask()
@@ -949,10 +932,10 @@ describe('clearing the picked skill or workflow', () => {
   })
 
   it('Backspace on the focused pill clears it, like a token in a tag field', async () => {
-    draftSource({ source: 'workflow', ref: 'fix-and-verify' })
+    draftSource({ source: 'skill', ref: 'om-fix' })
     serve()
     renderNewTask()
-    await pillReady('fix-and-verify')
+    await pillReady('om-fix')
 
     fireEvent.keyDown(sourcePill(), { key: 'Backspace' })
     await waitFor(() => expect(sourcePill().getAttribute('data-source-kind')).toBe('none'))
@@ -968,7 +951,7 @@ describe('clearing the picked skill or workflow', () => {
     expect(sourcePill().getAttribute('data-source-kind')).toBe('skill')
   })
 
-  it('picking the SELECTED row again clears it — for a skill and for a workflow', async () => {
+  it('picking the SELECTED row again clears it', async () => {
     draftSource({ source: 'skill', ref: 'om-fix' })
     serve()
     renderNewTask()
@@ -976,13 +959,6 @@ describe('clearing the picked skill or workflow', () => {
 
     await openMenu()
     fireEvent.click(option('skill', 'om-fix')!)
-    await waitFor(() => expect(sourcePill().getAttribute('data-source-kind')).toBe('none'))
-
-    await openMenu()
-    fireEvent.click(option('workflow', 'fix-and-verify')!)
-    await waitFor(() => expect(sourcePill().textContent).toContain('fix-and-verify'))
-    await openMenu()
-    fireEvent.click(option('workflow', 'fix-and-verify')!)
     await waitFor(() => expect(sourcePill().getAttribute('data-source-kind')).toBe('none'))
   })
 
@@ -993,7 +969,7 @@ describe('clearing the picked skill or workflow', () => {
     await pillReady('om-fix')
 
     await openMenu()
-    const input = screen.getByPlaceholderText('search skills & workflows…')
+    const input = screen.getByPlaceholderText('search skills…')
     // The built-in has no row of its own any more — typing its name finds the row that runs it.
     fireEvent.change(input, { target: { value: 'quick' } })
     await waitFor(() => {
@@ -1193,8 +1169,6 @@ describe('submit', () => {
         lastTask: { source: 'skill', ref: 'om-fix' },
         // The run also lands at the head of the recency list (picker sort)...
         recentSources: [{ source: 'skill', ref: 'om-fix' }],
-        // ...and bumps its usage count for the #408 frequency sort (a workflow source would
-        // NOT carry a skillUsage key at all — see the WORKFLOW test below).
         skillUsage: { 'om-fix': 1 },
       }),
     )
@@ -1223,8 +1197,8 @@ describe('submit', () => {
   })
 
   // Telemetry 31eda062: a failed catalog fetch left `sourcesReady` false forever, so every
-  // Start answered "Still loading workflows and skills". 404s land errored at once (no retry).
-  it('a FAILED skills fetch still starts the drafted workflow — never "Still loading"', async () => {
+  // Start answered "Still loading skills". 404s land errored at once (no retry).
+  it('a FAILED skills fetch ignores a drafted workflow — never "Still loading"', async () => {
     draftSource({ source: 'workflow', ref: 'fix-and-verify' })
     serve({ skillsStatus: 404 })
     renderNewTask()
@@ -1233,13 +1207,13 @@ describe('submit', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start task' }).hasAttribute('disabled')).toBe(false))
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify' })
-    expect(screen.queryByText(/Still loading workflows and skills/)).toBeNull()
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'quick-task' })
+    expect(screen.queryByText(/Still loading skills/)).toBeNull()
   })
 
   it('a FAILED catalog keeps the drafted skill instead of swapping in quick-task', async () => {
     draftSource({ source: 'skill', ref: 'om-fix' })
-    serve({ skillsStatus: 404, workflowsStatus: 404 })
+    serve({ skillsStatus: 404 })
     renderNewTask()
     await waitFor(() => expect(textarea().disabled).toBe(false))
     fireEvent.change(textarea(), { target: { value: 'Fix it' } })
@@ -1250,7 +1224,7 @@ describe('submit', () => {
   })
 
   it('Start stays disabled while the catalog is still loading', async () => {
-    serve({ workflowsStatus: 'pending' })
+    serve({ skillsStatus: 'pending' })
     renderNewTask()
     await waitFor(() => expect(textarea().disabled).toBe(false))
     fireEvent.change(textarea(), { target: { value: 'Ship it' } })
@@ -1258,15 +1232,15 @@ describe('submit', () => {
     expect(screen.getByRole('button', { name: 'Start task' }).hasAttribute('disabled')).toBe(true)
   })
 
-  it('a WORKFLOW source posts { workflow, task }', async () => {
+  it('a legacy workflow draft runs as quick-task', async () => {
     draftSource({ source: 'workflow', ref: 'fix-and-verify' })
     serve()
     renderNewTask()
-    await pillReady('fix-and-verify')
+    await pillReady()
     fireEvent.change(textarea(), { target: { value: 'Ship it' } })
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'quick-task' })
   })
 
   it('NO source posts the plain quick-task, records lastTask:null and no recency entry', async () => {
@@ -1306,18 +1280,10 @@ describe('submit', () => {
         expected: { steps: [{ id: 'task', name: 'om-fix', skill: 'om-fix', prompt: '{{task}}' }] },
       },
       {
-        label: 'one-step',
+        label: 'Skill',
         source: { source: 'workflow', ref: 'one-step' },
-        overrides: {
-          workflows: {
-            workflows: [
-              ...WORKFLOWS.workflows,
-              { name: 'one-step', source: 'file', steps: [{ id: 'task', name: 'Task', prompt: '{{task}}' }] },
-            ],
-            issues: [],
-          },
-        },
-        expected: { workflow: 'one-step' },
+        overrides: {},
+        expected: { workflow: 'quick-task' },
       },
     ]
 
@@ -1449,26 +1415,11 @@ describe('submit', () => {
     expect(worktree.getAttribute('aria-checked')).toBe('true')
   })
 
-  it('lets a multi-step workflow opt out and submits worktree:false', async () => {
+  it('lets an old workflow draft opt out and submits worktree:false', async () => {
     draftSource({ source: 'workflow', ref: 'fix-and-verify' })
-    serve({
-      workflows: {
-        workflows: [
-          WORKFLOWS.workflows[0]!,
-          {
-            name: 'fix-and-verify',
-            source: 'file',
-            steps: [
-              { id: 'fix', name: 'Fix', prompt: '{{task}}' },
-              { id: 'verify', name: 'Verify', command: 'npm test' },
-            ],
-          },
-        ],
-        issues: [],
-      },
-    })
+    serve()
     renderNewTask()
-    await pillReady('fix-and-verify')
+    await pillReady()
 
     const worktree = document.querySelector('[data-slot="direct-checkout"]') as HTMLButtonElement
     expect(worktree.disabled).toBe(false)
@@ -1476,7 +1427,7 @@ describe('submit', () => {
     expect(worktree.getAttribute('aria-checked')).toBe('true')
     fireEvent.change(textarea(), { target: { value: 'Run the whole workflow in place' } })
     await startTask()
-    expect(postedBody()).toMatchObject({ workflow: 'fix-and-verify', worktree: false })
+    expect(postedBody()).toMatchObject({ workflow: 'quick-task', worktree: false })
   })
 })
 
@@ -1489,13 +1440,13 @@ describe('drafts and prefill', () => {
     await pillReady()
     fireEvent.change(textarea(), { target: { value: 'half-written thought' } })
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
-    fireEvent.click(document.querySelector('[data-source-ref="fix-and-verify"]') as HTMLElement)
-    await pillReady('fix-and-verify')
+    await screen.findByPlaceholderText('search skills…')
+    fireEvent.click(document.querySelector('[data-source-ref="om-fix"]') as HTMLElement)
+    await pillReady('om-fix')
     first.unmount()
 
     renderNewTask()
-    await pillReady('fix-and-verify')
+    await pillReady('om-fix')
     expect(textarea().value).toBe('half-written thought')
   })
 
@@ -1809,7 +1760,7 @@ describe('prompt templates on the new-task composer', () => {
 
   const pickSource = async (ref: string) => {
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
+    await screen.findByPlaceholderText('search skills…')
     fireEvent.click(document.querySelector(`[data-slot="source-option"][data-source-ref="${ref}"]`)!)
   }
 
@@ -1873,13 +1824,11 @@ describe('prompt templates on the new-task composer', () => {
     expect(textarea().value).toBe('my own words')
   })
 
-  it('a workflow never auto-applies — assignment is a skill concept', async () => {
+  it('legacy workflow picks never auto-apply templates', async () => {
+    draftSource({ source: 'workflow', ref: 'fix-and-verify' })
     serve({ uiState: { promptTemplates: ASSIGNED } })
     renderNewTask()
     await pillReady()
-
-    await pickSource('fix-and-verify')
-    await waitFor(() => expect(sourcePill().textContent).toContain('fix-and-verify'))
     expect(textarea().value).toBe('')
   })
 
@@ -2650,7 +2599,7 @@ it.each([
 
 it('restores a frozen schedule from tab storage before a bookmarklet can start another task', async () => {
   const frozen = {
-    task: { task: 'Original task', workflow: 'quick-task', runner: 'claude' },
+    task: { task: 'Original task', workflow: 'legacy-workflow', runner: 'claude' },
     start: { kind: 'usage-reset' },
     previewRevision: 'original-revision',
     idempotencyKey: 'b76aee2a-0067-4410-bfd1-67096e0e6a14',
@@ -2663,7 +2612,7 @@ it('restores a frozen schedule from tab storage before a bookmarklet can start a
   expect(postedBody()).toBeUndefined()
   fireEvent.click(screen.getByRole('button', { name: 'Recover original schedule' }))
   await waitFor(() => expect(location()).toBe('/'))
-  expect(requests.find(r => r.url.endsWith('/deferred-start'))?.body).toEqual(frozen)
+  expect(JSON.stringify(requests.find(r => r.url.endsWith('/deferred-start'))?.body)).toBe(JSON.stringify(frozen))
   expect(sessionStorage.getItem('onni-pending-schedule:default')).toBeNull()
   expect(postedBody()).toBeUndefined()
 })

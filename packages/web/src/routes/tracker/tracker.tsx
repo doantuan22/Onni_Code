@@ -14,7 +14,7 @@ import { TRACKER_PROVIDERS } from '@/lib/tracker-providers'
 import { getTrackerItem } from '@/api/client'
 import { useTrackerWatch } from '@/api/tracker-watch'
 import { useProjectScope } from '@/api/project-scope-context'
-import { queryKeys, TRACKER_STALE_TIME, TrackerRefreshError, useSkills, useTrackerConnection, useTrackerAssociation, useTrackerItem, useTrackerItems, useWorkflows } from '@/api/queries'
+import { queryKeys, TRACKER_STALE_TIME, TrackerRefreshError, useSkills, useTrackerConnection, useTrackerAssociation, useTrackerItem, useTrackerItems } from '@/api/queries'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toaster'
 import { Link } from '@/lib/project-router'
@@ -24,7 +24,7 @@ import { TrackerHandoff, type TrackerHandoffSelection, type TrackerDraftCache } 
 import { TrackerLabelFilter } from './tracker-label-filter'
 import { AppSelect } from '@/components/ui/app-select'
 
-const emptySelection = (): TrackerHandoffSelection => ({ workflow: null, selectedSkills: [], engine: { runner: null, model: null, account: null } })
+const emptySelection = (): TrackerHandoffSelection => ({ selectedSkills: [], engine: { runner: null, model: null, account: null } })
 
 export function TrackerRoute() {
   const { id } = useParams()
@@ -207,7 +207,6 @@ export function trackerDetailReadyForDrag(
 
 function TrackerDetail({ scopePending, association, id, selection, onSelectionChange, drafts }: { scopePending: boolean; drafts: TrackerDraftCache; association: TrackerAssociation; id: string; selection: TrackerHandoffSelection; onSelectionChange: React.Dispatch<React.SetStateAction<TrackerHandoffSelection>> }) {
   const detail = useTrackerItem(association, id)
-  const workflows = useWorkflows()
   const skills = useSkills()
   const { t } = useI18n()
   const [lastItem, setLastItem] = useState<TrackerItem | null>(null)
@@ -234,7 +233,7 @@ function TrackerDetail({ scopePending, association, id, selection, onSelectionCh
       {failure}
       {trackerLosses(item).length ? <div className="mt-4 rounded-md border border-warning/50 bg-warning/10 p-3 text-[12.5px]"><AlertTriangleIcon className="mr-2 inline size-4" />{t('This snapshot is incomplete. Review the limitations in the handoff panel.')}</div> : null}
       <section data-slot="tracker-body" className="mt-5 text-[12.5px]"><Markdown>{item.body.trim() || `*${t('No description was provided.')}*`}</Markdown></section>
-      <TrackerHandoff scopePending={scopePending} key={`${trackerAssociationKey(association)}:${item.id}`} item={item} detailUnavailable={detail.isError || !detail.data?.available} drafts={drafts} selection={selection} onSelectionChange={onSelectionChange} workflows={workflows.data?.workflows ?? []} skills={skills.data ?? []} />
+      <TrackerHandoff scopePending={scopePending} key={`${trackerAssociationKey(association)}:${item.id}`} item={item} detailUnavailable={detail.isError || !detail.data?.available} drafts={drafts} selection={selection} onSelectionChange={onSelectionChange} skills={skills.data ?? []} />
     </article>
   )
 }

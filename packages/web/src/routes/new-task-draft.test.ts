@@ -131,9 +131,11 @@ describe('the new-task draft store', () => {
   })
 
   it('reads legacy storage through the default draft ID', () => {
-    localStorage.setItem('onni-new-task-draft', JSON.stringify({ ...EMPTY_DRAFT, text: 'legacy draft' }))
+    localStorage.setItem('onni-new-task-draft', JSON.stringify({
+      ...EMPTY_DRAFT, text: 'legacy draft', source: { source: 'workflow', ref: 'ship' },
+    }))
 
-    expect(readDraft().text).toBe('legacy draft')
+    expect(readDraft()).toMatchObject({ text: 'legacy draft', source: null })
   })
 
   it('starts empty with the never-chosen sentinels', () => {

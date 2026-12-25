@@ -62,7 +62,6 @@ import {
   getTrackerItems,
   getUiState,
   getManagerMemory,
-  getWorkflows,
   getWorkspaceConfig,
   getWorkspaceUiState,
   getWorktrees,
@@ -187,9 +186,6 @@ export const queryKeys = {
     commits: (id: string) => [queryScope(), 'runs', 'commits', id] as const,
     tree: (id: string) => [queryScope(), 'runs', 'tree', id] as const,
     commit: (id: string, sha: string) => [queryScope(), 'runs', 'commit', id, sha] as const,
-  },
-  get workflows() {
-    return [queryScope(), 'workflows'] as const
   },
   get skills() {
     return [queryScope(), 'skills'] as const
@@ -1315,14 +1311,6 @@ export function useRunDrafts(id: string | undefined) {
     // A draft is a convenience, not the page: a task whose drafts cannot be read still opens,
     // with an empty composer, exactly as it did before this feature existed.
     retry: false,
-  })
-}
-
-export function useWorkflows(opts: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: queryKeys.workflows,
-    enabled: opts.enabled ?? true,
-    queryFn: ({ signal }) => getWorkflows({ signal }),
   })
 }
 

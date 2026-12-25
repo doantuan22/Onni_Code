@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Skill, WorkflowDef } from '@onni/api-client'
+import type { Skill } from '@onni/api-client'
 
 import {
   bumpSkillUsage,
@@ -15,9 +15,7 @@ import {
   partitionSkillsForDisplay,
   queryScore,
   searchSkills,
-  searchWorkflows,
   skillKeywords,
-  skillUsedBy,
 } from './skills'
 
 const skill = (over: Partial<Skill> & Pick<Skill, 'name' | 'source'>): Skill => ({
@@ -260,7 +258,7 @@ describe('#484: an (almost-)exact match sorts to the top', () => {
   })
 })
 
-describe('searchSkills / searchWorkflows (#484: the pickers rank in JS, not via cmdk)', () => {
+describe('searchSkills (#484: the pickers rank in JS, not via cmdk)', () => {
   const skills = [
     skill({ name: 'om-auto-fix-issue', source: 'ai', description: 'Fix an issue; runs om-fix internally' }),
     skill({ name: 'om-fix', source: 'ai', description: 'Apply the minimal fix' }),
@@ -292,14 +290,6 @@ describe('searchSkills / searchWorkflows (#484: the pickers rank in JS, not via 
     ]
     expect(searchSkills(s2, 'issue').map((s) => s.name)).toEqual(['om-auto-fix-issue', 'om-open-pr'])
   })
-
-  it('searchWorkflows ranks workflows by match quality too', () => {
-    const workflows: WorkflowDef[] = [
-      { name: 'ship-it', source: 'file', description: 'review then deploy', steps: [] },
-      { name: 'review', source: 'file', steps: [] },
-    ]
-    expect(searchWorkflows(workflows, 'review').map((w) => w.name)).toEqual(['review', 'ship-it'])
-  })
 })
 
 describe('queryScore (#484)', () => {
@@ -322,31 +312,6 @@ describe('skillKeywords', () => {
 
   it('works with a single-word name', () => {
     expect(skillKeywords('deploy', null)).toEqual(['deploy'])
-  })
-})
-
-describe('skillUsedBy (the detail pane’s "Used by" breadcrumbs)', () => {
-  const workflows: WorkflowDef[] = [
-    {
-      name: 'fix-and-verify',
-      source: 'file',
-      steps: [
-        { id: 'fix', name: 'Fix', skill: 'om-fix' },
-        { id: 'verify', skill: 'om-fix' }, // unnamed step → the id stands in
-        { id: 'check', command: 'npm test' },
-      ],
-    },
-    { name: 'ship-it', source: 'file', steps: [{ id: 'review', name: 'Review', skill: 'om-review' }] },
-    { name: 'quick-task', source: 'built-in', steps: [] },
-  ]
-
-  it('lists every referencing step as "workflow › step", ids standing in for names', () => {
-    expect(skillUsedBy(workflows, 'om-fix')).toEqual(['fix-and-verify › Fix', 'fix-and-verify › verify'])
-    expect(skillUsedBy(workflows, 'om-review')).toEqual(['ship-it › Review'])
-  })
-
-  it('an unreferenced skill answers an empty list', () => {
-    expect(skillUsedBy(workflows, 'om-unused')).toEqual([])
   })
 })
 

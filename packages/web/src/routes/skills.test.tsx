@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { queryKeys, workspaceQueryKeys } from '@/api/queries'
 import { createQueryClient } from '@/api/query-client'
-import type { Skill, WorkflowsResponse } from '@onni/api-client'
+import type { Skill } from '@onni/api-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { AppRoutes } from '@/routes'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -53,17 +53,6 @@ const ownedSkill = (name: string, scope: 'project' | 'global' = 'project'): Skil
     owned: true,
     scope,
   })
-
-const WORKFLOWS: WorkflowsResponse = {
-  workflows: [
-    {
-      name: 'fix-and-verify',
-      source: 'file',
-      steps: [{ id: 'fix', name: 'Fix', skill: 'om-fix' }],
-    },
-  ],
-  issues: [],
-}
 
 let requests: Array<{ method: string; url: string; body?: unknown }> = []
 
@@ -114,7 +103,6 @@ function serve({
       if (path.startsWith('/api/v1/skills/importable')) {
         return importableFailure ? new Response('skills catalog unavailable', { status: 503 }) : json(importable)
       }
-      if (path === '/api/v1/workflows') return json(WORKFLOWS)
       if (url === '/api/v1/launch-key') return json({ key: 'sekret' })
       if (path === '/api/v1/ui-state' && method === 'GET') return json(projectState)
       if (path === '/api/v1/ui-state' && method === 'PUT') {

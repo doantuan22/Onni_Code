@@ -483,6 +483,7 @@ export const viSettings: Record<string, string> = {
   'Skip confirmations': 'Bỏ qua xác nhận',
   'skips the hook.': 'bỏ qua hook.',
   'Source-dependent — skills on, workflows off': 'Tuỳ nguồn — bật skill, tắt workflow',
+  'Source-dependent — skills on, plain tasks off': 'Tuỳ nguồn — bật khi dùng skill, tắt với nhiệm vụ thường',
   Standard: 'Tiêu chuẩn',
   'Start onni with': 'Khởi động onni bằng',
   stored: 'đã lưu',

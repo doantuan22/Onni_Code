@@ -24,7 +24,7 @@ import { Virtualizer } from 'virtua'
 import { Link, Navigate } from '@/lib/project-router'
 
 import { getGithub, getGithubComments, getGithubPrChanges, getGithubPrMergeState, mergeGithubPr, putUiState } from '@/api/client'
-import { queryKeys, useGithubInfinite, useGithubChecks, useGithubComments, useGithubPrChanges, useGithubSearch, useHealth, useSkills, useUiState, useWorkflows } from '@/api/queries'
+import { queryKeys, useGithubInfinite, useGithubChecks, useGithubComments, useGithubPrChanges, useGithubSearch, useHealth, useSkills, useUiState } from '@/api/queries'
 import type {
   GithubComment,
   GithubItem,
@@ -325,34 +325,20 @@ export function GithubRoute({
   // (legacy parity) — see HandToAgent's doc block. Initial value comes from the localStorage
   // "remembered last selection" (#408): a repeat hand-off is one action, and it now survives a
   // page reload too — previously this was plain route state, gone on refresh.
-  const workflows = useWorkflows()
   const skills = useSkills()
-  const [workflow, setWorkflow] = useState<string | null>(() => readFollowupSelection().workflow)
   const [selectedSkills, setSelectedSkills] = useState<readonly string[]>(
     () => readFollowupSelection().skills,
   )
   // The backend choice (#401) is a way of working too, so it lives here beside the pickers —
   // and it must, because HandToAgent is keyed by item and would otherwise reset on every hop.
-  // It is remembered on the same footing as the workflow (#906): route state alone reset it to
+  // It is remembered on the same footing as skills (#906): route state alone reset it to
   // "never touched" on every mount, and "never touched" is what lets the coding agent's OWN
   // settings file outvote a pick the user makes over and over. The agent ACCOUNT stays per
   // hand-off — its `null` follows the project's selection rather than a native default.
   const [engine, setEngine] = useRememberedEnginePick()
   useEffect(() => {
-    writeFollowupSelection({ workflow, skills: [...selectedSkills] })
-  }, [workflow, selectedSkills])
-  // A workflow that no longer exists must not reach the server — the same legacy rule
-  // `validSkills` applies to skills (hand-to-agent.tsx). Remembering the pick (#408) gave this
-  // state a lifetime beyond the `.ai/workflows/` file that justified it: rename the workflow and
-  // every reload restores a name the server 404s on, with no obvious way to clear it. Cockpits
-  // for different repos also share one `localhost:<port>` origin (`pickPort`, src/index.ts) and
-  // therefore this localStorage key, so the name can arrive from a repo where it does exist.
-  // Drop it only once the list has LOADED — an in-flight fetch is not evidence of absence.
-  const workflowDefs = workflows.data?.workflows
-  useEffect(() => {
-    if (!workflowDefs) return
-    if (workflow !== null && !workflowDefs.some((def) => def.name === workflow)) setWorkflow(null)
-  }, [workflowDefs, workflow])
+    writeFollowupSelection({ skills: [...selectedSkills] })
+  }, [selectedSkills])
   // Frequency sort (#408, shared with /new's SourcePill): project-first, then most-selected.
   // Memoized so the picker gets a STABLE array identity across renders that don't actually
   // change the catalog or the usage stats (e.g. toggling a skill re-renders this route).
@@ -763,7 +749,6 @@ export function GithubRoute({
           item={swipeItem}
           open={swipeOpen}
           onOpenChange={setSwipeOpen}
-          workflows={workflows.data?.workflows ?? []}
           skills={skillList}
           engine={engine}
           onQueued={markQueued}
@@ -780,10 +765,7 @@ export function GithubRoute({
             <HandToAgent
               key={selected.url}
               item={selected}
-              workflows={workflows.data?.workflows ?? []}
               skills={skillList}
-              workflow={workflow}
-              onWorkflowChange={setWorkflow}
               selectedSkills={selectedSkills}
               onSkillsChange={setSelectedSkills}
               engine={engine}

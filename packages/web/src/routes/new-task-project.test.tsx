@@ -10,7 +10,6 @@ import type {
   ProviderStatusResponse,
   RepoResponse,
   Skill,
-  WorkflowsResponse,
 } from '@onni/api-client'
 import { resetToasts, Toaster } from '@/components/ui/toaster'
 import { AppRoutes } from '@/routes'
@@ -26,7 +25,7 @@ import { resetDraft, writeAttachments } from './new-task-draft'
  * navigation. Mounting the surface directly would test a scope swap that never happens.
  *
  * The mocked server answers BOTH surfaces: the boot project's unscoped `/api/v1/*` (the step-3.1
- * invariant) and the second project's `/api/v1/p/other/*`. Each serves different skills, workflows
+ * invariant) and the second project's `/api/v1/p/other/*`. Each serves different skills
  * and config, so "re-resolves against the selected project" is provable from the UI, not just
  * from the request log.
  */
@@ -122,15 +121,6 @@ const OTHER_SKILLS: Skill[] = [
   { name: 'ship-storefront', description: 'Deploy the storefront', body: '', path: '/p/ship.md', source: 'ai' },
 ]
 
-const BOOT_WORKFLOWS: WorkflowsResponse = {
-  workflows: [{ name: 'quick-task', description: 'Single step', source: 'built-in', steps: [] }],
-  issues: [],
-}
-const OTHER_WORKFLOWS: WorkflowsResponse = {
-  workflows: [{ name: 'release-train', description: 'Cut a release', source: 'file', steps: [] }],
-  issues: [],
-}
-
 const REPO: RepoResponse = {
   info: { root: '/home/u/onni', branch: 'main' },
   status: [],
@@ -185,7 +175,6 @@ function serve({
 
       if (path === '/api/v1/health') return json(health)
       if (path === '/api/v1/skills') return json(pick(BOOT_SKILLS, OTHER_SKILLS))
-      if (path === '/api/v1/workflows' && method === 'GET') return json(pick(BOOT_WORKFLOWS, OTHER_WORKFLOWS))
       if (path === '/api/v1/repo') return json(pick(REPO, OTHER_REPO))
       if (path === '/api/v1/ui-state' && method === 'GET') return json({})
       if (path === '/api/v1/ui-state' && method === 'PUT') return json(body ?? {})
@@ -239,7 +228,7 @@ const paste = (target: HTMLTextAreaElement, files: File[]) =>
  *  a `Remove <name>` control, which is the one handle both shapes share. */
 const attachmentChips = () => screen.queryAllByLabelText(/^Remove /)
 const projectPill = () => screen.getByRole('button', { name: 'Project' })
-const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill or workflow' })
+const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill' })
 const pathname = () => screen.getByTestId('location').textContent
 
 /** The composer is only settled once the pickers resolved against the mounted scope. */
@@ -304,14 +293,14 @@ describe('the new-task project pill', () => {
 // ---- scope swap ------------------------------------------------------------------------------
 
 describe('switching project', () => {
-  it('re-resolves the skills, workflows and config pickers against the new project', async () => {
+  it('re-resolves the skills and config pickers against the new project', async () => {
     serve()
     renderAt(`/p/${BOOT}/new`)
     await composerReady()
 
     // The boot project reads the unscoped legacy surface (step 3.1) …
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
+    await screen.findByPlaceholderText('search skills…')
     // A leading `null` is the "No skill" row; the built-in `quick-task` has no row of its own.
     expect(sourceRefs()).toEqual([null, 'om-fix'])
     fireEvent.keyDown(document.body, { key: 'Escape' })
@@ -321,14 +310,14 @@ describe('switching project', () => {
     await composerReady()
 
     // … and the second project reads its own, through the `/api/v1/p/<id>` prefix.
-    for (const path of ['/skills', '/workflows', '/config', '/repo']) {
+    for (const path of ['/skills', '/config', '/repo']) {
       expect(requests.some((r) => r.url === `/api/v1/p/${OTHER}${path}`)).toBe(true)
     }
     fireEvent.click(sourcePill())
-    await screen.findByPlaceholderText('search skills & workflows…')
+    await screen.findByPlaceholderText('search skills…')
     // Both pills read "Skill" until something is picked, so the catalog — not the label — is
     // what proves the swap re-resolved.
-    await waitFor(() => expect(sourceRefs()).toEqual([null, 'ship-storefront', 'release-train']))
+    await waitFor(() => expect(sourceRefs()).toEqual([null, 'ship-storefront']))
 
     // Config too: the Model pill's preset comes from the project's `defaultModels`.
     await waitFor(() =>

@@ -53,8 +53,7 @@ export interface EditorDraft {
   intervalSeconds: number
   filters: DraftFilters
   prompt: string
-  workflow: string
-  /** A skill the runs execute, as `/new` sends one: a one-step inline chain. Wins over `workflow`. */
+  /** The skill selected in the editor, sent as a one-step inline chain. */
   skill: string | null
   /** Inline steps that are not a single skill (a stored plan, a CLI definition), carried through
    *  untouched until the picker replaces them. */
@@ -100,19 +99,21 @@ function skillSteps(skill: string): TaskSteps {
 /** A stored `steps` that IS a picked skill reads back as that skill; anything else stays custom. */
 function skillOfSteps(steps: TaskSteps | undefined): string | null {
   const [only, ...rest] = steps ?? []
-  return only && rest.length === 0 && only.skill && only.prompt === '{{task}}' ? only.skill : null
+  if (!only?.skill || rest.length || only.id !== 'task' || only.prompt !== '{{task}}') return null
+  // Rebuilding an imported step as a picker selection would lose its custom fields.
+  if (only.name !== undefined && only.name !== only.skill) return null
+  return Object.keys(only).every(key => ['id', 'name', 'skill', 'prompt'].includes(key)) ? only.skill : null
 }
 
-/** What the source pill shows: the skill, a non-default workflow, or nothing (quick-task). */
-export function sourceOf(draft: Pick<EditorDraft, 'skill' | 'workflow'>): TaskSource | null {
+/** Custom steps have no single skill to display in the picker. */
+export function sourceOf(draft: Pick<EditorDraft, 'skill'>): TaskSource | null {
   if (draft.skill) return { source: 'skill', ref: draft.skill }
-  return draft.workflow && draft.workflow !== QUICK_TASK ? { source: 'workflow', ref: draft.workflow } : null
+  return null
 }
 
 /** The draft keys a source-pill pick sets. */
-export function pickSource(source: TaskSource | null): Pick<EditorDraft, 'skill' | 'workflow' | 'customSteps'> {
-  if (source?.source === 'skill') return { skill: source.ref, workflow: QUICK_TASK, customSteps: null }
-  return { skill: null, workflow: source?.ref ?? QUICK_TASK, customSteps: null }
+export function pickSource(source: TaskSource | null): Pick<EditorDraft, 'skill' | 'customSteps'> {
+  return { skill: source?.source === 'skill' ? source.ref : null, customSteps: null }
 }
 
 export const POLL_MINUTES = [2, 5, 10, 15, 30, 60] as const
@@ -142,7 +143,6 @@ export function newDraft(): EditorDraft {
     intervalSeconds: 300,
     filters: { ...DEFAULT_FILTERS },
     prompt: '',
-    workflow: QUICK_TASK,
     skill: null,
     customSteps: null,
     runner: null,
@@ -191,7 +191,6 @@ export function fromDefinition(definition: AutomationDefinition): EditorDraft {
     intervalSeconds: definition.intervalSeconds ?? base.intervalSeconds,
     filters: filters ? draftFiltersOf(filters) : base.filters,
     prompt: task.prompt,
-    workflow: task.workflow ?? base.workflow,
     skill,
     customSteps: task.steps && !skill ? task.steps : null,
     runner: task.runner ?? null,
@@ -208,7 +207,7 @@ export function fromDefinition(definition: AutomationDefinition): EditorDraft {
 }
 
 /** What the palette hands over: a built-in template or another project's automation. */
-export type TemplatePick = Pick<AutomationTemplateDraft, 'name' | 'kind' | 'schedule' | 'events' | 'intervalSeconds' | 'prompt' | 'workflow' | 'dispatch'> & {
+export type TemplatePick = Pick<AutomationTemplateDraft, 'name' | 'kind' | 'schedule' | 'events' | 'intervalSeconds' | 'prompt' | 'dispatch'> & {
   filters?: AutomationFilters
   steps?: TaskSteps
   runner?: string
@@ -227,7 +226,6 @@ export function templatePick(template: AutomationTemplate): TemplatePick {
     ...(template.intervalSeconds !== undefined ? { intervalSeconds: template.intervalSeconds } : {}),
     ...(template.filters ? { filters: template.filters } : {}),
     prompt: template.task.prompt,
-    ...(template.task.workflow ? { workflow: template.task.workflow } : {}),
     ...(template.task.steps ? { steps: template.task.steps } : {}),
     ...(template.task.runner ? { runner: template.task.runner } : {}),
     ...(template.task.model !== undefined ? { model: template.task.model } : {}),
@@ -263,8 +261,8 @@ export function applyTemplate(draft: EditorDraft, template: TemplatePick): Edito
     filters: template.filters ? draftFiltersOf(template.filters) : { ...DEFAULT_FILTERS },
     prompt: template.prompt,
     ...(template.steps
-      ? { skill, customSteps: skill ? null : template.steps, workflow: QUICK_TASK }
-      : pickSource(template.workflow ? { source: 'workflow', ref: template.workflow } : null)),
+      ? { skill, customSteps: skill ? null : template.steps }
+      : pickSource(null)),
     checkout: template.checkout,
     allowForkHeads: template.allowForkHeads,
     runner: template.runner !== undefined && isRunner(template.runner) ? template.runner : draft.runner,
@@ -299,7 +297,7 @@ export function toBody(draft: EditorDraft): AutomationBody {
       ? { steps: skillSteps(draft.skill) }
       : draft.customSteps
         ? { steps: draft.customSteps }
-        : draft.workflow ? { workflow: draft.workflow } : {}),
+        : { workflow: QUICK_TASK }),
     ...(draft.runner ? { runner: draft.runner } : {}),
     ...(draft.account ? { agentProfile: draft.account } : {}),
     ...(draft.model ? { model: draft.model } : {}),

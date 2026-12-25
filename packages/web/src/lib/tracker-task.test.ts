@@ -25,7 +25,7 @@ describe('tracker handoff', () => {
     const longBody = 'x'.repeat(9_000)
     const prompt = trackerTaskPrompt(
       { ...item, body: longBody },
-      { skills: ['review'], supplemental: 'A private log excerpt', instruction: 'Run the focused test.' },
+      { supplemental: 'A private log excerpt', instruction: 'Run the focused test.' },
     )
 
     expect(prompt).toContain(longBody)
@@ -37,10 +37,10 @@ describe('tracker handoff', () => {
   it('makes snapshot loss explicit and requires acknowledgement', () => {
     const lossy = { ...item, bodyTruncated: true, unsupportedContent: true }
 
-    expect(() => trackerRunBody(lossy, null, [], {}, { acknowledgeLoss: false })).toThrow(
+    expect(() => trackerRunBody(lossy, [], {}, { acknowledgeLoss: false })).toThrow(
       /acknowledge/i,
     )
-    const body = trackerRunBody(lossy, null, [], {}, {
+    const body = trackerRunBody(lossy, [], {}, {
       acknowledgeLoss: true,
       supplemental: 'Missing acceptance criteria copied from Jira.',
     })
@@ -53,13 +53,13 @@ describe('tracker handoff', () => {
     expect(trackerTaskPrompt({ ...item, body: '   ' })).toContain('No description was provided')
   })
 
-  it('preserves workflow, skill-chain, quick-task, and engine fields', () => {
+  it('preserves skill-chain, quick-task, and engine fields', () => {
     const engine = { runner: 'codex' as const, model: 'gpt-6', agentProfile: 'work' }
-    expect(trackerRunBody(item, 'ship', ['review'], engine, {}).workflow).toBe('ship')
-    expect(trackerRunBody(item, null, ['review'], engine, {})).toMatchObject({
+    expect(trackerRunBody(item, ['review'], engine, {}).workflow).toBeUndefined()
+    expect(trackerRunBody(item, ['review'], engine, {})).toMatchObject({
       runner: 'codex', model: 'gpt-6', agentProfile: 'work', steps: [{ skill: 'review' }],
     })
-    expect(trackerRunBody(item, null, [], engine, {}).workflow).toBe('quick-task')
+    expect(trackerRunBody(item, [], engine, {}).workflow).toBe('quick-task')
   })
 
   it('rejects the final task instead of truncating it past the server limit', () => {
@@ -69,7 +69,7 @@ describe('tracker handoff', () => {
   })
 
   it('rejects more than eight skill-chain steps instead of silently dropping selections', () => {
-    expect(() => trackerRunBody(item, null, Array.from({ length: 9 }, (_, index) => `skill-${index}`), {}, {}))
+    expect(() => trackerRunBody(item, Array.from({ length: 9 }, (_, index) => `skill-${index}`), {}, {}))
       .toThrow(/at most 8/i)
   })
 })

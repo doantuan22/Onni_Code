@@ -15,7 +15,6 @@ import type {
   Runner,
   RunnerModelCatalogResponse,
   Skill,
-  WorkflowDef,
 } from '@onni/api-client'
 
 /**
@@ -39,8 +38,9 @@ export function pushRecentSource(
   source: TaskSource,
   cap = 24,
 ): TaskSource[] {
-  const rest = (recent ?? []).filter((s) => !(s.source === source.source && s.ref === source.ref))
-  return [source, ...rest].slice(0, cap)
+  const skills = (recent ?? []).filter((s) => s.source === 'skill')
+  if (source.source !== 'skill') return skills.slice(0, cap)
+  return [source, ...skills.filter((s) => s.ref !== source.ref)].slice(0, cap)
 }
 
 export interface RunnerOption {
@@ -285,44 +285,25 @@ export function resolveModel(
 export function sourceExists(
   source: TaskSource,
   skills: readonly Skill[],
-  workflows: readonly WorkflowDef[],
 ): boolean {
-  return source.source === 'skill'
-    ? skills.some((s) => s.name === source.ref)
-    : workflows.some((w) => w.name === source.ref)
+  return source.source === 'skill' && skills.some((s) => s.name === source.ref)
 }
 
 /**
  * The effective source: the draft's own pick when the catalog still has it, else NOTHING.
- *
- * `null` is the composer's empty state — no skill and no workflow — and it is what `/new` now
- * opens on. Two mechanisms were removed here, both deliberately:
- *
- *  - the persisted `lastTask` no longer preselects. It was load-bearing for one thing: the
- *    picker remembering a way of working across visits. It also meant a skill picked once sat
- *    in the pill for every task afterwards, with no way out that reads as one (the composer
- *    offered no deselect at all — the only exit was picking the `quick-task` WORKFLOW, which
- *    is what this change is a fix for). `lastTask` is still WRITTEN, so an older cockpit reading
- *    the same `ui-state.json` behaves exactly as it always did.
- *  - the cold quick-task/first-skill fallback chain is gone with it: `null` says "nothing is
- *    selected" honestly, and `buildCreateRunBody` is the one place that turns that into the
- *    plain built-in run the server performs.
- *
  * The existence check stays: a skill deleted since it was drafted must not stay in the pill.
  */
 export function resolveSource(
   candidate: TaskSource | null | undefined,
   skills: readonly Skill[],
-  workflows: readonly WorkflowDef[],
 ): TaskSource | null {
-  return candidate && sourceExists(candidate, skills, workflows) ? candidate : null
+  return candidate && sourceExists(candidate, skills) ? candidate : null
 }
 
 /**
  * The exact `POST /api/runs` body the legacy form sends:
  *  - a skill runs as a one-step inline chain (spec 008's API — the same shape the inbox and
  *    the bookmarklet auto-start use): `steps: [{ id: 'task', name, skill, prompt: '{{task}}' }]`;
- *  - a workflow goes by name;
  *  - NO source (`null` — the composer's empty state) goes by the built-in `quick-task` name,
  *    because `POST /runs` requires exactly one of `workflow`/`steps`. That name is also what
  *    the server resolves an inbox/bookmarklet run to, so "nothing selected" and "quick-task
@@ -403,7 +384,7 @@ export function buildCreateRunBody(opts: {
     task,
     ...(source?.source === 'skill'
       ? { steps: [{ id: 'task', name: source.ref, skill: source.ref, prompt: '{{task}}' }] }
-      : { workflow: source?.ref ?? QUICK_TASK }),
+      : { workflow: QUICK_TASK }),
     model: modelsLocked ? undefined : model || undefined,
     runner: runnerOverride(runner, defaultRunner, runnerExplicit),
     // Sent only when the user picked one — an absent key is "follow the project", which is what

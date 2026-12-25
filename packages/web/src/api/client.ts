@@ -1,3 +1,4 @@
+import { automationTask } from '@/lib/task-source'
 import type { z } from 'zod'
 import type {
   lifecycleListResponseSchema, lifecycleDetailResponseSchema, lifecycleOperationResponseSchema,
@@ -66,7 +67,6 @@ import type {
   DeleteDraftResponse,
   ClearProjectDataResult,
   DeleteRunResponse,
-  DeleteWorkflowResponse,
   DraftEntry,
   DraftImage,
   DraftImageContent,
@@ -104,9 +104,7 @@ import type {
   OpenInCliResponse,
   OpenProjectInResponse,
   OpenTargetsResponse,
-  ParsedWorkflow,
   PatchRunInput,
-  PlanResponse,
   PairSnapshot,
   ProviderConnectResponse,
   ProviderUpdateResponse,
@@ -135,9 +133,6 @@ import type {
   DesignProxyRequest,
   DesignProxyResponse,
   WorktreeEntry,
-  SaveWorkflowInput,
-  SaveWorkflowResponse,
-  SaveWorkflowGraphInput,
   SetConfigInput,
   SetConfigResponse,
   SetAgentConfigInput,
@@ -150,7 +145,6 @@ import type {
   SkillSavedResponse,
   DeleteSkillResponse,
   UiState,
-  WorkflowsResponse,
   WorkspaceConfigResponse,
   WorkspaceUiState,
   TrackerAssociation,
@@ -223,20 +217,17 @@ export class ApiError extends Error {
   readonly command?: string
   /** A cancellation lost to launch; links survive removal of the scheduled entry. */
   readonly runIds?: import('@onni/api-client').DeferredAlreadyStarted['runIds']
-  /** `POST /api/workflows`: the file is already there — the caller may retry with `overwrite`. */
-  readonly exists?: boolean
 
   constructor(
     status: number,
     message: string,
-    extras: { manual?: string; command?: string; exists?: boolean; runIds?: import('@onni/api-client').DeferredAlreadyStarted['runIds']; cause?: unknown } = {},
+    extras: { manual?: string; command?: string; runIds?: import('@onni/api-client').DeferredAlreadyStarted['runIds']; cause?: unknown } = {},
   ) {
     super(message, extras.cause !== undefined ? { cause: extras.cause } : undefined)
     this.name = 'ApiError'
     this.status = status
     this.manual = extras.manual
     this.command = extras.command
-    this.exists = extras.exists
     this.runIds = extras.runIds
   }
 }
@@ -276,7 +267,6 @@ function errorFor(status: number, statusText: string, body: string): ApiError {
     ...(started?.success ? { runIds: started.data.runIds } : {}),
     manual: str(json.manual),
     command: str(json.command),
-    exists: typeof json.exists === 'boolean' ? json.exists : undefined,
   })
 }
 
@@ -698,16 +688,6 @@ export async function putManagerMemory(input: ManagerMemoryPut): Promise<Manager
       init(),
     ),
     '/manager-memory',
-  )
-}
-
-export async function getWorkflows(opts?: ReadOptions): Promise<WorkflowsResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows.$get(
-      { param: { projectId: queryScope() } },
-      init(opts),
-    ),
-    '/workflows',
   )
 }
 
@@ -2153,20 +2133,6 @@ export async function runRepoSyncAction(action: RepoSyncAction): Promise<RepoSyn
   return unwrap(res, `/repo/${action}`)
 }
 
-// ---- plan mode (spec 008) -------------------------------------------------------------------
-
-/** Chain-from-prompt: the planner proposes 1–5 steps for the task. Degraded answers come back
- *  as a one-step plan with `fallback: true`, never as an error — only transport/validation fail. */
-export async function postPlan(task: string): Promise<PlanResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].plan.$post({
-      param: { projectId: queryScope() },
-      json: { task },
-    }),
-    '/plan',
-  )
-}
-
 // ---- GitHub automations (#694) ---------------------------------------------------------------
 //
 // Project-scoped, like the runs family: the definitions, their state and the log are per-project
@@ -2175,13 +2141,17 @@ export async function postPlan(task: string): Promise<PlanResponse> {
 /** Every automation with its runtime state, latest log row and tallies, plus the forge's
  *  availability and the scheduler summary — one read, the whole page. */
 export async function getAutomations(opts?: ReadOptions): Promise<AutomationsResponse> {
-  return unwrap(
+  const data: AutomationsResponse = await unwrap(
     await onni.api.v1.p[':projectId'].automations.$get(
       { param: { projectId: queryScope() } },
       init(opts),
     ),
     '/automations',
   )
+  return {
+    ...data,
+    automations: data.automations.map(item => ({ ...item, task: automationTask(item.task) })),
+  }
 }
 
 /** Create a definition. Always created PAUSED unless `enable` asks for a current-time baseline. */
@@ -2189,7 +2159,7 @@ export async function createAutomation(input: CreateAutomationInput): Promise<Au
   return unwrap(
     await onni.api.v1.p[':projectId'].automations.$post({
       param: { projectId: queryScope() },
-      json: input,
+      json: { ...input, task: automationTask(input.task) },
     }),
     '/automations',
   )
@@ -2205,7 +2175,7 @@ export async function updateAutomation(
     await onni.api.v1.p[':projectId'].automations[':id'].$put({
       // `hc` does not percent-encode a path param, so ids are pre-encoded at every call site.
       param: { projectId: queryScope(), id: encodeURIComponent(id) },
-      json: input,
+      json: { ...input, task: automationTask(input.task) },
     }),
     `/automations/${encodeURIComponent(id)}`,
   )
@@ -2289,59 +2259,17 @@ export async function deleteAutomation(id: string, expectedRevision?: number): P
 /** The other registered projects' automations, as the editor's template palette lists them
  *  (spec 2026-09-14 Q7). Workspace-level; `exclude` keeps the calling project out. */
 export async function getAutomationTemplates(exclude: string | null, opts?: ReadOptions): Promise<AutomationTemplatesResponse> {
-  return unwrap(
+  const data: AutomationTemplatesResponse = await unwrap(
     await onni.api.v1.workspace['automation-templates'].$get(
       { query: exclude ? { exclude } : {} },
       init(opts),
     ),
     '/workspace/automation-templates',
   )
-}
-
-/** Save an approved plan as a reusable chain. A 409 carries `exists: true` on the ApiError —
- *  ask the user, then retry with `overwrite: true`. */
-export async function createWorkflow(input: SaveWorkflowInput): Promise<SaveWorkflowResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows.$post({
-      param: { projectId: queryScope() },
-      json: input,
-    }),
-    '/workflows',
-  )
-}
-
-/** Save a `version: 2` graph workflow. A 409 carries `exists: true` like `createWorkflow`. */
-export async function saveWorkflowGraph(input: SaveWorkflowGraphInput): Promise<SaveWorkflowResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows.graph.$post({
-      param: { projectId: queryScope() },
-      json: input,
-    }),
-    '/workflows/graph',
-  )
-}
-
-/** Import support for the builder (spec 012): the server parses + validates pasted workflow
- *  YAML (either form) and answers the normalized definition. */
-export async function parseWorkflow(yaml: string): Promise<ParsedWorkflow> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows.parse.$post({
-      param: { projectId: queryScope() },
-      json: { yaml },
-    }),
-    '/workflows/parse',
-  )
-}
-
-/** Delete a saved workflow file (spec 012 follow-up). Built-ins answer 400 — they have no
- *  file and always come back. */
-export async function deleteWorkflow(name: string): Promise<DeleteWorkflowResponse> {
-  return unwrap(
-    await onni.api.v1.p[':projectId'].workflows[':name'].$delete({
-      param: { projectId: queryScope(), name: encodeURIComponent(name) },
-    }),
-    `/workflows/${encodeURIComponent(name)}`,
-  )
+  return {
+    ...data,
+    templates: data.templates.map(item => ({ ...item, task: automationTask(item.task) })),
+  }
 }
 
 // ---- prefs ---------------------------------------------------------------------------------

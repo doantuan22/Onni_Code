@@ -197,7 +197,7 @@ it('preserves a bound connection draft across transport failure and recovery', a
  const client=createQueryClient(); client.setDefaultOptions({queries:{retry:false,staleTime:300000}});
  const bound={...association,connectionId:'00000000-0000-4000-8000-000000000001'};
  let failing = true;
- client.setQueryData(queryKeys.workflows, { workflows: [{ name: 'review-only', steps: [] }] });
+ client.setQueryData(queryKeys.skills, [{ name: 'review-only', path: '.ai/skills/review-only' }]);
  const connected={connection:{id:bound.connectionId,kind:'jira'},demo:false};
  client.setQueryData(queryKeys.tracker.association(),{association:bound});
  client.setQueryData(queryKeys.tracker.connection(),connected);
@@ -208,22 +208,22 @@ it('preserves a bound connection draft across transport failure and recovery', a
  }));
  mount(client,'/tracker/OPS-1');
  fireEvent.change(await screen.findByLabelText('Custom instruction'),{target:{value:'Do not lose my instruction'}});
- fireEvent.click(screen.getByRole('button', { name: 'Choose a workflow' }));
- fireEvent.click(await screen.findByRole('option', { name: 'review-only' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Choose skills' }));
+ fireEvent.click(await screen.findByRole('option', { name: /review-only/ }));
  await act(async()=>{await client.refetchQueries({queryKey:queryKeys.tracker.connection()});});
  expect(await screen.findByText('Could not verify the tracker connection.')).toBeTruthy();
  expect(screen.queryByRole('button', {name:/Run agent/})).toBeNull();
  failing = false;
  fireEvent.click(screen.getByRole('button', { name: 'Retry connection' }));
  expect((await screen.findByLabelText('Custom instruction') as HTMLTextAreaElement).value).toBe('Do not lose my instruction');
- expect(screen.getByRole('button', { name: 'Choose a workflow' }).textContent).toContain('review-only');
+ expect(screen.getByRole('button', { name: 'Choose skills' }).textContent).toContain('Skills · 1');
  await act(async()=>{
   const nextId='00000000-0000-4000-8000-000000000002';
   client.setQueryData(queryKeys.tracker.association(), {association:{...bound,connectionId:nextId}});
   client.setQueryData(queryKeys.tracker.connection(), {connection:{...connected.connection,id:nextId},demo:false});
  });
  await waitFor(() => expect((screen.getByLabelText('Custom instruction') as HTMLTextAreaElement).value).toBe(''));
- expect(screen.getByRole('button', { name:'Choose a workflow' }).textContent).not.toContain('review-only');
+ expect(screen.getByRole('button', { name:'Choose skills' }).textContent).not.toContain('Skills · 1');
 });
 
 it('retains loaded rows and pagination through fallback refresh and a failed Retry', async () => {

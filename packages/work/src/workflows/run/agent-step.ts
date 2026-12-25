@@ -59,9 +59,8 @@ export async function runAgentStep(
    *  paths are appended to `userPrompt` so the agent can operate on the
    *  real files, not just view the inline image blocks. */
   attachments: PersistedAttachment[] = [],
-  /** Graph-workflow hooks (spec 2026-09-30-workflow-node-editor): reopen an earlier session
-   *  instead of minting one, and hand back the last turn's text for verdict parsing.
-   *  `usageLimitResume` reopens a step a usage limit interrupted (#1300). */
+  /** Resume hooks: reopen an earlier session instead of minting one, and hand back the last turn's
+   *  text for verdict parsing. `usageLimitResume` reopens a step a usage limit interrupted (#1300). */
   graphHooks?: { resumeSessionId?: string; usageLimitResume?: StepState },
 ): Promise<string | null> {
   const resumeStep = graphHooks?.usageLimitResume;

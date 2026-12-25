@@ -102,7 +102,7 @@ const GLOBAL_SKILL_DIRS: Array<{ dir: string; source: Skill['source'] }> = [
  * (even `[]`) means the project has taken control and only those names show. A repo that sets
  * its own `skillsRepos` gates nothing regardless. This is the
  * single chokepoint, so the decision is identical for every consumer — catalog, composer
- * picker, planner, runner.
+ * picker, runner.
  */
 export async function discoverSkills(repoRoot: string): Promise<Skill[]> {
   const [lists, gatedRepos, uiState] = await Promise.all([

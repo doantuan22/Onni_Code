@@ -1075,9 +1075,9 @@ export type CommitResult = { ok: true; sha: string } | { ok: false; error: strin
  *  hook or missing identity all come back as `{ ok:false, error }`.
  *
  *  Refuses a worktree that is mid-merge or still carries conflict markers —
- *  same guard as the graph `git.commit` node's `commitAll` (git-worktree.ts),
- *  so a blind `git add -A` through this manual route cannot commit a
- *  half-resolved merge either (see the #471 incident behind `autosaveCommit`). */
+ *  the same guard `autosaveCommit` applies, so a blind `git add -A` through
+ *  this manual route cannot commit a half-resolved merge either (see the #471
+ *  incident behind `autosaveCommit`). */
 export async function commitAll(dir: string, message: string): Promise<CommitResult> {
   const status = await git(dir, ['status', '--porcelain']);
   if (!status.ok) return { ok: false, error: gitReason(status, 'git status failed') };

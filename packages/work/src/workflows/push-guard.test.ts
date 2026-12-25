@@ -4,11 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildClaudeArgs } from '../core/claude-cli-runner.ts';
-import { pushBranch } from '../git-worktree.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { RunManager } from './run.ts';
-import { PRE_PUSH_HOOK, UNATTENDED_DENIED_TOOLS, ensurePushGuard, pushGuardEnv, pushRefusal } from './push-guard.ts';
+import { PRE_PUSH_HOOK, UNATTENDED_DENIED_TOOLS, ensurePushGuard, pushGuardEnv } from './push-guard.ts';
 
 const ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
 let dir: string;
@@ -103,28 +102,6 @@ describe('the pre-push fence for unattended runs', () => {
     const env = pushGuardEnv(join(dir, 'data'), {});
     sh(work, [...ID, 'commit', '-q', '--allow-empty', '-m', 'sneaky']);
     expect(() => sh(work, ['push', '--no-verify', 'origin', 'HEAD:main'], env)).not.toThrow();
-  });
-});
-
-describe('onni\'s own pushes', () => {
-  it('refuses a base or protected branch and any forced spelling', () => {
-    expect(pushRefusal('main')).toContain('protected');
-    expect(pushRefusal('feature-x', ['feature-x'])).toContain('base branch');
-    expect(pushRefusal('+onni/abc')).toContain('forced');
-    expect(pushRefusal('onni/abc12345', ['main'])).toBeUndefined();
-  });
-
-  it('pushBranch moves only the named ref and never forces', async () => {
-    sh(work, ['checkout', '-q', '-b', 'onni/zz']);
-    sh(work, [...ID, 'commit', '-q', '--allow-empty', '-m', 'one']);
-    expect((await pushBranch(work, 'onni/zz')).ok).toBe(true);
-    expect(sh(remote, ['rev-parse', 'onni/zz']).trim()).toBe(sh(work, ['rev-parse', 'HEAD']).trim());
-    // Rewrite history locally: a plain push must now be rejected, not forced through.
-    sh(work, ['reset', '-q', '--hard', 'HEAD~1']);
-    sh(work, [...ID, 'commit', '-q', '--allow-empty', '-m', 'diverged']);
-    const second = await pushBranch(work, 'onni/zz');
-    expect(second.ok).toBe(false);
-    expect((await pushBranch(work, '+onni/zz')).ok).toBe(false);
   });
 });
 

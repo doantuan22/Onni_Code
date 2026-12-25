@@ -392,7 +392,7 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       expect(warned()).toHaveLength(0);
       manager.dispatch(parent.id, order('mock:done update the README', { backend: 'antigravity' }), { antigravityLevel: 'files-only' });
       expect(warned()).toHaveLength(0);
-      // A graph node passes no level, so a workflow child never warns.
+      // A dispatch that passes no level never warns.
       manager.dispatch(parent.id, order('mock:done pytest', { backend: 'antigravity' }));
       expect(warned()).toHaveLength(0);
     }, 40_000);

@@ -204,7 +204,6 @@ export interface RedirectDispatchOrigin {
 }
 
 export interface ManagerControlDispatchOptions {
-  workflow?: WorkflowDef;
   antigravityLevel?: AgentPermissionLevel;
   redirectOrigin?: RedirectDispatchOrigin;
   preflightOnly?: boolean;

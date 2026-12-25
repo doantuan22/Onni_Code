@@ -37,7 +37,7 @@ describe('the versioned API surface', () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-v1-boot-'));
     process.env.ONNI_HOME = home;
     process.env.ONNI_DRY_RUN = '1';
-    // `skillsRepos: []` keeps the workflow catalog hermetic — no background clone can warm a
+    // `skillsRepos: []` keeps the skills catalog hermetic — no background clone can warm a
     // cache between the legacy request and the versioned one.
     mkdirSync(join(repoRoot, '.ai/onni'), { recursive: true });
     writeFileSync(join(repoRoot, '.ai/onni', 'config.json'), '{"skillsRepos": []}\n', 'utf8');

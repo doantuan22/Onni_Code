@@ -360,9 +360,10 @@ export interface UiAskRequestedEvent {
   type: 'ask.requested';
   requestId: string;
   questions: UiAskQuestion[];
-  /** Who asks: absent = the agent (a `ONNI:ASK` marker); `'workflow'` = a graph gate or
-   *  question node (spec 2026-09-30-workflow-node-editor); `'manager'` = a root task asking
-   *  through `onni task ask` without parking its turn (plan v2 §9). The card says which. */
+  /** Who asks: absent = the agent (a `ONNI:ASK` marker); `'workflow'` = legacy records written by
+   *  the removed node-graph workflows (a gate or question node), kept so old transcripts read;
+   *  `'manager'` = a root task asking through `onni task ask` without parking its turn (plan v2
+   *  §9). The card says which. */
   source?: 'workflow' | 'manager';
 }
 

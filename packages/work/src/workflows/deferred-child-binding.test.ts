@@ -49,8 +49,8 @@ function parent() {
   } });
   return run;
 }
-function child(parentId: string, def?: WorkflowDef): RunRecord {
-  const result = manager.dispatch(parentId, { objective: 'child' }, def ? { workflow: def } : {});
+function child(parentId: string): RunRecord {
+  const result = manager.dispatch(parentId, { objective: 'child' });
   if ('refused' in result) throw new Error(result.refused);
   return store.getRun(result.id)!;
 }
@@ -62,7 +62,7 @@ async function restart() {
 
 it('guards a queued child after restart without reusing the scheduled identity', async () => {
   const scheduled = parent();
-  const admitted = [child(scheduled.id), child(scheduled.id, workflow)];
+  const admitted = [child(scheduled.id), child(scheduled.id)];
   for (const run of admitted) {
     expect(run.id).not.toBe(scheduled.id);
     expect(run.automationTrigger).toBeUndefined();
@@ -80,7 +80,7 @@ it('guards a queued child after restart without reusing the scheduled identity',
 
 it('carries the guard through nested declarative admissions before any agent starts', async () => {
   const scheduled = parent();
-  const nested = child(scheduled.id, workflow);
+  const nested = child(scheduled.id);
   const leaf = child(nested.id);
   await restart();
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'changed'));

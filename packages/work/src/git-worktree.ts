@@ -8,7 +8,7 @@ import { ONNI_DATA_EXCLUDE } from './data-gitignore.ts';
 import { diskFloorRefusal } from './disk-space.ts';
 import { resolveTaskDiffBase } from './git-diff-base.ts';
 import { isSafeGitRef } from './git-refs.ts';
-import { resolveTaskRemotes, splitRemoteRef, type TaskRemotes } from './git-remotes.ts';
+import { resolveTaskRemotes, type TaskRemotes } from './git-remotes.ts';
 
 /**
  * Git worktree per task (spec 006). Each run gets its own branch
@@ -62,8 +62,6 @@ function git(
 
 /** Upper bound on the pre-fork fetch; a slow or unreachable remote must not stall task start. */
 const FETCH_TIMEOUT_MS = 15_000;
-/** A network push can take longer than local repository maintenance. */
-const PUSH_TIMEOUT_MS = 300_000;
 
 /** The base (PR-target) and push remotes of `dir` (`git-remotes.ts`). */
 export function taskRemotes(dir: string): Promise<TaskRemotes> {
@@ -740,29 +738,6 @@ export async function worktreeChangedPaths(dir: string): Promise<string[]> {
 }
 
 /**
- * Stage and commit everything with the author's own message — the graph `git.commit` node
- * (spec 2026-09-30-workflow-node-editor). Same guards and identity rule as `autosaveCommit`:
- * refuses a mid-merge tree, commits as the current git user. Never throws.
- */
-export async function commitAll(
-  dir: string,
-  message: string,
-): Promise<{ result: 'committed'; sha: string } | { result: 'nothing' } | { result: 'failed'; error: string }> {
-  const status = await git(dir, ['status', '--porcelain']);
-  if (!status.ok) return { result: 'failed', error: 'git status failed' };
-  if (!status.stdout.trim()) return { result: 'nothing' };
-  const unresolved = await unresolvedConflicts(dir, status.stdout);
-  if (unresolved) return { result: 'failed', error: `refusing to commit: ${unresolved}` };
-  await git(dir, ['add', '-A']);
-  const identityArgs = (await gitHasIdentity(dir)) ? [] : ['-c', 'user.name=onni', '-c', 'user.email=onni@local'];
-  const commit = await git(dir, [...identityArgs, 'commit', '--no-verify', '-m', message]);
-  if (!commit.ok) return { result: 'failed', error: (commit.stderr || commit.stdout).trim().split('\n')[0] || 'git commit failed' };
-  const sha = await git(dir, ['rev-parse', 'HEAD']);
-  if (!sha.ok || !sha.stdout.trim()) return { result: 'failed', error: 'commit succeeded but rev-parse HEAD failed' };
-  return { result: 'committed', sha: sha.stdout.trim() };
-}
-
-/**
  * Is the worktree mid-merge or still carrying conflict markers? Returns a
  * human-readable reason, or `null` when it is safe to autosave.
  *
@@ -921,72 +896,12 @@ export function parseShortstat(s: string): DiffStat {
   };
 }
 
-/**
- * `git diff --shortstat` of the worktree vs its base (#389) — the numbers
- * behind `RunRecord.diffStat`, which is what the sidebar quick list and the
- * Tasks table show. Same intent-to-add as `worktreeDiff`, but the anchor comes
- * from the shared `resolveTaskDiffBase` rule (`git-diff-base.ts`): pass the
- * run's own `taskBranch` and `runStartedAt`, and a worktree whose HEAD was
- * repointed onto another branch reports what this run did to that branch
- * instead of claiming the branch's whole diff as this task's (#751 — the #591
- * guard, on this surface). The same rule re-resolves a stale local base ref,
- * so the number never counts upstream history the task merely forked from.
- *
- * `repointed: true` rides along on the returned stat exactly when that
- * narrowing happened, so the UI can say why the number is what it is. Null on
- * git failure (the caller notes it, never fails the run); an empty diff is a
- * valid all-zero stat.
- */
-/** Push `branch` to the push remote (the graph `git.push` node). Never throws; `ONNI_DRY_RUN=1` is a no-op. */
-export async function pushBranch(dir: string, branch: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (process.env.ONNI_DRY_RUN === '1') return { ok: true };
-  if (!isSafeGitRef(branch) || branch.startsWith('+')) return { ok: false, error: `refusing option-like or forced branch: ${branch}` };
-  const { push: remote } = await taskRemotes(dir);
-  if (!remote) return { ok: false, error: 'no git remote' };
-  // The same-named ref on both sides, never a forced one: a push can only move this branch.
-  const push = await git(dir, ['-c', 'credential.interactive=false', 'push', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`], {
-    timeout: PUSH_TIMEOUT_MS,
-  });
-  return push.ok ? { ok: true } : { ok: false, error: (push.stderr || push.stdout).trim().split('\n')[0] || 'git push failed' };
-}
-
-/**
- * Merge the freshest base into the worktree (the graph `git.sync-base` node): `<remote>/<base>`
- * after a fetch when the base remote (or the remote a recorded `upstream/main` names) has it,
- * else the local base. A conflicted merge is LEFT IN PROGRESS and reported with its files — the
- * next node (an agent) resolves it; autosave refuses a mid-merge tree, so nothing half-resolved
- * gets committed meanwhile. Never throws.
- */
-export async function syncWithBase(
-  dir: string,
-  baseBranch: string,
-): Promise<{ result: 'done' } | { result: 'conflict'; files: string[] } | { result: 'failed'; error: string }> {
-  if (!isSafeGitRef(baseBranch)) return { result: 'failed', error: `refusing option-like base: ${baseBranch}` };
-  let ref = baseBranch;
-  const remotes = await taskRemotes(dir);
-  const split = splitRemoteRef(baseBranch, remotes.names);
-  const remote = split.remote ?? remotes.base;
-  if (remote && process.env.ONNI_DRY_RUN !== '1') {
-    await fetchBase(dir, remote, split.branch);
-    const remoteRef = await git(dir, ['rev-parse', '--verify', '--quiet', `${remote}/${split.branch}`]);
-    if (remoteRef.ok) ref = `${remote}/${split.branch}`;
-  }
-  const identityArgs = (await gitHasIdentity(dir)) ? [] : ['-c', 'user.name=onni', '-c', 'user.email=onni@local'];
-  const merge = await git(dir, [...identityArgs, 'merge', '--no-edit', ref]);
-  if (merge.ok) return { result: 'done' };
-  const unmerged = await git(dir, ['diff', '--name-only', '--diff-filter=U']);
-  const files = unmerged.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
-  if (files.length) return { result: 'conflict', files };
-  await git(dir, ['merge', '--abort']);
-  return { result: 'failed', error: (merge.stderr || merge.stdout).trim().split('\n')[0] || 'git merge failed' };
-}
-
 // ---- read-only inspection (plan v2 §5 H3) -----------------------------------------------------
 //
-// `worktreeChangedFiles` above runs `git add -N .`, which WRITES the index. That is fine at settle
-// (the task is over) and wrong for a worker that is still running: it races the worker on
-// `index.lock`. These helpers never run a writing command, never take the optional lock, and abort
-// the actual child process on timeout instead of leaving it behind.
+// `worktreeDiff` and `worktreeShortstat` run `git add -N .`, which WRITES the index. That is fine
+// at settle (the task is over) and wrong for a worker that is still running: it races the worker
+// on `index.lock`. These helpers never run a writing command, never take the optional lock, and
+// abort the actual child process on timeout instead of leaving it behind.
 
 export interface ReadOnlyFilesResult {
   files: string[];
@@ -1584,21 +1499,22 @@ export async function withBaselineWorktree<T>(
   };
 }
 
-/** Paths this task changed vs its base — the SAME anchor `worktreeShortstat` uses (#751), so an
- *  `if` node's "paths changed" and the task's diff numbers never disagree. Null on git failure. */
-export async function worktreeChangedFiles(
-  worktreePath: string,
-  baseBranch: string,
-  opts: { taskBranch?: string; runStartedAt?: string } = {},
-): Promise<string[] | null> {
-  if (!isSafeGitRef(baseBranch)) return null;
-  await git(worktreePath, ['add', '-N', '.']);
-  const { base } = await resolveTaskDiffBase((args) => git(worktreePath, args), baseBranch, opts);
-  const res = await git(worktreePath, ['diff', '--name-only', base]);
-  if (!res.ok) return null;
-  return res.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
-}
-
+/**
+ * `git diff --shortstat` of the worktree vs its base (#389) — the numbers
+ * behind `RunRecord.diffStat`, which is what the sidebar quick list and the
+ * Tasks table show. Same intent-to-add as `worktreeDiff`, but the anchor comes
+ * from the shared `resolveTaskDiffBase` rule (`git-diff-base.ts`): pass the
+ * run's own `taskBranch` and `runStartedAt`, and a worktree whose HEAD was
+ * repointed onto another branch reports what this run did to that branch
+ * instead of claiming the branch's whole diff as this task's (#751 — the #591
+ * guard, on this surface). The same rule re-resolves a stale local base ref,
+ * so the number never counts upstream history the task merely forked from.
+ *
+ * `repointed: true` rides along on the returned stat exactly when that
+ * narrowing happened, so the UI can say why the number is what it is. Null on
+ * git failure (the caller notes it, never fails the run); an empty diff is a
+ * valid all-zero stat.
+ */
 export async function worktreeShortstat(
   worktreePath: string,
   baseBranch: string,

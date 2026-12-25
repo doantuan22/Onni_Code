@@ -102,19 +102,6 @@ export function stepKind(step: WorkflowStepDef): 'agent' | 'check' {
 }
 
 /**
- * Does this failing exit code buy the agent another attempt? With no `retryOn`
- * list — every workflow written before the field, and every one that doesn't
- * care — any failure does, unchanged. With one, only the codes it names: an
- * agentic check reports "your change is wrong" and "I could not run" as
- * different codes, and only the first is worth re-running an agent step for.
- * Called for a check that already FAILED, so `0` never reaches it.
- */
-export function retryableExit(retryOn: number[] | undefined, exitCode: number): boolean {
-  if (!retryOn?.length) return true;
-  return retryOn.includes(exitCode);
-}
-
-/**
  * A guard note prepended to an agent step's prompt when the workflow chains
  * 2+ AGENT steps (#410): every step gets the SAME `input.task` text and shares
  * one run-level handoff journal, so a later step's fresh session can read an

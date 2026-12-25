@@ -25,17 +25,6 @@ done
 exit 0
 `;
 
-/** Branch names a task branch may never be called, whatever the namer produced. */
-const PROTECTED_BRANCHES = new Set(['main', 'master', 'trunk', 'develop', 'dev', 'head']);
-
-/** Whether onni itself may push `branch` for a run (the `git.push` node): never a base, never a force. */
-export function pushRefusal(branch: string, protect: readonly (string | undefined)[] = []): string | undefined {
-  if (branch.startsWith('+')) return `refusing a forced push: ${branch}`;
-  if (PROTECTED_BRANCHES.has(branch.toLowerCase())) return `refusing to push the protected branch "${branch}" from a task`;
-  if (protect.some((name) => name !== undefined && name === branch)) return `refusing to push the base branch "${branch}" from a task`;
-  return undefined;
-}
-
 /** Write the hook (idempotently) and return its directory, or undefined when the data dir is read-only. */
 export function ensurePushGuard(dataDir: string): string | undefined {
   try {

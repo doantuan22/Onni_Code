@@ -10,7 +10,7 @@ export const RETIRED_RUNNER_MESSAGE = 'The pi and junie runners were removed. St
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Deletes every `runner` key naming a retired backend, at any depth (workflow steps and graph nodes). */
+/** Deletes every `runner` key naming a retired backend, at any depth (workflow steps, and graph nodes on old records). */
 export function stripRetiredRunnerKeys(value: unknown): { value: unknown; found: boolean } {
   let found = false;
   const visit = (v: unknown): unknown => {

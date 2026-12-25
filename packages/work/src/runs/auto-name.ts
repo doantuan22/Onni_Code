@@ -10,9 +10,9 @@ import { extractTaskRefs, refineTaskRefs, titleRefNumber, type TaskRefs } from '
  * The one-shot LLM namer (spec 2026-07-17-task-auto-naming): turns a task's
  * INTENT — skill + arguments + prompt + PR/issue context, never the agent's
  * streamed words — into a short `<number>: <gerund phrase>` display title with
- * structured, regex-cross-checked PR/issue numbers. Mirrors the planner (spec
- * 008): `[onni-namer]` dry-run marker, strict JSON, never blocks, never fails a
- * run. This module is the pure half; the runner call lives in `generateRunName`.
+ * structured, regex-cross-checked PR/issue numbers. Contract: `[onni-namer]`
+ * dry-run marker, strict JSON, never blocks, never fails a run. This module is
+ * the pure half; the runner call lives in `generateRunName`.
  */
 
 export const NAMER_TIMEOUT_MS = 20_000;

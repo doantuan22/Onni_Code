@@ -9,7 +9,7 @@ import {
   recordNoteMeta as recordRunNoteMeta,
   startRun as createRun,
 } from './run/start.ts';
-import type { AgentStepActiveRun, AgentStepContext, CheckContext, ContinuationActiveRun, ContinuationContext, DispatchContext, DispatchTurnResult, ExecuteContext, ManagerControlContext, ManagerStateContext, MonitoringActiveRun, MonitoringContext, PairWorkerTurnResult, RedirectDispatchOrigin, StartContext, VerifyContext, VerifyDependencies } from './run/internal-types.ts';
+import type { AgentStepContext, CheckContext, ContinuationActiveRun, ContinuationContext, DispatchContext, DispatchTurnResult, ExecuteContext, ManagerControlContext, ManagerStateContext, MonitoringActiveRun, MonitoringContext, PairWorkerTurnResult, RedirectDispatchOrigin, StartContext, VerifyContext, VerifyDependencies } from './run/internal-types.ts';
 import {
   AUTONOMOUS_NUDGE,
   AUTOSAVE_INTERVAL_MS,
@@ -39,7 +39,6 @@ import { decideWorkerFor } from './run/worker-decision.ts';
 import { reviseFor } from './run/revise.ts';
 import type { WorkerReviseInput } from '@onni/contract';
 import {
-  applyTemplate,
   captureCheckArtifacts,
   checkStepEnv as buildCheckStepEnv,
   CHECK_CONTEXT_VARS,
@@ -52,7 +51,6 @@ import {
   runCheckStep as runCheckStepTask,
   skillSystemPrompt,
   sweepPrHeadRefs as sweepPrHeadRefsTask,
-  TEAM_SKILLS_WAIT_MS,
 } from './run/check-steps.ts';
 export {
   CHECK_CONTEXT_VARS,
@@ -76,7 +74,7 @@ import {
   setDeferred as lifecycleSetDeferred,
   waitInactive as lifecycleWaitInactive,
 } from './run/lifecycle.ts';
-import type { LifecycleActiveRun, LifecycleContext, MessageContext, SchedulingContext } from './run/internal-types.ts';
+import type { LifecycleContext, MessageContext, SchedulingContext } from './run/internal-types.ts';
 import {
   attachmentsDir as messageAttachmentsDir,
   deferMessage as messageDeferMessage,
@@ -131,7 +129,6 @@ import {
 import type { SettlementContext } from './run/internal-types.ts';
 import { isPairRoot } from './run/pair-runtime.ts';
 import {
-  finalizePairManager,
   finishPairManager,
   handlePairWorkerTurn as handlePairWorkerTurnTask,
 } from './run/pair-coordinator.ts';
@@ -270,103 +267,35 @@ import {
 } from './run/agent-step.ts';
 export { makeRunTitle };
 import { WorktreeLifecycleCoordinator } from '../worktree-lifecycle/coordinator.ts';
-import { DEFAULT_AGENT_PERMISSION_LEVEL, VERIFY_TOTAL_TIMEOUT_MS, CONFLICTS_FILES_MAX, CONFLICTS_MAX_PAIRS, CONFLICTS_TRIAL_MAX, type DispatchConflicts, type DispatchConflictWorker, type DispatchTrialMerge, type DispatchVerifyInput, type DispatchVerifyResult, type WorkerDecisionInput, type WorkerDecisionResult, MANAGER_MEMORY_MAX_BYTES, PEEK_ALL_MAX_CHARS_TOTAL, PEEK_FILES_MAX, PEEK_MAX_ENTRIES, PEEK_TAIL_MAX_CHARS_PER_LINE, PEEK_TAIL_MAX_LINES, REPORT_FILES_MAX, rosterWorkerKey, type AgentPermissionLevel, type DispatchPeek, type DispatchPeekEntry, type ManagerAskInput, type ManagerAskResponse, type ManagerMemoryAdd, type ManagerMemoryPut, type ManagerMemoryRead, type ManagerRosterUpdateInput, type TreePlan, type TreePlanPatch, type TreePlanPut, type AttentionRequest, type TrackerAssociation, type UsageWindowsObservation } from '@onni/contract';
-import { saveUsageWindows } from '../workspace/usage-windows.ts';
-import { probeCodexIdentity, probeCodexUsageWindows } from '../core/codex-usage-probe.ts';
-import { TrackerAgentBindingError } from '../server/tracker/agent-credentials.ts';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, realpath, access } from 'node:fs/promises';
-import { assertOnniHomeWriteIsSandboxed, onniHomeDir } from '../paths.ts';
-import { basename, dirname, join, resolve as resolvePath } from 'node:path';
+import { VERIFY_TOTAL_TIMEOUT_MS, type DispatchConflicts, type DispatchVerifyInput, type DispatchVerifyResult, type WorkerDecisionInput, type WorkerDecisionResult, type AgentPermissionLevel, type DispatchPeek, type DispatchPeekEntry, type ManagerAskInput, type ManagerAskResponse, type ManagerMemoryAdd, type ManagerMemoryPut, type ManagerMemoryRead, type ManagerRosterUpdateInput, type TreePlan, type TreePlanPatch, type TreePlanPut, type AttentionRequest, type TrackerAssociation, type UsageWindowsObservation } from '@onni/contract';
+import { access } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
-  parseAskMarker,
-  stripAskMarker,
   type AskRequest,
 } from '../core/ask.ts';
-import { AUTO_END_DELAY_MS, type AgentSession } from '../core/claude-cli-runner.ts';
-import { interruptAfterGrace, MISSING_SESSION_NOTE, ResumeFallback } from './resume-fallback.ts';
+import { type AgentSession } from '../core/claude-cli-runner.ts';
 import {
-  loadPrivateMcp,
-  PRIVATE_MCP_FILE,
-  skippedServersNote,
-  supportsPrivateMcp,
   type PrivateMcpServer,
 } from '../core/private-mcp.ts';
-import { onUsage, registerRunProcess, unregisterRunProcess, type ProcessUsage } from '../core/process-usage.ts';
-import { spawnTaskProcess } from '../core/task-process-spawn.ts';
-import { processJobs } from '../core/process-jobs.ts';
-import { BASH_MISSING_MESSAGE, resolveBash, withBashPath } from '../core/bash-path.ts';
-import { utf8Collector } from '../core/utf8-chunks.ts';
+import { onUsage, type ProcessUsage } from '../core/process-usage.ts';
+import { resolveBash } from '../core/bash-path.ts';
 import { parseUsageLimit } from '../core/usage-limit.ts';
-import { diskFullAgentErrorText } from '../disk-space.ts';
-import { accountStateHint, classifyAgentFailure, MAX_TRANSIENT_RETRIES, transientRetryDelayMs } from '../core/agent-failure-class.ts';
-import { createRunner } from '../core/runner-factory.ts';
+import { classifyAgentFailure, MAX_TRANSIENT_RETRIES } from '../core/agent-failure-class.ts';
 import type { RunnerId } from '../core/agent-runner.ts';
-import { modelConflictsWithRunner, modelNativeToRunner } from '../core/model-presets.ts';
-import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../core/agent-model-policy.ts';
-import {
-  ModelIdentityError,
-  formatModelIdentity,
-  normalizeModelForBackend,
-} from '../core/model-identity.ts';
-import {
-  HANDOFF_INSTRUCTIONS,
-  appendHandoffHeartbeat,
-  handoffPath,
-  readHandoff,
-  seedHandoffFile,
-} from '../handoff.ts';
-import { continuePromptRefusal, messageText, queuedStackRefusal } from './queued-bounds.ts';
 // Contract VALUES, like `workspaceUiStateSchema` in workspace/migrations.ts: the attachment
 // vocabulary the routes validate with is the same one the engine stores and re-reads by, so the
 // wire and the disk can never disagree about what counts as an image (#950).
 import {
   attachmentExtension,
-  isImageAttachmentName,
-  storedAttachmentExtension,
-  MANAGER_CANCEL_REASON_MAX_CHARS,
-  MANAGER_DELIVERIES_MAX_OUTSTANDING,
-  MANAGER_DELIVERIES_MAX_RETAINED,
-  MANAGER_MESSAGE_MAX_CHARS,
-  MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS,
 } from '@onni/contract';
-import type { AgentEvent, AgentRunResult, ContentBlock } from '../core/agent-runner.ts';
-import { discoverSkills, type Skill } from '../skills.ts';
+import type { AgentEvent, ContentBlock } from '../core/agent-runner.ts';
+import { type Skill } from '../skills.ts';
 import { automationsReachable } from '../automations/builtin-skill.ts';
 import { AUTOMATIONS_POINTER } from '../automations/prompts.ts';
-import { getTeamSkillsCached, materializeSkillDir, waitForTeamSkills } from '../skills-remote.ts';
-import { provisionSkills } from '../skills-provision.ts';
-import { seedAgentConfigLocalLayer } from '../agent-config/seed.ts';
 import { readAgentModelProvider } from '../agent-config/models.ts';
-import { loadConfig, resolveWorktreeRetention, type OnniConfig } from '../config.ts';
-import { isLifecycleConfigTracked } from '../worktree-lifecycle/config.ts';
-import { generateCommitMessage } from './commit-message.ts';
-import { hasUnlanded, landInPlace, landingPromptPart, READ_ONLY_PROMPT, READ_ONLY_TOOLS, type LandResult } from './landing.ts';
+import { type OnniConfig } from '../config.ts';
+import { type LandResult } from './landing.ts';
 import { deleteRunLayouts } from '../runs/layouts.ts';
-import {
-  autosaveCommit,
-  branchFor,
-  chooseForkBase,
-  commitAll,
-  dropOnniDataPaths,
-  localBranchAheadReadOnly,
-  localBranchExists,
-  pushBranch,
-  resolveBaseRef,
-  syncWithBase,
-  uniqueBranchName,
-  worktreeChangedFiles,
-  worktreeChangedFilesReadOnly,
-  worktreeDiff,
-  worktreeHeadShort,
-  worktreeShortstat,
-  trialMergeTree,
-} from '../git-worktree.ts';
-import { commentOnIssue, commentOnPr, fetchGithubChecks, updatePr } from '../server/forge/github.ts';
-import { createDraftPr } from '../server/pr.ts';
-import { createOrSwitchBranch } from '../server/git-changes.ts';
-import { getHeadCommit, getRepoInfo } from '../server/git.ts';
 import type { QueuedMessage, RunRecord, RunStore, StepState } from '../runs/store.ts';
 // Task dispatch (spec 2026-09-10-dispatch). Every import below is inert unless the feature is
 // ON *and* the run carries a `dispatch`: `dispatchOf()` is the single gate, and a run without one
@@ -394,80 +323,26 @@ import type {
   PairProposalInput,
   RunDispatch,
 } from '@onni/contract';
-import { resolveCapabilities } from '../server/capabilities.ts';
-import { composeDispatchPrompt } from '../dispatch/prompts.ts';
-import { formatBudgetLine, toDispatchBudget } from '../dispatch/budget-format.ts';
-import { orderPeekCandidates, peekTail, quietMinutesOf } from '../dispatch/peek.ts';
-import { capOverlaps, findOverlaps, outsideScope, parseScope, scopeOf } from '../dispatch/conflicts.ts';
-import { clampMemoryToTail, readManagerMemory, type MemoryWriteResult } from '../dispatch/memory.ts';
-import { requireRootManager, requireSameTree, resolveRunRef, treeRootOf } from '../dispatch/access.ts';
+import { readManagerMemory, type MemoryWriteResult } from '../dispatch/memory.ts';
 import { runVerifyCommand } from '../dispatch/verify-exec.ts';
-import { buildWorkerScorecard, formatWorkerScorecard } from '../dispatch/scorecard.ts';
-import { MANAGER_SCORECARD_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import {
-  appendLedger,
-  notesSuggestions,
-  readPlan,
-  seedNotes,
-  taskPaths,
-  treeDir,
-  treeEnvelopeLines,
-  writeBrief,
-  writeInboxMessage,
-  writeOrder,
-  writeReport,
-} from '../dispatch/tree-fs.ts';
-import {
-  MAX_CHILDREN_IN_FLIGHT,
-  childSettleReport,
-  childTaskEnvelope,
-  childrenOf,
-  dispatchDepth,
-  handoffSectionExcerpt,
-  isTerminalStatus,
-  IN_FLIGHT_STATUSES,
-  remainingBudgetUsd,
   usd,
-  withPendingReport,
 } from '../dispatch/engine.ts';
-import { reclaimWorktrees, rematerializeReclaimedWorktree } from '../runs/retention.ts';
-import {
-  AgentTempDirError,
-  agentTmpEnv,
-  removeAgentTmpDir,
-  sweepAgentTmpDirs,
-} from '../runs/agent-tmpdir.ts';
-import { extractTaskRefs, refineTaskRefs, titleRefNumber } from '../runs/task-refs.ts';
-import { parseTaskMarkers, stripTaskMarkers } from '../runs/task-markers.ts';
-import { autoNamingActive, generateRunName, liveTitleUpdatesEnabled, NAMER_TIMEOUT_MS, postValidateTitle } from '../runs/auto-name.ts';
-import { reviewGateEnabled } from '../runs/review-gate.ts';
-import { resolveProfileEnvForRoot } from '../workspace/agent-profiles.ts';
-import { DEFAULT_AGENT_ACCOUNT_ID } from '../workspace/agent-accounts.ts';
-import { isUnattended } from './unattended.ts';
+import { NAMER_TIMEOUT_MS } from '../runs/auto-name.ts';
 import type { MergeInput } from '@onni/contract';
 import type { MergeOutcome } from './manager-merge.ts';
 import {
-  managerPrompt,
-  resolveWorker,
-  workerPrompt,
-  workersInFlight,
   type ManagerSessionContext,
   type RemainingBudget,
 } from './manager-worker.ts';
-import { UNATTENDED_DENIED_TOOLS, pushGuardEnv, pushRefusal } from './push-guard.ts';
-import { carveChildLimits, describeHit, evaluateLimits, raiseLimits, resolveLimits, subtreeOf, subtreeUsage } from './limits.ts';
+import { raiseLimits } from './limits.ts';
 import type { LimitHit, Roster, RunLimits, RunLimitsRequest } from '@onni/contract';
 import { WorkspaceSemaphore, type AccountHolds } from '../workspace/semaphore.ts';
 import { SecretStore } from '../workspace/secrets.ts';
-import { loadWorkspaceConfig } from '../workspace/config.ts';
 import { UiEventSink } from '../runs/ui-event-sink.ts';
 import type { UiEvent } from '../core/ui-events.ts';
 import {
-  chainStepNote,
-  DEFAULT_ALLOWED_TOOLS,
   QUICK_TASK_WORKFLOW,
-  retryableExit,
-  stepKind,
   type WorkflowDef,
   type WorkflowStepDef,
 } from './types.ts';
@@ -484,13 +359,11 @@ import {
   copyToAttachmentLibrary,
   dispatchPromptPart,
   highestImageSeq,
-  imageLibraryNames,
   mediaTypeFor,
   pastedAttachmentsNote,
   pastedAttachmentsText,
   resolveExtraSystemPrompt,
   toPastedContent,
-  RESTART_CONTINUATION_PROMPT,
 } from './run/preparation.ts';
 import type { PersistedAttachment, PastedContent } from './run/preparation.ts';
 import {
@@ -529,20 +402,10 @@ export {
 };
 export type { FileBlock, PersistedAttachment, PastedContent } from './run/preparation.ts';
 
-/** Backends whose runner honors `resume` (AgentRunSpec) — graph `session.continue` and the
- *  verdict nudge need it. OpenCode always starts a new session; Cursor has no resume yet. */
+/** Backends whose runner honors `resume` (AgentRunSpec) — resuming a step after a restart or a
+ *  usage limit, and the verdict nudge, need it. OpenCode always starts a new session; Cursor has no
+ *  resume yet. */
 const RESUMABLE_BACKENDS: ReadonlySet<RunnerId> = new Set<RunnerId>(['claude', 'codex']);
-/**
- * The reply to a one-question ask card without the card's own framing: a click on an option
- * sends `<header>: <label>` (`web/src/routes/task-thread/ask-card.tsx` `formatAnswer`), a typed
- * reply arrives as written. Gates and questions read the label, not the header.
- */
-export function cardReply(text: string, header: string): string {
-  const prefix = `${header}: `;
-  return text.startsWith(prefix) ? text.slice(prefix.length) : text;
-}
-
-import { freshContinuationContext } from './continuation-context.ts';
 
 const CHECK_OUTPUT_CAP = 20_000;
 
@@ -561,12 +424,8 @@ async function configuredModelProvider(
  *  forked on `onni/` with "not ready in time"). Sized to the namer's own timeout plus a margin. */
 const BRANCH_NAME_WAIT_MS = NAMER_TIMEOUT_MS + 10_000;
 import {
-  DONE_MARKER_RE,
-  MONITORING_MARKER_RE,
   VERIFICATION_ASK_RE,
   appendTurnText,
-  askMarkerRecovery,
-  askMarkerRejection,
   emitAskRequested,
   endsWithDoneMarker,
   endsWithMonitoringMarker,
@@ -575,7 +434,6 @@ import {
   stripDoneMarker,
   stripMonitoringMarker,
   turnEndMarkerText,
-  type AskTurnOutcome,
 } from './run/turn-markers.ts';
 export { appendTurnText, endsWithDoneMarker, endsWithMonitoringMarker, turnEndMarkerText };
 /**
@@ -2214,7 +2072,6 @@ export class RunManager {
     parentId: string,
     input: DispatchInput,
     opts: {
-      workflow?: WorkflowDef;
       antigravityLevel?: AgentPermissionLevel;
       /** Internal redirect provenance and its canonical order; never accepted from an agent. */
       redirectOrigin?: RedirectDispatchOrigin;

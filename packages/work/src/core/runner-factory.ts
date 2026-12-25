@@ -12,9 +12,8 @@ import { diskFloorRefusal } from '../disk-space.ts';
 
 /**
  * The single place that maps a backend id onto a concrete runner. Everything
- * that used to `new ClaudeCliRunner()` (the planner and the workflow engine)
- * goes through here so switching the agent backend is one function call.
- * `claude-cli` is the legacy id for `claude`.
+ * that used to `new ClaudeCliRunner()` goes through here so switching the agent
+ * backend is one function call. `claude-cli` is the legacy id for `claude`.
  */
 export function createRunner(backend: AgentBackend | RunnerId | undefined): AgentRunner {
   return guardWorkingDirectory(createBareRunner(backend));

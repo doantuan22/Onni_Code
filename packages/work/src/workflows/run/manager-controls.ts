@@ -418,8 +418,8 @@ export function dispatchBudgetFor(ctx: ManagerControlContext, runId: string): Di
 
   /**
    * `GET /runs/:id/peek` — the root manager watching its workers (plan v2 §7). Read-only: no
-   * ledger, no transcript note, and the files come from the read-only git helper (#7's, not
-   * `worktreeChangedFiles`, which writes the index a running worker may be using).
+   * ledger, no transcript note, and the files come from the read-only git helper (never a
+   * `git add -N` write that could race a running worker on the index).
    *
    * A missing `target` means the compact list: every worker, no tail. A `target` may be the root
    * itself or any member, and turns the tail on (30 lines unless `--tail` says fewer). Only the

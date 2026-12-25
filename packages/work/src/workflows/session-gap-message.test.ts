@@ -109,7 +109,7 @@ describe('a message sent while a running task settles (telemetry 1408d7cb)', () 
     gate.hold = true;
     expect(manager!.continueRun(runId, { text: 'first' })).toEqual({ ok: true });
     await expect.poll(() => gate.release !== undefined, { timeout: 15_000 }).toBe(true);
-    // A graph CI / children wait parks the run in `waiting` with no session — no step opens one soon.
+    // A children wait parks the run in `waiting` with no session — no step opens one soon.
     (manager as unknown as { waiting: Set<string> }).waiting.add(runId);
     expect(manager!.deferMessage(runId, text('stop, do X instead'))).toBe(false);
     (manager as unknown as { waiting: Set<string> }).waiting.delete(runId);

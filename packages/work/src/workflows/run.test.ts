@@ -900,7 +900,7 @@ describe('a chain of 2 selected skills runs BOTH steps, in order (#410)', () => 
  * prompt stays exactly what the author wrote. Check steps are shell commands,
  * not sessions, so they don't make a chain no matter how many surround the
  * agent step. This is the README's canonical `implement` + `verify` shape, the
- * one most user workflows are built from, and the note's first cut fired on
+ * one most task workflows use, and the note's first cut fired on
  * all of them (`steps.length` counted the check) — telling a lone step that
  * "an earlier step" may have reported its work done, when there was none.
  */

@@ -179,7 +179,7 @@ export async function dispatchFromAgent(context: DispatchContext, parentId: stri
     }
   }
   // `@nhanh` (docs/design/work-intensity-modes.md §5): the root manager plans before it hands out
-  // implement work. Only this agent path — a graph node's or a redirect's order was already admitted.
+  // implement work. Only this agent path — a redirect's order was already admitted.
   if (parent && parent.intensity === 'fast' && parent.roster && !isOneAndOneRoster(parent.roster) && !parent.dispatch?.parentRunId) {
     const read = await readPlan(context.dataDir, parent.id);
     const verdict = fastPlanGate({ intensity: parent.intensity, kind: input.kind, parts: read.plan.parts });
@@ -249,7 +249,6 @@ export function dispatch(
   parentId: string,
   input: DispatchInput,
   opts: {
-    workflow?: WorkflowDef;
     antigravityLevel?: AgentPermissionLevel;
     redirectOrigin?: RedirectDispatchOrigin;
     preflightOnly?: boolean;
@@ -264,8 +263,8 @@ export function dispatch(
 
   const runs = context.store.listRuns();
   // Manager–worker (docs/design/manager-worker.md): the roster lives on the tree's ROOT and is
-  // the only list of backends this tree may dispatch to. Checked here, the one place the route
-  // and the graph node both pass through, so a prompt that is ignored changes nothing.
+  // the only list of backends this tree may dispatch to. Checked here, the one place every
+  // dispatch passes through, so a prompt that is ignored changes nothing.
   const rootRunId0 = parent.dispatch?.rootRunId ?? parent.id;
   const roster = runs.find((r) => r.id === rootRunId0)?.roster;
   let worker: ReturnType<typeof resolveWorker> | undefined;
@@ -282,8 +281,8 @@ export function dispatch(
       return { refused: worker.refused };
     }
   }
-  // Only an agent's own order: a graph node's or a redirect's order was already admitted.
-  if (roster && !isOneAndOneRoster(roster) && compactBriefEnabled() && !opts.workflow && !opts.redirectOrigin) {
+  // Only an agent's own order: a redirect's order was already admitted.
+  if (roster && !isOneAndOneRoster(roster) && compactBriefEnabled() && !opts.redirectOrigin) {
     const verdict = implementOrderGate(input);
     if (!verdict.allow) {
       note(`dispatch refused — ${verdict.message}`, 'danger');
@@ -349,9 +348,8 @@ export function dispatch(
 
   // Never run the same order twice at once: a manager that re-sends a title whose worker is still
   // queued or working would pay for the same part twice and give two branches one scope.
-  // Only an order the agent NAMED (--title) and only from an agent: graph nodes legitimately fan out
-  // identical, untitled children.
-  const duplicate = input.title !== undefined && !opts.workflow
+  // Only an order the agent NAMED (--title) is checked.
+  const duplicate = input.title !== undefined
     ? childrenOf(runs, parentId).find((r) =>
         r.id !== opts.redirectOrigin?.sourceRunId
         && r.title === orderTitle
@@ -428,8 +426,7 @@ export function dispatch(
     ?? (intent?.model && sameRunner(intent.runner ?? parent.runner) ? intent.model : undefined)
     ?? (parent.model && sameRunner(parent.runner) ? parent.model : undefined);
   // Soft warning (plan v2 §6.3): advisory only, never a refusal — the manager may still have a
-  // reason, and the worker's own report is what settles it. Graph nodes pass no level, so a
-  // workflow child never warns.
+  // reason, and the worker's own report is what settles it.
   if (
     !opts.preflightOnly
     &&
@@ -440,7 +437,7 @@ export function dispatch(
     note('warning — this worker cannot run shell commands (files-only); the order asks for verification it cannot perform. Give it to another worker or raise its permission level.');
   }
   if (opts.preflightOnly) return { id: '' };
-  const record = context.startRun(opts.workflow ?? workflow, {
+  const record = context.startRun(workflow, {
     // The tree directory lines are composed against the id the run is ABOUT to get: `startRun`
     // mints it, so the envelope is finished below once it exists.
     task: childTaskEnvelope(

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setForkParentLookup, splitRemoteRef } from './git-remotes.ts';
-import { chooseForkBase, pushBranch, syncWithBase, taskRemotes, worktreeShortstat } from './git-worktree.ts';
+import { chooseForkBase, taskRemotes, worktreeShortstat } from './git-worktree.ts';
 import { prRepoArgs } from './server/forge/github.ts';
 
 /**
@@ -201,24 +201,6 @@ describe('a new task on a fork clone starts from the PR target, not the stale fo
     writeFileSync(join(work, 'mine.txt'), 'x\n');
     // Recorded as `main` (a name) the read-time rule must still pick upstream/main.
     expect(await worktreeShortstat(work, 'main', { taskBranch: 'onni/t' })).toEqual({ adds: 1, dels: 0, files: 1 });
-  });
-
-  it('git.sync-base merges the latest upstream, even for a base recorded as upstream/main', async () => {
-    const { work, canonical } = await forkFixture('origin-is-fork');
-    const base = await chooseForkBase(work, 'main', undefined, () => undefined);
-    await git(work, 'checkout', '-q', '-b', 'onni/t', base);
-    await commit(canonical, '2\nmore\n', 'c3 — upstream moved again');
-    const tip = await git(canonical, 'rev-parse', 'HEAD');
-    expect(await syncWithBase(work, base)).toEqual({ result: 'done' });
-    expect(await git(work, 'rev-parse', 'HEAD')).toBe(tip);
-  });
-
-  it('git.push sends the task branch to the push remote (the fork)', async () => {
-    const { work, fork, canonical } = await forkFixture('origin-is-fork');
-    await git(work, 'checkout', '-q', '-b', 'onni/t');
-    expect(await pushBranch(work, 'onni/t')).toEqual({ ok: true });
-    expect(await git(fork, 'branch', '--list', 'onni/t')).toContain('onni/t');
-    expect(await git(canonical, 'branch', '--list', 'onni/t')).toBe('');
   });
 });
 

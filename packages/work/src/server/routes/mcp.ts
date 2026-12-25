@@ -1,4 +1,4 @@
-import type { Capabilities } from '@onni/contract';
+import type { Capabilities, SkillToolsSettings } from '@onni/contract';
 import { Hono, type Context } from 'hono';
 import {
   handleMcpJsonRpc,
@@ -8,7 +8,9 @@ import {
 } from '../../mcp/index.ts';
 
 export interface McpRoutesDeps {
-  isAgentMcpEnabled: () => boolean;
+  /** Each server has its own switch: Agent MCP for the workflow ones, the skill tools' for theirs. */
+  isMcpServerEnabled: (server: string) => boolean;
+  skillTools: () => SkillToolsSettings;
   mcpRegistry: McpTokenRegistry;
   capabilities: () => Capabilities;
   dispatchOff: string;
@@ -44,6 +46,10 @@ export function createMcpRoutes(deps: McpRoutesDeps) {
     if (!server || !isMcpServerName(server)) {
       return c.json({ error: `unknown mcp server: ${server ?? ''}` }, 404);
     }
+    // A token without workflow access reads as no token there, so a session cannot probe for it.
+    if (server !== 'onni-skills' && auth.entry.role === 'solo') {
+      return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
+    }
     if (server === 'onni-dispatch' && !deps.capabilities().dispatch) {
       return c.json({ error: deps.dispatchOff }, 409);
     }
@@ -51,7 +57,7 @@ export function createMcpRoutes(deps: McpRoutesDeps) {
   };
 
   return new Hono()
-    .use('/mcp/:server', async (c, next) => deps.isAgentMcpEnabled() ? next() : c.notFound())
+    .use('/mcp/:server', async (c, next) => deps.isMcpServerEnabled(c.req.param('server')) ? next() : c.notFound())
     .post('/mcp/:server', async (c) => {
       const initial = gateRequest(c);
       if (initial instanceof Response) return initial;
@@ -66,6 +72,7 @@ export function createMcpRoutes(deps: McpRoutesDeps) {
         env: deps.env,
         signal: c.req.raw.signal,
         dispatchEnabled: deps.capabilities().dispatch,
+        skillTools: deps.skillTools(),
       });
       if (outcome.status === 202) return c.body(null, 202);
       return c.json(outcome.body, outcome.status);

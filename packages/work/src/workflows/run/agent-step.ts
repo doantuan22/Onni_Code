@@ -27,6 +27,7 @@ import { stripVerdictMarker } from '../graph.ts';
 import { UiEventSink } from '../../runs/ui-event-sink.ts';
 import { freshContinuationContext } from '../continuation-context.ts';
 import { promptBlockHashes, type AgentRunSpec } from '../../core/agent-runner.ts';
+import { skillToolsCliPrompt } from '../../mcp/skill-cli.ts';
 import { agentDirectories, ATTACHMENT_ONLY_TASK, composeSystemPrompt, deliveredPromptBlocks, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
 import { withWorkerRepoMap } from '../../dispatch/worker-context.ts';
 import { applyTemplate, currentCheckExclusions, expandRegistrySlashSkillText, leadingSlashSkillName, skillSystemPrompt } from './check-steps.ts';
@@ -501,6 +502,7 @@ export async function runAgentStep(
           systemPrompt,
           dispatchPromptPart(dispatchPrompt, launchExtra),
           state.automationsPrompt,
+          state.readOnly ? undefined : skillToolsCliPrompt(stepBackend, ctx.skillTools(), childEnv, ctx.store.getRun(runId)?.baseBranch),
           launchExtra,
           handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(attachments.length || images?.length))),
         ),

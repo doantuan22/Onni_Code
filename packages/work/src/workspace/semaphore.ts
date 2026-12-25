@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DEFAULT_RUN_LIMITS, DEFAULT_SAFETY_SETTINGS, type RunLimits, type SafetySettings } from '@onni/contract';
+import { DEFAULT_RUN_LIMITS, DEFAULT_SAFETY_SETTINGS, DEFAULT_SKILL_TOOLS, resolveSkillTools, type RunLimits, type SafetySettings, type SkillToolsSettings } from '@onni/contract';
 import { DEFAULT_IDLE_TIMEOUT_MINUTES, DEFAULT_MONITORING_WAKE_MINUTES, loadWorkspaceConfig } from './config.ts';
 
 /**
@@ -64,6 +64,8 @@ export interface WorkspaceResourceLimits {
   /** Hang guards and dispatch structure; absent = the shipped defaults. */
   safety?: SafetySettings;
   agentMcp?: boolean;
+  /** Absent = the shipped defaults (all on). */
+  skillTools?: SkillToolsSettings;
 }
 
 /** Realpath-normalize a root the same way the registry does
@@ -137,7 +139,7 @@ const DEFAULT_LIMITS: WorkspaceResourceLimits = {
  *  The registry `root` is already realpath-normalized (`registerProject`), so
  *  the keys match `normalizeRootSync`'s output at lookup time. */
 async function loadResourceLimits(): Promise<WorkspaceResourceLimits> {
-  const { resources, projects, limits, safety, agentMcp } = await loadWorkspaceConfig();
+  const { resources, projects, limits, safety, agentMcp, skillTools } = await loadWorkspaceConfig();
   const projectLimits = new Map<string, number>();
   for (const project of projects) {
     if (typeof project.maxParallel === 'number') projectLimits.set(project.root, project.maxParallel);
@@ -153,6 +155,7 @@ async function loadResourceLimits(): Promise<WorkspaceResourceLimits> {
     projectLimits,
     runLimits: limits,
     agentMcp,
+    skillTools: resolveSkillTools(skillTools),
     safety,
   };
 }
@@ -231,6 +234,10 @@ export class WorkspaceSemaphore {
 
   agentMcp(): boolean {
     return this.limits.agentMcp ?? false;
+  }
+
+  skillTools(): SkillToolsSettings {
+    return this.limits.skillTools ?? DEFAULT_SKILL_TOOLS;
   }
 
   idleTimeoutMinutes(): number | null {

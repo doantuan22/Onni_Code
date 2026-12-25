@@ -14,6 +14,7 @@ import {
   uploadIdParamSchema,
   workspaceBrandingLogoResponseSchema,
   type WorkspaceConfigResponse,
+  resolveSkillTools,
 } from '@onni/contract';
 import { agentUsageOverview } from '../../workspace/usage-overview.ts';
 import { expandTilde, isAbsolutePath, onniHomeDir } from '../../paths.ts';
@@ -140,6 +141,7 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
   // setting) is deliberately omitted.
   const workspaceConfigBody = (config: WorkspaceConfig): WorkspaceConfigResponse => ({
     agentMcp: agentMcpState(deps.env, config.agentMcp),
+    skillTools: resolveSkillTools(config.skillTools),
     branding: {
       name: config.branding.name ?? 'OnniCode',
       logoUrl: logoAssetUrl(),
@@ -216,7 +218,7 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
 
     .put('/workspace/config', jsonZodValidator(() => setWorkspaceConfigInputSchema), async (c) => {
       const parsed = { data: c.req.valid('json') };
-      const { agentMcp } = parsed.data;
+      const { agentMcp, skillTools: skillToolsPatch } = parsed.data;
       if (agentMcp !== undefined && agentMcpState(deps.env).locked) {
         return c.json({ error: 'Agent MCP is locked by ONNI_AGENT_MCP' }, 400);
       }
@@ -269,6 +271,12 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
       try {
         written = await mergeWriteWorkspaceConfig((config) => {
           if (agentMcp !== undefined) config.agentMcp = agentMcp;
+          if (skillToolsPatch !== undefined) {
+            config.skillTools = {
+              ...config.skillTools, ...skillToolsPatch,
+              tools: { ...config.skillTools?.tools, ...skillToolsPatch.tools },
+            };
+          }
           if (branding?.name === null) delete config.branding.name;
           else if (branding?.name !== undefined) config.branding.name = branding.name;
           // Roots are stored as written (`~` kept); only the probe expands them.
@@ -337,10 +345,10 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
       }
       // A resource change takes effect WITHOUT a restart: refresh the shared
       // semaphore's in-memory snapshot and pump every manager (step 2.5's hook).
-      if (agentMcp !== undefined || resources !== undefined || limitsPatch !== undefined || safetyPatch !== undefined) {
+      if (agentMcp !== undefined || skillToolsPatch !== undefined || resources !== undefined || limitsPatch !== undefined || safetyPatch !== undefined) {
         await deps.semaphore.refresh();
       }
-      if (agentMcp === false) deps.mcpRegistry.clear();
+      if (agentMcp === false) deps.mcpRegistry.revokeWorkflowAccess();
       // Keep every open cockpit on the same workspace config without requiring a reload.
       workspaceEvents.emit('workspace-config-changed', {});
       return c.json(workspaceConfigBody(written));

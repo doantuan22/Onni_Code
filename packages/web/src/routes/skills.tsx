@@ -19,6 +19,7 @@ import { SkillDetailBody, SkillSourceTag } from '@/components/skill-detail'
 import type { SkillActivation } from '@/components/skill-detail'
 import { SkillEditor } from '@/components/skill-editor'
 import { SkillEmptyHint } from '@/components/skill-empty-hint'
+import { SkillToolsPanel } from '@/components/skill-tools-panel'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,6 +87,7 @@ export function SkillsRoute() {
         <h1 className="text-[14px] font-semibold tracking-tight">{t('Skills')}</h1>
         <p className="text-[13px] text-muted-foreground">{t('Markdown playbooks agents can follow.')}</p>
       </header>
+      <SkillToolsPanel />
       <SkillsCatalog />
     </div>
   )

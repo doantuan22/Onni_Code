@@ -160,6 +160,21 @@ export const viContent: Record<string, string> = {
     'Không có lệnh nào khác trong package.json hoặc Makefile.',
   'no skill': 'không dùng skill',
   'No skill selected': 'Chưa chọn skill',
+  'Skill tools': 'Công cụ skill',
+  'Built-in tools every agent can call on its own. They only read; switching one off applies at once.':
+    'Bộ công cụ có sẵn để agent tự gọi khi cần. Chỉ đọc, không sửa gì; tắt là có hiệu lực ngay.',
+  'Review changes': 'Soát thay đổi',
+  'Finds leftovers and regressions in the diff before the agent finishes.':
+    'Tìm phần sót và chỗ hỏng trong diff trước khi agent báo xong.',
+  'Find impact': 'Tìm ảnh hưởng',
+  'Shows who uses a file and exactly which tests to run.':
+    'Cho biết nơi nào đang dùng một tệp và đúng những test cần chạy.',
+  'Trace history': 'Truy lịch sử',
+  'Finds the commit that introduced or changed a piece of code.':
+    'Tìm commit đã thêm hoặc sửa một đoạn code.',
+  'Use skill': 'Dùng skill',
+  'Lets agents search the skills below and load one when they need it.':
+    'Cho agent tìm trong các skill bên dưới và nạp đúng cái cần dùng.',
   'No skills yet — drop Markdown files into': 'Chưa có skill — thả tệp Markdown vào',
   'No skills yet. Create one with New skill, or drop Markdown files into':
     'Chưa có skill. Tạo mới bằng nút New skill, hoặc thả tệp Markdown vào',

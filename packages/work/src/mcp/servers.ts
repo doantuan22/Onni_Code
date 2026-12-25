@@ -1,4 +1,4 @@
-import { isOneAndOneRoster } from '@onni/contract';
+import { enabledSkillTools, isOneAndOneRoster, type SkillToolsSettings } from '@onni/contract';
 import type { RunnerId } from '../core/agent-runner.ts';
 import { supportsPrivateMcp, type PrivateMcpServer } from '../core/private-mcp.ts';
 import { resolveCapabilities } from '../server/capabilities.ts';
@@ -6,7 +6,7 @@ import type { RunRecord, RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { agentMcpEnabled } from './flag.ts';
 import { defaultMcpTokenRegistry, type McpRole, type McpTokenRegistry } from './tokens.ts';
-import { listToolsForRole } from './tools.ts';
+import { listToolsForRole, type McpServerName } from './tools.ts';
 
 export interface AgentMcpBuildOptions {
   run: RunRecord;
@@ -14,6 +14,10 @@ export interface AgentMcpBuildOptions {
   apiUrl: string | undefined;
   env?: NodeJS.ProcessEnv;
   agentMcp?: boolean;
+  /** Attach the workflow servers; false while the session was given no MCP brief. Default true. */
+  workflow?: boolean;
+  /** Absent = none, so a caller that does not know the setting attaches nothing extra. */
+  skillTools?: SkillToolsSettings;
   registry?: McpTokenRegistry;
   projectId?: string;
   repoRoot: string;
@@ -32,26 +36,23 @@ export function mcpRoleForRun(run: Pick<RunRecord, 'dispatch' | 'roster'>): McpR
 
 /**
  * Issue a session token for `options.run` and build Streamable HTTP `PrivateMcpServer[]`
- * entries when agent MCP and dispatch are enabled, `apiUrl` is present, and the
- * backend supports launch-time MCP injection. Returns `undefined` when disabled or empty.
+ * entries: the workflow servers for a manager or worker while agent MCP and dispatch are on, and
+ * `onni-skills` for any task while one of its tools is on. Returns `undefined` when none applies,
+ * `apiUrl` is absent, or the backend takes no MCP servers at launch.
  */
 export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpServer[] | undefined {
   const env = options.env ?? process.env;
-  if (!agentMcpEnabled(env, options.agentMcp)) return undefined;
-  if (!resolveCapabilities(env).dispatch) return undefined;
-
   const baseUrl = options.apiUrl?.replace(/\/+$/, '');
   if (!baseUrl) return undefined;
 
   const backend = options.backend ?? options.run.runner;
   if (!backend || !supportsPrivateMcp(backend)) return undefined;
 
-  const role = mcpRoleForRun(options.run);
-  if (!role) return undefined;
-
-  const dispatchTools = listToolsForRole('onni-dispatch', role, env);
-  const workspaceTools = listToolsForRole('onni-workspace', role, env);
-  if (dispatchTools.length === 0 && workspaceTools.length === 0) return undefined;
+  const workflowOn = options.workflow !== false && agentMcpEnabled(env, options.agentMcp) && resolveCapabilities(env).dispatch;
+  const role: McpRole = (workflowOn ? mcpRoleForRun(options.run) : undefined) ?? 'solo';
+  const names: McpServerName[] = (['onni-dispatch', 'onni-workspace'] as const).filter((name) => listToolsForRole(name, role, env).length > 0);
+  if (options.skillTools && enabledSkillTools(options.skillTools).length > 0) names.push('onni-skills');
+  if (names.length === 0) return undefined;
 
   const registry = options.registry ?? defaultMcpTokenRegistry;
   const rootRunId = options.run.dispatch?.rootRunId ?? options.run.id;
@@ -72,30 +73,15 @@ export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpS
   options.onTokenIssued?.(issued.tokenHash);
 
   const headers = { Authorization: `Bearer ${issued.token}` };
-  const servers: PrivateMcpServer[] = [];
-  if (dispatchTools.length > 0) {
-    servers.push({
-      name: 'onni-dispatch',
-      onni: true,
-      transport: 'http',
-      url: `${baseUrl}/api/v1/mcp/onni-dispatch`,
-      args: [],
-      env: {},
-      headers,
-    });
-  }
-  if (workspaceTools.length > 0) {
-    servers.push({
-      name: 'onni-workspace',
-      onni: true,
-      transport: 'http',
-      url: `${baseUrl}/api/v1/mcp/onni-workspace`,
-      args: [],
-      env: {},
-      headers,
-    });
-  }
-  return servers.length > 0 ? servers : undefined;
+  return names.map((name) => ({
+    name,
+    onni: true,
+    transport: 'http',
+    url: `${baseUrl}/api/v1/mcp/${name}`,
+    args: [],
+    env: {},
+    headers,
+  }));
 }
 
 export function revokeAgentMcpToken(

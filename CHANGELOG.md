@@ -3,13 +3,18 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
-## 2026-12-26 — Shorter meetings
+## 2026-12-26 — Shorter meetings, skill tools
 
 - **Meetings.** Replies keep only the answer: short notes an agent writes between tool calls are
   dropped, and every turn ends with a reminder of who asked and how much to say. The first agent
   answers a question to the room, the others only add or correct. An agent gets a turn from another
   one only when it is really asked (`[ASK @id]`), not when it is merely mentioned. One agent that
   fails no longer stops the whole room, and the same decision is not proposed twice.
+- **Skill tools.** Agents get four read-only tools they call on their own, in every task: check the
+  diff for leftovers, find who uses a file and which tests cover it, trace when code changed, and
+  load a skill when one is needed. They are a separate MCP server (`onni-skills`), apart from the
+  Manager–Worker ones, and each has a switch on the Skills page. Cursor and Cline use them as
+  `onni skill <tool>`.
 
 ## 2026-12-25 — Release preparation
 

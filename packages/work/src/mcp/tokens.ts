@@ -3,7 +3,8 @@ import { isTerminalStatus } from '../dispatch/engine.ts';
 import type { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 
-export type McpRole = 'manager' | 'worker';
+/** `solo` is a task outside a manager tree: it reaches the skill tools only. */
+export type McpRole = 'manager' | 'worker' | 'solo';
 
 export interface McpTokenProject {
   projectId?: string;
@@ -127,6 +128,14 @@ export class McpTokenRegistry {
     if (!currentHash) return false;
     if (expectedTokenHash !== undefined && currentHash !== expectedTokenHash) return false;
     return this.revokeByHash(currentHash);
+  }
+
+  /** Agent MCP was switched off: open sessions lose the workflow tools for good, not the skill tools. */
+  revokeWorkflowAccess(): void {
+    for (const entry of this.byHash.values()) {
+      entry.role = 'solo';
+      entry.verifyJobs.clear();
+    }
   }
 
   hasRun(runId: string): boolean {

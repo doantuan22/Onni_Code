@@ -128,10 +128,10 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
       const spec = await specAt(index);
       await settled(record.id);
       if (enabled) {
-        expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace']);
+        expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
         expect(spec.systemPrompt).toContain('dispatch_report');
       } else {
-        expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }]);
+        expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }, { name: 'onni-skills' }]);
         expect(spec.systemPrompt).not.toContain('dispatch_report');
       }
     }
@@ -144,7 +144,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const record = manager!.startRun(TASK, { task: 'do it', worktree: false, runner: 'claude', dispatch: { rootRunId: 'root', parentRunId: 'root' } });
     const spec = await specAt(0);
     await settled(record.id);
-    expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }]);
+    expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }, { name: 'onni-skills' }]);
     expect(spec.systemPrompt).not.toContain('dispatch_report');
   });
 
@@ -203,7 +203,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const resumed = await specAt(1);
     await settled(record.id);
     for (const spec of [opening, resumed]) {
-      expect(spec.mcpServers?.map(s => s.name)).toEqual(['tracker', 'onni-dispatch', 'onni-workspace']);
+      expect(spec.mcpServers?.map(s => s.name)).toEqual(['tracker', 'onni-dispatch', 'onni-workspace', 'onni-skills']);
       expect(spec.mcpServers?.[1]?.url).toBe('http://127.0.0.1:4321/api/v1/mcp/onni-dispatch');
       expect(spec.systemPrompt).toContain('dispatch_ask_manager');
       expect(spec.systemPrompt).toContain('If dispatch_report is not in your tool list');
@@ -240,7 +240,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const offRun = manager!.startRun(TASK, { task: 'manage', worktree: false, runner: 'claude', roster });
     const offSpec = await specAt(0);
     await settled(offRun.id);
-    expect(offSpec.mcpServers).toBeUndefined();
+    expect(offSpec.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
     expect(offSpec.systemPrompt).toContain('  create "<objective>" --backend');
     expect(offSpec.systemPrompt).toContain('  decide <worker> accept|leave-out');
     expect(offSpec.systemPrompt).not.toContain('dispatch_create');
@@ -254,7 +254,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     const onResume = await specAt(2);
     await settled(onRun.id);
     for (const spec of [onOpen, onResume]) {
-      expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace']);
+      expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
       expect(spec.systemPrompt).toContain('dispatch_create');
       expect(spec.systemPrompt).toContain('dispatch_inspect');
       expect(spec.systemPrompt).toContain('dispatch_decide');
@@ -264,15 +264,15 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
       expect(spec.systemPrompt).toContain('ONNI:MONITORING');
     }
 
-    // Non-roster dispatch root keeps the CLI and gets no MCP server.
+    // Non-roster dispatch root keeps the CLI and gets the skill tools only.
     const nonRoster = manager!.startRun(TASK, { task: 'split', worktree: false, runner: 'claude', dispatchIntent: {} });
     const nonRosterSpec = await specAt(3);
     await settled(nonRoster.id);
-    expect(nonRosterSpec.mcpServers).toBeUndefined();
+    expect(nonRosterSpec.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
     expect(nonRosterSpec.systemPrompt).toContain('onni task create');
     expect(nonRosterSpec.systemPrompt).not.toContain('dispatch_create');
 
-    // One&One pair manager keeps the CLI and gets no MCP server (parks at waiting after a turn).
+    // One&One pair manager keeps the CLI and gets the skill tools only (parks at waiting after a turn).
     const pairRun = manager!.startRun(TASK, {
       task: 'pair',
       worktree: false,
@@ -281,7 +281,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     });
     const pairSpec = await specAt(4);
     await expect.poll(() => store.getRun(pairRun.id)?.status, { timeout: 15_000 }).toBe('waiting');
-    expect(pairSpec.mcpServers).toBeUndefined();
+    expect(pairSpec.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
     expect(pairSpec.systemPrompt).toContain('onni task create');
     expect(pairSpec.systemPrompt).not.toContain('dispatch_create');
   });
@@ -301,6 +301,27 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     expect(spec.systemPrompt).toContain('  create "<objective>" --backend');
     expect(spec.systemPrompt).not.toContain('dispatch_create');
     expect(notes(record.id)).toContain('Onni MCP unavailable; using task CLI.');
+  });
+
+  it('gives a plain task the skill tools, a shell line instead for cursor, and nothing when switched off', async () => {
+    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
+    vi.stubEnv('ONNI_BIN', 'onni.js');
+    vi.stubEnv('ONNI_AGENT_MCP', undefined);
+    const start = async (index: number, runner: 'claude' | 'cursor') => {
+      const record = manager!.startRun(TASK, { task: 'do it', worktree: false, runner });
+      const spec = await specAt(index);
+      await settled(record.id);
+      return spec;
+    };
+    const claude = await start(0, 'claude');
+    expect(claude.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
+    expect(claude.systemPrompt).not.toContain('Skill tools (optional');
+    const cursor = await start(1, 'cursor');
+    expect(cursor.mcpServers).toBeUndefined();
+    expect(cursor.systemPrompt).toContain('- find_impact paths=');
+    vi.spyOn(manager!.semaphore, 'skillTools').mockReturnValue({ enabled: false, tools: { review_changes: true, find_impact: true, trace_history: true, use_skill: true } });
+    expect((await start(2, 'claude')).mcpServers).toBeUndefined();
+    expect((await start(3, 'cursor')).systemPrompt).not.toContain('Skill tools (optional');
   });
 
   it('no file → no servers and no note', async () => {

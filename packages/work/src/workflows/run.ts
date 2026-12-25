@@ -1403,9 +1403,9 @@ export class RunManager {
   ): Promise<PrivateMcpServer[] | undefined> {
     const local = await buildPrivateMcpForLaunch(this.startContext(), backend, onEvent);
     const state = this.active.get(runId);
-    if (!state || state.cancelled || (!state.mcpWorkerPrompt && !state.mcpManagerPrompt)) return local;
+    if (!state || state.cancelled) return local;
     try {
-      const servers = this.agentMcpServersFor(runId, backend);
+      const servers = this.agentMcpServersFor(runId, backend, Boolean(state.mcpWorkerPrompt ?? state.mcpManagerPrompt));
       return servers ? [...(local ?? []), ...servers] : local;
     } catch {
       onEvent({ type: 'note', message: 'Onni MCP unavailable; using task CLI.' });
@@ -1415,10 +1415,10 @@ export class RunManager {
 
   /**
    * Issue a per-run MCP session token and build Streamable HTTP server entries for the wiring
-   * worker (`docs/design/agent-mcp.md`). Returns `undefined` when agent MCP is off,
-   * dispatch is disabled, the cockpit URL is absent, or the backend lacks MCP support.
+   * worker (`docs/design/agent-mcp.md`, `docs/design/skill-tools.md`). `workflow: false` attaches
+   * the skill tools only. Returns `undefined` when nothing applies to this run or backend.
    */
-  agentMcpServersFor(runId: string, backend?: RunnerId): PrivateMcpServer[] | undefined {
+  agentMcpServersFor(runId: string, backend?: RunnerId, workflow = true): PrivateMcpServer[] | undefined {
     const run = this.store.getRun(runId);
     if (!run) return undefined;
     const env = this.managerEnv();
@@ -1429,6 +1429,8 @@ export class RunManager {
       apiUrl,
       env,
       agentMcp: this.semaphore.agentMcp(),
+      workflow,
+      skillTools: this.semaphore.skillTools(),
       registry: this.mcpRegistry,
       projectId: this.projectId,
       repoRoot: this.repoRoot,
@@ -2861,6 +2863,7 @@ export class RunManager {
   private continuationContext(): ContinuationContext {
     const state = (run: ContinuationActiveRun): ActiveRun => run as ActiveRun;
     return {
+      skillTools: () => this.semaphore.skillTools(),
       store: this.store,
       repoRoot: this.repoRoot,
       dataDir: this.dataDir,
@@ -3214,6 +3217,7 @@ export class RunManager {
   /** Build the live manager seams required by one agent step. */
   private agentStepContext(): AgentStepContext {
     return {
+      skillTools: () => this.semaphore.skillTools(),
       store: this.store,
       repoRoot: this.repoRoot,
       dataDir: this.dataDir,

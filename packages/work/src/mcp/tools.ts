@@ -3,6 +3,7 @@ import {
   ASSIST_WAIT_MAX_SECONDS,
   CRITERIA_MAX,
   CRITERION_TEXT_MAX_CHARS,
+  DEFAULT_SKILL_TOOLS,
   PEEK_TRANSCRIPT_PAGE_MAX_BYTES,
   VERIFY_MAX_COMMANDS,
   WORKER_DECISION_NOTE_MAX_CHARS,
@@ -13,10 +14,12 @@ import {
   dispatchInputSchema,
   dispatchReportSchema,
   dispatchVerifyInputSchema,
+  enabledSkillTools,
   isOneAndOneRoster,
   workerDecisionInputSchema,
   type AssistRequest,
   type DispatchReport,
+  type SkillToolsSettings,
 } from '@onni/contract';
 import { z } from 'zod';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
@@ -26,9 +29,11 @@ import { lastAssistantTranscriptMessage, searchTranscript } from '../dispatch/pe
 import { TOKEN_BUDGET, workspaceRepoMap } from '../dispatch/repo-map.ts';
 import { readReportFullSlice, removeReportFull, shortId, utf8SafeSliceLength, writeReportFull } from '../dispatch/tree-fs.ts';
 import { worktreeHeadShort } from '../git-worktree.ts';
+import { callSkillTool, skillNamesFor, skillToolDefinitions } from './skill-tools.ts';
 import type { McpRole, McpTokenEntry } from './tokens.ts';
 
-export const MCP_SERVERS = ['onni-dispatch', 'onni-workspace'] as const;
+/** The first two serve Onni's own workflow; `onni-skills` holds the techniques the user switches on or off. */
+export const MCP_SERVERS = ['onni-dispatch', 'onni-workspace', 'onni-skills'] as const;
 // Leave headroom below Copilot's ~30s request timeout, including older clients asking for 60s.
 const MCP_WAIT_SECONDS = Math.min(20, ASSIST_WAIT_MAX_SECONDS);
 const MAX_VERIFY_TARGETS_PER_TOKEN = 128;
@@ -276,12 +281,19 @@ const TOOL_ROLES: Record<string, readonly McpRole[]> = {
   dispatch_decide: ['manager'],
 };
 
+export async function listSkillTools(entry: McpTokenEntry, settings: SkillToolsSettings): Promise<McpToolDefinition[]> {
+  const names = enabledSkillTools(settings).includes('use_skill') ? await skillNamesFor(entry.project.repoRoot) : [];
+  return skillToolDefinitions(settings, names);
+}
+
+/** The workflow servers' tools. `onni-skills` is the same for every role: `listSkillTools`. */
 export function listToolsForRole(
   server: McpServerName,
   role: McpRole,
   env: NodeJS.ProcessEnv = process.env,
   hasRoster = true,
 ): McpToolDefinition[] {
+  if (role === 'solo' || server === 'onni-skills') return [];
   if (server === 'onni-workspace') return [{
     name: 'repo_map',
     description: 'Map tracked symbols in this worktree, skipping dirty files. Omit paths for a bounded sample.',
@@ -761,8 +773,22 @@ export async function callMcpTool(
   entry: McpTokenEntry,
   toolName: string,
   args: unknown,
-  options: { signal?: AbortSignal; dispatchEnabled?: boolean } = {},
+  options: { signal?: AbortSignal; dispatchEnabled?: boolean; skillTools?: SkillToolsSettings } = {},
 ): Promise<McpToolDispatchResult> {
+  if (server === 'onni-skills') {
+    const { store, repoRoot } = entry.project;
+    const run = store.getRun(entry.runId);
+    const outcome = await callSkillTool(toolName, args, {
+      cwd: run?.worktreePath ?? repoRoot,
+      repoRoot,
+      baseRef: run?.baseBranch,
+      taskBranch: run?.branch,
+      startedAt: run?.startedAt,
+    }, options.skillTools ?? DEFAULT_SKILL_TOOLS);
+    if (outcome.ok) return { kind: 'result', result: { content: [{ type: 'text', text: store.redactRunText(entry.runId, outcome.text) }] } };
+    return outcome.invalid ? { kind: 'invalid-params', message: outcome.error } : { kind: 'result', result: toolErrorText(outcome.error) };
+  }
+  if (entry.role === 'solo') return { kind: 'forbidden-role', message: `Tool "${toolName}" is not permitted for this task (403)` };
   if (server === 'onni-workspace') {
     if (toolName === 'repo_map') {
       const parsed = repoMapInput.safeParse(args ?? {});

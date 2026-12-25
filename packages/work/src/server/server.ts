@@ -1,7 +1,7 @@
 import { bearerMatches, configuredAuthToken } from './auth-token.ts';
 import { resolveDeferredReset, deferredHoldUntil } from '../automations/deferred-reset.ts';
 import { deferredStartOptions, previewDeferredStart, digest, validateDeferredBinding } from '../automations/deferred-start.ts';
-import { deferredOptionsInputSchema, deferredPreviewInputSchema, deferredCreateInputSchema, deferredMutationQuerySchema } from '@onni/contract';
+import { enabledSkillTools, deferredOptionsInputSchema, deferredPreviewInputSchema, deferredCreateInputSchema, deferredMutationQuerySchema } from '@onni/contract';
 import { secretParamsSchema, secretValueInputSchema, type SecretsList, type SecretValueInput, type TrackerChangedEvent } from '@onni/contract';
 import { SecretStore, SecretsError, type SecretScopeRef } from '../workspace/secrets.ts';
 import { createTrackerService } from './tracker/index.ts';
@@ -829,7 +829,9 @@ export function createApp(deps: ServerDeps) {
   const env = deps.env ?? process.env;
   const semaphore = deps.semaphore ?? deps.manager.semaphore;
   const mcpRegistry = deps.mcpRegistry ?? defaultMcpTokenRegistry;
-  const isAgentMcpEnabled = () => agentMcpEnabled(env, semaphore.agentMcp());
+  const isMcpServerEnabled = (server: string) => server === 'onni-skills'
+    ? enabledSkillTools(semaphore.skillTools()).length > 0
+    : agentMcpEnabled(env, semaphore.agentMcp());
   // Boot singletons keep DELIBERATELY distinct names (`boot*`): every
   // project-scoped handler must resolve its `{store, manager, root, dataDir,
   // launchKey}` from `c.get('project')` — a bare `store`/`repoRoot` in a
@@ -1160,7 +1162,7 @@ export function createApp(deps: ServerDeps) {
     // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes and
     // `/api/v1/mcp/*` enforces its own per-run session token while keeping Host/Origin guards.
     const authToken = configuredAuthToken(env);
-    const isMcpEndpoint = c.req.path.startsWith(`${V1_PREFIX}/mcp/`) && isAgentMcpEnabled();
+    const isMcpEndpoint = c.req.path.startsWith(`${V1_PREFIX}/mcp/`) && isMcpServerEnabled(c.req.path.slice(`${V1_PREFIX}/mcp/`.length));
     if (authToken && c.req.path !== `${V1_PREFIX}/health` && !isMcpEndpoint && !bearerMatches(c.req.header('authorization'), authToken)) {
       return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
     }
@@ -2271,7 +2273,8 @@ export function createApp(deps: ServerDeps) {
 
   const mcpRoutes = createMcpRoutes({
     mcpRegistry,
-    isAgentMcpEnabled,
+    isMcpServerEnabled,
+    skillTools: () => semaphore.skillTools(),
     capabilities,
     dispatchOff: DISPATCH_OFF,
     version: deps.version,

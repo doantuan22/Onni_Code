@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { hostUsageSchema, setWorkspaceConfigInputSchema, type WorkspaceConfigResponse } from '@onni/contract';
+import { DEFAULT_SKILL_TOOLS, hostUsageSchema, setWorkspaceConfigInputSchema, type WorkspaceConfigResponse } from '@onni/contract';
 import { workspaceConfigPath, workspaceUiStatePath } from '../paths.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { RunStore } from '../runs/store.ts';
@@ -105,6 +105,7 @@ describe('the workspace settings API (step 2.7)', () => {
     const body = (await res.json()) as WorkspaceConfigResponse & Record<string, unknown>;
     expect(body).toEqual({
       agentMcp: { enabled: false, locked: false },
+      skillTools: DEFAULT_SKILL_TOOLS,
       branding: { name: 'OnniCode', logoUrl: null },
       browseRoot: '~/',
       projectsDir: '~/onni/projects',
@@ -308,6 +309,7 @@ describe('the workspace settings API (step 2.7)', () => {
     expect(res.status).toBe(200);
     expect((await res.json()) as WorkspaceConfigResponse).toEqual({
       agentMcp: { enabled: false, locked: false },
+      skillTools: DEFAULT_SKILL_TOOLS,
       branding: { name: 'OnniCode', logoUrl: null },
       browseRoot: '~/',
       projectsDir: '~/onni/projects',

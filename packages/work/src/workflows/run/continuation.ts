@@ -35,6 +35,7 @@ import { currentCheckExclusions } from './check-steps.ts';
 import { isPairMember, isPairRoot } from './pair-runtime.ts';
 import { isPairWorkerHandoffTurn, preparePairContinuation } from './pair-coordinator.ts';
 import { promptBlockHashes, type AgentRunSpec } from '../../core/agent-runner.ts';
+import { skillToolsCliPrompt } from '../../mcp/skill-cli.ts';
 import { agentDirectories, composeSystemPrompt, contentBlocksOf, deliveredPromptBlocks, dispatchPromptPart, handoffOptionsForRun, launchExtraPrompt, pastedAttachmentsText } from './preparation.ts';
 import type { PersistedAttachment, PastedContent } from './preparation.ts';
 import type { ContinuationActiveRun, ContinuationContext, ContinuationOptions, PairWorkerTurnResult } from './internal-types.ts';
@@ -896,6 +897,7 @@ export async function runContinuation(ctx: ContinuationContext,
           systemPrompt: composeSystemPrompt(
             dispatchPromptPart(dispatchPrompt, launchExtra),
             state.automationsPrompt,
+            state.readOnly ? undefined : skillToolsCliPrompt(continueBackend, ctx.skillTools(), continueProfile.env, ctx.store.getRun(runId)?.baseBranch),
             launchExtra,
             handoffInstructions(handoffOptionsForRun(ctx.store, runId, Boolean(opened.attachments.length || opened.openingImages.length))),
           ),

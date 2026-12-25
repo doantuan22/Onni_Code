@@ -1,5 +1,7 @@
+import { DEFAULT_SKILL_TOOLS, type SkillToolsSettings } from '@onni/contract';
 import { z } from 'zod';
-import { callMcpTool, listToolsForRole, type McpServerName } from './tools.ts';
+import { SKILL_TOOLS_INSTRUCTIONS } from './skill-tools.ts';
+import { callMcpTool, listSkillTools, listToolsForRole, type McpServerName } from './tools.ts';
 import type { McpTokenEntry } from './tokens.ts';
 
 /** Supported MCP protocol versions, newest first. */
@@ -93,6 +95,8 @@ export interface McpHandlerOptions {
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
   dispatchEnabled?: boolean;
+  /** Read per request, so switching a tool off applies to open sessions too. */
+  skillTools?: SkillToolsSettings;
 }
 
 /**
@@ -149,6 +153,7 @@ export async function handleMcpJsonRpc(
               name: options.server,
               version: options.version ?? '0.1.0',
             },
+            ...(options.server === 'onni-skills' ? { instructions: SKILL_TOOLS_INSTRUCTIONS } : {}),
           },
         },
       };
@@ -159,7 +164,9 @@ export async function handleMcpJsonRpc(
 
     case 'tools/list': {
       const { entry } = options;
-      const tools = listToolsForRole(options.server, entry.role, options.env, Boolean(entry.project.store.getRun(entry.rootRunId)?.roster));
+      const tools = options.server === 'onni-skills'
+        ? await listSkillTools(entry, options.skillTools ?? DEFAULT_SKILL_TOOLS)
+        : listToolsForRole(options.server, entry.role, options.env, Boolean(entry.project.store.getRun(entry.rootRunId)?.roster));
       return { status: 200, body: { jsonrpc: '2.0', id, result: { tools } } };
     }
 
@@ -173,7 +180,7 @@ export async function handleMcpJsonRpc(
         options.entry,
         call.data.name,
         call.data.arguments,
-        { signal: options.signal, dispatchEnabled: options.dispatchEnabled },
+        { signal: options.signal, dispatchEnabled: options.dispatchEnabled, skillTools: options.skillTools },
       );
       if (outcome.kind === 'invalid-params' || outcome.kind === 'forbidden-role') {
         return { status: 200, body: jsonRpcError(id, JSON_RPC_ERRORS.INVALID_PARAMS, outcome.message) };

@@ -22,6 +22,7 @@ import type {
   AttentionRequest,
 } from '@onni/contract';
 import type { QueuedMessage, RunRecord, RunStore } from '../../runs/store.ts';
+import type { SkillToolsSettings } from '@onni/contract';
 import type { AccountHolds, WorkspaceSemaphore } from '../../workspace/semaphore.ts';
 import type { SecretStore } from '../../workspace/secrets.ts';
 import type { WorkflowDef } from '../types.ts';
@@ -800,6 +801,7 @@ export interface ContinuationHelpers {
 
 /** Dependencies for finish, continue, and resumed-session execution. */
 export interface ContinuationContext {
+  skillTools: () => SkillToolsSettings;
   store: RunStore;
   repoRoot: string;
   dataDir: string;
@@ -1083,6 +1085,7 @@ export interface AgentStepActiveRun extends ContinuationActiveRun {
 
 /** Narrow façade passed to the agent-step, usage, and naming functions. */
 export interface AgentStepContext {
+  skillTools: () => SkillToolsSettings;
   /** A worker's command was refused by its backend; manager assist tells the manager (opt-in, best effort). */
   noteDeniedTool?: (runId: string, item: { input?: unknown; title: string }) => void;
   store: RunStore;

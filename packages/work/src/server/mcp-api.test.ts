@@ -127,12 +127,41 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
     expect((await postMcp('onni-dispatch', list, headers)).status).toBe(200);
     await setMcp(false);
-    expect(bootManager.agentMcpServersFor(worker.id, 'codex')).toBeUndefined();
+    // The open session keeps the skill tools it has; the workflow tools are gone for good.
     expect((await postMcp('onni-dispatch', list, headers)).status).toBe(401);
+    expect((await postMcp('onni-skills', list, headers)).status).toBe(200);
     expect((await postMcp('onni-dispatch', list, cockpit)).status).toBe(404);
     await setMcp(true);
     expect((await postMcp('onni-dispatch', list, headers)).status).toBe(401);
-    expect(bootManager.agentMcpServersFor(worker.id, 'codex')).toHaveLength(2);
+    expect(bootManager.agentMcpServersFor(worker.id, 'codex')).toHaveLength(3);
+  });
+
+  it('serves the skill tools to a plain task and applies each switch to the open session', async () => {
+    delete serverEnv.ONNI_AGENT_MCP;
+    const put = async (skillTools: unknown) => (await apiRequest(app, '/api/v1/workspace/config', {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ skillTools }),
+    })).json();
+    const run = bootStore.createRun({ title: 'solo', workflow: 'quick-task', task: 'x', runner: 'claude', steps: [] });
+    bootStore.updateRun(run.id, { status: 'running' });
+    const servers = bootManager.agentMcpServersFor(run.id, 'claude');
+    expect(servers?.map(({ name }) => name)).toEqual(['onni-skills']);
+    const headers = { authorization: servers![0]!.headers.Authorization! };
+    const rpc = async (method: string, params?: unknown) => {
+      const response = await postMcp('onni-skills', { jsonrpc: '2.0', id: 1, method, params }, headers);
+      return { status: response.status, body: (response.ok ? await response.json() : {}) as { result?: { tools?: { name: string }[]; isError?: boolean; instructions?: string } } };
+    };
+    expect((await rpc('initialize', {})).body.result?.instructions).toContain('find_impact');
+    expect((await rpc('tools/list')).body.result?.tools?.map(({ name }) => name)).toEqual(['review_changes', 'find_impact', 'trace_history', 'use_skill']);
+    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers)).status).toBe(404);
+
+    expect(await put({ tools: { trace_history: false } })).toMatchObject({ skillTools: { enabled: true, tools: { trace_history: false, use_skill: true } } });
+    expect((await rpc('tools/list')).body.result?.tools?.map(({ name }) => name)).toEqual(['review_changes', 'find_impact', 'use_skill']);
+    expect((await rpc('tools/call', { name: 'trace_history', arguments: { path: 'a' } })).body.result?.isError).toBe(true);
+
+    // The master switch keeps the choice made for each tool.
+    expect(await put({ enabled: false })).toMatchObject({ skillTools: { enabled: false, tools: { trace_history: false } } });
+    expect((await rpc('tools/list')).status).toBe(404);
+    expect(bootManager.agentMcpServersFor(run.id, 'claude')).toBeUndefined();
   });
 
   it.each(['0', '1'])('reports and enforces ONNI_AGENT_MCP=%s without overwriting the preference', async (value) => {
@@ -386,7 +415,7 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
       roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex', role: 'worker', maxConcurrent: 1 }] },
     });
     const servers = bootManager.agentMcpServersFor(root.id, 'claude');
-    expect(servers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace']);
+    expect(servers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
     const auth = { authorization: servers![0]!.headers.Authorization! };
 
     // 1. tools/list returns manager tools within ~850 tokens.

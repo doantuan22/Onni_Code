@@ -294,6 +294,11 @@ export const workspaceConfigSchema = z
     /** Default cost / token / time / iteration ceilings for new runs (a fresh install is capped). */
     limits: limitsConfigSchema.default(() => ({ ...DEFAULT_RUN_LIMITS })),
     agentMcp: z.boolean().default(false).catch(false),
+    /** Switches of the `onni-skills` tools; read through `resolveSkillTools` (absent = on). */
+    skillTools: z.object({
+      enabled: z.boolean().optional().catch(undefined),
+      tools: z.record(z.string(), z.boolean()).optional().catch(undefined),
+    }).passthrough().optional().catch(undefined),
     /** Hang guards and dispatch structure — on in every limits mode. */
     safety: safetyConfigSchema.catch(() => safetyConfigSchema.parse({})),
     /** Manager–worker presets (shared by every project) and the composer's default. */

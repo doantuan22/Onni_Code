@@ -42,6 +42,7 @@ import { loadWorkspaceConfig } from './workspace/config.ts';
 import { runProjectsCommand } from './workspace/projects-cli.ts';
 import { WorkspaceSemaphore } from './workspace/semaphore.ts';
 import { runTaskCommand } from './dispatch/task-cli.ts';
+import { runSkillCommand } from './mcp/skill-cli.ts';
 import { runAutomationCommand } from './automations/automation-cli.ts';
 import { apiOrigin, pickPort } from './api-origin.ts';
 import { runRunsCommand } from './runs/runs-cli.ts';
@@ -61,6 +62,7 @@ Usage:
   onni run "<task>"        run a task headless in the terminal
   onni task <create|report|list>  dispatch or report from inside a running task (ONNI_DISPATCH=0 turns it off)
   onni automation <add|create|check|run|list|…>  create and manage automations (GitHub polls, schedules) on a running cockpit
+  onni skill <tool>       run a skill tool in this checkout (onni skill --help)
   onni runs list           list a running cockpit's tasks from a shell (ONNI_API_URL=http://127.0.0.1:4321)
   onni init                scaffold .ai/onni/ (example workflow + skill)
   onni projects            list the projects this cockpit serves
@@ -106,6 +108,11 @@ async function main(): Promise<void> {
   // cockpit's parser can refuse them. It only talks to an already-running cockpit.
   if (process.argv[2] === 'task') {
     process.exitCode = await runTaskCommand(process.argv.slice(3));
+    return;
+  }
+  // `onni skill …`: the `onni-skills` tools for agents that take no MCP servers. Runs locally.
+  if (process.argv[2] === 'skill') {
+    process.exitCode = await runSkillCommand(process.argv.slice(3));
     return;
   }
   // `onni automation …` (spec 2026-09-13-automations-from-prompt): same shape, same reason.

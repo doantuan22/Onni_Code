@@ -2,7 +2,7 @@
 
 OnniCode can browse a Jira Cloud project or a Linear team and hand a selected issue to an
 agent. Each local project has one saved tracker connection. GitHub remains independent.
-Browsing performs no vendor writes. Enabled event automations can launch agent workflows as described below. The visible issue list checks its first page every 60 seconds; it stops when hidden or closed.
+Browsing performs no vendor writes. Enabled event automations can launch agent runs as described below. The visible issue list checks its first page every 60 seconds; it stops when hidden or closed.
 
 ## Connect
 
@@ -40,8 +40,8 @@ prevent forced staging. Storage uses atomic
 replacement, no backups, and a hash of the canonical repository path. Repository state keeps
 only a non-secret connection ID and scope identity. Form secrets are cleared after save,
 failure, cancellation or project change; no browser storage is used. The API never forwards
-these credentials into ordinary manual handoff agent environments. Enabled tracker automation
-workflows have a deliberate exception: they receive only the captured connection’s credentials,
+these credentials into ordinary manual handoff agent environments. Enabled tracker automations
+have a deliberate exception: they receive only the captured connection’s credentials,
 after its project, source and revision have been revalidated.
 
 The form writes these files automatically; do not create or source a repository `.env`.
@@ -191,8 +191,8 @@ reconciliation; it opens no browser WebSocket. No new configuration or credentia
 ## Issue browser layout
 
 Jira and Linear reuse GitHub's split-pane shell: compact issues on the left, full detail on the
-right. Mobile shows one pane at a time with a Back to the list link. Workflow and skills pickers
-are shared with GitHub. Workflow/engine/skills choices persist between rows; per-issue instruction
+right. Mobile shows one pane at a time with a Back to the list link. Engine and skills pickers
+are shared with GitHub. Engine/skills choices persist between rows; per-issue instruction
 drafts stay in memory until leaving the browser or changing project/association. Automatic list
 updates preserve the open issue. Explicit filters reset only the implicit first-row selection;
 an issue selected through its URL remains open. Snapshot limitations still require acknowledgment.
@@ -201,7 +201,7 @@ an issue selected through its URL remains open. Snapshot limitations still requi
 
 After connecting a project tracker, open **Automations → New automation → When Jira / Linear
 changes**. Select an advertised event and, for Jira status changes, one or more destination
-statuses. The default check interval is 30 minutes. Use the same workflow, backend and instruction
+statuses. The default check interval is 30 minutes. Use the same backend, skills and instruction
 controls as other automations. Save paused, preview matches, then enable. Preview results appear
 in the execution log and do not launch tasks. Enabling starts from the current time, not the backlog.
 
@@ -259,7 +259,7 @@ association and trigger as JSON. Credentials remain project-bound; rotation or a
 requires updating the automation with the new connection. A legacy status-only definition stays
 visible but must be configured with an explicit event before it runs.
 
-An automation launches an ordinary agent workflow. The agent can follow instructions to prepare
+An automation launches an ordinary agent task. The agent can follow instructions to prepare
 a PR or update a vendor status; the scheduler itself does not guarantee these outcomes or merge
 PRs. Tracker automation agents receive the captured project's credentials; those are never
 substituted with credentials from a later connection. OnniCode redacts known secrets from run output,

@@ -11,7 +11,7 @@
 
 OnniCode là cockpit **local** để chạy và theo dõi nhiều task của AI coding agent trên một repo.
 Người dùng nhập task, chọn backend (`claude`, `codex`, `opencode`, `cursor`,
-`copilot`, `cline`, `antigravity`, `commandcode`) và workflow; mỗi task chạy trong **một git worktree riêng**, stream realtime các bước,
+`copilot`, `cline`, `antigravity`, `commandcode`) (và skill nếu cần); mỗi task chạy trong **một git worktree riêng**, stream realtime các bước,
 tool call, token và diff, rồi dừng ở một trạng thái kết thúc do người dùng quyết định.
 
 Ba nguyên tắc:
@@ -56,7 +56,7 @@ mà tarball không thể resolve từ npm.
 ┌───────────────▼──────────────────────────────────────────────────────┐
 │  SERVICE + ENGINE — packages/work (Node 20+, TypeScript ESM)          │
 │  Hono: /api/v1 · SSE /api/v1/workspace/events · WS /api/v1/ws         │
-│  RunManager + workflow runner + 7 runner adapter                      │
+│  RunManager + step runner + 8 runner adapter                          │
 │  git worktree mỗi task · diff base · draft PR qua gh                  │
 │  dispatch, automations, skills, tracker, agent-config                 │
 └───────────────┬──────────────────────────────────────────────────────┘
@@ -78,7 +78,7 @@ tới cockpit. Cùng engine đó chạy được không cần desktop: `node pac
 | `index.ts` | CLI. Lệnh: `serve` (mặc định), `run`, `init`, `projects`, `task`, `automation`, `runs`, `tracker-connections`, `secrets`, `link`, `unlink`. |
 | `server/` | Hono app, ~40 family route, SSE, WS hub, guard origin, static UI, GitHub/PR, capabilities, validators. |
 | `runs/` | `RunStore` (index `runs.json`, một file NDJSON mỗi run, bus sự kiện in-process), retention, review gate, auto-name, layouts, drafts. |
-| `workflows/` | Load/normalize YAML, chạy step, retry, continue, recovery, dispatch, landing, graph (`version: 2`). |
+| `workflows/` | Chạy `quick-task` / inline step, retry, continue, recovery, dispatch, landing. |
 | `core/` | Seam `AgentRunner`/`AgentSession`, adapter từng backend, mapping v1 `AgentEvent` → v2 `UiEvent`, model catalog, detect, agent profiles. |
 | `dispatch/` | Agent cha giao task con qua `onni task`; tối đa `dispatchMaxConcurrent` con in-flight (mặc định 50, có switch không giới hạn), budget con trích từ cha. |
 | `automations/` | Poll GitHub / lịch, deferred start, receipts, coordinator. |
@@ -102,7 +102,7 @@ tới cockpit. Cùng engine đó chạy được không cần desktop: `node pac
 ## 4. Luồng chạy một task
 
 1. **Tạo** — `POST /api/v1/p/:projectId/runs` (hoặc composer). Record được tạo với
-   `status: 'queued'`, snapshot workflow + step.
+   `status: 'queued'`, snapshot `quick-task` + step (từ skill đã chọn hoặc `steps` inline).
 2. **Xếp hàng** — `WorkspaceSemaphore` giữ `resources.maxParallel` (mặc định 2) cho cả process.
    Prompt của run `queued` vẫn sửa được (`queuedMessages`), gộp vào `{{task}}` lúc dequeue.
 3. **Chuẩn bị worktree** — `.ai/onni/worktrees/<runId>` trên nhánh `onni/<id8>` (hoặc branch do
@@ -188,7 +188,7 @@ Bảng chuyển trạng thái đã kiểm trong code:
 | `.ai/onni/runs/<id>.ndjson` | Event append-only của từng run — nguồn replay SSE. |
 | `.ai/onni/runs/<id>.handoff.md`, `<id>-images/` | Handoff journal và ảnh đính kèm. |
 | `.ai/onni/worktrees/<runId>` | Worktree của task; orphan được prune lúc khởi động. |
-| `.ai/onni/workflows/`, `skills/` | Workflow + skill của repo — **committable**. |
+| `.ai/onni/skills/` | Skill của repo — **committable** (`.ai/onni/workflows/` cũ không còn được đọc và không bị xóa). |
 | `.ai/onni/config.json` | Cấu hình project, optional, mọi key có default. |
 | `.ai/onni/ui-state.json`, `attachments/`, `drafts/`, `layouts/`, `tmp/` | UI state, thư viện đính kèm, nháp composer, layout task, temp của agent. |
 | `~/.onni/config.json` (+ `.bak`) | Workspace config **và** project registry; ghi qua read-modify-write + lock, `0600`. |

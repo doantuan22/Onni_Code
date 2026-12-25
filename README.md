@@ -1,8 +1,8 @@
 # OnniCode
 
 A local, desktop-first cockpit for running and tracking AI coding-agent tasks in a repository.
-You describe a task, pick a backend (Claude Code, Codex, OpenCode, Cursor Agent,
-GitHub Copilot, Cline, Antigravity or Command Code) and a workflow; each task runs in its own git worktree, is streamed live (steps,
+You describe a task and pick a backend (Claude Code, Codex, OpenCode, Cursor Agent,
+GitHub Copilot, Cline, Antigravity or Command Code); each task runs in its own git worktree, is streamed live (steps,
 tool calls, tokens, diffs), and settles with its diff left for you to review — optionally at a
 diff-first review gate — or pushed as a draft PR through `gh`. Nothing merges itself.
 
@@ -93,7 +93,7 @@ versioning, verification and installation.
 
 | Path | What it is |
 | --- | --- |
-| `packages/work` | Service and CLI: runs, workflows, agent runners, workspace state, HTTP API |
+| `packages/work` | Service and CLI: runs, skills, agent runners, workspace state, HTTP API |
 | `packages/contract` | HTTP contract: zod schemas with types inferred from them |
 | `packages/api-client` | Typed client over the service's route types; Node-free |
 | `packages/web` | Cockpit SPA (React 19, Vite, Tailwind v4, shadcn/ui) |
@@ -101,7 +101,7 @@ versioning, verification and installation.
 
 ## Documentation
 
-- [Reference](docs/reference.md): current CLI, cockpit, configuration and workflows.
+- [Reference](docs/reference.md): current CLI, cockpit, skills and configuration.
 - [Project overview](docs/project-overview.md): architecture and verification commands.
 - [Windows packaging](docs/desktop-personal-use.md): cleanup, self-contained installer and engine selection.
 - [Changelog](CHANGELOG.md): changes over time. [FEATURES](docs/FEATURES.md), dated audits and

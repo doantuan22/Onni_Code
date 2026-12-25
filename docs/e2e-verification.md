@@ -1,16 +1,12 @@
 # Browser and mobile e2e as an OnniCode verification step
 
-An OnniCode check step is a shell command: exit 0 passes, non-zero can loop the
-agent back with the failing output. That is all an agentic end-to-end runner
-needs to become the thing that *judges* an agent's work — not a test suite the
-agent runs for itself, but a second opinion the task cannot finish without.
-
-This page wires up [`e2e`](https://github.com/tester-army/e2e) (TesterArmy's
-agentic e2e framework: `npx e2e run` for tests, `npx e2e explore` for a goal
-with no test file). Nothing here is e2e-specific in the engine — a Playwright,
-Cypress or Maestro suite plugs in the same way — but e2e is the one whose exit
-codes and reports were designed for an agent to read, and it is what the
-examples use.
+You can use [`e2e`](https://github.com/tester-army/e2e) (TesterArmy's agentic
+e2e framework: `npx e2e run` for tests, `npx e2e explore` for a goal with no
+test file) either directly from an agent task or as an inline check step inside
+an automation or `POST /runs` payload. Nothing here is e2e-specific in the
+engine — a Playwright, Cypress or Maestro suite plugs in the same way — but e2e
+is the one whose exit codes and reports were designed for an agent to read, and
+it is what the examples use.
 
 ---
 
@@ -23,50 +19,67 @@ npx e2e init          # e2e.config.ts, tests/, the skill, .mcp.json, a test:e2e 
 git add -A && git commit -m "add e2e"
 ```
 
-Commit it. A onni task runs in a **fresh git worktree**, so anything a check
-step needs has to be in the tree it forks from — an uncommitted `e2e.config.ts`
-is not there.
+Commit it. A onni task runs in a **fresh git worktree**, so anything the agent
+or an inline check step needs has to be in the tree it forks from — an
+uncommitted `e2e.config.ts` is not there.
 
-Three things `init` leaves behind matter to OnniCode:
+OnniCode discovers the `.agents/skills/e2e/` (and `.claude/skills/e2e/`) skill
+automatically: pick `e2e` on a task in New task (picked skills run as a chain of
+up to 8 steps, one step per skill), or reference `"skill": "e2e"` on an inline
+agent step.
 
-| What | Why OnniCode cares |
-| --- | --- |
-| `.agents/skills/e2e/` (+ `.claude/skills/e2e/`) | OnniCode discovers both — the `e2e` skill shows up in the Workflows palette and can be named by `skill: e2e` on any agent step |
-| a `test:e2e` script | the **Plan first** button detects it and offers it as a verification check |
-| `e2e.config.ts` | detected too, as `npx e2e run`, when there is no script |
+## Option 1 — Ask the agent or pick the `e2e` skill
 
-## Level 1 — e2e as a check
+Every interactive and CLI task runs `quick-task` (or one step per picked skill).
+You can pick the `e2e` skill and ask the agent in your prompt to run
+`npx e2e run --reporter list,markdown` (or `npx e2e explore`) after making its
+changes, inspect `.e2e/summary.md` and `.e2e/failures/`, and fix any failure
+before settling.
 
-```yaml
-# .ai/onni/workflows/implement-and-e2e.yaml
-name: implement-and-e2e
-description: Implement, unit-test, then prove it in a real browser.
-steps:
-  - id: deps
-    name: Install
-    command: "npm ci --prefer-offline --no-audit"
+When the agent runs `e2e` itself, the command runs in the agent's own shell
+environment (so any model credential `e2e` needs must be available there). To
+keep `e2e` credentials separate from agent sessions and loop automatically on
+exit codes, use inline `steps` in an automation or `POST /runs` instead.
 
-  - id: implement
-    name: Implement
-    prompt: "{{task}}"
+## Option 2 — Inline `steps` in an automation or `POST /runs`
 
-  - id: unit
-    name: Unit tests
-    command: "npm test"
-    onFail:
-      retry: implement
-      max: 2
+An inline check step is a shell command: exit 0 passes, non-zero can loop an
+earlier agent step back with the failing output. Pass `steps` inside
+`task` in automation JSON (or in `POST /api/v1/runs`):
 
-  - id: browser
-    name: Browser e2e
-    command: |
-      npx e2e run --reporter list,markdown; code=$?
-      [ -f .e2e/summary.md ] && cat .e2e/summary.md
-      exit $code
-    onFail:
-      retry: implement
-      max: 2
-      retryOn: [1]
+```json
+{
+  "name": "Implement and verify with e2e",
+  "kind": "github",
+  "events": ["issues.labeled"],
+  "task": {
+    "prompt": "{{task}}",
+    "steps": [
+      {
+        "id": "deps",
+        "name": "Install",
+        "command": "npm ci --prefer-offline --no-audit"
+      },
+      {
+        "id": "implement",
+        "name": "Implement",
+        "prompt": "{{task}}"
+      },
+      {
+        "id": "unit",
+        "name": "Unit tests",
+        "command": "npm test",
+        "onFail": { "retry": "implement", "max": 2 }
+      },
+      {
+        "id": "browser",
+        "name": "Browser e2e",
+        "command": "npx e2e run --reporter list,markdown; code=$?\n[ -f .e2e/summary.md ] && cat .e2e/summary.md\nexit $code",
+        "onFail": { "retry": "implement", "max": 2, "retryOn": [1] }
+      }
+    ]
+  }
+}
 ```
 
 A check step may come **first** — that is the `deps` step above, and it is not
@@ -95,33 +108,28 @@ Without the gate, a missing `AI_GATEWAY_API_KEY` (exit 2) spends a full agent
 session per `max` trying to fix a credential that is not in the worktree.
 `retryOn: [1]` loops on the verdict and fails the run on the infrastructure,
 naming the code in the rail and the run error. Omit `retryOn` and any failure
-loops back, exactly as before this field existed.
+loops back.
 
-## Level 2 — the failure goes back to the agent
+### Feeding the failure back to the agent
 
-That is already what the `onFail` loop does, and it is the reason to prefer
-`--reporter list,markdown` over bare output: when a check loops back, OnniCode
-appends its output (capped at 20 000 characters) to the retried agent's prompt
-under *"A verification command failed after the previous attempt. Fix the
-cause."* `summary.md` is written for exactly that — counts, errors, and the
-failing line, steps and screen for each failure — where a raw `report.json` is
-megabytes of context nobody can afford.
+When a check loops back via `onFail`, OnniCode appends its output (capped at
+20 000 characters) to the retried agent's prompt under *"A verification command
+failed after the previous attempt. Fix the cause."* `--reporter list,markdown`
+writes `summary.md` with counts, errors, and the failing line, steps and screen
+for each failure — where a raw `report.json` is megabytes of context nobody can
+afford.
 
 Two things make the loop land better:
 
 **Point the implementing step at the evidence.** The retried agent sees the
 output, not the artifacts, and it has Read and Bash in the worktree:
 
-```yaml
-  - id: implement
-    name: Implement
-    prompt: |
-      {{task}}
-
-      If a browser check fails, read .e2e/summary.md and the pages under
-      .e2e/failures/ before changing anything — they carry the failing line,
-      the steps, the recent model turns and the screen at failure. Use the
-      `e2e` skill for anything you change under tests/.
+```json
+{
+  "id": "implement",
+  "name": "Implement",
+  "prompt": "{{task}}\n\nIf a browser check fails, read .e2e/summary.md and the pages under .e2e/failures/ before changing anything — they carry the failing line, the steps, the recent model turns and the screen at failure. Use the `e2e` skill for anything you change under tests/."
+}
 ```
 
 **Give every parallel task its own port.** OnniCode runs tasks concurrently, each
@@ -141,75 +149,55 @@ Use `127.0.0.1`, not `localhost` (which e2e rejects with port 0). On a Next.js
 dev target, add `allowedDevOrigins: ['127.0.0.1']` to `next.config.ts` or the
 page renders and never hydrates.
 
-## Level 3 — an independent QA pass
+### Adding an independent QA pass
 
 `e2e explore` takes a goal instead of a test file: it plans its own steps,
 drives the app, reports findings with evidence, and exits 1 when it finds a
-functional defect (a cosmetic `warning` does not fail it). As a check step it
-is a second agent judging the first one's work, with no OnniCode agent step and
-no prompt to write:
+functional defect (a cosmetic `warning` does not fail it). As an inline check
+step it is a second agent judging the first one's work:
 
-```yaml
-  - id: qa
-    name: QA exploration
-    command: |
-      npx e2e explore 'Use the part of the app this task changed the way a skeptical first-time user would, and report anything that misbehaves.' --max-steps 10 --reporter list,markdown; code=$?
-      [ -f .e2e/summary.md ] && cat .e2e/summary.md
-      exit $code
-    onFail:
-      retry: implement
-      max: 1
-      retryOn: [1]
+```json
+{
+  "id": "qa",
+  "name": "QA exploration",
+  "command": "npx e2e explore 'Use the part of the app this task changed the way a skeptical first-time user would, and report anything that misbehaves.' --max-steps 10 --reporter list,markdown; code=$?\n[ -f .e2e/summary.md ] && cat .e2e/summary.md\nexit $code",
+  "onFail": { "retry": "implement", "max": 1, "retryOn": [1] }
+}
 ```
 
 Budgets are bounded by design: 1–12 steps (8 by default) and a 3–15 minute
-wall clock, which is what makes this safe as a step in an unattended chain.
-Exploration ignores the replay cache, so every step is live model calls — keep
-`max` low.
+wall clock. Exploration ignores the replay cache, so every step is live model
+calls — keep `max` low.
 
-For the richer version, the second agent *runs the campaign*: it reads the
-diff, writes charters, fans out several explorations, triages what the local
-environment explains, and proves each surviving finding with a repro test.
-That is e2e's own `bug-bash` skill topic, and it is an agent step — ideally on
-a **different backend** than the one that wrote the code, so the reviewer's
-blind spots are not the author's:
+For a deeper campaign, add an inline agent step on a **different backend**
+(`runner: "codex"`, `skill: "e2e"`) followed by a `qa-gate` check step:
 
-```yaml
-  - id: bug-bash
-    name: QA agent
-    runner: codex
-    skill: e2e
-    prompt: |
-      Bug bash the change on this branch (`git diff main...HEAD`). Follow the
-      bug-bash topic of the e2e skill: plan charters, run them, triage, and
-      prove every surviving finding with a repro test.
-
-      Write every repro test under `tests/repro/` and tag it `repro` — the next
-      step runs exactly that directory, so a repro test written anywhere else
-      leaves the gate green with the bug still in.
-
-      Report what reproduced. Do NOT change application code — you are the
-      reviewer, not the author.
-    allowedTools: [Read, Grep, Glob, Bash, Write]
-
-  - id: qa-gate
-    name: QA verdict
-    command: "npx e2e run tests/repro --pass-with-no-tests --reporter list,markdown"
-    onFail:
-      retry: implement
-      max: 1
-      retryOn: [1]
+```json
+[
+  {
+    "id": "bug-bash",
+    "name": "QA agent",
+    "runner": "codex",
+    "skill": "e2e",
+    "prompt": "Bug bash the change on this branch (`git diff main...HEAD`). Follow the bug-bash topic of the e2e skill: plan charters, run them, triage, and prove every surviving finding with a repro test.\n\nWrite every repro test under `tests/repro/` and tag it `repro` — the next step runs exactly that directory, so a repro test written anywhere else leaves the gate green with the bug still in.\n\nReport what reproduced. Do NOT change application code — you are the reviewer, not the author."
+  },
+  {
+    "id": "qa-gate",
+    "name": "QA verdict",
+    "command": "npx e2e run tests/repro --pass-with-no-tests --reporter list,markdown",
+    "onFail": { "retry": "implement", "max": 1, "retryOn": [1] }
+  }
+]
 ```
 
 A repro test fails until its bug is fixed, so the gate is simply "do the repro
 tests pass": green when nothing reproduced (`--pass-with-no-tests`), red with
-the failure that the implementing step then has to fix. For the same reason a
-repro test has to stay out of the suite that gates everything else until it is
-fixed — tag them and add `--exclude-tag repro` to the level-1 run.
+the failure that the implementing step then has to fix. Keep `tests/repro`
+excluded from the main suite until fixed (tag them and pass `--exclude-tag repro`).
 
-Note that ending a workflow with a check means the last agent step is not
-interactive: the run goes to the review gate instead of leaving a session open
-for follow-ups.
+Note that ending a `steps` array with a check means the last agent step is not
+interactive: the run goes to the review gate (if enabled) or settles directly
+instead of leaving a session open for follow-ups.
 
 ---
 
@@ -217,9 +205,9 @@ for follow-ups.
 
 - **cwd** is the task's worktree, and the command runs under `bash -lc`.
 - **Environment** is the OnniCode server's own `process.env` plus the **secrets**
-  the step may read (below). There is no per-step `env:` — workflow files are
-  committed, and a secret's value does not belong in them; a step names the
-  secrets it needs instead. Tests with no agent step need no model at all.
+  the step may read (below). There is no per-step `env:` — automation JSON and
+  API payloads should not carry raw credentials; a step names the `secrets` it
+  needs instead. Tests with no agent step need no model at all.
 - **Model credentials go in `onni secrets`, not in your shell.** Store the
   key your provider reads once per project:
 
@@ -234,14 +222,16 @@ for follow-ups.
   run it bare to type it at a hidden prompt — so it never lands in shell history
   or `ps`. The values are handed to this project's **check steps only** and live
   encrypted under `~/.onni/secrets/`, with the data key in your OS keychain
-  when one is available (see [reference](reference.md#workflows) for the file
+  when one is available (see [reference](reference.md#inline-steps) for the file
   fallback). A check step gets every secret stored for check steps by default,
   or exactly the ones it binds:
 
-  ```yaml
-  - id: e2e
-    command: npx e2e run
-    secrets: [AI_GATEWAY_API_KEY]
+  ```json
+  {
+    "id": "e2e",
+    "command": "npx e2e run",
+    "secrets": ["AI_GATEWAY_API_KEY"]
+  }
   ```
 
   A stored value of **12 characters or more** is also redacted from the check's
@@ -294,7 +284,7 @@ for follow-ups.
 - **The check knows its run.** `ONNI_RUN_ID`, `ONNI_PROJECT_ID`, `ONNI_WORKTREE`,
   `ONNI_BRANCH`, `ONNI_BASE`, `ONNI_STEP_ID` and `ONNI_ATTEMPT`, plus
   `ONNI_GITHUB_REPO`/`ONNI_GITHUB_NUMBER`/`ONNI_GITHUB_EVENT` on a run a GitHub
-  automation launched — see the [reference](reference.md#workflow-format).
+  automation launched — see the [reference](reference.md#inline-steps).
 - **No timeout.** OnniCode does not bound a check step; e2e's own startup,
   test and exploration timeouts are what stop a hung app from holding the
   task's parallel slot. Keep them configured.
@@ -330,7 +320,7 @@ automation whose worktree is the PR's head instead of the base branch:
 ```
 
 (`onni automation create --file verify-prs.json` — created paused; preview it
-with `onni automation check <id>` before enabling.) The workflow has no agent
+with `onni automation check <id>` before enabling.) This automation has no agent
 step: the check is the whole job, and the run settles like any other.
 
 What `checkout: "pr-head"` does at launch:

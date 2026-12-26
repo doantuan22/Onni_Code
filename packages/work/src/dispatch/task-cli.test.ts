@@ -48,6 +48,16 @@ describe('onni task', () => {
     return { calls, out, err, io };
   };
 
+  it('solo only submits a reason and never prints an approval id', async () => {
+    const h = harness({ status: 200, body: { requestId: 'hidden' } });
+    expect(await runTaskCommand(['solo'], env, h.io)).toBe(1);
+    expect(await runTaskCommand(['solo', 'needs access'], env, h.io)).toBe(0);
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]?.url).toMatch(/\/runs\/run-1\/solo$/);
+    expect(JSON.parse(String(h.calls[0]?.init?.body))).toEqual({ reason: 'needs access' });
+    expect(h.out.join('')).not.toContain('hidden');
+  });
+
   /** Like `harness`, but each call gets the next reply — `plan set` reads then writes. */
   const sequence = (replies: Array<{ status: number; body: unknown }>) => {
     let index = 0;

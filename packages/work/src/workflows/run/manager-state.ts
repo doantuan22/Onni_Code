@@ -19,16 +19,18 @@ import {
 import type { AskRequest } from '../../core/ask.ts';
 import { parseAskMarker } from '../../core/ask.ts';
 import type { MergeInput } from '@onni/contract';
-import { autosaveCommit, worktreeHeadShort, worktreeShortstat } from '../../git-worktree.ts';
+import { autosaveCommit, worktreeHeadShort } from '../../git-worktree.ts';
 import type { UiEventSink } from '../../runs/ui-event-sink.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import { appendLedger, findPlanCycle, inboxDigest, inboxName, listInbox, patchPlanPart, readPlan, taskPaths, writeInboxMessage, writePlan } from '../../dispatch/tree-fs.ts';
 import { requireRootManager, treeRootOf } from '../../dispatch/access.ts';
 import { listAssist } from '../../dispatch/assist.ts';
-import { childrenOf, isTerminalStatus, pendingReportsBlock, workerStatusBoard } from '../../dispatch/engine.ts';
+import { isTerminalStatus, pendingReportsBlock, workerStatusBoard } from '../../dispatch/engine.ts';
 import { unansweredIds } from '../../orchestration/exchange.ts';
 import { appendManagerMemory, readManagerMemory as readMemory, sanitizeMemoryEntry, writeManagerMemory as writeMemory, type MemoryWriteResult } from '../../dispatch/memory.ts';
-import { managerDoingComplexAlone, SOFT_ASK_EXPIRED_NUDGE } from '../manager-worker.ts';
+import { SOFT_ASK_EXPIRED_NUDGE } from '../manager-worker.ts';
+import { ALLOW_SOLO, HAND_OVER, PENDING_MERGE, soloEligible } from '../../orchestration/solo-gate.ts';
+import { advanceSolo, checkManagerComplexity, inspectSolo, seedSolo } from './solo.ts';
 import { PairStore } from '../../dispatch/pair-store.ts';
 import { mirrorPairState, pairChangedPathsSync } from './pair-runtime.ts';
 import { ownedCheckExclusions } from './check-steps.ts';
@@ -226,10 +228,24 @@ export async function assignPlanPart(context: ManagerStateContext, rootRunId: st
   });
 }
 
+export function askSolo(context: ManagerStateContext, runId: string, reason: string): ReturnType<typeof askUser> {
+  const run = context.store.getRun(runId);
+  if (!soloEligible(run, context.managerComplexityPolicyEnabled())) {
+    return { denied: 'Only a roster manager under the complexity policy can request this exception.', status: 403 };
+  }
+  seedSolo(context, run);
+  return askUser(context, runId, {
+    question: `Allow the manager to do the main work for this delivery? ${context.store.redactRunText(runId, reason).slice(0, 1000)}`,
+    options: [{ label: ALLOW_SOLO }, { label: HAND_OVER }],
+  }, true);
+}
+
+const ASK_HEADER = 'Question from the manager';
 export function askUser(
   context: ManagerStateContext,
   runId: string,
   input: ManagerAskInput,
+  solo = false,
 ): ManagerAskResponse | { denied: string; status: 403 | 404 | 409 } {
   const run = context.store.getRun(runId);
   const access = requireRootManager(run, 'ask the user');
@@ -251,7 +267,7 @@ export function askUser(
     type: 'ask.requested',
     requestId,
     questions: [{
-      header: 'Question from the manager',
+      header: ASK_HEADER,
       question: input.question,
       options: options.map((option) => ({
         label: option.label,
@@ -263,6 +279,7 @@ export function askUser(
   context.updateDispatch(runId, (current) => ({
     ...current,
     softAsk: {
+      ...(solo ? { solo: true } : {}),
       requestId,
       askedAt,
       ...(expiresAt !== undefined ? { expiresAt } : {}),
@@ -286,7 +303,7 @@ export function askUser(
   context.store.appendEvent(runId, {
     type: 'note',
     stepId: context.active.get(runId)?.currentStepId,
-    message: expiresAt !== undefined
+    message: solo ? `Waiting for your decision: ${input.question}` : expiresAt !== undefined
       ? `asked you: "${input.question}" — the manager keeps working until you answer or ${expiresAt} passes`
       : `asked you: "${input.question}" — the manager keeps working until you answer`,
   });
@@ -299,12 +316,19 @@ export function softAskFor(context: ManagerStateContext, runId: string, requestI
   return soft?.requestId === requestId ? soft : undefined;
 }
 
-export function clearSoftAsk(context: ManagerStateContext, runId: string): void {
+export function clearSoftAsk(context: ManagerStateContext, runId: string, requestId?: string, answer?: string): void {
+  const soft = context.store.getRun(runId)?.dispatch?.softAsk;
+  if (requestId !== undefined && requestId !== soft?.requestId) return;
   const timer = context.softAskTimers.get(runId);
   if (timer) clearTimeout(timer);
   context.softAskTimers.delete(runId);
-  if (!context.store.getRun(runId)?.dispatch?.softAsk) return;
-  context.updateDispatch(runId, ({ softAsk: _answered, ...rest }) => rest);
+  if (!soft) return;
+  const choice = `${ASK_HEADER}: ${ALLOW_SOLO}`;
+  const allow = soft.solo && requestId === soft.requestId && (answer === choice || answer?.startsWith(`${choice}, `)) &&
+    (soft.expiresAt === undefined || Date.parse(soft.expiresAt) > Date.now());
+  context.updateDispatch(runId, ({ softAsk: _answered, ...rest }) => allow
+    ? { ...rest, solo: { ...rest.solo, approvedAt: new Date().toISOString(), reason: soft.question.slice(0, 1000) } }
+    : rest);
 }
 
 export function armSoftAskTimer(context: ManagerStateContext, runId: string, expiresAt: string | undefined): void {
@@ -377,13 +401,34 @@ export function handleDispatchTurn(
   const dispatch = context.dispatchOf(runId);
   const dispatched = Boolean(ctx.state.dispatchedThisTurn);
   ctx.state.dispatchedThisTurn = false;
+  ctx.state.soloDone = false;
   // Before the no-dispatch early return: a manager that never dispatched is exactly the case.
-  void checkManagerComplexity(context, runId, ctx);
-  if (!dispatch) return idle;
+  const solo = ctx.done ? inspectSolo(context, runId) : undefined;
+  if (!ctx.done) void checkManagerComplexity(context, runId, ctx);
+  if (solo?.facts?.mergePending) {
+    context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: `ONNI:DONE held. ${PENDING_MERGE}` });
+    const rePrompted = ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: PENDING_MERGE }]);
+    return { ...idle, hasDispatch: true, doneBlocked: true, rePrompted };
+  }
+  if (solo?.verdict.breach) {
+    const run = context.store.getRun(runId)!;
+    seedSolo(context, run);
+    const holds = (run.dispatch?.solo?.holds ?? 0) + 1;
+    context.updateDispatch(runId, d => ({ ...d, solo: { ...d.solo, holds, warnedLines: solo.facts?.own.lines } }));
+    const message = `ONNI:DONE held. ${solo.verdict.message}`;
+    context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, tone: 'danger' });
+    const wait = holds >= 2 || !!run.dispatch?.softAsk?.solo;
+    if (wait && !run.dispatch?.softAsk && !run.dispatch?.pendingAsk) {
+      askSolo(context, runId, `Manager: ${solo.facts!.own.lines} lines; merged workers: ${solo.facts!.delivered.lines} lines.`);
+    }
+    const rePrompted = !wait && ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: message }]);
+    return { ...idle, hasDispatch: true, doneBlocked: true, rePrompted };
+  }
+  if (!dispatch && !solo) return idle;
   const note = (message: string, tone?: 'danger') =>
     context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, ...(tone ? { tone } : {}) });
   const run = context.store.getRun(runId);
-  if (run?.roster && isOneAndOneRoster(run.roster) && run.id === dispatch.rootRunId) {
+  if (dispatch && run?.roster && isOneAndOneRoster(run.roster) && run.id === dispatch.rootRunId) {
     const pairId = dispatch.pair?.pairId;
     if (!pairId) return { hasDispatch: true, dispatched, overBudget: false, rePrompted: false, doneBlocked: ctx.done };
     const pairs = new PairStore(context.dataDir);
@@ -437,10 +482,15 @@ export function handleDispatchTurn(
     return { hasDispatch: true, dispatched, overBudget: false, rePrompted: false };
   }
   if (ctx.done) {
-    const gate = run?.roster && run.id === dispatch.rootRunId ? integrationGate(context, runId, ctx) : undefined;
+    const gate = run?.roster && run.id === dispatch?.rootRunId ? integrationGate(context, runId, ctx) : undefined;
     if (gate) return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: gate.rePrompted, doneBlocked: true };
+    if (solo) {
+      advanceSolo(context, runId, solo.facts?.head);
+      ctx.state.soloDone = true;
+    }
     return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false };
   }
+  if (!dispatch) return idle;
   const overBudget = context.enforceDispatchBudget(runId, note);
   const rePrompted = !dispatched && !overBudget && deliverOwnInbox(context, runId, ctx.state, ctx.stepId, turnText);
   // The filesystem channel's SIGNAL: this turn may have written into a sibling's or the root's inbox.
@@ -527,7 +577,14 @@ export async function mergeFromAgent(
       impliedAccept = { worker: hit, head };
     }
   }
-  const saved = await autosaveCommit(run.worktreePath, 'wip before merge');
+  // Check before autosave: an already staged merge must not be silently completed here.
+  const solo = input.into === 'base' && !input.abort ? inspectSolo(context, runId) : undefined;
+  if (solo?.facts?.mergePending) return { denied: PENDING_MERGE };
+  if (solo?.verdict.breach) {
+    note(`Base merge refused. ${solo.verdict.message}`, 'danger');
+    return { denied: solo.verdict.message };
+  }
+  const saved = input.abort ? undefined : await autosaveCommit(run.worktreePath, 'wip before merge');
   if (saved === 'refused' || saved === 'failed') {
     // A half-resolved merge from an earlier conflict is fine: runManagerMerge reports it.
     if (saved === 'failed') return { denied: 'your uncommitted work could not be committed before merging' };
@@ -541,6 +598,7 @@ export async function mergeFromAgent(
     ...(sourceBranch ? { sourceBranch } : {}),
     ...(input.abort ? { abort: true } : {}),
   });
+  if (solo && (result.outcome === 'merged' || result.outcome === 'up-to-date')) advanceSolo(context, runId, result.after ?? solo.facts?.head);
   const target = input.into === 'base' ? run.baseBranch : run.branch;
   const detail = `merge (${input.into}) ${input.source ? `${input.source} → ` : ''}${target}: ${result.outcome} — ${result.message}${'before' in result && result.before ? ` [${result.before.slice(0, 8)} → ${result.after?.slice(0, 8) ?? '?'}]` : ''}`;
   note(detail, result.outcome === 'conflict' || result.outcome === 'refused' ? 'danger' : undefined);
@@ -565,38 +623,6 @@ export async function mergeFromAgent(
     }, run, impliedAccept.worker, impliedAccept.head);
   }
   return mergeNext ? { ...result, message: `${result.message}\n${mergeNext}` } : result;
-}
-
-export async function checkManagerComplexity(
-  context: ManagerStateContext,
-  runId: string,
-  ctx: ManagerStateTurnContext,
-): Promise<boolean> {
-  if (ctx.done || ctx.state.complexityWarned) return false;
-  if (!context.managerComplexityPolicyEnabled()) return false;
-  const run = context.store.getRun(runId);
-  if (!run?.roster || run.dispatch?.parentRunId || isOneAndOneRoster(run.roster)) return false;
-  // Asking a worker to look into something is not handing it the work.
-  if (childrenOf(context.store.listRuns(), runId).some((child) => !child.dispatch?.investigate)) return false;
-  let stat = run.diffStat;
-  if (run.worktreePath && existsSync(run.worktreePath)) {
-    const fresh = await worktreeShortstat(run.worktreePath, run.baseBranch ?? 'HEAD', {
-      taskBranch: run.branch,
-      runStartedAt: run.startedAt,
-    }).catch(() => undefined);
-    if (fresh) stat = fresh;
-  }
-  if (!stat || !managerDoingComplexAlone(stat, 0, run.intensity)) return false;
-  if (ctx.state.complexityWarned) return false;
-  ctx.state.complexityWarned = true;
-  const message = `manager has changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker — by the complexity policy work of this size is usually better split with workers, unless the manager said why not.`;
-  context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, tone: 'danger' });
-  if (!ctx.state.autonomous || ctx.state.cancelled || !ctx.state.session?.open) return false;
-  if ((ctx.state.autoContinues ?? 0) >= context.maxAutoContinues) return false;
-  const text = `Complexity policy reminder: you have changed ${stat.files} files (+${stat.adds} -${stat.dels}) and dispatched no worker. This is complex work. If you are doing it yourself on purpose, say why in one sentence and carry on. Otherwise save the remaining independent parts in the tree plan and dispatch every ready one before waiting for a report.`;
-  if (!ctx.state.session.sendMessage([{ type: 'text', text }])) return false;
-  ctx.state.autoContinues = (ctx.state.autoContinues ?? 0) + 1;
-  return true;
 }
 
 function deliverOwnInbox(context: ManagerStateContext, runId: string, state: ManagerStateActive, stepId: string, turnText: string): boolean {

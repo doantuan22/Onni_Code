@@ -578,9 +578,10 @@ describe('manager–worker engine (dry-run)', () => {
   });
 
   describe('complexity policy reminder (real worktree, fake session)', () => {
-    const fakeState = () => {
-      const sendMessage = vi.fn(() => true);
-      return { state: { autonomous: true, autoContinues: 0, session: { open: true, sendMessage } } as never, sendMessage };
+    const fakeState = (id: string, accepts = true) => {
+      const state = (manager as unknown as { active: Map<string, { session: { sendMessage(): boolean } }> }).active.get(id)!;
+      const sendMessage = vi.spyOn(state.session, 'sendMessage').mockReturnValue(accepts);
+      return { state: state as never, sendMessage };
     };
     const writeFiles = (worktree: string, count: number) => {
       for (let i = 0; i < count; i++) writeFileSync(join(worktree, `big-${i}.txt`), 'x\n'.repeat(5));
@@ -591,39 +592,51 @@ describe('manager–worker engine (dry-run)', () => {
       const m = await parked();
       await waitFor(m.id, (x) => x?.worktreePath !== undefined);
       writeFiles(store.getRun(m.id)!.worktreePath!, COMPLEXITY.warnFiles);
-      const { state, sendMessage } = fakeState();
-      expect(await manager.checkManagerComplexity(m.id, { state, stepId: 'task', done: false })).toBe(true);
+      const { state, sendMessage } = fakeState(m.id);
+      await vi.waitFor(async () => {
+        await manager.checkManagerComplexity(m.id, { state, stepId: 'task', done: false });
+        expect(sendMessage).toHaveBeenCalled();
+      }, { timeout: 10_000 });
       expect(sendMessage).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('Complexity policy reminder');
+      expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('Stop implementing');
       expect(events(m.id).length).toBeGreaterThanOrEqual(1);
-      // Once per run.
+      // Not again until another threshold of work.
       expect(await manager.checkManagerComplexity(m.id, { state, stepId: 'task', done: false })).toBe(false);
       expect(sendMessage).toHaveBeenCalledTimes(1);
+      writeFileSync(join(store.getRun(m.id)!.worktreePath!, 'more.txt'), 'y\n'.repeat(COMPLEXITY.warnLines));
+      expect(await manager.checkManagerComplexity(m.id, { state, stepId: 'task', done: false })).toBe(true);
+      expect(sendMessage).toHaveBeenCalledTimes(2);
     }, 60_000);
 
-    it('stays quiet for a small change, and once a worker was dispatched', async () => {
+    it('stays quiet for a small change but a token dispatch does not silence it', async () => {
       const small = await parked();
       await waitFor(small.id, (x) => x?.worktreePath !== undefined);
       writeFiles(store.getRun(small.id)!.worktreePath!, 1);
-      const a = fakeState();
+      const a = fakeState(small.id);
       expect(await manager.checkManagerComplexity(small.id, { state: a.state, stepId: 'task', done: false })).toBe(false);
 
       const big = await parked();
       await waitFor(big.id, (x) => x?.worktreePath !== undefined);
+      const worker = await ok(big.id, 'mock:monitoring piece', { backend: 'opencode', title: 'piece' });
+      await waitFor(worker.id, run => !!run?.dispatch?.forkCommit);
+      expect(store.getRun(worker.id)?.dispatch?.forkCommit).toMatch(/^[0-9a-f]{40,64}$/);
+      const b = fakeState(big.id);
       writeFiles(store.getRun(big.id)!.worktreePath!, COMPLEXITY.warnFiles + 1);
-      await ok(big.id, 'mock:done piece', { backend: 'opencode', title: 'piece' });
-      const b = fakeState();
-      expect(await manager.checkManagerComplexity(big.id, { state: b.state, stepId: 'task', done: false })).toBe(false);
-      expect(b.sendMessage).not.toHaveBeenCalled();
+      await vi.waitFor(async () => {
+        await manager.checkManagerComplexity(big.id, { state: b.state, stepId: 'task', done: false });
+        expect(JSON.stringify(b.sendMessage.mock.calls)).toContain('Stop implementing');
+      }, { timeout: 10_000 });
     }, 80_000);
 
     it('only logs when the session cannot take a message', async () => {
       const m = await parked();
       await waitFor(m.id, (x) => x?.worktreePath !== undefined);
       writeFiles(store.getRun(m.id)!.worktreePath!, COMPLEXITY.warnFiles);
-      const closed = { state: { autonomous: true, autoContinues: 0, session: { open: false, sendMessage: vi.fn() } } as never };
-      expect(await manager.checkManagerComplexity(m.id, { state: closed.state, stepId: 'task', done: false })).toBe(false);
-      expect(events(m.id).length).toBeGreaterThanOrEqual(1);
+      const closed = fakeState(m.id, false);
+      await vi.waitFor(async () => {
+        expect(await manager.checkManagerComplexity(m.id, { state: closed.state, stepId: 'task', done: false })).toBe(false);
+        expect(events(m.id).length).toBeGreaterThanOrEqual(1);
+      }, { timeout: 10_000 });
     }, 60_000);
   });
 

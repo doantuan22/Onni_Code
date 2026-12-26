@@ -212,6 +212,9 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
       // from, shifting "what did this task change" under an existing task.
       const recordedRun = ctx.store.getRun(runId);
       const recorded = recordedRun?.baseBranch;
+      // prepare() can publish the worktree path onto this same live record.
+      const firstWorkerCheckout = recordedRun?.dispatch?.parentRunId && !recordedRun.dispatch.forkCommit
+        && !recordedRun.worktreePath && !resumeStep;
       const base =
         recorded ??
         (await chooseForkBase(ctx.repoRoot, repo.branch, config.baseBranch, (message) =>
@@ -244,7 +247,11 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
         state.cwd = wt.path;
         const release = await ctx.lifecycle.acquireAgentLease(runId);
         if (!adoptAgentLease(ctx.active.get(runId), state, release)) return;
+        const forkCommit = firstWorkerCheckout ? await getHeadCommit(wt.path) : undefined;
+        if (stale()) return;
+        const dispatch = ctx.store.getRun(runId)?.dispatch;
         ctx.store.updateRun(runId, {
+          ...(forkCommit && dispatch && !dispatch.forkCommit ? { dispatch: { ...dispatch, forkCommit } } : {}),
           worktreePath: wt.path,
           branch: wt.branch,
           baseBranch: wt.baseBranch,

@@ -640,6 +640,12 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         // (the record is written a tick later), the engine can.
         //   live session → delivered · still queued → folded into the prompt
         //   starting up or between sessions → buffered (1408d7cb) · anything else → 409
+        // server.ts validates browser origins. Require one for this user-only decision:
+        // this excludes agent API clients, not a local process impersonating a browser.
+        const soft = store.getRun(id)?.dispatch?.softAsk;
+        if (soft?.solo && soft.requestId === parsed.data.replyTo && !c.req.header('origin')) {
+          return c.json({ error: 'Answer this approval in the cockpit.' }, 403);
+        }
         if (manager.sendMessage(id, content, parsed.data.replyTo)) return c.json((answered = { delivered: true as const }));
 
         const currentRun = store.getRun(id);
@@ -810,6 +816,10 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
         }
         const images = resolveAttachments(parsed.data.images);
         if (typeof images === 'string') return c.json({ error: images }, 400);
+        const soft = store.getRun(id)?.dispatch?.softAsk;
+        if (soft?.solo && soft.requestId === parsed.data.replyTo && !c.req.header('origin')) {
+          return c.json({ error: 'Answer this approval in the cockpit.' }, 403);
+        }
         const result = manager.continueRun(id, {
           text: parsed.data.text,
           images,

@@ -281,13 +281,14 @@ export interface PairWorkerTurnResult {
 
 /** The small live-run surface used by manager memory, asks, complexity and inbox delivery. */
 export interface ManagerStateActive {
+  continueOnDrop?: unknown;
   cancelled: boolean;
   autonomous?: boolean;
   currentStepId?: string;
   dispatchedThisTurn?: boolean;
   pairTurnSeq?: number;
   pairAcceptedTurnSeq?: number;
-  complexityWarned?: boolean;
+  soloDone?: boolean;
   autoContinues?: number;
   /** ONNI:DONE attempts the integration gate has refused in this session (bounded by DONE_GATE_MAX_BLOCKS). */
   doneGateBlocks?: number;
@@ -325,6 +326,7 @@ export interface ManagerStateContext {
   deliverMessage(runId: string, content: import('./preparation.ts').PastedContent[], userAuthored: boolean): boolean;
   continueRun(runId: string, options: { text: string }, deferForCapacity?: boolean): unknown;
   managerComplexityPolicyEnabled(): boolean;
+  workerCapacity(run: RunRecord): { remaining: number; held: boolean };
 }
 
 /** Continue options retained on an active owner until its teardown releases the run. */
@@ -463,6 +465,7 @@ export interface DispatchContext {
 
 /** The live-run fields read or updated by queued and live message handling. */
 export interface MessageActiveRun {
+  soloDone?: boolean;
   cancelled: boolean;
   sessionEverOpened?: boolean;
   session?: Pick<AgentSession, 'open' | 'sendMessage' | 'sendMessageWithReceipt'>;
@@ -519,7 +522,7 @@ export interface MessageContext {
   ): boolean;
   softAskFor(runId: string, requestId: string | undefined): RunDispatch['softAsk'];
   clearPendingAsk(runId: string): void;
-  clearSoftAsk(runId: string): void;
+  clearSoftAsk(runId: string, requestId: string, answer?: string): void;
   attachmentLibraryHint(attachments: PersistedAttachment[], grantedDir?: string): string | undefined;
   usableAttachmentLibrary(grantedDir: string | undefined): string | undefined;
   provisionTaskSkills(state: MessageActiveRun, wantedSkills: { stepSkill?: string; slash?: string }): Promise<string[]>;
@@ -722,6 +725,7 @@ export interface ContinuationOptions {
 
 /** Active-run fields used by continuation and finish flows. */
 export interface ContinuationActiveRun {
+  soloDone?: boolean;
   awaitingWork?: boolean;
   usedTool?: boolean;
   ownerToken: symbol;
@@ -825,14 +829,16 @@ export interface ContinuationContext {
   clearAutosaveTimer(state: ContinuationActiveRun): void;
   clearIdleTimer(state: ContinuationActiveRun): void;
   clearMonitoringWakeTimer(state: ContinuationActiveRun, runId?: string): void;
-  clearSoftAsk(runId: string): void;
+  clearSoftAsk(runId: string, requestId: string, answer?: string): void;
   dropActive(runId: string, expectedState?: ContinuationActiveRun): void;
+  checkpointSolo(runId: string, owner: ContinuationActiveRun): Promise<void>;
   enterMonitoring(runId: string, spawnParked: boolean): void;
   failOwnedContinuation(runId: string, ownerToken: symbol, message: string): void;
   finishReview(runId: string): Promise<void>;
   flushDeferred(runId: string): void;
   flushInbox(runId: string): string | undefined;
   flushPendingReports(runId: string): string | undefined;
+  probeSolo(runId: string, state: ContinuationActiveRun, stepId: string): void;
   handleDispatchTurn(runId: string, turnText: string, ctx: { state: ContinuationActiveRun; stepId: string; done: boolean }): DispatchTurnResult;
   handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult>;
   handleRunnerUiEvent(runId: string, state: ContinuationActiveRun, sink: UiEventSink, event: UiEvent): void;
@@ -1062,6 +1068,7 @@ export interface AgentStepContext {
   agentPermissionSpec(runId: string, backend: string, onEvent: (event: AgentEvent) => void, bashAllowlist?: readonly string[]): Promise<{ permissionLevel?: AgentPermissionLevel; bashAllowlist?: string[] }>;
   markQueuedManagerDeliveriesDelivered(runId: string): void;
   flushDeferred(runId: string): void;
+  probeSolo(runId: string, state: AgentStepActiveRun, stepId: string): void;
   handleDispatchTurn(runId: string, turnText: string, turn: { state: AgentStepActiveRun; stepId: string; done: boolean }): DispatchTurnResult;
   handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult>;
   recordTurnEnd(runId: string, turnText: string, owner?: AgentStepActiveRun): Promise<void>;
@@ -1096,6 +1103,7 @@ export interface SettlementActiveRun extends ContinuationActiveRun {
 
 /** State and manager-owned effects used by turn-end settlement, landing, and attachment storage. */
 export interface SettlementContext {
+  soloBreach(runId: string): string | undefined;
   store: RunStore;
   repoRoot: string;
   dataDir: string;

@@ -175,6 +175,9 @@ export async function runAgentStep(
     }
     emit({ ...event, stepId: step.id });
     if (event.type === 'tool-call') state.usedTool = true;
+    if (event.type === 'tool-call' || event.type === 'tool-result') {
+      ctx.probeSolo(runId, state, step.id);
+    }
     if (event.type === 'note') ctx.recordNoteMeta(runId, event);
     if (event.type === 'error') {
       sessionError ??= event.message;
@@ -268,6 +271,7 @@ export async function runAgentStep(
       // gives them its slot. The budget brake (Q6 ii) overrides both and parks `waiting`.
       const monitoring =
         sessionOpen &&
+        !dispatchTurn.doneBlocked &&
         !done &&
         !ask &&
         !dispatchTurn.overBudget &&
@@ -316,7 +320,7 @@ export async function runAgentStep(
       // line, so the park below behaves exactly as #917 designed it.
       const autoContinued =
         dispatchTurn.rePrompted ||
-        (!monitoring && (waiting ? ctx.tryAutonomousNudge(runId, state, step.id, ask, dispatchTurn) : false));
+        (!dispatchTurn.doneBlocked && !monitoring && (waiting ? ctx.tryAutonomousNudge(runId, state, step.id, ask, dispatchTurn) : false));
       // The compaction continuation (#955), through the same helper `runContinuation` calls.
       // Deliberately NOT gated on `waiting`: that flag is about who the turn hands control
       // to, and an ordinary intermediate step never hands control to anyone — it is closed
@@ -324,7 +328,7 @@ export async function runAgentStep(
       // therefore be closed with its work half done, which is the same defect wearing a
       // different status. `sessionOpen` is the only precondition that actually matters here.
       const compactionContinued =
-        !autoContinued && compacted && Boolean(sessionOpen)
+        !dispatchTurn.doneBlocked && !autoContinued && compacted && Boolean(sessionOpen)
           ? ctx.tryCompactionContinue(runId, state, step.id, { markerless, dispatchTurn })
           : false;
       const continued = autoContinued || compactionContinued;
@@ -344,7 +348,7 @@ export async function runAgentStep(
         // Inside the `!autoContinued` branch on purpose: a nudged autonomous
         // turn did not park, so it must not leave a park behind for `execute`
         // to settle.
-        if (ask) {
+        if (ask || dispatchTurn.doneBlocked) {
           state.askPark = 'waiting';
           state.monitorHandoff = false;
         }
@@ -363,7 +367,7 @@ export async function runAgentStep(
             // The durable half of the park, and the only thing a restart can
             // read: without it `recover()` cannot tell this `waiting` from a
             // finished interactive session and settles it as a success.
-            askParked: ask ? true : undefined,
+            askParked: ask || dispatchTurn.doneBlocked ? true : undefined,
             attentionRequest,
           });
           ctx.store.updateStep(runId, step.id, { status: 'waiting' });

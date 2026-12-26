@@ -582,7 +582,7 @@ export function deliverMessage(
     if (managerDeliveryId && (state.askPark === 'waiting' || managerAskPending(ctx.store.getRun(runId)))) return;
     for (const write of imageLibraryWrites) write();
     if (userAuthored) ctx.clearPendingAsk(runId);
-    if (answering) ctx.clearSoftAsk(runId);
+    if (answering) ctx.clearSoftAsk(runId, answering.requestId, prepared?.text);
     ctx.clearIdleTimer(state);
     ctx.clearMonitoringWakeTimer(state, runId);
     ctx.waiting.delete(runId); // resumed — the run counts against slots again
@@ -596,6 +596,7 @@ export function deliverMessage(
     // workflow may advance past this step again. The durable twin
     // (`RunRecord.askParked`) is retired by the status write below.
     if (!managerDeliveryId) state.askPark = undefined;
+    state.soloDone = false;
     // Clear any `monitoring` activity — the agent is actively working again
     // (spec 2026-07-18-subagent-monitoring-status, #490).
     ctx.store.updateRun(runId, { status: 'running', activity: undefined, ...(!managerDeliveryId && { askParked: undefined }) });

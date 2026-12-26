@@ -1,0 +1,41 @@
+import { isOneAndOneRoster } from '@onni/contract';
+import type { RunRecord } from '../runs/store.ts';
+import { complexityFor } from '../workflows/manager-worker.ts';
+import type { OwnWorkFacts, OwnWorkInput } from './own-work.ts';
+
+export function soloEligible(run: RunRecord | undefined, enabled: boolean): run is RunRecord & Required<Pick<RunRecord, 'roster'>> {
+  return !!(enabled && run?.roster?.workers.length && !isOneAndOneRoster(run.roster)
+    && !run.dispatch?.parentRunId && (!run.dispatch || run.dispatch.rootRunId === run.id));
+}
+
+export function soloWorkers(runs: readonly RunRecord[], rootId: string): OwnWorkInput['workers'] {
+  return runs.flatMap(({ id, dispatch, branchCleanup, branch }) => {
+    if (id === rootId || dispatch?.rootRunId !== rootId || dispatch.investigate ||
+      dispatch.kind === 'review' || dispatch.decision?.decision === 'leave-out') return [];
+    const tip = branchCleanup?.status === 'deleted' ? branchCleanup.tip : branch;
+    return tip ? [{ id, tip, fork: dispatch.forkCommit }] : [];
+  });
+}
+
+export const ALLOW_SOLO = 'Allow the manager to do it';
+export const HAND_OVER = 'Hand it to workers';
+export const PENDING_MERGE = 'Finish or abort the merge before marking the task done.';
+
+export function soloGate(run: RunRecord, facts: OwnWorkFacts | undefined, remaining: number, held: boolean):
+  { breach: false; note?: string } | { breach: true; message: string; warn: boolean } {
+  if (!facts) return { breach: false, note: 'Could not measure manager and worker changes.' };
+  const { own, delivered } = facts;
+  const { warnFiles, warnLines } = complexityFor(run.intensity);
+  if (run.dispatch?.solo?.approvedAt || own.lines <= delivered.lines ||
+    (own.files < warnFiles && own.lines < warnLines)) return { breach: false };
+  if (remaining <= 0 || held) return {
+    breach: false,
+    note: remaining <= 0 ? 'No worker can take work: subtask limit reached.' : 'No worker can take work: all worker accounts are on hold.',
+  };
+  const warned = run.dispatch?.solo?.warnedLines;
+  return {
+    breach: true,
+    warn: warned === undefined || own.lines >= warned + warnLines,
+    message: `Stop implementing. Manager: ${own.files} files, ${own.lines} lines; merged workers: ${delivered.lines} lines. Dispatch the rest or have workers redo the main part. Only if no worker can take it, ask the user with onni task solo "<reason>".`,
+  };
+}

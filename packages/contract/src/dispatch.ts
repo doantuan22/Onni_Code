@@ -763,6 +763,15 @@ export type DispatchIntent = z.infer<typeof dispatchIntentSchema>;
 export const dispatchSchema = z.object({
   /** The tree's root run id (the root names itself). */
   rootRunId: z.string(),
+  /** Initial worker checkout, before any edits. Never reset by a continuation. */
+  forkCommit: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i).optional().catch(undefined),
+  solo: z.object({
+    since: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i).optional().catch(undefined),
+    warnedLines: z.number().int().nonnegative().optional().catch(undefined),
+    holds: z.number().int().nonnegative().optional().catch(undefined),
+    approvedAt: z.string().datetime().optional().catch(undefined),
+    reason: z.string().max(1000).optional().catch(undefined),
+  }).optional().catch(undefined),
   /** Bounded One & One coordinator state on the root; full history lives in the pair store. */
   pair: pairStateSchema.optional(),
   /** Durable Stop all intent when the shared-checkout lease delays the pair phase write. */
@@ -842,6 +851,7 @@ export const dispatchSchema = z.object({
    */
   softAsk: z
     .object({
+      solo: z.literal(true).optional().catch(undefined),
       requestId: z.string(),
       askedAt: z.string(),
       /** ISO deadline; absent when the manager asked with no `timeoutMinutes`. */

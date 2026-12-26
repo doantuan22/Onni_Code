@@ -244,7 +244,12 @@ export async function executeRun(ctx: ExecuteContext, runId: string, workflow: W
         state.cwd = wt.path;
         const release = await ctx.lifecycle.acquireAgentLease(runId);
         if (!adoptAgentLease(ctx.active.get(runId), state, release)) return;
+        const forkCommit = recordedRun?.dispatch?.parentRunId && !recordedRun.dispatch.forkCommit
+          && !recordedRun.worktreePath && !resumeStep ? await getHeadCommit(wt.path) : undefined;
+        if (stale()) return;
+        const dispatch = ctx.store.getRun(runId)?.dispatch;
         ctx.store.updateRun(runId, {
+          ...(forkCommit && dispatch && !dispatch.forkCommit ? { dispatch: { ...dispatch, forkCommit } } : {}),
           worktreePath: wt.path,
           branch: wt.branch,
           baseBranch: wt.baseBranch,

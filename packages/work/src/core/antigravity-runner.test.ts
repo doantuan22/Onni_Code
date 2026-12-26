@@ -263,14 +263,19 @@ describe('process tree cleanup', () => {
 describe('buildAntigravityArgs', () => {
   const base = { userPrompt: 'task', permissionLevel: 'files-only' as const };
 
-  it('files-only passes no permission flag at all', () => {
-    expect(buildAntigravityArgs(base)).toEqual(['-p', 'task', '--output-format', 'stream-json']);
+  it('files-only passes only the read_url(*) settings and no permission flag or command', () => {
+    const args = buildAntigravityArgs(base);
+    expect(args.slice(0, 4)).toEqual(['-p', 'task', '--output-format', 'stream-json']);
+    expect(args).toContain('--settings');
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: { allow: string[] } };
+    expect(settings.permissions.allow).toEqual(['read_url(*)']);
   });
 
   it('prepends the system prompt (agy has no channel for it) and selects the model', () => {
     const args = buildAntigravityArgs({ ...base, systemPrompt: 'be careful', model: ' claude-sonnet-4-6 ' });
     expect(args[1]).toBe('be careful\n\n---\n\ntask');
-    expect(args.slice(-2)).toEqual(['--model', 'claude-sonnet-4-6']);
+    expect(args[args.indexOf('--model') + 1]).toBe('claude-sonnet-4-6');
   });
 
   it('allow-rules passes one --settings JSON; bypass passes only the dangerous flag', () => {

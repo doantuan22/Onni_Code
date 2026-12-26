@@ -57,24 +57,32 @@ describe('git read grants', () => {
 
   it('grants those paths for reading only', () => {
     const settings = antigravitySettings('files-only', { readOnlyPaths: ['C:\\repo\\.git'] })!;
-    expect((JSON.parse(settings) as { permissions: { allow: string[] } }).permissions.allow).toEqual(['read_file(C:/repo/.git)']);
+    expect((JSON.parse(settings) as { permissions: { allow: string[] } }).permissions.allow).toEqual(['read_file(C:/repo/.git)', 'read_url(*)']);
   });
 });
 
 describe('antigravity permission levels', () => {
-  it('files-only is the empty set: no flag, no settings', () => {
-    expect(antigravityPermissionArgs('files-only')).toEqual([]);
-    expect(antigravitySettings('files-only')).toBeUndefined();
+  it('files-only grants only the documented read_url(*) rule: no command flag, no bypass', () => {
+    expect(antigravityPermissionArgs('files-only')).toEqual(['--settings', JSON.stringify({ permissions: { allow: ['read_url(*)'] } })]);
+    expect(antigravitySettings('files-only')).toBe(JSON.stringify({ permissions: { allow: ['read_url(*)'] } }));
   });
 
-  it('allow-rules grants exact read-only git inspection lines, as command(<line>)', () => {
+  it('allow-rules grants exact read-only git inspection lines, as command(<line>), plus read_url(*)', () => {
     const allow = (JSON.parse(antigravitySettings('allow-rules')!) as { permissions: { allow: string[] } }).permissions.allow;
-    expect(allow).toEqual(ANTIGRAVITY_WORKER_COMMANDS.map((c) => `command(${c})`));
+    expect(allow).toEqual([...ANTIGRAVITY_WORKER_COMMANDS.map((c) => `command(${c})`), 'read_url(*)']);
     expect(allow).toContain('command(git status)');
     expect(allow).toContain('command(git show)');
     expect(allow).toContain('command(git ls-files)');
     expect(allow).toContain('command(git rev-parse --show-toplevel)');
     expect(allow).not.toContain('command(git add -A)');
+  });
+
+  it('grants read_url(*) at both non-bypass levels and invents no search_web rule', () => {
+    for (const level of ['files-only', 'allow-rules'] as const) {
+      const allow = (JSON.parse(antigravitySettings(level)!) as { permissions: { allow: string[] } }).permissions.allow;
+      expect(allow).toContain('read_url(*)');
+      expect(allow.some((rule) => /search_web|web_search/.test(rule))).toBe(false);
+    }
   });
 
   it('does not grant a report command and tells agy to finish with plain text', () => {
@@ -152,7 +160,7 @@ describe('antigravity permission levels', () => {
   it('extra directories become read/write path grants with forward slashes', () => {
     const allow = (JSON.parse(antigravitySettings('files-only', { directories: ['C:\\a\\b\\'] })!) as { permissions: { allow: string[] } })
       .permissions.allow;
-    expect(allow).toEqual(['read_file(C:/a/b)', 'write_file(C:/a/b)']);
+    expect(allow).toEqual(['read_file(C:/a/b)', 'write_file(C:/a/b)', 'read_url(*)']);
   });
 });
 
@@ -229,8 +237,10 @@ describe('discoverVerifyCommands', () => {
       writeFileSync(join(dir, 'Cargo.toml'), '[package]\n');
       expect(discoverVerifyCommands(dir)).toEqual(['npm test', 'npm run build', 'npm run lint', 'cargo check', 'cargo test']);
       expect(antigravitySettings('allow-rules', { bashAllowlist: discoverVerifyCommands(dir) })).toContain('command(npm run build)');
-      // Never at files-only: that level passes no command grants at all.
-      expect(antigravitySettings('files-only', { bashAllowlist: discoverVerifyCommands(dir) })).toBeUndefined();
+      // Never at files-only: that level grants no command rules at all.
+      const filesOnly = antigravitySettings('files-only', { bashAllowlist: discoverVerifyCommands(dir) })!;
+      expect(filesOnly).not.toContain('command(');
+      expect(filesOnly).toContain('read_url(*)');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

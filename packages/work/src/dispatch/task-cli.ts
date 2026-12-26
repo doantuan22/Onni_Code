@@ -35,7 +35,9 @@ export interface TaskCliIo {
 
 const USAGE = `onni task — dispatch onni tasks from inside a task (on by default; ONNI_DISPATCH=0 on the cockpit turns it off)
 
-${taskUsage()}`;
+${taskUsage()}
+
+  --tools takes exact tool names; WebSearch and WebFetch are available to include (e.g. Read,Edit,WebSearch,WebFetch).`;
 
 function base(env: TaskCliEnv): { url: string; scope: string } | null {
   const url = env.ONNI_API_URL?.replace(/\/+$/, '');

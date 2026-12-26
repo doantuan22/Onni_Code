@@ -19,6 +19,8 @@ import {
   KILL_GRACE_MS,
   waitForExit,
 } from './claude-cli-runner.ts';
+import { READ_ONLY_TOOLS } from '../workflows/landing.ts';
+import { DEFAULT_ALLOWED_TOOLS } from '../workflows/types.ts';
 import type { RunRecord } from '@onni/contract';
 import { remainingBudgetUsd } from '../dispatch/engine.ts';
 import type { UiEvent } from './ui-events.ts';
@@ -99,6 +101,22 @@ describe('buildClaudeArgs approval gate', () => {
     const args = buildClaudeArgs(spec, { ONNI_APPROVAL_GATE: '1' });
     const idx = args.indexOf('--permission-mode');
     expect(args[idx + 1]).toBe('acceptEdits');
+  });
+
+  it('allows WebSearch and WebFetch in a default run and a read-only run, with no edit or Bash tools when read-only', () => {
+    const allowed = (tools: string[]): string[] => {
+      const args = buildClaudeArgs({ ...spec, allowedTools: tools }, {});
+      return args[args.indexOf('--allowedTools') + 1]!.split(',');
+    };
+    const defaultTools = allowed(DEFAULT_ALLOWED_TOOLS);
+    expect(defaultTools).toContain('WebSearch');
+    expect(defaultTools).toContain('WebFetch');
+    const readOnlyTools = allowed(READ_ONLY_TOOLS);
+    expect(readOnlyTools).toContain('WebSearch');
+    expect(readOnlyTools).toContain('WebFetch');
+    expect(readOnlyTools).not.toContain('Edit');
+    expect(readOnlyTools).not.toContain('Write');
+    expect(readOnlyTools).not.toContain('Bash');
   });
 });
 

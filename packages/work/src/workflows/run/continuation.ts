@@ -259,7 +259,7 @@ export function continueRun(ctx: ContinuationContext,
     const prompt = answering
       ? `User answered your question "${answering.question}": ${base}`
       : base;
-    if (answering) ctx.clearSoftAsk(runId);
+    if (answering) ctx.clearSoftAsk(runId, answering.requestId, opts.text);
     const images = opts.images ?? [];
     if (deferForCapacity) {
       ctx.pendingContinuations.set(runId, {
@@ -562,7 +562,10 @@ export async function runContinuation(ctx: ContinuationContext,
         return;
       }
       ctx.store.appendEvent(runId, { ...event, stepId });
-      if (event.type === 'tool-call') state.usedTool = true;
+      if (event.type === 'tool-call') {
+        state.usedTool = true;
+        ctx.probeSolo(runId, state, stepId);
+      }
       if (event.type === 'note') ctx.recordNoteMeta(runId, event);
       if (event.type === 'error') {
         sessionError ??= event.message;
@@ -645,6 +648,7 @@ export async function runContinuation(ctx: ContinuationContext,
         // parks `waiting` instead, whatever it asked for (Q6 ii).
         const monitoring =
           sessionOpen &&
+          !dispatchTurn.doneBlocked &&
           !done &&
           !ask &&
           !dispatchTurn.overBudget &&
@@ -676,12 +680,12 @@ export async function runContinuation(ctx: ContinuationContext,
         // needs to know whether the turn parked.
         const nudged =
           dispatchTurn.rePrompted ||
-          (!monitoring && (sessionOpen ? ctx.tryAutonomousNudge(runId, state, stepId, ask, dispatchTurn) : false));
+          (!dispatchTurn.doneBlocked && !monitoring && (sessionOpen ? ctx.tryAutonomousNudge(runId, state, stepId, ask, dispatchTurn) : false));
         // Compaction alone never means the user owns the next action (#955). Tried LAST, so
         // every marker, the dispatch rules and the autonomous nudge keep their precedence —
         // the twin of `runAgentStep`'s call, through the one helper both sites share.
         const compactionContinued =
-          !nudged && compacted && Boolean(sessionOpen)
+          !dispatchTurn.doneBlocked && !nudged && compacted && Boolean(sessionOpen)
             ? ctx.tryCompactionContinue(runId, state, stepId, { markerless, dispatchTurn })
             : false;
         const autoContinued = nudged || compactionContinued;
@@ -693,7 +697,7 @@ export async function runContinuation(ctx: ContinuationContext,
             // lifecycle (free the slot), while only plain waiting keeps the idle timer. Monitoring is
             // checked before the autonomous nudge, so it remains non-attention.
             const attentionRequest = ask ? ctx.recordAsk(runId, sink, ask) : undefined;
-            if (ask) {
+            if (ask || dispatchTurn.doneBlocked) {
               state.askPark = 'waiting';
               state.monitorHandoff = false;
             }
@@ -706,7 +710,7 @@ export async function runContinuation(ctx: ContinuationContext,
               ctx.clearIdleTimer(state);
               ctx.armMonitoringWakeTimer(runId, state);
             } else {
-              ctx.store.updateRun(runId, { status: 'waiting', activity: undefined, askParked: ask ? true : undefined, attentionRequest });
+              ctx.store.updateRun(runId, { status: 'waiting', activity: undefined, askParked: ask || dispatchTurn.doneBlocked ? true : undefined, attentionRequest });
               ctx.store.updateStep(runId, stepId, { status: 'waiting' });
               ctx.leaveMonitoring(runId);
               ctx.clearMonitoringWakeTimer(state, runId);

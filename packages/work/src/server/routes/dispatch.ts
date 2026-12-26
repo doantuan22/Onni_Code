@@ -55,6 +55,7 @@ export function createDispatchRoutes(deps: {
     .use('/runs/:id/worker-cancel', deps.requireDispatch)
     .use('/runs/:id/worker-redirect', deps.requireDispatch)
     .use('/runs/:id/ask', deps.requireDispatch)
+    .use('/runs/:id/solo', deps.requireDispatch)
     .use('/runs/:id/assist', deps.requireDispatch)
     .use('/runs/:id/assist/*', deps.requireDispatch)
     .use('/runs/:id/plan', deps.requireDispatch)
@@ -218,6 +219,11 @@ export function createDispatchRoutes(deps: {
       const outcome = manager.askUser(c.req.param('id'), c.req.valid('json'));
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);
+    })
+    .post('/runs/:id/solo', jsonZodValidator(z.object({ reason: z.string().trim().min(1).max(1000) }).strict()), c => {
+      const outcome = c.get('project').manager.askSolo(c.req.param('id'), c.req.valid('json').reason);
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json({ asked: true });
     })
 
     /** What is left of the tree's ceilings (`onni task budget`, plan v2 §6.2). Any run in the

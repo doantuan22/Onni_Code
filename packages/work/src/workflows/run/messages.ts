@@ -582,7 +582,7 @@ export function deliverMessage(
     if (managerDeliveryId && (state.askPark === 'waiting' || managerAskPending(ctx.store.getRun(runId)))) return;
     for (const write of imageLibraryWrites) write();
     if (userAuthored) ctx.clearPendingAsk(runId);
-    if (answering) ctx.clearSoftAsk(runId);
+    if (answering) ctx.clearSoftAsk(runId, answering.requestId, prepared?.text);
     ctx.clearIdleTimer(state);
     ctx.clearMonitoringWakeTimer(state, runId);
     ctx.waiting.delete(runId); // resumed — the run counts against slots again

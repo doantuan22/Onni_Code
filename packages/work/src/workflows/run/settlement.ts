@@ -336,7 +336,10 @@ export async function settleSuccess(
     ctx.store.updateRun(runId, { managerDidNotDelegate: true });
     ctx.store.appendEvent(runId, { type: 'note', message: 'manager did not delegate — it finished without giving any task to a worker' });
   }
-  const landingError = await ctx.landBeforeSettle(runId);
+  // Check before landing: an autonomous, markerless close must not publish solo work.
+  const solo = run?.roster && !owner?.finishRequested && !owner?.soloDone ? ctx.soloBreach(runId) : undefined;
+  if (solo) ctx.store.appendEvent(runId, { type: 'note', tone: 'danger', message: `Review required. ${solo}` });
+  const landingError = solo ? 'review' : await ctx.landBeforeSettle(runId);
   if (!canSettle()) return false;
   if (landingError === 'review') {
     ctx.store.updateRun(runId, {

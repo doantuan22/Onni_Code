@@ -243,6 +243,18 @@ export async function runTaskCommand(
         io.log('It reports into this session when it settles. Dispatch any other ready orders before waiting with ONNI:MONITORING.');
         return 0;
       }
+      case 'solo': {
+        if (!env.ONNI_TASK_ID) throw new Error('Only a running manager can ask for an exception.');
+        const reason = rest.join(' ').trim();
+        if (!reason) throw new Error('Explain why no worker can take the work: onni task solo "<reason>"');
+        await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/solo`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ reason }),
+        }, 'solo request refused —');
+        io.log('Asked the user. Wait for approval before doing the main work.');
+        return 0;
+      }
       case 'ask': {
         const { values, positionals } = parseArgs({
           args: rest,

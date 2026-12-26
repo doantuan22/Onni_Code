@@ -224,7 +224,7 @@ import {
   addManagerMemory as addManagerMemoryEntry,
   askUser as askManagerUser,
   assignPlanPart as assignManagerPlanPart,
-  checkManagerComplexity as checkManagerTaskComplexity,
+  askSolo as askManagerSolo,
   clearPendingAsk as clearManagerPendingAsk,
   clearSoftAsk as clearManagerSoftAsk,
   flushInbox as flushManagerInbox,
@@ -242,6 +242,7 @@ import {
   writeManagerMemory as writeProjectManagerMemory,
   writeTreePlan as writeManagerTreePlan,
 } from './run/manager-state.ts';
+import { checkManagerComplexity as checkManagerTaskComplexity, inspectSolo } from './run/solo.ts';
 import {
   answerAssistFor,
   extendAssistFor,
@@ -596,8 +597,8 @@ interface ActiveRun {
   /** The USER pressed Finish on the long-lived pair (`finishPair`; the manager has no marker for it): `settleSuccess`
    *  finalizes instead of parking at `user_wait`. */
   pairFinishRequested?: boolean;
-  /** The complexity-policy warning has fired for this run (once per run). */
-  complexityWarned?: boolean;
+  /** This owner already passed the synchronous DONE check, including dirty edits. */
+  soloDone?: boolean;
   /** Release for exclusive execution in the user's repository working tree.
    *  Worktree-backed runs never need it; root runs ordinarily do unless the
    *  explicit unsafe bypass is active. */
@@ -1862,6 +1863,14 @@ export class RunManager {
       deliverMessage: (runId, content, userAuthored) => this.deliverMessage(runId, content, userAuthored),
       continueRun: (runId, options, deferForCapacity) => this.continueRun(runId, options, deferForCapacity),
       managerComplexityPolicyEnabled: () => this.semaphore.safety().managerComplexityPolicy !== false,
+      workerCapacity: run => {
+        const holds = this.semaphore.accountHolds();
+        return {
+          remaining: this.remainingForManager(this.store.listRuns(), run.id).subtasks,
+          held: !!run.roster?.workers.every(({ runner }) =>
+            holds.deadline.has(`${runner}:default`) || holds.inFlight.has(`${runner}:default`)),
+        };
+      },
     };
   }
 
@@ -1943,12 +1952,16 @@ export class RunManager {
     return askManagerUser(this.managerStateContext(), runId, input);
   }
 
+  askSolo(runId: string, reason: string) {
+    return askManagerSolo(this.managerStateContext(), runId, reason);
+  }
+
   private softAskFor(runId: string, requestId: string | undefined): RunDispatch['softAsk'] {
     return findManagerSoftAsk(this.managerStateContext(), runId, requestId);
   }
 
-  private clearSoftAsk(runId: string): void {
-    clearManagerSoftAsk(this.managerStateContext(), runId);
+  private clearSoftAsk(runId: string, requestId?: string, answer?: string): void {
+    clearManagerSoftAsk(this.managerStateContext(), runId, requestId, answer);
   }
 
   forgetSoftAsk(runId: string): void {
@@ -2580,7 +2593,7 @@ export class RunManager {
         this.deliverMessage(runId, content, userAuthored, prepared, replyTo, deliveryId),
       softAskFor: (runId, requestId) => this.softAskFor(runId, requestId),
       clearPendingAsk: (runId) => this.clearPendingAsk(runId),
-      clearSoftAsk: (runId) => this.clearSoftAsk(runId),
+      clearSoftAsk: (runId, requestId, answer) => this.clearSoftAsk(runId, requestId, answer),
       attachmentLibraryHint: (attachments, grantedDir) => this.attachmentLibraryHint(attachments, grantedDir),
       usableAttachmentLibrary: (grantedDir) => this.usableAttachmentLibrary(grantedDir),
       provisionTaskSkills: (state, wantedSkills) => this.provisionTaskSkills(state as ActiveRun, wantedSkills),
@@ -2722,7 +2735,7 @@ export class RunManager {
       clearAutosaveTimer: (run) => this.clearAutosaveTimer(state(run)),
       clearIdleTimer: (run) => this.clearIdleTimer(state(run)),
       clearMonitoringWakeTimer: (run, runId) => this.clearMonitoringWakeTimer(state(run), runId),
-      clearSoftAsk: (runId) => this.clearSoftAsk(runId),
+      clearSoftAsk: (runId, requestId, answer) => this.clearSoftAsk(runId, requestId, answer),
       dropActive: (runId, run) => this.dropActive(runId, run ? state(run) : undefined),
       enterMonitoring: (runId, spawnParked) => this.enterMonitoring(runId, spawnParked),
       failOwnedContinuation: (runId, ownerToken, message) => this.failOwnedContinuation(runId, ownerToken, message),
@@ -2730,6 +2743,7 @@ export class RunManager {
       flushDeferred: (runId) => this.flushDeferred(runId),
       flushInbox: (runId) => this.flushInbox(runId),
       flushPendingReports: (runId) => this.flushPendingReports(runId),
+      probeSolo: (id, run, stepId) => void checkManagerTaskComplexity(this.managerStateContext(), id, { state: state(run), stepId, done: false }, true),
       handleDispatchTurn: (runId, turnText, ctx) => this.handleDispatchTurn(runId, turnText, {
         ...ctx,
         state: state(ctx.state),
@@ -2984,6 +2998,7 @@ export class RunManager {
       privateMcpForLaunch: (runId, backend, onEvent) => this.privateMcpForLaunch(runId, backend, onEvent),
       agentPermissionSpec: (runId, backend, onEvent, bashAllowlist) => this.agentPermissionSpec(runId, backend, onEvent, bashAllowlist),
       markQueuedManagerDeliveriesDelivered: (runId) => this.markQueuedManagerDeliveriesDelivered(runId),
+      probeSolo: (id, run, stepId) => void checkManagerTaskComplexity(this.managerStateContext(), id, { state: run as ActiveRun, stepId, done: false }, true),
       handleDispatchTurn: (runId, text, turn) => this.handleDispatchTurn(runId, text, turn as { state: ActiveRun; stepId: string; done: boolean }),
       handlePairWorkerTurn: (runId, text, excludedPaths) => this.handlePairWorkerTurn(runId, text, excludedPaths),
       recordTurnEnd: (runId, text, state) => this.recordTurnEnd(runId, text, state as ActiveRun | undefined),
@@ -3074,6 +3089,10 @@ export class RunManager {
       deliverMessage: (runId, content, announce) => this.deliverMessage(runId, content, announce),
       fileInAttachmentLibrary: (saved, name, deferredWrites) => this.fileInAttachmentLibrary(saved, name, deferredWrites),
       landBeforeSettle: runId => this.landBeforeSettle(runId),
+      soloBreach: id => {
+        const verdict = inspectSolo(this.managerStateContext(), id)?.verdict;
+        return verdict?.breach ? verdict.message : undefined;
+      },
       landNow: (runId, policy) => this.landNow(runId, policy as NonNullable<ActiveRun['autoLand']>),
       landWithAgent: (runId, state, stepId, close) => this.landWithAgent(runId, state as ActiveRun, stepId, close),
       landingFence: runId => this.landingFence(runId),

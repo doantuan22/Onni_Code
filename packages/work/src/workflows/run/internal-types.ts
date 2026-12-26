@@ -287,7 +287,7 @@ export interface ManagerStateActive {
   dispatchedThisTurn?: boolean;
   pairTurnSeq?: number;
   pairAcceptedTurnSeq?: number;
-  complexityWarned?: boolean;
+  soloDone?: boolean;
   autoContinues?: number;
   /** ONNI:DONE attempts the integration gate has refused in this session (bounded by DONE_GATE_MAX_BLOCKS). */
   doneGateBlocks?: number;
@@ -325,6 +325,7 @@ export interface ManagerStateContext {
   deliverMessage(runId: string, content: import('./preparation.ts').PastedContent[], userAuthored: boolean): boolean;
   continueRun(runId: string, options: { text: string }, deferForCapacity?: boolean): unknown;
   managerComplexityPolicyEnabled(): boolean;
+  workerCapacity(run: RunRecord): { remaining: number; held: boolean };
 }
 
 /** Continue options retained on an active owner until its teardown releases the run. */
@@ -519,7 +520,7 @@ export interface MessageContext {
   ): boolean;
   softAskFor(runId: string, requestId: string | undefined): RunDispatch['softAsk'];
   clearPendingAsk(runId: string): void;
-  clearSoftAsk(runId: string): void;
+  clearSoftAsk(runId: string, requestId: string, answer?: string): void;
   attachmentLibraryHint(attachments: PersistedAttachment[], grantedDir?: string): string | undefined;
   usableAttachmentLibrary(grantedDir: string | undefined): string | undefined;
   provisionTaskSkills(state: MessageActiveRun, wantedSkills: { stepSkill?: string; slash?: string }): Promise<string[]>;
@@ -825,7 +826,7 @@ export interface ContinuationContext {
   clearAutosaveTimer(state: ContinuationActiveRun): void;
   clearIdleTimer(state: ContinuationActiveRun): void;
   clearMonitoringWakeTimer(state: ContinuationActiveRun, runId?: string): void;
-  clearSoftAsk(runId: string): void;
+  clearSoftAsk(runId: string, requestId: string, answer?: string): void;
   dropActive(runId: string, expectedState?: ContinuationActiveRun): void;
   enterMonitoring(runId: string, spawnParked: boolean): void;
   failOwnedContinuation(runId: string, ownerToken: symbol, message: string): void;
@@ -833,6 +834,7 @@ export interface ContinuationContext {
   flushDeferred(runId: string): void;
   flushInbox(runId: string): string | undefined;
   flushPendingReports(runId: string): string | undefined;
+  probeSolo(runId: string, state: ContinuationActiveRun, stepId: string): void;
   handleDispatchTurn(runId: string, turnText: string, ctx: { state: ContinuationActiveRun; stepId: string; done: boolean }): DispatchTurnResult;
   handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult>;
   handleRunnerUiEvent(runId: string, state: ContinuationActiveRun, sink: UiEventSink, event: UiEvent): void;
@@ -1062,6 +1064,7 @@ export interface AgentStepContext {
   agentPermissionSpec(runId: string, backend: string, onEvent: (event: AgentEvent) => void, bashAllowlist?: readonly string[]): Promise<{ permissionLevel?: AgentPermissionLevel; bashAllowlist?: string[] }>;
   markQueuedManagerDeliveriesDelivered(runId: string): void;
   flushDeferred(runId: string): void;
+  probeSolo(runId: string, state: AgentStepActiveRun, stepId: string): void;
   handleDispatchTurn(runId: string, turnText: string, turn: { state: AgentStepActiveRun; stepId: string; done: boolean }): DispatchTurnResult;
   handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult>;
   recordTurnEnd(runId: string, turnText: string, owner?: AgentStepActiveRun): Promise<void>;
@@ -1091,11 +1094,13 @@ export interface AgentStepContext {
 
 /** The owner fields read or updated by run settlement and landing operations. */
 export interface SettlementActiveRun extends ContinuationActiveRun {
+  soloDone?: boolean;
   releaseRepoRoot?: () => void;
 }
 
 /** State and manager-owned effects used by turn-end settlement, landing, and attachment storage. */
 export interface SettlementContext {
+  soloBreach(runId: string): string | undefined;
   store: RunStore;
   repoRoot: string;
   dataDir: string;

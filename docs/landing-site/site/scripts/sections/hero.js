@@ -1,7 +1,7 @@
 /* iife */ (() => {
 /**
  * Section 01: Hero (scripts/sections/hero.js)
- * Implements the 3-second boot choreography from 02-concept.md ("Hero, in detail"):
+ * Implements the 3-second boot choreography ("Hero, in detail"):
  * - 0.0-0.4s: mark breathe + 1px violet bar crosses hairline (phase="mark")
  * - 0.4-1.1s: grid hairlines draw out from center; tilted cockpit twin rises 24px;
  *             pixel horizon fades in (phase="grid")

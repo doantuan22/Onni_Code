@@ -124,4 +124,4 @@ upstream services is cut, while the internal identifiers still carried the upstr
   `docs:*` scripts and the docs skill), `docs/upstream/`, the server-install guides, the brand assets, the ADR and
   the screenshots are removed. `docs/reference.md`, `docs/project-overview.md`,
   `docs/upstream-audit.md`, `docs/adding-issue-tracker.md`, `docs/issue-trackers.md`,
-  `docs/e2e-verification.md` and `docs/superpowers/` stay.
+  `docs/e2e-verification.md` stays.

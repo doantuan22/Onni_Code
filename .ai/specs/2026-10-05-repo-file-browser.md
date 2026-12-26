@@ -66,7 +66,7 @@ The machinery to answer it already exists, in the wrong scope:
   `binary` and `409` states.
 
 Both are bound to a `runId`. The project checkout — the thing `/git` is already a view of — has
-no equivalent. `.ai/specs/2026-07-20-worktree-file-editing.md` (Q7) considered extending that
+no equivalent. The worktree file-editing spec (Q7) considered extending that
 work to `/api/repo/*` and declined: *"The repo checkout is the user's real working tree, with no
 worktree isolation to fall back on. Separate capability, separate spec."* This is that spec, for
 the read half only.

@@ -742,7 +742,7 @@ export function reduceThread(events: RunEvent[], options: ThreadReduceOptions = 
         break
       }
 
-      // ---- THE v1 VOCABULARY SWEEP (onni-code-map §3.2) — deliberate suppressions ---------
+      // ---- THE v1 VOCABULARY SWEEP — deliberate suppressions ---------
       // Every persisted v1 type is either rendered above or named here with the surface that
       // owns it instead, so an old transcript reads complete without transcript noise:
       //  - `step-start` / non-failed `step-end`: the run header's step rail (step-rail.tsx)

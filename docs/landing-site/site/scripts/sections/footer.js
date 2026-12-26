@@ -2,7 +2,7 @@
 /**
  * Section: Footer (scripts/sections/footer.js)
  * ES module · Zero-dependency · Back-to-top handler
- * Contract: site/README.md & 04-review.md
+ * Contract: site/README.md
  */
 
 const backToTopBtn = document.getElementById('footer-back-to-top');

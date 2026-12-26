@@ -2,7 +2,6 @@
 
 Status: decided 2026-10-10 (owner: backend D with A as fallback, reworked on PR #1291's branch, workspace scope included) · Base: `main` @ `59ba4ea7` (2026-10-10) · Subject: PR #1291
 (`feat/check-env`, head `715cda88`) · Related: `.ai/specs/2026-10-06-agentic-e2e-checks.md`,
-`.ai/specs/2026-09-18-jira-linear-tracker-browsing.md` (§ Managed project credential storage),
 `.ai/specs/2026-07-29-agent-profiles.md`
 
 ## The ask

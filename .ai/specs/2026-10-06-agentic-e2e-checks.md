@@ -1,8 +1,7 @@
 # Agentic e2e checks: isolated credentials, run context, and pull-request heads
 
 Status: proposed · Base: `main` @ `05471fd` (2026-10-05, #1265) · Related: `docs/e2e-verification.md`,
-`.ai/specs/2026-09-14-automations-redesign.md`, `.ai/specs/2026-09-18-jira-linear-tracker-browsing.md`,
-`.ai/specs/2026-08-10-task-pr-reference-list.md`
+`.ai/specs/2026-09-14-automations-redesign.md`
 
 ## Goal
 
@@ -172,8 +171,8 @@ docs say that a fork check therefore gets no model credential. This mirrors GitH
 from fork PRs and the e2e security model ("run untrusted pull request code in an external sandbox without
 secrets"). Running untrusted heads in an Open Mercato sandbox is a follow-up, not v1.
 
-**Linking.** The PR is attached as the run's referenced pull request through the existing reference mechanism
-(spec `2026-08-10-task-pr-reference-list`), so the cockpit chip shows it.
+**Linking.** The PR is attached as the run's referenced pull request through the existing reference mechanism,
+so the cockpit chip shows it.
 
 **Publishing.** `POST /runs/:id/pr` on a run with `forkRef` returns `409 { error: 'this run verified pull
 request #N; publishing its changes is not supported yet' }`. Without this, a draft PR would be opened from the

@@ -1,6 +1,6 @@
 # Workflow graphs & node editor
 
-Status: DRAFT (2026-09-30) · Supersedes the builder UI of spec 012 (its portable `skills:` format stays) · Touches: `workflows/types.ts`, `workflows/load.ts`, `workflows/run.ts`, `packages/contract/src/workflows.ts`, `packages/web/src/routes/workflows/`
+Status: DRAFT (2026-09-30) · Supersedes the earlier workflow-builder UI (its portable `skills:` format stays) · Touches: `workflows/types.ts`, `workflows/load.ts`, `workflows/run.ts`, `packages/contract/src/workflows.ts`, `packages/web/src/routes/workflows/`
 
 ## Goal
 
@@ -104,7 +104,7 @@ Rules:
   Its optional `retryOn` exit-code filter stays on the compiled check: an unlisted exit fails the
   run immediately instead of spending another agent attempt.
 - Saving from the editor writes v2 unless the graph is still expressible as a pure skill stack
-  (then the compact `skills:` form, as spec 012 does).
+  (then the compact `skills:` form, as the earlier builder did).
 
 ## Node catalog (MVP)
 

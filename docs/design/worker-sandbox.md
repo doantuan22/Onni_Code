@@ -1,7 +1,7 @@
 # Cách ly thật cho worker (sandbox) — thiết kế
 
 Trạng thái: **đề xuất thiết kế, chưa triển khai** (2026-11-06). Người viết: agent worker, theo giao việc của
-manager, mở rộng mục D2 của [`manager-worker-proposals.md`](manager-worker-proposals.md). Không có dòng code
+manager, mở rộng mục D2 của đề xuất manager-worker. Không có dòng code
 nào được sửa; tài liệu này chỉ chốt vấn đề, so sánh phương án và đề xuất lộ trình để chủ dự án quyết.
 
 Đọc kèm: [`manager-worker.md`](manager-worker.md), [`unattended-safety.md`](unattended-safety.md) (§a và rủi ro

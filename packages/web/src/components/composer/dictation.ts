@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 /**
- * Dictation (spec §composer intelligence; the paseo pattern, `paseo-ui.md` §5): STT-only,
+ * Dictation (spec §composer intelligence; the paseo pattern §5): STT-only,
  * push-to-talk into the text box — never a hands-free voice mode. The composer shows a mic
  * labeled **Dictation**; recording swaps the composer footer for an overlay (pulsing
  * indicator, mm:ss timer, growing partial transcript, cancel / insert / insert-and-send).

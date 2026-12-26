@@ -1,6 +1,6 @@
 # Auto-resume a task after a provider usage limit
 
-> Depends on: `2026-07-24-monitoring-session-auto-wake.md` (the timer/deadline pattern it reuses)
+> Depends on: the monitoring-session auto-wake timer/deadline pattern it reuses
 
 ## TLDR
 

@@ -686,11 +686,18 @@ task) and the manager's timeline says why. Nothing is deleted while the manager 
 failed or cancelled. The deleted commit is recorded on the worker, and Continue recreates the branch from it.
 Cockpit start also sweeps older finished trees. Switch it off under Settings → Manager–Worker.
 
-With the complexity policy on, the manager is instructed to save a tree plan before assigning
-complex work, give independently verifiable parts separate file scopes, and dispatch all ready
-parts in the same turn. It uses the roster's roles, tiers and kinds to assign specialized parts
-first and send flexible parts to suitable workers with spare capacity. `onni task list` shows
-which roster entry owns each order and any recorded usage-limit reset time.
+With the complexity policy on, the manager leads (plans, delegates, checks, decides, makes final
+fixes) and workers do the main implementation. The manager is instructed to save a tree plan before
+assigning complex work, give independently verifiable parts separate file scopes, and dispatch all
+ready parts in the same turn. Own-hands implementation is limited to small jobs (within the simple
+threshold), conflict resolution and final fixes after workers delivered, or work no worker can take
+(every worker unavailable or no calls left, or approved by the user via
+`onni task solo "<why no worker can take it>"`). On 2026-12-26, the owner reversed the earlier
+decision that let the manager choose to do large work itself: Onni holds `ONNI:DONE` and merging to
+base while the manager's own changes outweigh delivered worker work on a large job, until workers
+take it or the user allows it. It uses the roster's roles, tiers and kinds to assign specialized
+parts first and send flexible parts to suitable workers with spare capacity. `onni task list`
+shows which roster entry owns each order and any recorded usage-limit reset time.
 
 The Windows desktop installer includes RTK OSS and a Node-based Aider-style Repo Map, so users do not install Python,
 Aider, or RTK separately. New path-scoped roster workers receive a bounded Repo Map on their opening turn.

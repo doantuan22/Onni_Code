@@ -426,11 +426,11 @@ describe('handoffSectionExcerpt', () => {
 });
 
 describe('manager–worker failure handling', () => {
-  it('tells the manager a permission denial will repeat and must not be redone silently', () => {
+  it('tells the manager a permission denial will repeat and allows solo only via user approval', () => {
     const advice = failureAdvice({ status: 'failed', runner: 'antigravity', error: "antigravity was blocked — blocked by Onni's permission level" })
     expect(advice.recommended_next_action).toContain('cause: permission')
     expect(advice.recommended_next_action).toContain('antigravity worker')
-    expect(advice.recommended_next_action).toContain('do not do it yourself without saying so')
+    expect(advice.recommended_next_action).toContain('take a large part yourself only if no worker can take it and the user approves via onni task solo')
   })
 
   it('suggests one retry for a transient failure and another worker for an auth failure', () => {

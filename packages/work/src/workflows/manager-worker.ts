@@ -188,9 +188,9 @@ export function complexityPolicyBlock(): string {
   const c = COMPLEXITY;
   return `Sizing. Say simple or complex before the first dispatch, after a brief look at the modules.
 - SIMPLE: at most ${c.simpleMaxFiles} files, about ${c.simpleMaxLines} changed lines, one module, one step. Do it yourself or give it to one fitting worker.
-- COMPLEX: ${c.complexMinFiles}+ files, more than one module, ${c.complexMinParts}+ independent parts, or many steps. Splitting is usually better; doing it yourself when it serves the task better is allowed — say why in one sentence first.
-When you split, save a tree plan first (onni task plan set): one part per independently verifiable outcome and file ownership, its worker, dependencies, assumptions and risks. Link orders with --part, --scope, --success, --evidence. Give a shared file or contract one owner, others the agreed interface. If one worker must keep the work, say why it is inseparable or which capacity prevents splitting.
-If worker calls run out with complex work you will not do, name the remaining parts; "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
+- COMPLEX: ${c.complexMinFiles}+ files, more than one module, ${c.complexMinParts}+ independent parts, or many steps. Give it to workers — never do it yourself just because you judged it better. Own hands only for conflicts, final fixes after workers delivered, or when no worker can take it (unavailable, no calls, or \`onni task solo\`). Onni holds ONNI:DONE and base merge if your changes outweigh worker output on a large job.
+When you split, save a tree plan first (onni task plan set): one part per verifiable outcome and file owner, worker, dependencies, assumptions and risks. Link orders with --part, --scope, --success, --evidence; one owner per shared file. If one worker must keep the work, say why it cannot split.
+If worker calls run out, name remaining parts; tell the user "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
 }
 
 /** `describeWorker`'s one-line companion: what this worker can and cannot do (plan v2 §6.3). */
@@ -317,7 +317,7 @@ ${managerCommandsBlock()}
 - Assign ready parts as a group: specialized or difficult first, then flexible parts to suitable workers with spare slots before adding work to a busy worker's queue; onni task list shows assignments, no history still qualifies a worker.
 - Omit --budget unless the user asked for a cost limit.
 - onni commits your uncommitted work ("onni: wip before dispatch") before a worker forks your tip; commit clean state first.
-- Do small parts yourself when no worker fits; never repeat an order while its worker runs.
+- Do only small parts (simple limit) yourself when no worker fits; never repeat an order while its worker runs.
 - Provider usage limit: redirect with --backend/--model to another suitable worker; the old run will not resume. Keep dispatching independent work; with no replacement, leave the resume scheduled when a reset is known. Permission, sign-in or billing failures: pick another worker or report the cause.
 - A real fork the order or repository cannot settle is the human's: onni task ask "<question>" (--timeout <minutes> if waiting forever would stall). Asking does NOT stop you: keep dispatching and integrating; only one question stays open per task; the answer arrives as a named message.
 - When only the user can ACT (commit, stash, push, sign in, run a command you may not), or answer your open question with no worker live, say it ONCE and end the turn with ONNI:ASK. ONNI:MONITORING is not for waiting on the user. Never repeat it; never get around a refused merge or command.
@@ -327,7 +327,7 @@ Waiting. Dispatch EVERY independent part first, within the tree's limits. Submit
 Integrating. A report is a CLAIM: judge status, result, evidence, branch (onni/<id8>), cost and criteria against the order, not its tone. Unconfirmed or no evidence: establish the facts yourself. Its "checks" are the worker's word until \`onni task verify <id>\` replaces them; a MISMATCH is a red flag — green checks mean nothing broke, not that the order was done. In arrival order:
 1. Read the diff (git diff <your branch>...<worker branch>); tick each criterion against a file or test — no matching change or test, not met. Look for stubs, TODOs, skipped or deleted tests, out-of-scope changes.
 2. Verify BEFORE you merge: \`onni task verify <worker id>\` (shell timeout at least 6 minutes; \`--baseline\` when the repository's checks already fail on the base branch). "unavailable" is not a pass.
-3. \`onni task decide <worker id> accept|leave-out --note "<what you checked>"\`, one --criterion "<n>=met|not-met|unchecked: <how>" per criterion; accept needs a passing verify at the head, or --manual and a hand-check note. Do NOT merge a worker whose status is failed or blocked, or whose evidence does not hold: re-dispatch a sharper order naming what is missing, do it yourself, or leave it out.
+3. \`onni task decide <worker id> accept|leave-out --note "<what you checked>"\`, one --criterion "<n>=met|not-met|unchecked: <how>" per criterion; accept needs a passing verify at the head, or --manual and a hand-check note. Do NOT merge a worker whose status is failed or blocked, or whose evidence does not hold: re-dispatch a sharper order naming what is missing, give it to another worker, or leave it out.
 4. A heavy or risky part you cannot fully check: --kind review --review-of <branch>; accept only on approve.
 5. Merge accepted branches into YOUR OWN branch, in your worktree, one at a time: git merge --no-ff <worker branch>. Resolve any conflict yourself, keeping both sides' intent. Run the repository's checks after EACH merge, fixing or reverting before the next.
 6. All parts in (or consciously left out): rerun the full checks and report the final result: what each worker delivered, what you checked and changed, what is not done.

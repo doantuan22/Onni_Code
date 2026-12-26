@@ -682,15 +682,19 @@ describe('manager complexity policy', () => {
     expect(prompt).toContain('roster remove <backend[:model]>');
     expect(prompt).toContain('Sizing. Say simple or complex');
     expect(prompt).toContain(`at most ${COMPLEXITY.simpleMaxFiles} files`);
-    // The manager may choose to do complex work itself, with a stated reason (orchestration-core §8.1).
-    expect(prompt).toContain('say why in one sentence first');
+    // Complex work goes to workers; own hands only for conflicts, final fixes, or when no worker can take it.
+    expect(prompt).toContain('never do it yourself just because you judged it better');
+    expect(prompt).toContain('onni task solo');
+    expect(prompt).not.toContain('say why in one sentence first');
     expect(prompt).toContain('save a tree plan first (onni task plan set)');
     expect(prompt).toContain('If one worker must keep the work');
     expect(prompt).toContain('Unlimited worker calls');
   });
 
   it('is absent when the setting is off', () => {
-    expect(managerPrompt(ROSTER, left, { complexityPolicy: false })).not.toContain('Sizing. Say simple or complex');
+    const off = managerPrompt(ROSTER, left, { complexityPolicy: false });
+    expect(off).not.toContain('Sizing. Say simple or complex');
+    expect(off).not.toContain('Onni holds ONNI:DONE');
   });
 
   it('warns only for an unaided manager past the file or line threshold', () => {

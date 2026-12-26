@@ -303,7 +303,7 @@ export function askUser(
   context.store.appendEvent(runId, {
     type: 'note',
     stepId: context.active.get(runId)?.currentStepId,
-    message: expiresAt !== undefined
+    message: solo ? `Waiting for your decision: ${input.question}` : expiresAt !== undefined
       ? `asked you: "${input.question}" — the manager keeps working until you answer or ${expiresAt} passes`
       : `asked you: "${input.question}" — the manager keeps working until you answer`,
   });
@@ -400,6 +400,7 @@ export function handleDispatchTurn(
   const dispatch = context.dispatchOf(runId);
   const dispatched = Boolean(ctx.state.dispatchedThisTurn);
   ctx.state.dispatchedThisTurn = false;
+  ctx.state.soloDone = false;
   // Before the no-dispatch early return: a manager that never dispatched is exactly the case.
   const solo = ctx.done ? inspectSolo(context, runId) : undefined;
   if (!ctx.done) void checkManagerComplexity(context, runId, ctx);
@@ -589,7 +590,7 @@ export async function mergeFromAgent(
     ...(sourceBranch ? { sourceBranch } : {}),
     ...(input.abort ? { abort: true } : {}),
   });
-  if (solo && (result.outcome === 'merged' || result.outcome === 'up-to-date')) advanceSolo(context, runId, solo.facts?.head);
+  if (solo && (result.outcome === 'merged' || result.outcome === 'up-to-date')) advanceSolo(context, runId, result.after ?? solo.facts?.head);
   const target = input.into === 'base' ? run.baseBranch : run.branch;
   const detail = `merge (${input.into}) ${input.source ? `${input.source} → ` : ''}${target}: ${result.outcome} — ${result.message}${'before' in result && result.before ? ` [${result.before.slice(0, 8)} → ${result.after?.slice(0, 8) ?? '?'}]` : ''}`;
   note(detail, result.outcome === 'conflict' || result.outcome === 'refused' ? 'danger' : undefined);

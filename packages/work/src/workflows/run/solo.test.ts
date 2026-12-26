@@ -1,0 +1,160 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rosterSchema } from '@onni/contract';
+import { seedRepo } from '../../git-seed.testkit.ts';
+import { RunStore } from '../../runs/store.ts';
+import { RunManager } from '../run.ts';
+import { WorkspaceSemaphore } from '../../workspace/semaphore.ts';
+import { createApp } from '../../server/server.ts';
+import { apiRequest } from '../../server/loopback-request.testkit.ts';
+import type { DispatchTurnResult, ManagerStateActive, ManagerStateTurnContext } from './internal-types.ts';
+
+const roster = rosterSchema.parse({ manager: { runner: 'claude' }, workers: [{ runner: 'codex' }] });
+const allow = 'Question from the manager: Allow the manager to do it';
+
+describe('manager solo enforcement', () => {
+  let dir: string;
+  let cwd: string;
+  let store: RunStore;
+  let manager: RunManager;
+  let semaphore: WorkspaceSemaphore;
+  let id: string;
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@local', ...args],
+    { cwd, timeout: 10_000, encoding: 'utf8' }).trim();
+  const commit = (name: string, lines: number) => {
+    writeFileSync(join(cwd, name), 'x\n'.repeat(lines));
+    git('add', name);
+    git('commit', '-qm', name);
+  };
+  const root = () => store.getRun(id)!;
+  const engine = () => manager as unknown as {
+    active: Map<string, ManagerStateActive>;
+    handleDispatchTurn(id: string, text: string, turn: ManagerStateTurnContext): DispatchTurnResult;
+    settleSuccess(id: string): Promise<boolean>;
+  };
+  const state = (accept = true) => ({
+    cancelled: false, doneGateBlocks: 100, session: { open: true, sendMessage: vi.fn(() => accept) },
+  });
+  const done = (owner = state()) => engine().handleDispatchTurn(id, 'ONNI:DONE', { state: owner, stepId: 'task', done: true });
+  const boot = () => {
+    store = RunStore.open(join(dir, 'data'));
+    semaphore = new WorkspaceSemaphore({ initial: {} });
+    manager = new RunManager(store, cwd, { semaphore });
+  };
+  const close = () => {
+    engine().active.delete(id);
+    manager.dispose();
+    store.flush();
+  };
+  beforeEach(() => {
+    vi.stubEnv('ONNI_DISPATCH', '1');
+    vi.stubEnv('ONNI_DRY_RUN', '1');
+    dir = mkdtempSync(join(tmpdir(), 'onni-solo-'));
+    cwd = join(dir, 'repo');
+    seedRepo(cwd);
+    git('checkout', '-qb', 'task');
+    boot();
+    id = store.createRun({ title: 'manager', workflow: '(planned)', task: 't', steps: [] }).id;
+    store.updateRun(id, { status: 'running', roster, branch: 'task', baseBranch: 'main', worktreePath: cwd, managerFullAccess: true });
+  });
+  afterEach(() => {
+    close();
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it('holds a root with no dispatch, survives restart and never forces DONE through', () => {
+    commit('manager', 150);
+    expect(root().dispatch).toBeUndefined();
+    expect(done(state(false))).toMatchObject({ doneBlocked: true, rePrompted: false });
+    close();
+    boot();
+    expect(root().dispatch?.solo?.holds).toBe(1);
+    // A restarted running record is interrupted until the next continuation.
+    store.updateRun(id, { status: 'running' });
+    expect(done()).toMatchObject({ doneBlocked: true, rePrompted: false });
+    const ask = root().dispatch?.softAsk;
+    expect(ask?.solo).toBe(true);
+    expect(done().doneBlocked).toBe(true);
+    expect(root().dispatch?.softAsk?.requestId).toBe(ask?.requestId);
+    expect(root().dispatch?.solo?.holds).toBe(3);
+  }, 30_000);
+
+  it('a merged token worker is insufficient; equal implementation passes; review gives no credit', () => {
+    commit('manager', 150);
+    const forkCommit = git('rev-parse', 'HEAD');
+    git('checkout', '-qb', 'worker');
+    commit('token', 1);
+    git('checkout', '-q', 'task');
+    git('merge', '--ff-only', 'worker');
+    const child = store.createRun({ title: 'worker', workflow: '(planned)', task: 't', steps: [] });
+    const dispatch = { parentRunId: id, rootRunId: id, forkCommit };
+    store.updateRun(child.id, { status: 'done', dispatch, branch: 'worker' });
+    expect(done().doneBlocked).toBe(true);
+    git('checkout', '-q', 'worker');
+    commit('real', 149);
+    git('checkout', '-q', 'task');
+    git('merge', '--ff-only', 'worker');
+    store.updateRun(child.id, { dispatch: { ...dispatch, kind: 'review' } });
+    expect(done().doneBlocked).toBe(true);
+    store.updateRun(child.id, { dispatch });
+    expect(done().doneBlocked).toBeFalsy();
+    expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });
+    expect(root().dispatch?.softAsk).toBeUndefined();
+    commit('later', 150);
+    expect(done().doneBlocked).toBe(true);
+  }, 30_000);
+
+  it('blocks base merge and markerless settlement, including recovery without an owner', async () => {
+    const base = git('rev-parse', 'main');
+    commit('manager', 151);
+    expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ denied: expect.stringContaining('151 lines') });
+    expect(git('rev-parse', 'main')).toBe(base);
+    expect(await manager.mergeFromAgent(id, { into: 'base', abort: true })).toMatchObject({ denied: expect.stringContaining('no merge') });
+    expect(await engine().settleSuccess(id)).toBe(true);
+    expect(root().status).toBe('review');
+    expect(store.readEvents(id)).toContainEqual(expect.objectContaining({ type: 'note', tone: 'danger', message: expect.stringContaining('Review required') }));
+  }, 30_000);
+
+  it('only a browser answer to the current request grants a single delivery', async () => {
+    commit('manager', 150);
+    engine().active.set(id, state());
+    const app = createApp({ repoRoot: cwd, store, manager, version: 'test' });
+    const post = (route: string, body: object, browser = false) => apiRequest(app, `/api/v1/runs/${id}/${route}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...(browser ? { origin: 'http://127.0.0.1:4321' } : {}) },
+      body: JSON.stringify(body),
+    });
+    expect((await post('solo', { reason: 'access', approvedAt: 'now' })).status).toBe(400);
+    expect(await (await post('solo', { reason: 'access' })).json()).toEqual({ asked: true });
+    const replyTo = root().dispatch!.softAsk!.requestId;
+    for (const route of ['messages', 'continue']) expect((await post(route, { text: allow, replyTo })).status).toBe(403);
+    expect((await post('messages', { text: allow, replyTo: 'wrong' }, true)).status).toBe(200);
+    expect(root().dispatch?.solo?.approvedAt).toBeUndefined();
+    expect((await post('messages', { text: 'Question from the manager: Hand it to workers', replyTo }, true)).status).toBe(200);
+    expect(root().dispatch?.solo?.approvedAt).toBeUndefined();
+    expect(done().doneBlocked).toBe(true);
+    await post('solo', { reason: 'access' });
+    expect((await post('messages', { text: allow, replyTo: root().dispatch!.softAsk!.requestId }, true)).status).toBe(200);
+    expect(root().dispatch?.solo?.approvedAt).toBeTruthy();
+    expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ outcome: 'merged' });
+    expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });
+    commit('later', 151);
+    expect(done().doneBlocked).toBe(true);
+  }, 30_000);
+
+  it('expiry denies approval and all workers held allows completion', () => {
+    commit('manager', 150);
+    engine().active.set(id, state());
+    manager.askSolo(id, 'access');
+    const d = root().dispatch!;
+    store.updateRun(id, { dispatch: { ...d, softAsk: { ...d.softAsk!, expiresAt: new Date(0).toISOString() } } });
+    expect(manager.sendMessage(id, [{ type: 'text', text: allow }], d.softAsk!.requestId)).toBe(true);
+    expect(done().doneBlocked).toBe(true);
+    vi.spyOn(semaphore, 'accountHolds').mockReturnValue({ deadline: new Set(['codex:default']), inFlight: new Set() });
+    expect(done().doneBlocked).toBeFalsy();
+    expect(store.readEvents(id)).toContainEqual(expect.objectContaining({ message: expect.stringContaining('all worker accounts') }));
+  }, 20_000);
+});

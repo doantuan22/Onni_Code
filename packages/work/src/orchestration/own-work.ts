@@ -60,6 +60,8 @@ const SKIPPED_SEGMENTS = new Set([
  * parser instead (git reports `-` for both counters).
  */
 export function isWorkVolumePath(path: string): boolean {
+  // In-place runs can see the engine's own ledger, even the approval prompt itself.
+  if (/^\.ai[\\/]onni[\\/]/.test(path)) return false;
   const segments = path.replace(/\\/g, '/').split('/').filter(Boolean);
   if (segments.length === 0) return false;
   if (segments.some((segment) => SKIPPED_SEGMENTS.has(segment.toLowerCase()))) return false;

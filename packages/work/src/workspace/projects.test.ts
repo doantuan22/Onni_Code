@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROJECT_TAGS_MAX, PROJECT_TAG_MAX_LENGTH } from '@onni/contract';
+import { seedRepo } from '../git-seed.testkit.ts';
 import { loadWorkspaceConfig, mergeWriteWorkspaceConfig } from './config.ts';
 import { TrackerConnections } from '../server/tracker/connections.ts';
 import { writeTrackerAssociation } from '../tracker-association.ts';
@@ -53,12 +54,7 @@ describe('workspace projects', () => {
 
   const makeRepo = (...segments: string[]): string => {
     const dir = makeDir(...segments);
-    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
-    execFileSync(
-      'git',
-      ['-c', 'user.email=t@test', '-c', 'user.name=t', 'commit', '--allow-empty', '-q', '-m', 'init'],
-      { cwd: dir },
-    );
+    seedRepo(dir, {}, { message: 'init', refreshIndex: false });
     return dir;
   };
 

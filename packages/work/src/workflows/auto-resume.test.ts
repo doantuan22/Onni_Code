@@ -70,7 +70,7 @@ describe('a run stopped by a usage limit resumes itself', () => {
     const deadline = Date.now() + 20_000;
     while (!terminal.has(store.getRun(runId)?.status ?? '')) {
       if (Date.now() > deadline) throw new Error('run did not finish in time');
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
 
@@ -81,7 +81,7 @@ describe('a run stopped by a usage limit resumes itself', () => {
     // Far enough out that the schedule is unambiguous and the timer never fires mid-test.
     process.env.ONNI_MOCK_LIMIT_RESET_SECONDS = '3600';
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-auto-resume-'));
-    seedRepo(repoRoot, { 'a.txt': 'one\n' });
+    seedRepo(repoRoot, { 'a.txt': 'one\n' }, { refreshIndex: false });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
   });
 

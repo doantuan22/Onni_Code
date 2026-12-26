@@ -1,7 +1,7 @@
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DesignProxies, injectPicker, parseDesignTarget, relaxCsp } from './design-proxy.ts';
 import { PICKER_PATH, pickerScript } from './picker-script.ts';
@@ -49,9 +49,7 @@ describe('the Design Mode proxy', () => {
   /** Upgraded sockets leave the HTTP server's books, so `closeAllConnections` cannot reach them. */
   let upgraded: Duplex[];
 
-  beforeEach(async () => {
-    seen = [];
-    upgraded = [];
+  const startUpstream = async (): Promise<void> => {
     upstream = createServer((req, res) => {
       seen.push({ url: req.url ?? '', headers: req.headers });
       if (req.url === '/redirect') {
@@ -86,14 +84,28 @@ describe('the Design Mode proxy', () => {
     });
     await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
     upstreamOrigin = `http://localhost:${(upstream.address() as AddressInfo).port}`;
+  };
+
+  const stopUpstream = async (): Promise<void> => {
+    upstream.closeAllConnections();
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+  };
+
+  beforeAll(startUpstream);
+
+  afterAll(stopUpstream);
+
+  beforeEach(() => {
+    seen = [];
+    upgraded = [];
     proxies = new DesignProxies();
   });
 
   afterEach(async () => {
     proxies.closeAll();
     for (const socket of upgraded) socket.destroy();
-    upstream.closeAllConnections();
-    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    // The 502 case closes the shared server; bring a fresh one up for the next test.
+    if (!upstream.listening) await startUpstream();
   });
 
   const open = async (target = upstreamOrigin): Promise<string> => {
@@ -188,14 +200,11 @@ describe('the Design Mode proxy', () => {
 
   it('answers 502 with a reason when the app is gone', async () => {
     const origin = await open();
-    upstream.closeAllConnections();
-    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    await stopUpstream();
     const answer = await get(`${origin}/`);
     expect(answer.status).toBe(502);
     expect(answer.body).toContain('is the app still running');
-    // afterEach closes it again; a second close on a closed server only reports an error.
-    upstream = createServer();
-    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    // afterEach restarts the shared upstream for the next case.
   });
 
   it('is idempotent per target and closes every listener it opened', async () => {
@@ -223,12 +232,14 @@ describe('the Design Mode proxy', () => {
 
   it('closes a listener nothing has used for the idle window', async () => {
     const brief = new DesignProxies({ idleMs: 1_000 });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
       await brief.open({ target: upstreamOrigin, parentOrigin: COCKPIT });
       expect(brief.size).toBe(1);
-      await new Promise((resolve) => setTimeout(resolve, 2_300));
+      await vi.advanceTimersByTimeAsync(2_300);
       expect(brief.size).toBe(0);
     } finally {
+      vi.useRealTimers();
       brief.closeAll();
     }
   });

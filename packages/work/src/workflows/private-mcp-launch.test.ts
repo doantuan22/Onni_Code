@@ -115,41 +115,21 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     await settled(record.id);
   });
 
-  it('rechecks workspace MCP and reserved names between agent sessions', async () => {
-    vi.stubEnv('ONNI_AGENT_MCP', undefined);
+  it('reserves Onni MCP names between agent sessions and keeps the MCP worker brief', async () => {
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
-    const setting = vi.spyOn(manager!.semaphore, 'agentMcp');
     writePrivateMcp({ 'onni-dispatch': { command: 'private' } });
-    for (const [index, enabled] of [false, true, false].entries()) {
-      setting.mockReturnValue(enabled);
+    for (const index of [0, 1]) {
       const record = manager!.startRun(TASK, {
         task: 'do it', worktree: false, runner: 'claude', dispatch: { rootRunId: 'root', parentRunId: 'root' },
       });
       const spec = await specAt(index);
       await settled(record.id);
-      if (enabled) {
-        expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
-        expect(spec.systemPrompt).toContain('dispatch_report');
-      } else {
-        expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }, { name: 'onni-skills' }]);
-        expect(spec.systemPrompt).not.toContain('dispatch_report');
-      }
+      expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
+      expect(spec.systemPrompt).toContain('dispatch_report');
     }
   });
 
-  it('keeps private names and CLI prompts with agent MCP off', async () => {
-    vi.stubEnv('ONNI_AGENT_MCP', '0');
-    vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
-    writePrivateMcp({ 'onni-dispatch': { command: 'private' } });
-    const record = manager!.startRun(TASK, { task: 'do it', worktree: false, runner: 'claude', dispatch: { rootRunId: 'root', parentRunId: 'root' } });
-    const spec = await specAt(0);
-    await settled(record.id);
-    expect(spec.mcpServers).toMatchObject([{ name: 'onni-dispatch', command: 'private' }, { name: 'onni-skills' }]);
-    expect(spec.systemPrompt).not.toContain('dispatch_report');
-  });
-
   it('replaces a non-roster CLI seed once on open and Continue without advertising ask', async () => {
-    vi.stubEnv('ONNI_AGENT_MCP', '1');
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
     const record = manager!.startRun(TASK, {
       task: 'do it', worktree: false, runner: 'claude', systemPrompt: `guidance\n${composeDispatchPrompt('implement')}`,
@@ -180,7 +160,6 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
   });
 
   it('selects the worker prompt and rotates the reserved server on Continue while retaining the CLI', async () => {
-    vi.stubEnv('ONNI_AGENT_MCP', '1');
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
     vi.stubEnv('ONNI_BIN', 'onni.js');
     writePrivateMcp({
@@ -214,7 +193,6 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
   });
 
   it('keeps the worker CLI when Onni MCP setup fails', async () => {
-    vi.stubEnv('ONNI_AGENT_MCP', '1');
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
     vi.spyOn(manager!, 'agentMcpServersFor').mockImplementation(() => { throw Error('unavailable'); });
     const record = manager!.startRun(TASK, {
@@ -227,7 +205,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     expect(notes(record.id)).toContain('Onni MCP unavailable; using task CLI.');
   });
 
-  it('attaches onni-dispatch and trims compact manager prompt for roster managers, and leaves flag OFF / non-roster / One&One unchanged', async () => {
+  it('attaches onni-dispatch and trims compact manager prompt for roster managers, and leaves non-roster / One&One on the CLI', async () => {
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
     vi.stubEnv('ONNI_BIN', 'onni.js');
     const roster = {
@@ -235,23 +213,12 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
       workers: [{ runner: 'codex' as const, role: 'worker', maxConcurrent: 1 }],
     };
 
-    // Flag OFF: no onni-dispatch server and full compact CLI block.
-    vi.stubEnv('ONNI_AGENT_MCP', '0');
-    const offRun = manager!.startRun(TASK, { task: 'manage', worktree: false, runner: 'claude', roster });
-    const offSpec = await specAt(0);
-    await settled(offRun.id);
-    expect(offSpec.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
-    expect(offSpec.systemPrompt).toContain('  create "<objective>" --backend');
-    expect(offSpec.systemPrompt).toContain('  decide <worker> accept|leave-out');
-    expect(offSpec.systemPrompt).not.toContain('dispatch_create');
-
-    // Flag ON for roster manager: attaches onni-dispatch on both open and Continue, trims create/decide flags.
-    vi.stubEnv('ONNI_AGENT_MCP', '1');
+    // Roster manager: attaches onni-dispatch on both open and Continue, trims create/decide flags.
     const onRun = manager!.startRun(TASK, { task: 'manage', worktree: false, runner: 'claude', roster });
-    const onOpen = await specAt(1);
+    const onOpen = await specAt(0);
     await settled(onRun.id);
     expect(manager!.continueRun(onRun.id, { text: 'next', runner: 'claude' })).toEqual({ ok: true });
-    const onResume = await specAt(2);
+    const onResume = await specAt(1);
     await settled(onRun.id);
     for (const spec of [onOpen, onResume]) {
       expect(spec.mcpServers?.map((s) => s.name)).toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
@@ -266,7 +233,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
 
     // Non-roster dispatch root keeps the CLI and gets the skill tools only.
     const nonRoster = manager!.startRun(TASK, { task: 'split', worktree: false, runner: 'claude', dispatchIntent: {} });
-    const nonRosterSpec = await specAt(3);
+    const nonRosterSpec = await specAt(2);
     await settled(nonRoster.id);
     expect(nonRosterSpec.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
     expect(nonRosterSpec.systemPrompt).toContain('onni task create');
@@ -279,7 +246,7 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
       runner: 'claude',
       roster: { ...roster, mode: 'one-and-one' },
     });
-    const pairSpec = await specAt(4);
+    const pairSpec = await specAt(3);
     await expect.poll(() => store.getRun(pairRun.id)?.status, { timeout: 15_000 }).toBe('waiting');
     expect(pairSpec.mcpServers?.map((s) => s.name)).toEqual(['onni-skills']);
     expect(pairSpec.systemPrompt).toContain('onni task create');
@@ -287,7 +254,6 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
   });
 
   it('keeps the CLI manager brief when Onni MCP setup fails for a roster manager', async () => {
-    vi.stubEnv('ONNI_AGENT_MCP', '1');
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
     vi.spyOn(manager!, 'agentMcpServersFor').mockImplementation(() => { throw Error('unavailable'); });
     const record = manager!.startRun(TASK, {
@@ -303,10 +269,9 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
     expect(notes(record.id)).toContain('Onni MCP unavailable; using task CLI.');
   });
 
-  it('gives a plain task the skill tools, a shell line instead for cursor, and nothing when switched off', async () => {
+  it('gives a plain task the skill tools, a shell line instead for cursor, and nothing when skill tools are off', async () => {
     vi.stubEnv('ONNI_API_URL', 'http://127.0.0.1:4321');
     vi.stubEnv('ONNI_BIN', 'onni.js');
-    vi.stubEnv('ONNI_AGENT_MCP', undefined);
     const start = async (index: number, runner: 'claude' | 'cursor') => {
       const record = manager!.startRun(TASK, { task: 'do it', worktree: false, runner });
       const spec = await specAt(index);

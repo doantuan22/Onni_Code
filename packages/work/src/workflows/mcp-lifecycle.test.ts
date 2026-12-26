@@ -21,7 +21,6 @@ describe('MCP session token lifecycle integration', () => {
     env = {
       ONNI_DRY_RUN: '1',
       ONNI_DISPATCH: '1',
-      ONNI_AGENT_MCP: '1',
       ONNI_API_URL: 'http://127.0.0.1:4321',
     };
     manager = new RunManager(store, repoRoot, { env: () => env, mcpRegistry: registry });

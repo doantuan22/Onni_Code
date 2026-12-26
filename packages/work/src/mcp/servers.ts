@@ -4,7 +4,6 @@ import { supportsPrivateMcp, type PrivateMcpServer } from '../core/private-mcp.t
 import { resolveCapabilities } from '../server/capabilities.ts';
 import type { RunRecord, RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
-import { agentMcpEnabled } from './flag.ts';
 import { defaultMcpTokenRegistry, type McpRole, type McpTokenRegistry } from './tokens.ts';
 import { listToolsForRole, type McpServerName } from './tools.ts';
 
@@ -13,7 +12,6 @@ export interface AgentMcpBuildOptions {
   backend?: RunnerId;
   apiUrl: string | undefined;
   env?: NodeJS.ProcessEnv;
-  agentMcp?: boolean;
   /** Attach the workflow servers; false while the session was given no MCP brief. Default true. */
   workflow?: boolean;
   /** Absent = none, so a caller that does not know the setting attaches nothing extra. */
@@ -36,7 +34,7 @@ export function mcpRoleForRun(run: Pick<RunRecord, 'dispatch' | 'roster'>): McpR
 
 /**
  * Issue a session token for `options.run` and build Streamable HTTP `PrivateMcpServer[]`
- * entries: the workflow servers for a manager or worker while agent MCP and dispatch are on, and
+ * entries: the workflow servers for a manager or worker while dispatch is on, and
  * `onni-skills` for any task while one of its tools is on. Returns `undefined` when none applies,
  * `apiUrl` is absent, or the backend takes no MCP servers at launch.
  */
@@ -48,7 +46,7 @@ export function buildAgentMcpServers(options: AgentMcpBuildOptions): PrivateMcpS
   const backend = options.backend ?? options.run.runner;
   if (!backend || !supportsPrivateMcp(backend)) return undefined;
 
-  const workflowOn = options.workflow !== false && agentMcpEnabled(env, options.agentMcp) && resolveCapabilities(env).dispatch;
+  const workflowOn = options.workflow !== false && resolveCapabilities(env).dispatch;
   const role: McpRole = (workflowOn ? mcpRoleForRun(options.run) : undefined) ?? 'solo';
   const names: McpServerName[] = (['onni-dispatch', 'onni-workspace'] as const).filter((name) => listToolsForRole(name, role, env).length > 0);
   if (options.skillTools && enabledSkillTools(options.skillTools).length > 0) names.push('onni-skills');

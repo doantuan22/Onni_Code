@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils'
 
 /**
  * The switches of the `onni-skills` MCP server (docs/design/skill-tools.md). They sit on the
- * Skills page, apart from the Agent MCP switch in Manager–Worker settings: that one belongs to
- * Onni's own workflow, these are techniques agents pick up on their own.
+ * Skills page, apart from the built-in workflow MCP servers (`onni-dispatch`, `onni-workspace`):
+ * those belong to Onni's own workflow, these are techniques agents pick up on their own.
  */
 export function SkillToolsPanel() {
   const { t } = useI18n()

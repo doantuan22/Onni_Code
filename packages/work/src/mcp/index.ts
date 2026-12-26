@@ -1,4 +1,3 @@
-export { agentMcpEnabled } from './flag.ts';
 export {
   defaultMcpTokenRegistry,
   McpTokenRegistry,

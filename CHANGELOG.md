@@ -22,6 +22,11 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
   message instead of skipping its approval. An automation or script that names another workflow
   runs the default and says so on the task. Inline `steps` keep working. A one-off scheduled start
   that was confirmed with another workflow must be submitted again.
+- **Built-in MCP.** Onni's workflow MCP servers (`onni-dispatch`, `onni-workspace`) are part of the
+  core and always on: the experimental settings switch, its workspace config key and its
+  environment override are gone, and an old config file or client sending the key is ignored.
+  A backend that rejects the MCP config at start retries once without it, notes the drop and keeps
+  the `onni task` CLI; dispatch still turns off with `ONNI_DISPATCH=0`.
 
 ## 2026-12-25 — Release preparation
 

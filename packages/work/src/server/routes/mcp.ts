@@ -8,7 +8,7 @@ import {
 } from '../../mcp/index.ts';
 
 export interface McpRoutesDeps {
-  /** Each server has its own switch: Agent MCP for the workflow ones, the skill tools' for theirs. */
+  /** The workflow servers are always on; `onni-skills` follows the skill tools' own switch. */
   isMcpServerEnabled: (server: string) => boolean;
   skillTools: () => SkillToolsSettings;
   mcpRegistry: McpTokenRegistry;

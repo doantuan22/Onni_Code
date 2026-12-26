@@ -8,7 +8,6 @@ import { McpTokenRegistry } from '../mcp/index.ts';
 import { RunStore } from '../runs/store.ts';
 import { removeTempDir } from '../test-fixtures/remove-temp-dir.testkit.ts';
 import { RunManager } from '../workflows/run.ts';
-import { loadWorkspaceConfig } from '../workspace/config.ts';
 import { clearProjectProbeCache, listProjects, registerProject } from '../workspace/projects.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
 import { ProjectContexts } from './project-context.ts';
@@ -43,7 +42,6 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     serverEnv = {
       ONNI_DRY_RUN: '1',
       ONNI_DISPATCH: '1',
-      ONNI_AGENT_MCP: '1',
       ONNI_API_URL: 'http://127.0.0.1:4321',
     };
     bootStore = RunStore.open(join(bootRoot, '.ai/onni'), { keepLive: true });
@@ -98,46 +96,25 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     return { root, worker, token };
   }
 
-  it('leaves cockpit auth and no MCP mount when disabled', async () => {
-    app = createApp({
-      repoRoot: bootRoot, store: bootStore, manager: bootManager, version: 'test',
-      env: { ONNI_AUTH_TOKEN: 'cockpit-secret' }, contexts, mcpRegistry, providerAuth: connectedProviderAuth(),
+  it('ignores an old agentMcp:false config and PUT bodies carrying agentMcp, and still attaches MCP by default', async () => {
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ agentMcp: false }), 'utf8');
+    const configRes = await apiRequest(app, '/api/v1/workspace/config');
+    expect(configRes.status).toBe(200);
+    expect(await configRes.json()).not.toHaveProperty('agentMcp');
+
+    const putRes = await apiRequest(app, '/api/v1/workspace/config', {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentMcp: true }),
     });
-    expect((await postMcp('onni-dispatch', {})).status).toBe(401);
-    expect((await postMcp('onni-dispatch', {}, { authorization: 'Bearer cockpit-secret' })).status).toBe(404);
+    expect(putRes.status).toBe(200);
+    expect(await putRes.json()).not.toHaveProperty('agentMcp');
+    expect(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'))).not.toHaveProperty('agentMcp');
+
+    const { worker } = setupTree(bootStore, bootManager);
+    expect(bootManager.agentMcpServersFor(worker.id, 'codex')?.map(({ name }) => name))
+      .toEqual(['onni-dispatch', 'onni-workspace', 'onni-skills']);
   });
 
-  it('switches attachments, route and bearer exemption together without restarting', async () => {
-    delete serverEnv.ONNI_AGENT_MCP;
-    serverEnv.ONNI_AUTH_TOKEN = 'cockpit-secret';
-    const cockpit = { authorization: 'Bearer cockpit-secret' };
-    const setMcp = async (agentMcp: boolean) => {
-      const response = await apiRequest(app, '/api/v1/workspace/config', {
-        method: 'PUT', headers: { ...cockpit, 'content-type': 'application/json' },
-        body: JSON.stringify({ agentMcp }),
-      });
-      expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ agentMcp: { enabled: agentMcp, locked: false } });
-      expect((await loadWorkspaceConfig()).agentMcp).toBe(agentMcp);
-    };
-    expect((await postMcp('onni-dispatch', {}, cockpit)).status).toBe(404);
-    await setMcp(true);
-    const { worker, token } = setupTree(bootStore, bootManager);
-    const headers = { authorization: `Bearer ${token}` };
-    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
-    expect((await postMcp('onni-dispatch', list, headers)).status).toBe(200);
-    await setMcp(false);
-    // The open session keeps the skill tools it has; the workflow tools are gone for good.
-    expect((await postMcp('onni-dispatch', list, headers)).status).toBe(401);
-    expect((await postMcp('onni-skills', list, headers)).status).toBe(200);
-    expect((await postMcp('onni-dispatch', list, cockpit)).status).toBe(404);
-    await setMcp(true);
-    expect((await postMcp('onni-dispatch', list, headers)).status).toBe(401);
-    expect(bootManager.agentMcpServersFor(worker.id, 'codex')).toHaveLength(3);
-  });
-
-  it('serves the skill tools to a plain task and applies each switch to the open session', async () => {
-    delete serverEnv.ONNI_AGENT_MCP;
+  it('serves the skill tools to a plain task and applies the skill-tools switch to the open session', async () => {
     const put = async (skillTools: unknown) => (await apiRequest(app, '/api/v1/workspace/config', {
       method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ skillTools }),
     })).json();
@@ -152,7 +129,7 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     };
     expect((await rpc('initialize', {})).body.result?.instructions).toContain('find_impact');
     expect((await rpc('tools/list')).body.result?.tools?.map(({ name }) => name)).toEqual(['review_changes', 'find_impact', 'trace_history', 'use_skill']);
-    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers)).status).toBe(404);
+    expect((await postMcp('onni-dispatch', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers)).status).toBe(401);
 
     expect(await put({ tools: { trace_history: false } })).toMatchObject({ skillTools: { enabled: true, tools: { trace_history: false, use_skill: true } } });
     expect((await rpc('tools/list')).body.result?.tools?.map(({ name }) => name)).toEqual(['review_changes', 'find_impact', 'use_skill']);
@@ -162,17 +139,6 @@ describe('MCP HTTP routes (/api/v1/mcp/:server)', () => {
     expect(await put({ enabled: false })).toMatchObject({ skillTools: { enabled: false, tools: { trace_history: false } } });
     expect((await rpc('tools/list')).status).toBe(404);
     expect(bootManager.agentMcpServersFor(run.id, 'claude')).toBeUndefined();
-  });
-
-  it.each(['0', '1'])('reports and enforces ONNI_AGENT_MCP=%s without overwriting the preference', async (value) => {
-    serverEnv.ONNI_AGENT_MCP = value;
-    const path = '/api/v1/workspace/config';
-    expect(await (await apiRequest(app, path)).json()).toMatchObject({ agentMcp: { enabled: value === '1', locked: true } });
-    const response = await apiRequest(app, path, {
-      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentMcp: true }),
-    });
-    expect(response.status).toBe(400);
-    expect((await loadWorkspaceConfig()).agentMcp).toBe(false);
   });
 
   it('rejects a report when a new launch replaces the token during body read', async () => {

@@ -15,7 +15,8 @@ import {
   type SessionOptions,
 } from './agent-runner.ts';
 import { AcpClient, type AcpContentBlock, type AcpMessage, type AcpRequestAnswer } from './acp-client.ts';
-import { acpMcpCapabilities, skippedServersNote, toAcpMcpServers } from './private-mcp.ts';
+import { acpMcpCapabilities, isCancelledStartError, skippedServersNote, toAcpMcpServers } from './private-mcp.ts';
+import { isUsageLimitMessage } from './usage-limit.ts';
 import { abortAcpTurn, endAcpReplay, mapAcpFrame, type AcpDialect, type AcpUiMapperState } from './acp-ui-mapper.ts';
 import { EOF_KILL_GRACE_MS, EOF_TERM_GRACE_MS } from './claude-cli-runner.ts';
 import type { UiEvent } from './ui-events.ts';
@@ -93,6 +94,8 @@ export class AcpSession implements AgentSession {
   private deadline: InactivityDeadline = armInactivityDeadline(0, () => {});
   private failed: string | null = null;
   private replayDone: (() => void) | null = null;
+  /** The in-flight `session/new` handshake carries private MCP servers. */
+  private sessionStartWithMcp = false;
 
   private readonly textChunks: string[] = [];
   /** The message item the last v1 text delta belonged to. */
@@ -293,14 +296,26 @@ export class AcpSession implements AgentSession {
       }
     }
     if (!this.acpSessionId) {
-      const created = await this.client.newSession(this.spec.cwd, HANDSHAKE_TIMEOUT_MS, mcpServers).catch((error: unknown) => {
+      const attachedMcp = Boolean(mcpServers && mcpServers.length > 0);
+      let created: Record<string, unknown>;
+      this.sessionStartWithMcp = attachedMcp;
+      try {
+        created = await this.client.newSession(this.spec.cwd, HANDSHAKE_TIMEOUT_MS, mcpServers);
+      } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        throw new Error(
-          this.profile.isAuthFailure(`${message}\n${this.stderrText()}`)
-            ? this.profile.authFailureMessage
-            : `${this.profile.cliName} could not start a session: ${message}`,
-        );
-      });
+        if (!this.sessionStartRetryable(message)) throw this.sessionStartError(message);
+        this.sessionStartWithMcp = false;
+        this.emit({
+          type: 'note',
+          message: `${this.profile.name} could not start a session with MCP servers (${message}) — retrying without them; the agent can use the onni task CLI`,
+        });
+        created = await this.client.newSession(this.spec.cwd, HANDSHAKE_TIMEOUT_MS, []).catch((retryError: unknown) => {
+          const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
+          throw this.sessionStartError(retryMessage);
+        });
+      } finally {
+        this.sessionStartWithMcp = false;
+      }
       const id = typeof created.sessionId === 'string' ? created.sessionId : undefined;
       if (!id) throw new Error(`${this.profile.cliName} answered session/new without a sessionId`);
       this.acpSessionId = id;
@@ -385,6 +400,20 @@ export class AcpSession implements AgentSession {
 
   private onFrame(dir: 'in' | 'out', frame: AcpMessage): void {
     if (dir === 'in') this.deadline.touch();
+    if (
+      dir === 'in'
+      && this.sessionStartWithMcp
+      && frame.method === undefined
+      && frame.error !== undefined
+      && this.ui.requests.get(String(frame.id))?.method === 'session/new'
+      && this.sessionStartRetryable(frameErrorText(frame.error))
+    ) {
+      // A start we are about to retry without MCP: keep its rejected handshake off the UI stream.
+      const requests = new Map(this.ui.requests);
+      requests.delete(String(frame.id));
+      this.ui = { ...this.ui, requests };
+      return;
+    }
     if (
       dir === 'in'
       && this.replayDone
@@ -494,6 +523,23 @@ export class AcpSession implements AgentSession {
     return blocks;
   }
 
+  /** One MCP-less retry only; auth, quota, cancel and a closed transport pass straight through. */
+  private sessionStartRetryable(message: string): boolean {
+    return this.sessionStartWithMcp
+      && !this.profile.isAuthFailure(`${message}\n${this.stderrText()}`)
+      && !isUsageLimitMessage(message)
+      && !isCancelledStartError(message)
+      && !this.client.closed;
+  }
+
+  private sessionStartError(message: string): Error {
+    return new Error(
+      this.profile.isAuthFailure(`${message}\n${this.stderrText()}`)
+        ? this.profile.authFailureMessage
+        : `${this.profile.cliName} could not start a session: ${message}`,
+    );
+  }
+
   private fail(message: string): void {
     if (this.failed) return;
     this.failed = message;
@@ -557,6 +603,13 @@ function delay(ms: number): Promise<void> {
 
 function truncate(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
+}
+
+function frameErrorText(error: unknown): string {
+  if (isRecord(error)) {
+    return typeof error.message === 'string' ? error.message : JSON.stringify(error);
+  }
+  return typeof error === 'string' ? error : JSON.stringify(error);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -33,7 +33,6 @@ import { managerPresetSchema, managerWorkerSettingsSchema, MANAGER_PRESETS_MAX }
 import { skillToolsPatchSchema, skillToolsSettingsSchema } from './skill-tools.ts';
 import { TASK_PRESETS_MAX, taskPresetSchema } from './task-presets.ts';
 export const workspaceConfigResponseSchema = z.object({
-  agentMcp: z.object({ enabled: z.boolean(), locked: z.boolean() }).optional(),
   /** Which `onni-skills` tools agents may call. */
   skillTools: skillToolsSettingsSchema.optional(),
   /** Default cost / token / time / iteration ceilings for new runs. */
@@ -110,7 +109,6 @@ export type WorkspaceConfigResponse = z.infer<typeof workspaceConfigResponseSche
  * the next load's `.catch`.
  */
 export const setWorkspaceConfigInputSchema = z.object({
-  agentMcp: z.boolean().optional(),
   skillTools: skillToolsPatchSchema.optional(),
   branding: z.object({
     name: z.string().trim().min(1).max(80).nullable().optional(),

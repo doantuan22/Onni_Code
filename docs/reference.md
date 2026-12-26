@@ -493,7 +493,6 @@ Useful environment variables:
 | `ONNI_HIDE_TOKEN_METRICS=1` | Legacy master switch that hides both token usage and cost. It takes precedence over the two independent flags; only the exact value `1` enables it, payloads are unchanged, and a restart is required. |
 | `GITHUB_TOKEN` | Fallback for GitHub reads/PRs when `gh` isn't authenticated. |
 | `ONNI_ENV_PASSTHROUGH=A,B` | Forward these extra host env vars to spawned agents. By default agents get a least-privilege env (safe shell/toolchain vars + the backend's own auth + `GITHUB_TOKEN` + `ONNI_*`), not your full environment — use this to add a var an agent needs. |
-| `ONNI_AGENT_MCP` | **Settings → Manager–Worker → Agent MCP (experimental)** is off by default. The workspace switch applies to new agent sessions without restarting. Turning it off immediately revokes existing MCP tokens, even if you turn it back on. Exact `1` (on) or `0` (off) overrides and locks the switch; restart after changing the environment variable. With dispatch and a running cockpit, dispatched workers (`dispatch_report`, `dispatch_ask_manager`) and roster-root managers (`dispatch_create`, `dispatch_inspect`, `dispatch_verify`, `dispatch_decide`) get `onni-dispatch` and `onni-workspace` (`repo_map`). Verify waits up to 20 seconds; poll by target in the same session, or pass `rerun: true` after completion for a fresh check. Supports Claude, Codex, OpenCode, Copilot and Command Code. The task CLI remains available as a fallback; non-roster roots and One&One managers keep the CLI. |
 | `ONNI_AGENT_ENV_FULL=1` | Escape hatch: give spawned agents the full host environment (pre-hardening behavior). Off by default; only set it if you understand that this hands every host secret to the agent process. |
 | `ONNI_AGENT_TMPDIR=0` | Stop giving each task its own temp directory and hand agents the host `TMPDIR` again (pre-#785 behavior). On by default: every run gets `TMPDIR`/`TEMP`/`TMP` pointing at `.ai/onni/tmp/<task-id>`, created and write-probed before the agent spawns and reaped when the run ends, so concurrent tasks stop sharing one directory and a task refuses to start rather than run against a temp directory that silently swallows its shell output (see Troubleshooting below). Only an exact `0` disables it, and it disables the whole thing — the pre-spawn check included, so this stays an escape hatch you can actually take. |
 | `ONNI_FAILOVER=1` | When a provider usage limit stops a run, retry it once on another connected provider rather than waiting for the reset. Off by default; requires auto-resume and can spend another provider’s allowance. |
@@ -505,6 +504,14 @@ Useful environment variables:
 | `ONNI_AUTONAME=0` | Disable ALL LLM task naming (creation + live) — titles stay heuristic (`437: /om-auto-review-pr`). Under `ONNI_DRY_RUN=1` naming is already off unless forced with `ONNI_AUTONAME=1`. |
 | `ONNI_REVIEW_GATE=1` | Turn ON the optional diff-first review gate (#489): a successful, non-autonomous run with changes parks at `review` (Accept / Send back / Draft PR) instead of finishing. Off by default — changed runs settle to `done` with the diff left in the worktree. Only `1` enables. The Settings → Tasks toggle overrides this; autonomous runs always skip it. |
 | `VITE_ONNI_API_BASE=http://localhost:4321` | **Build time only**, and only when the cockpit bundle is deployed apart from the service it talks to. Empty (the default) means "the origin that served this page", which is right for both normal cases: the CLI serves the bundle itself, and `npm run dev` proxies `/api` to the local service. A deployment that must be configured without a rebuild can put `<meta name="onni-api-base" content="…">` in the served HTML instead, which wins over this. |
+
+Onni's own MCP servers are built in and always on for backends that accept launch-time MCP
+config: `onni-dispatch` and `onni-workspace` give manager–worker workflow access while dispatch is
+on (`ONNI_DISPATCH=0` turns them off with dispatch), and `onni-skills` carries the Skill tools.
+Claude, Codex, OpenCode, Copilot and Command Code receive them as HTTP servers with a per-run
+token. The `onni task` CLI stays the fallback for backends without MCP (Cursor, Cline and
+Antigravity), for non-roster roots and One&One managers, and when a backend rejects the MCP config
+(that start retries once without it and notes the drop).
 
 ### Troubleshooting: the agent's shell returns nothing
 

@@ -1,11 +1,11 @@
 # Thiết kế bộ MCP Server mở rộng cho Agent trong OnniCode
 
-- **Trạng thái**: Đã triển khai Phase 0–1 và `dispatch_verify` của Phase 2; bật theo yêu cầu.
+- **Trạng thái**: Đã triển khai Phase 0–1 và `dispatch_verify` của Phase 2; tích hợp sẵn và luôn bật.
 - **Mục tiêu**: Mở rộng năng lực agent qua per-run MCP server nội bộ của OnniCode, chỉ giải quyết các điểm nghẽn có bằng chứng trong codebase, giữ nguyên Guard (`ONNI:ASK`), các hàng rào unattended, và cơ chế zero-config.
 
-## Hiện trạng và cách bật
+## Hiện trạng
 
-Đặt `ONNI_AGENT_MCP=1` trong môi trường khởi chạy cockpit rồi khởi động lại. Cần bật dispatch (mặc định bật). Claude, Codex, OpenCode, Copilot và Command Code nhận cấu hình HTTP theo phiên. CLI vẫn dùng được khi thiếu tool. Cờ MCP mặc định **tắt** cho đến khi chủ dự án duyệt thay đổi này.
+Bộ MCP server của Onni (`onni-dispatch`, `onni-workspace`, `onni-skills`) là phần lõi, luôn bật — không còn công tắc thử nghiệm hay biến môi trường bật/tắt. Cần dispatch (mặc định bật; `ONNI_DISPATCH=0` tắt luồng điều phối cùng các server quy trình). Claude, Codex, OpenCode, Copilot và Command Code nhận cấu hình HTTP theo phiên. CLI `onni task` vẫn là đường fallback khi backend không nhận MCP hoặc từ chối cấu hình MCP.
 
 Khi chạy từ checkout mới, chạy `npm run build:server` sau khi cài dependency để tạo `packages/work/dist/vendor/repo-map`. Nếu thiếu gói JavaScript/WASM này, `repo_map` trả `unavailable` dù kết nối MCP vẫn hoạt động.
 
@@ -102,7 +102,7 @@ Tách thành **2 logical MCP server** (hoặc 2 route group trên Hono server n�
 ### 4.1 Transport & Lifecycle
 - **Endpoint chính**: Mount Streamable HTTP MCP tại `/api/v1/mcp/:server` (`onni-dispatch`, `onni-workspace`) trên Hono server hiện tại (`packages/work/src/server/server.ts`), lắng nghe loopback và đi qua cùng lớp kiểm tra `Host` header (`server.ts:1148-1158`). Lý do không tạo daemon riêng: cần truy cập trực tiếp `RunManager`, `store`, `active`, `verifyFor`, và cache `repo-map` trong RAM, đồng thời không vi phạm "local cockpit, no extra process leak".
 - **Lifecycle gắn với `ActiveRun`**:
-  1. Khi khởi chạy hoặc tiếp tục phiên, `buildAgentMcpServers` chỉ cấp token nếu có URL cockpit, dispatch đang bật, vai trò hợp lệ, `supportsPrivateMcp(backend)` và `ONNI_AGENT_MCP=1`.
+  1. Khi khởi chạy hoặc tiếp tục phiên, `buildAgentMcpServers` chỉ cấp token nếu có URL cockpit, dispatch đang bật, vai trò hợp lệ và `supportsPrivateMcp(backend)`.
   2. Cấu hình MCP server được gắn nối tiếp vào danh sách `PrivateMcpServer[]` truyền cho runner (ưu tiên không cho `.ai/onni/mcp.local.json` ghi đè tên `onni-dispatch` / `onni-workspace`).
   3. Với `claude`, token đi qua header trong temp file `0600` (`writeClaudeMcpConfig`, `claude-cli-runner.ts:479-485`) và xóa ngay khi process thoát; không truyền token qua `argv`.
   4. Khi `dropActive` hoặc run chuyển sang `TERMINAL_STATUSES`, token bị thu hồi ngay lập tức; `ONNI_MCP_TOKEN` được đăng ký vào `StreamRedaction` để không bao giờ rò ra `.ndjson` hay transcript UI.
@@ -129,18 +129,18 @@ Tách thành **2 logical MCP server** (hoặc 2 route group trên Hono server n�
   - **Trần output từng lần gọi**: `dispatch_inspect` ≤ `8_192` bytes/call (`PEEK_TRANSCRIPT_PAGE_MAX_BYTES`); `dispatch_verify` giữ nguyên `VERIFY_TAIL_TOTAL_MAX_CHARS = 8_000`; `repo_map` mặc định `560` tokens / `2_400` bytes (tối đa `1_200` tokens / `4_800` bytes khi caller chủ động xin).
 
 ### 5.2 Fallback khi không có MCP
-- Áp dụng cho `cursor`, `antigravity`, `cline` (khi chưa wire), chế độ `ONNI_AGENT_MCP=0`, hoặc chạy `onni run` không có cockpit server (`!dispatchReachable`, `manager-controls.ts:199-201`):
-  1. Hàm điều phối prompt (`orchestration/render.ts`) kiểm tra `agentMcpActive(backend, env)`:
-     - `true`: gắn server `onni-*` qua kênh `private-mcp.ts`, phát system prompt tinh gọn (bỏ flag CLI của các lệnh đã có MCP tương đương).
+- Áp dụng cho `cursor`, `antigravity`, `cline` (khi chưa wire), hoặc chạy `onni run` không có cockpit server (`!dispatchReachable`, `manager-controls.ts:199-201`), hoặc khi không backend nào nhận được server MCP:
+  1. Hàm điều phối prompt (`orchestration/render.ts`) kiểm tra backend có nhận MCP hay không (`supportsPrivateMcp`) và có server `onni-*` được gắn hay không:
+     - `true`: gắn server `onni-*` qua kênh `private-mcp.ts`, phát system prompt tinh gọn (bỏ flag CLI của các lệnh đã có MCP tương đương, nhưng vẫn nêu rõ CLI fallback khi thiếu tool).
      - `false`: giữ nguyên 100% `workerCommandsBlock()` / `compactManagerCommands()` hiện tại để agent dùng `node "$ONNI_BIN" task ...`.
   2. `antigravity` tiếp tục dùng cơ chế plain final text + `childSettleReport` (`render.ts:127`, `dispatch/engine.ts:313-355`).
-  3. **Zero-config**: Nếu bind HTTP MCP lỗi hoặc runner từ chối nạp temp config, emit `note` và tự động rơi về prompt CLI đầy đủ, tuyệt đối không làm fail startup.
+  3. **Zero-config**: Nếu dựng MCP lỗi, emit `note` và tự động rơi về prompt CLI đầy đủ. Nếu backend từ chối cấu hình MCP khi `thread/start` (Codex) hoặc `session/new` (ACP), Onni ghi `note`, thử lại đúng một lần không kèm server MCP và giữ prompt CLI; không lỗi xác thực, hạn mức hay huỷ nào bị thử lại.
 
 ### 5.3 Lộ trình triển khai & Tiêu chí đo lường
 
 | Pha | Phạm vi triển khai | Tiêu chí thành công đo lường được |
 |---|---|---|
-| **Phase 0** | Mount `/api/v1/mcp/*` (Streamable HTTP) + `ONNI_MCP_TOKEN` + cờ `ONNI_AGENT_MCP` (mặc định OFF, cập nhật `.env.example`) + `dispatch_report` & `dispatch_ask_manager`. | - `0` lỗi report do quote shell / thiếu `ONNI_BIN` trên 5 runner MCP.<br>- Test auth pass 100%: worker gọi tool manager bị `403`, cross-tree bị `409`, token bị redact khỏi `.ndjson`.<br>- `claude`, `codex`, `opencode`, `copilot`, `commandcode` đều gọi được `dispatch_report` trong `ONNI_DRY_RUN=0` smoke run. |
+| **Phase 0** | Mount `/api/v1/mcp/*` (Streamable HTTP) + `ONNI_MCP_TOKEN` + `dispatch_report` & `dispatch_ask_manager`. | - `0` lỗi report do quote shell / thiếu `ONNI_BIN` trên 5 runner MCP.<br>- Test auth pass 100%: worker gọi tool manager bị `403`, cross-tree bị `409`, token bị redact khỏi `.ndjson`.<br>- `claude`, `codex`, `opencode`, `copilot`, `commandcode` đều gọi được `dispatch_report` trong `ONNI_DRY_RUN=0` smoke run. |
 | **Phase 1** | Thêm `dispatch_create`, `dispatch_inspect`, `dispatch_decide`, `repo_map` + rút gọn `compactManagerCommands` khi MCP bật. | - `managerCommandsBlock` giảm **>= 40%** ký tự (`2_600` → ≤ `1_500`), **0** trường hợp `clampLines` cắt dòng.<br>- `dispatch_inspect` tìm thấy `[error]`/`[tool-error]` trong transcript lớn (≥ 100 KB) trong **≤ 2 tool calls** thay vì đọc tuần tự mọi trang.<br>- `repo_map` phục vụ thành công worktree dirty & manager với p95 **< 2s** (serial queue không drop request). |
 | **Phase 2** | `dispatch_verify` tuần tự và kiểm chứng manager trên runner thật. | Chờ ≤ 20 giây/lần gọi, tra cứu không tốn thêm lượt; quyền, giới hạn và ghi nhận kết quả như CLI. |
 

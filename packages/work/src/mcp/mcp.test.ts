@@ -9,31 +9,12 @@ import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { callMcpTool } from './tools.ts';
 import {
-  agentMcpEnabled,
   buildAgentMcpServers,
   handleMcpJsonRpc,
   mcpRoleForRun,
   McpTokenRegistry,
   revokeAgentMcpToken,
 } from './index.ts';
-
-describe('agentMcpEnabled', () => {
-  it('defaults to OFF without a workspace setting', () => {
-    expect(agentMcpEnabled({})).toBe(false);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '' })).toBe(false);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '0' })).toBe(false);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: 'true' })).toBe(false);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: 'yes' })).toBe(false);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '1' })).toBe(true);
-  });
-
-  it('uses the workspace setting unless explicitly overridden', () => {
-    expect(agentMcpEnabled({}, true)).toBe(true);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: 'false' }, true)).toBe(true);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '0' }, true)).toBe(false);
-    expect(agentMcpEnabled({ ONNI_AGENT_MCP: '1' }, false)).toBe(true);
-  });
-});
 
 describe('McpTokenRegistry', () => {
   let repoRoot: string;
@@ -154,7 +135,7 @@ describe('buildAgentMcpServers', () => {
     rmSync(repoRoot, { recursive: true, force: true });
   });
 
-  it('returns undefined when flag is off, dispatch is off, apiUrl is missing, or backend is unsupported', () => {
+  it('attaches by default and returns undefined only when dispatch is off, apiUrl is missing, or backend is unsupported', () => {
     const run = store.createRun({ title: 'w', workflow: 'quick-task', task: 'w', runner: 'claude', steps: [] });
     store.updateRun(run.id, { status: 'running', dispatch: { rootRunId: 'root-1', parentRunId: 'root-1' } });
     const updated = store.getRun(run.id)!;
@@ -168,12 +149,12 @@ describe('buildAgentMcpServers', () => {
       manager: {} as RunManager,
     };
 
-    expect(buildAgentMcpServers({ ...base, env: {} })).toBeUndefined();
-    expect(buildAgentMcpServers({ ...base, env: { ONNI_AGENT_MCP: '1', ONNI_DISPATCH: '0' } })).toBeUndefined();
-    expect(buildAgentMcpServers({ ...base, apiUrl: undefined, env: { ONNI_AGENT_MCP: '1' } })).toBeUndefined();
-    expect(buildAgentMcpServers({ ...base, backend: 'cursor', env: { ONNI_AGENT_MCP: '1' } })).toBeUndefined();
-    expect(buildAgentMcpServers({ ...base, backend: 'antigravity', env: { ONNI_AGENT_MCP: '1' } })).toBeUndefined();
-    expect(registry.size).toBe(0);
+    expect(buildAgentMcpServers({ ...base, env: {} })?.map(({ name }) => name)).toEqual(['onni-dispatch', 'onni-workspace']);
+    expect(buildAgentMcpServers({ ...base, env: { ONNI_DISPATCH: '0' } })).toBeUndefined();
+    expect(buildAgentMcpServers({ ...base, apiUrl: undefined, env: {} })).toBeUndefined();
+    expect(buildAgentMcpServers({ ...base, backend: 'cursor', env: {} })).toBeUndefined();
+    expect(buildAgentMcpServers({ ...base, backend: 'antigravity', env: {} })).toBeUndefined();
+    expect(registry.size).toBe(1);
   });
 
   it('builds http server with Authorization header and registers token secret for redaction', () => {
@@ -184,7 +165,7 @@ describe('buildAgentMcpServers', () => {
     const servers = buildAgentMcpServers({
       run: updated,
       apiUrl: 'http://127.0.0.1:4321/',
-      env: { ONNI_AGENT_MCP: '1' },
+      env: {},
       registry,
       repoRoot,
       dataDir: join(repoRoot, '.ai/onni'),
@@ -225,7 +206,7 @@ describe('buildAgentMcpServers', () => {
     expect(buildAgentMcpServers({
       run: store.getRun(nonRosterRoot.id)!,
       apiUrl: 'http://127.0.0.1:4321',
-      env: { ONNI_AGENT_MCP: '1' },
+      env: {},
       registry,
       repoRoot,
       dataDir: join(repoRoot, '.ai/onni'),

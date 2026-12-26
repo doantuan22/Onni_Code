@@ -130,14 +130,6 @@ export class McpTokenRegistry {
     return this.revokeByHash(currentHash);
   }
 
-  /** Agent MCP was switched off: open sessions lose the workflow tools for good, not the skill tools. */
-  revokeWorkflowAccess(): void {
-    for (const entry of this.byHash.values()) {
-      entry.role = 'solo';
-      entry.verifyJobs.clear();
-    }
-  }
-
   hasRun(runId: string): boolean {
     return this.hashByRun.has(runId);
   }

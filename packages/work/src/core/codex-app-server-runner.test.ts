@@ -660,3 +660,46 @@ describe('userInputAnswers — the ask card answer read back for requestUserInpu
     expect(userInputAnswers(questions, `Library: ${more}\nParts: A`).library).toEqual({ answers: [more] });
   });
 });
+
+describe('an MCP config Codex rejects at thread/start', () => {
+  const mockBin = fileURLToPath(
+    new URL('./__fixtures__/codex/mock-codex-app-server.mjs', import.meta.url),
+  );
+  const mcpServers = [{
+    name: 'onni-dispatch',
+    onni: true,
+    transport: 'http' as const,
+    url: 'http://127.0.0.1:4321/api/v1/mcp/onni-dispatch',
+    args: [],
+    env: {},
+    headers: { Authorization: 'Bearer token' },
+  }];
+
+  const run = async (reject: string) => {
+    const events: AgentEvent[] = [];
+    const session = new CodexAppServerRunner({ bin: mockBin, timeoutMs: 0 }).startSession(
+      { userPrompt: 'work on the task', cwd: process.cwd(), mcpServers, env: { MOCK_CODEX_REJECT_MCP: reject } },
+      (event) => events.push(event),
+      { autoEndAfterFirstTurn: true },
+    );
+    const result = await session.result;
+    return { events, result };
+  };
+
+  it('retries thread/start once without MCP, records a note, and keeps the CLI prompt available', async () => {
+    const { events, result } = await run('invalid mcp_servers configuration');
+    expect(result.text).toBe('Checking the working tree.');
+    expect(result.sessionId).toBe('th_mock_1');
+    expect(events.some((event) => event.type === 'note' && event.message.includes('retrying thread/start without them'))).toBe(true);
+    expect(events.some((event) => event.type === 'note' && event.message.includes('onni task CLI'))).toBe(true);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  }, 15_000);
+
+  it.each([
+    '401 unauthorized: authentication failed',
+    'usage limit reached, try again at 2026-12-27T00:00:00Z',
+    'thread/start cancelled',
+  ])('does not retry thread/start on %s', async (message) => {
+    await expect(run(message)).rejects.toThrow(message);
+  }, 15_000);
+});

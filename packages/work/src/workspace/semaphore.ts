@@ -63,7 +63,6 @@ export interface WorkspaceResourceLimits {
   runLimits?: RunLimits;
   /** Hang guards and dispatch structure; absent = the shipped defaults. */
   safety?: SafetySettings;
-  agentMcp?: boolean;
   /** Absent = the shipped defaults (all on). */
   skillTools?: SkillToolsSettings;
 }
@@ -139,7 +138,7 @@ const DEFAULT_LIMITS: WorkspaceResourceLimits = {
  *  The registry `root` is already realpath-normalized (`registerProject`), so
  *  the keys match `normalizeRootSync`'s output at lookup time. */
 async function loadResourceLimits(): Promise<WorkspaceResourceLimits> {
-  const { resources, projects, limits, safety, agentMcp, skillTools } = await loadWorkspaceConfig();
+  const { resources, projects, limits, safety, skillTools } = await loadWorkspaceConfig();
   const projectLimits = new Map<string, number>();
   for (const project of projects) {
     if (typeof project.maxParallel === 'number') projectLimits.set(project.root, project.maxParallel);
@@ -154,7 +153,6 @@ async function loadResourceLimits(): Promise<WorkspaceResourceLimits> {
     memoryLimitMb: resources.memoryLimitMb,
     projectLimits,
     runLimits: limits,
-    agentMcp,
     skillTools: resolveSkillTools(skillTools),
     safety,
   };
@@ -230,10 +228,6 @@ export class WorkspaceSemaphore {
   /** Hang-guard and dispatch-structure settings (on in every limits mode). */
   safety(): SafetySettings {
     return { ...DEFAULT_SAFETY_SETTINGS, ...this.limits.safety };
-  }
-
-  agentMcp(): boolean {
-    return this.limits.agentMcp ?? false;
   }
 
   skillTools(): SkillToolsSettings {

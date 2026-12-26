@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { agentMcpEnabled, isMcpServerName } from '../../mcp/index.ts';
+import { isMcpServerName } from '../../mcp/index.ts';
 import { access, realpath } from 'node:fs/promises';
 import { enabledSkillTools, isOneAndOneRoster, type AgentPermissionLevel, type UsageWindowsObservation } from '@onni/contract';
 import { discoverTaskTestCommands, effectiveAntigravityLevel } from '../../core/antigravity-permissions.ts';
@@ -159,11 +159,10 @@ export async function privateMcpForLaunch(ctx: StartContext,
   onEvent: (event: AgentEvent) => void,
 ): Promise<PrivateMcpServer[] | undefined> {
   const { servers: configured, problems } = await loadPrivateMcp(ctx.repoRoot);
-  const workflowMcp = agentMcpEnabled(ctx.managerEnv(), ctx.semaphore.agentMcp());
   const skillMcp = enabledSkillTools(ctx.semaphore.skillTools()).length > 0;
   const servers = configured.filter(({ name }) => {
     const reserved = name.toLowerCase();
-    if (!isMcpServerName(reserved) || !(reserved === 'onni-skills' ? skillMcp : workflowMcp)) return true;
+    if (!isMcpServerName(reserved) || (reserved === 'onni-skills' && !skillMcp)) return true;
     onEvent({ type: 'note', message: `private MCP: ${name} is reserved for Onni` });
     return false;
   });

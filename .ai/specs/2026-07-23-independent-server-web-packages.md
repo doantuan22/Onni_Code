@@ -13,7 +13,7 @@
 1. ~~**In-place layout, least churn.** Root stays the server+CLI package (`@onni/work`) — same name, `bin`, `files`, no source moves. `web/app/` gains its own `package.json`; a new `web/api-client/` package is added; root gains `workspaces`.~~ **Superseded 2026-07-25 — see decision 5.**
 2. **Two access modes, auth opt-in.** *Local* (default, zero-config) keeps today's posture: loopback bind + same-origin origin-guard (`src/server/server.ts:836`), **no auth to configure**. *Remote access* is **opt-in** — a "remote access setup" creates an account and enables **built-in JWT auth** (Hono's `jwt` middleware) + CORS for the configured origin(s). This is the safety layer for the "expose a port, reach Onni Work from your phone / from a workflow" case, and an alternative to the existing "reverse proxy must provide auth" hosted mode.
 3. **Contract now = Hono RPC; OpenAPI is a committed later goal.** The api-client exports `hc<AppType>` + DTO types + helper utils (near-term). A dedicated later phase adds an **explicit OpenAPI spec** served by the service, for language-neutral/independent consumers.
-4. **Reusable React components are out of scope** here (the other half of the #557 comment) — tracked separately; the shared session renderer already has `.ai/specs/2026-07-21-shared-session-renderer.md` / PR #580.
+4. **Reusable React components are out of scope** here (the other half of the #557 comment) — tracked separately; the shared session renderer landed in PR #580.
 
 ## Amended decisions (confirmed with owner 2026-07-25, during Phase 0–2)
 

@@ -17,7 +17,7 @@
     box-shadow var(--duration-base) var(--ease-out);
 }
 
-/* Fully opaque after 80px scroll (no backdrop blur per 02-concept.md) */
+/* Fully opaque after 80px scroll (no backdrop blur) */
 #nav[data-scrolled='true'],
 #nav.is-scrolled {
   background-color: var(--background);

@@ -39,7 +39,7 @@ u siebie" z wizji Piotra.
    - autosave-commit finalny, `git push -u origin onni/<id8>`,
    - `gh pr create --draft --title <run.title> --body <handoff-skrót +
      stopka "made with onni">`,
-   - URL z outputu → `run.pullRequestUrl` (spec 004), task → `done`.
+   - URL z outputu → `run.pullRequestUrl`, task → `done`.
    - błędy (brak remote'a, brak uprawnień) → czytelny toast + komenda ręczna.
 5. **„Odeślij"**: `POST /api/runs/:id/messages` (z 002) z prefiksem
    "Review feedback:\n" + auto-wznowienie sesji (Kontynuuj z 003, gdy proces

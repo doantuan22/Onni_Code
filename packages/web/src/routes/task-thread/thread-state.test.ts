@@ -746,7 +746,7 @@ describe('threadFilePaths — the @ mention source (today: what the tools touche
   })
 })
 
-describe('the v1 vocabulary sweep (onni-code-map §3.2) — every persisted type renders or is a documented suppression', () => {
+describe('the v1 vocabulary sweep — every persisted type renders or is a documented suppression', () => {
   const allItems = (events: RunEvent[]): ThreadEntry[] =>
     reduceThread(events).turns.flatMap((turn) => turn.items)
 

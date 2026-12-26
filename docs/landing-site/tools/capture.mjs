@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const out = resolve(args[0] ?? resolve(here, '../03-mockups/round-2'));
+const out = resolve(args[0] ?? resolve(here, '../captures'));
 const mobile = args.includes('--mobile');
 const light = args.includes('--light');
 const reduced = args.includes('--reduced');

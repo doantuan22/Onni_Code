@@ -36,7 +36,8 @@ files, and is not used by a running process. Restrict cleanup to generated outpu
 Do not use a blanket `git clean -fdx` or delete `.tmp/` wholesale: it can contain branch backups,
 QA evidence and unrelated work. Preserve `.git/`, source, lockfiles, `.agents/`, `.ai/onni/` and
 the user's `~/.onni/` state. Removing task data is not build cleanup. Historical design records
-under `.ai/specs/` are retained.
+still cited by the code remain under `.ai/specs/`; uncited specs were removed on 2026-12-26 and
+stay in git history.
 
 ## 3. Verify and build the engine
 

@@ -19,7 +19,8 @@ the code alone cannot.
 - **Some links are dead.** A few specs point at directories that were never
   imported with the fork (`../runs/`, `../data-model/`, `../prototypes/`). They
   are left untouched rather than rewritten, because rewriting would turn the
-  design record into a second, competing source of truth.
+  design record into a second, competing source of truth. Links to specs removed
+  on 2026-12-26 were rewritten to plain text; those specs stay in git history.
 
 ## What wins on conflict
 
@@ -31,6 +32,11 @@ the code alone cannot.
 When a spec and the code disagree, the code is right and the spec is the
 background. Do not update a spec to match a new implementation; write the change
 down where it belongs (AGENTS.md, docs, an ADR, or the commit message).
+
+## Removed specs
+
+Uncited specs were removed on 2026-12-26; what remains is the set the code or a kept
+document still refers to. The removed specs stay in git history (`git log -- .ai/specs`).
 
 ## Removed screenshots and mockups
 

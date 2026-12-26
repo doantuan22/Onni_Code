@@ -109,7 +109,7 @@ versioning, verification and installation.
 - [Reference](docs/reference.md): current CLI, cockpit, skills and configuration.
 - [Project overview](docs/project-overview.md): architecture and verification commands.
 - [Windows packaging](docs/desktop-personal-use.md): cleanup, self-contained installer and engine selection.
-- [Changelog](CHANGELOG.md): changes over time. [FEATURES](docs/FEATURES.md), dated audits and
+- [Changelog](CHANGELOG.md): changes over time. [FEATURES](docs/FEATURES.md) and
   [design specs](.ai/specs/README.md) retain historical observations; their old test counts and
   removed-feature descriptions are not current requirements.
 
@@ -117,7 +117,8 @@ versioning, verification and installation.
 
 OnniCode is built on **cezar** by Patryk Lewczuk. The upstream source, its documentation and its
 git history were not carried over; the original MIT license and attribution are preserved in
-[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Design history for the fork lives in `.ai/specs/`.
+[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Design history for the fork lives in `.ai/specs/`; uncited
+specs were removed on 2026-12-26 and stay in git history (`git log -- .ai/specs`).
 
 ## License
 

@@ -160,7 +160,7 @@ Remember the Guard: before anything irreversible or outside your scope, end the 
 
 ## Phụ lục C — Đợt 1: hạ tầng chung (2026-11-03)
 
-Nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-worker-gaps-plan.v2.md` §5. Mục tiêu của
+Nhánh `feat/manager-worker-gaps`. Mục tiêu của
 đợt này là **không đổi hành vi**: chỉ dựng các viên gạch mà Đợt 2–6 cùng dùng, mỗi viên có test riêng.
 
 | Viên | Nơi ở | Việc đã làm |
@@ -182,7 +182,7 @@ dài prompt, nén trước Đợt 4 (`#9` memory, block lớn nhất).
 
 ## Phụ lục D — Đợt 2: báo cáo có bằng chứng, ngân sách đọc được, năng lực worker (2026-11-03)
 
-Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-worker-gaps-plan.v2.md` §6.
+Cùng nhánh `feat/manager-worker-gaps`.
 
 ### #7 — `onni task report` mang `files` và `checks`
 
@@ -217,7 +217,7 @@ Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-work
 
 ## Phụ lục E — Đợt 3: `onni task peek` (2026-11-03)
 
-Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-worker-gaps-plan.v2.md` §7.
+Cùng nhánh `feat/manager-worker-gaps`.
 
 ### Route và quyền
 
@@ -284,7 +284,7 @@ Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-work
 
 ## Phụ lục F — Đợt 4: trí nhớ cấp dự án cho manager (2026-11-03)
 
-Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-worker-gaps-plan.v2.md` §8.
+Cùng nhánh `feat/manager-worker-gaps`.
 
 ### File và trần
 
@@ -355,7 +355,7 @@ Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-work
 
 ## Phụ lục G — Đợt 5: manager hỏi người dùng mà không chặn lượt (2026-11-03)
 
-Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-worker-gaps-plan.v2.md` §9.
+Cùng nhánh `feat/manager-worker-gaps`.
 
 ### Bước 0 — ba điều đã kiểm trước khi viết code
 
@@ -461,7 +461,7 @@ phiên đang chạy — manager đã biết vì chính nó hỏi; `timeoutMinute
 
 ## Phụ lục H — Đợt 6: kế hoạch cấp cây `plan.json` (2026-11-03)
 
-Cùng nhánh `feat/manager-worker-gaps`, theo `.ai/specs/2026-11-03-manager-worker-gaps-plan.v2.md` §10.
+Cùng nhánh `feat/manager-worker-gaps`.
 Mục tiêu: kế hoạch manager viết có chỗ nằm, sống qua restart và được nạp lại khi phiên mở.
 
 ### File, revision và file hỏng
@@ -560,7 +560,7 @@ ra từ nội dung mới. Gán `--part` không nguyên tử với việc tạo t
 
 ## Phụ lục I — Đợt A1: `onni task verify` (2026-11-06)
 
-Manager nhận báo cáo của worker như một **lời khai** (dòng `checks (worker-reported, not verified)`). `onni task verify <worker id> [--only "<lệnh>"]…` cho onni tự chạy các check của repo trong worktree của worker đã **settle** và trả kết quả của chính onni. Spec: `.ai/specs/2026-11-06-manager-worker-wave-a.md` §5. Phần `--baseline` (A1b) được mô tả ở Appendix J.
+Manager nhận báo cáo của worker như một **lời khai** (dòng `checks (worker-reported, not verified)`). `onni task verify <worker id> [--only "<lệnh>"]…` cho onni tự chạy các check của repo trong worktree của worker đã **settle** và trả kết quả của chính onni. Phần `--baseline` (A1b) được mô tả ở Appendix J.
 
 **Route.** `POST /runs/:id/verify` (`:id` là manager gọi — cùng quy ước với `merge`/`peek`; worker nằm trong body `target`). Nằm trong chuỗi `dispatchRoutes`, có `.use('/runs/:id/verify', requireDispatch)` nên `ONNI_DISPATCH=0` → 409. Body `{ target, only? }` (`.strict()`): **không có trường `command`**, `only` chỉ chọn trong danh sách server đã tự phân giải, nên route không phải endpoint chạy lệnh tuỳ ý. Schema ở `packages/contract/src/dispatch.ts` (`dispatchVerifyInputSchema`, `dispatchVerifyResultSchema`, hằng số `VERIFY_*`), có test parity hai chiều.
 
@@ -594,7 +594,7 @@ manager biết để chọn đúng, không muốn giới hạn worker.
 
 Route `GET /runs/:id/conflicts` thuộc nhóm dispatch nên `ONNI_DISPATCH=0` sẽ tắt route này. Query `target` không bắt buộc, dùng để giới hạn các cặp trùng và lượt thử merge cho một worker. Chỉ root manager được gọi; target phải thuộc cùng cây. Việc quét worker dùng các helper git status/diff chỉ đọc, với tổng ngân sách 20 giây cho mỗi lần gọi. Kết quả giới hạn số worker, cặp, danh sách tệp và lượt thử merge. Trường `dispatch.scope` tùy chọn lưu scope mới; run cũ lấy dòng `- Scope:` cuối cùng trong envelope.
 
-Thử merge chỉ dùng các commit trên đầu branch. Thay đổi chưa commit xuất hiện trong danh sách tệp trùng nhưng không ảnh hưởng kết quả thử. `git merge-tree --write-tree` không cập nhật ref, index hay tệp worktree; git không hỗ trợ hoặc branch bị thiếu sẽ trả trạng thái unavailable rõ ràng. Báo cáo chỉ để tham khảo và không bao giờ chặn merge. Xem `.ai/specs/2026-11-06-manager-worker-wave-a.md` §6.
+Thử merge chỉ dùng các commit trên đầu branch. Thay đổi chưa commit xuất hiện trong danh sách tệp trùng nhưng không ảnh hưởng kết quả thử. `git merge-tree --write-tree` không cập nhật ref, index hay tệp worktree; git không hỗ trợ hoặc branch bị thiếu sẽ trả trạng thái unavailable rõ ràng. Báo cáo chỉ để tham khảo và không bao giờ chặn merge.
 
 ## Appendix K — A1b: `onni task verify --baseline`
 

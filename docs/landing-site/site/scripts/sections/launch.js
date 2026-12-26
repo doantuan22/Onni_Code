@@ -2,7 +2,7 @@
 /**
  * Section 09: Desktop & CLI (scripts/sections/launch.js)
  * ES module · Zero-dependency · Copy-to-clipboard, boot log & dawn horizon
- * Contract: site/README.md & 04-review.md
+ * Contract: site/README.md
  */
 
 const launchSection = document.getElementById('launch');

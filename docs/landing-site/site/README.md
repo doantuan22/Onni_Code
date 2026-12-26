@@ -1,6 +1,6 @@
 # OnniCode Landing Site — Foundation & Section Author Contract
 
-A plain static site (`docs/landing-site/site/`) implementing the **"Parallel Light"** creative direction ([`../02-concept.md`](../02-concept.md)) and product brief ([`../00-brief.md`](../00-brief.md)).
+A plain static site (`docs/landing-site/site/`) implementing the **"Parallel Light"** creative direction and product brief.
 
 - **No build step, no npm, no CDN.**
 - **Works directly from `file://`** (double-click `index.html`) or from any static file server.

@@ -19,7 +19,9 @@ import {
 } from './claude-cli-runner.ts';
 import { ASK_MAX_QUESTIONS, parseAskRequest, type AskQuestion } from './ask.ts';
 import { isJsonObject, readNdjson } from './ndjson.ts';
-import { skippedServersNote, toCodexConfigOverrides } from './private-mcp.ts';
+import { isCancelledStartError, skippedServersNote, toCodexConfigOverrides } from './private-mcp.ts';
+import { isRuntimeProviderAuthFailure } from './provider-auth.ts';
+import { isUsageLimitMessage } from './usage-limit.ts';
 import { V1TextCoalescer } from './v1-text-coalescer.ts';
 import {
   CodexAppServerRpc,
@@ -512,11 +514,25 @@ class CodexSession implements AgentSession {
       // config overrides, so the user's own [mcp_servers] table is extended, never replaced.
       config: this.privateMcpConfig(),
     };
+    const threadOverrides = clean(overrides);
     if (this.spec.resume && this.spec.sessionId) {
-      this.threadId = await this.resumeThread(this.spec.sessionId, clean(overrides));
+      this.threadId = await this.resumeThread(this.spec.sessionId, threadOverrides);
     } else {
-      const res = await this.rpc.request('thread/start', clean(overrides));
-      this.threadId = threadIdOf(res) ?? this.spec.sessionId;
+      try {
+        const res = await this.rpc.request('thread/start', threadOverrides);
+        this.threadId = threadIdOf(res) ?? this.spec.sessionId;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!('config' in threadOverrides) || !this.canRetryThreadStartWithoutMcp(message)) throw error;
+        this.emit({
+          type: 'note',
+          message: `codex rejected the MCP servers (${message}) — retrying thread/start without them; the agent can use the onni task CLI`,
+        });
+        const withoutMcp = { ...threadOverrides };
+        delete withoutMcp.config;
+        const res = await this.rpc.request('thread/start', withoutMcp);
+        this.threadId = threadIdOf(res) ?? this.spec.sessionId;
+      }
     }
     if (this.threadId) {
       this.emit({ type: 'session', sessionId: this.threadId });
@@ -823,6 +839,12 @@ class CodexSession implements AgentSession {
     this.emit({ type: 'error', message: explainCodexModelError(original, this.spec.model) });
     this.emit({ type: 'turn-end' });
     this.armAutoEnd();
+  }
+
+  /** One MCP-less retry only; auth, quota, cancel and our own teardown pass straight through. */
+  private canRetryThreadStartWithoutMcp(message: string): boolean {
+    if (this.terminatedByOnni || this.timedOut) return false;
+    return !isRuntimeProviderAuthFailure(message) && !isUsageLimitMessage(message) && !isCancelledStartError(message);
   }
 
   private privateMcpConfig(): Record<string, unknown> | undefined {

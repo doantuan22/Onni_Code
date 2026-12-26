@@ -293,7 +293,6 @@ export const workspaceConfigSchema = z
     resources: resourcesSchema.prefault(() => ({})).catch(() => resourcesSchema.parse({})),
     /** Default cost / token / time / iteration ceilings for new runs (a fresh install is capped). */
     limits: limitsConfigSchema.default(() => ({ ...DEFAULT_RUN_LIMITS })),
-    agentMcp: z.boolean().default(false).catch(false),
     /** Switches of the `onni-skills` tools; read through `resolveSkillTools` (absent = on). */
     skillTools: z.object({
       enabled: z.boolean().optional().catch(undefined),
@@ -331,7 +330,13 @@ export const workspaceConfigSchema = z
         }),
       ),
   })
-  .passthrough();
+  .passthrough()
+  .transform((value) => {
+    // Retired experimental switch: an old config may still carry it; ignore it and drop it on the
+    // next merge-write instead of writing it back.
+    delete (value as Record<string, unknown>).agentMcp;
+    return value;
+  });
 
 export type WorkspaceConfig = z.infer<typeof workspaceConfigSchema>;
 

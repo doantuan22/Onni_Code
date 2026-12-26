@@ -1270,7 +1270,6 @@ export class RunManager {
       backend,
       apiUrl,
       env,
-      agentMcp: this.semaphore.agentMcp(),
       workflow,
       skillTools: this.semaphore.skillTools(),
       registry: this.mcpRegistry,

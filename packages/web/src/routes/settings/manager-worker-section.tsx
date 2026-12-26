@@ -65,11 +65,6 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
   const branchCleanup = config.safety.managerBranchCleanup ?? true
   const unlimited = config.resources.maxParallelUnlimited
   const [confirmingAccess, setConfirmingAccess] = useState(false)
-  const saveAgentMcp = useMutation({
-    mutationFn: (agentMcp: boolean) => putWorkspaceConfig({ agentMcp }),
-    onSuccess: (result) => queryClient.setQueryData(workspaceQueryKeys.config, result),
-    onError: (error: Error) => toast(error.message, { tone: 'danger' }),
-  })
   const saveFullAccess = useMutation({
     mutationFn: (on: boolean) => putWorkspaceConfig({ safety: { managerFullAccess: on } }),
     onSuccess: (result) => queryClient.setQueryData(workspaceQueryKeys.config, result),
@@ -150,28 +145,6 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
           {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </AppSelect>
       </SettingsField>
-
-      {config.agentMcp && (
-        <SettingsField
-          title={t('Agent MCP (experimental)')}
-          hint={t('Applies to agent sessions started after this change.')}
-        >
-          <label className="flex w-fit items-center gap-3">
-            <Switch
-              aria-label={t('Agent MCP (experimental)')}
-              data-slot="mw-agent-mcp"
-              checked={config.agentMcp.enabled}
-              disabled={config.agentMcp.locked || saveAgentMcp.isPending}
-              onCheckedChange={(on) => saveAgentMcp.mutate(on)}
-            />
-            <span className="text-[12.5px] text-muted-foreground">
-              {config.agentMcp.locked
-                ? t('Controlled by server configuration ({value})', { value: config.agentMcp.enabled ? '1' : '0' })
-                : config.agentMcp.enabled ? t('On') : t('Off')}
-            </span>
-          </label>
-        </SettingsField>
-      )}
 
       <SettingsField
         title={t('Hand complex work to workers')}

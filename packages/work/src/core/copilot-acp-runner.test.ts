@@ -352,3 +352,52 @@ describe('CopilotAcpRunner — session lifecycle', () => {
     expect(session.open).toBe(false);
   });
 });
+
+describe('an MCP config the ACP agent rejects at session/new', () => {
+  const mcpServers = [{
+    name: 'onni-dispatch',
+    onni: true,
+    transport: 'http' as const,
+    url: 'http://127.0.0.1:4321/api/v1/mcp/onni-dispatch',
+    args: [],
+    env: {},
+    headers: { Authorization: 'Bearer token' },
+  }];
+
+  it('retries session/new once without MCP, records a note, and keeps the CLI prompt', async () => {
+    const c = collect();
+    const session = new CopilotAcpRunner({ bin: MOCK }).startSession(
+      {
+        userPrompt: 'node "$ONNI_BIN" task report',
+        cwd,
+        mcpServers,
+        env: { ONNI_MOCK_COPILOT_REJECT_MCP: 'mcpServers are not supported' },
+      },
+      c.onEvent,
+      { autoEndAfterFirstTurn: true, onUiEvent: c.onUiEvent },
+    );
+    const result = await session.result;
+
+    expect(result.text).toContain('node "$ONNI_BIN" task report');
+    expect(c.events.some((e) => e.type === 'note' && e.message.includes('retrying without them'))).toBe(true);
+    expect(c.events.some((e) => e.type === 'note' && e.message.includes('onni task CLI'))).toBe(true);
+    expect(c.events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it.each([
+    'Authentication required',
+    'usage limit reached, try again at 2026-12-27T00:00:00Z',
+    'session/new cancelled',
+  ])('does not retry session/new on %s', async (message) => {
+    const c = collect();
+    const session = new CopilotAcpRunner({ bin: MOCK }).startSession(
+      { userPrompt: 'go', cwd, mcpServers, env: { ONNI_MOCK_COPILOT_REJECT_MCP: message } },
+      c.onEvent,
+      { autoEndAfterFirstTurn: true, onUiEvent: c.onUiEvent },
+    );
+    await session.result;
+
+    expect(c.events.some((e) => e.type === 'error')).toBe(true);
+    expect(c.events.some((e) => e.type === 'note' && e.message.includes('retrying without them'))).toBe(false);
+  });
+});

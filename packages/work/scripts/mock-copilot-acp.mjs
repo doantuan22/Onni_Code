@@ -32,6 +32,9 @@ const unauthenticated = process.env.ONNI_MOCK_COPILOT_UNAUTHENTICATED === '1';
 const askPermission = process.env.ONNI_MOCK_COPILOT_ASK_PERMISSION === '1';
 /** Inbound requests onni answers, keyed by the id this mock sent them under. */
 const pendingRequests = new Map();
+/** Set by ONNI_MOCK_COPILOT_REJECT_MCP=<message>: refuse a session/new that carries MCP servers,
+ *  as an ACP agent without MCP support would. A session/new without them succeeds. */
+const rejectMcp = process.env.ONNI_MOCK_COPILOT_REJECT_MCP;
 let nextRequestId = 1000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -73,7 +76,9 @@ async function handle(frame) {
   }
 
   if (method === 'session/new') {
-    if (unauthenticated) fail(id, -32000, 'Authentication required');
+    if (rejectMcp && Array.isArray(params?.mcpServers) && params.mcpServers.length > 0) {
+      fail(id, -32000, rejectMcp === '1' ? 'mcpServers are not supported' : rejectMcp);
+    } else if (unauthenticated) fail(id, -32000, 'Authentication required');
     else answer(id, { sessionId: SESSION_ID });
     return;
   }

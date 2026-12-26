@@ -20,12 +20,11 @@ const PRESET: ManagerPreset = {
   roster: { manager: { runner: 'claude' }, workers: [{ runner: 'codex', model: 'gpt-5', role: 'backend tests', maxConcurrent: 2 }, { runner: 'opencode', role: 'docs', maxConcurrent: 1 }] },
 }
 
-function serve(presets: ManagerPreset[] = [PRESET], defaultPresetId: string | null = null, agentMcp = { enabled: false, locked: false }) {
+function serve(presets: ManagerPreset[] = [PRESET], defaultPresetId: string | null = null) {
   requests = []
   const state = {
     branding: { name: 'onni', logoUrl: null },
     agentDefaults: {},
-    agentMcp,
     browseRoot: '~/',
     projectsDir: '~/onni/projects',
     orgSkillsRepos: [],
@@ -47,7 +46,6 @@ function serve(presets: ManagerPreset[] = [PRESET], defaultPresetId: string | nu
       requests.push({ method, url, body })
       if (url === '/api/v1/workspace/config' && method === 'GET') return json(state)
       if (url === '/api/v1/workspace/config' && method === 'PUT') {
-        if (typeof body?.agentMcp === 'boolean') state.agentMcp = { enabled: body.agentMcp, locked: false }
         if (body?.managerWorker) state.managerWorker = body.managerWorker as WorkspaceConfigResponse['managerWorker']
         return json(state)
       }
@@ -83,28 +81,6 @@ afterEach(() => {
 })
 
 describe('Settings → Manager–Worker', () => {
-  it('saves the experimental MCP switch and reflects the returned state', async () => {
-    serve()
-    renderSection()
-    const toggle = await screen.findByRole('switch', { name: 'Agent MCP (experimental)' })
-    expect(toggle.getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByText('Applies to agent sessions started after this change.')).toBeTruthy()
-    fireEvent.click(toggle)
-    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
-    expect(puts()[0]?.body).toEqual({ agentMcp: true })
-  })
-
-  it.each([true, false])('explains a locked agent MCP override (%s)', async (enabled) => {
-    serve([], null, { enabled, locked: true })
-    renderSection()
-    const toggle = await screen.findByRole('switch', { name: 'Agent MCP (experimental)' })
-    expect(toggle.getAttribute('aria-checked')).toBe(String(enabled))
-    expect(screen.getByText(`Controlled by server configuration (${Number(enabled)})`)).toBeTruthy()
-    expect(toggle.hasAttribute('disabled')).toBe(true)
-    fireEvent.click(toggle)
-    expect(puts()).toHaveLength(0)
-  })
-
   it('lists presets with their roster, flags a backend that is no longer connected, and links to limits and parallelism', async () => {
     serve()
     renderSection()

@@ -76,7 +76,7 @@ import { createGithubRoutes } from './routes/github.ts';
 import { createTrackerRoutes } from './routes/tracker.ts';
 import { createDispatchRoutes } from './routes/dispatch.ts';
 import { createMcpRoutes } from './routes/mcp.ts';
-import { agentMcpEnabled, defaultMcpTokenRegistry, type McpTokenRegistry } from '../mcp/index.ts';
+import { defaultMcpTokenRegistry, type McpTokenRegistry } from '../mcp/index.ts';
 import { createMemoryRoutes } from './routes/memory.ts';
 import { createRunsRoutes } from './routes/runs.ts';
 import { createChangesPublisher, type ChangesResult } from './git-changes.ts';
@@ -827,9 +827,8 @@ export function createApp(deps: ServerDeps) {
   const env = deps.env ?? process.env;
   const semaphore = deps.semaphore ?? deps.manager.semaphore;
   const mcpRegistry = deps.mcpRegistry ?? defaultMcpTokenRegistry;
-  const isMcpServerEnabled = (server: string) => server === 'onni-skills'
-    ? enabledSkillTools(semaphore.skillTools()).length > 0
-    : agentMcpEnabled(env, semaphore.agentMcp());
+  const isMcpServerEnabled = (server: string) => server !== 'onni-skills'
+    || enabledSkillTools(semaphore.skillTools()).length > 0;
   // Boot singletons keep DELIBERATELY distinct names (`boot*`): every
   // project-scoped handler must resolve its `{store, manager, root, dataDir,
   // launchKey}` from `c.get('project')` — a bare `store`/`repoRoot` in a
@@ -1735,7 +1734,6 @@ export function createApp(deps: ServerDeps) {
 
   const workspaceConfigRoutes = createWorkspaceConfigRoutes({
     env,
-    mcpRegistry,
     manager: deps.manager,
     contexts,
     hostSampler,

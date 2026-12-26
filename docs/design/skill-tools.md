@@ -10,7 +10,7 @@ nên chuyển thành tool: agent tự gọi khi cần, nhận kết quả thật
 
 | Server | Thuộc về | Ai nhận | Công tắc |
 | --- | --- | --- | --- |
-| `onni-dispatch`, `onni-workspace` | quy trình Manager–Worker | manager, worker | Cài đặt → Manager–Worker → Agent MCP |
+| `onni-dispatch`, `onni-workspace` | quy trình Manager–Worker | manager, worker | Tích hợp sẵn (luôn bật; tắt cùng `ONNI_DISPATCH=0`) |
 | `onni-skills` | kỹ năng | mọi nhiệm vụ | trang Skills → Công cụ skill (chung và từng tool) |
 
 Mặc định bật. Tắt một tool có hiệu lực ngay với phiên đang mở; tắt công tắc chung giữ nguyên lựa chọn từng tool.

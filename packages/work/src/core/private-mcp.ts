@@ -265,3 +265,11 @@ export function toAcpMcpServers(
 export function skippedServersNote(runner: string, skipped: readonly string[], why: string): string {
   return `private MCP: ${runner} cannot attach ${skipped.join(', ')} — ${why}`;
 }
+
+const CANCELLED_START_ERROR_RE = /\b(?:cancel(?:l?ed|ling|lation)?|interrupt(?:ed|ion)?|abort(?:ed)?)\b/i;
+
+/** A start error that means "stopped" rather than "MCP config refused": the MCP-less retry
+ *  passes it straight through instead of masking it. */
+export function isCancelledStartError(message: string): boolean {
+  return CANCELLED_START_ERROR_RE.test(message);
+}

@@ -98,6 +98,9 @@ if (process.env.MOCK_CODEX_DIE_ON_START === '1') {
 }
 
 const ignoreEof = process.env.MOCK_CODEX_IGNORE_EOF === '1';
+// `MOCK_CODEX_REJECT_MCP=<message>`: refuse a `thread/start` that carries MCP config, as an
+// old Codex CLI that does not know `mcp_servers` would. A start without it succeeds.
+const rejectMcp = process.env.MOCK_CODEX_REJECT_MCP;
 if (ignoreEof) {
   process.on('SIGTERM', () => process.exit(143));
   // Keep the event loop alive so EOF alone can never end the process.
@@ -130,6 +133,10 @@ rl.on('line', (line) => {
       return;
     }
     if (msg.method === 'thread/start') {
+      if (rejectMcp && msg.params?.config && Object.keys(msg.params.config).length > 0) {
+        emit({ id: msg.id, error: { code: -32602, message: rejectMcp === '1' ? 'invalid mcp_servers configuration' : rejectMcp } });
+        return;
+      }
       emit({ method: 'thread/started', params: { thread: { id: 'th_mock_1' } } });
       emit({ id: msg.id, result: { thread: { id: 'th_mock_1' } } });
     } else if (msg.method === 'thread/fork') {

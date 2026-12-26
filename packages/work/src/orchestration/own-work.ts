@@ -41,17 +41,12 @@ const LOCKFILE_NAMES = new Set([
 const SKIPPED_SEGMENTS = new Set([
   'node_modules',
   'dist',
-  'build',
-  'out',
-  'coverage',
   '.next',
   '.nuxt',
   '.output',
   '.cache',
   '.turbo',
-  'target',
   '__snapshots__',
-  'generated',
 ]);
 
 /**
@@ -238,29 +233,30 @@ function parseNumstatZ(out: string): NumstatEntry[] {
   return entries;
 }
 
-export function measureOwnWorkSync(input: OwnWorkInput): OwnWorkFacts | undefined {
-  const git = (args: string[], env?: Record<string, string>) => runGitSync(input.cwd, args, env);
+type GitCall = [args: string[], env?: Record<string, string>];
 
-  const headRes = git(commitArgs('HEAD'));
+/** Both drivers execute this same sequence. Only the dirty overlay uses the scratch index. */
+function* measurement(input: OwnWorkInput, scratch: string): Generator<GitCall, OwnWorkFacts | undefined, GitResult> {
+  const headRes = yield [commitArgs('HEAD')];
   const head = headRes.ok ? headRes.stdout.trim() : '';
   if (!SHA_RE.test(head)) return undefined;
 
   if (!isSafeGitRef(input.base)) return undefined;
-  const baseRes = git(commitArgs(input.base));
+  const baseRes = yield [commitArgs(input.base)];
   const base = baseRes.ok ? baseRes.stdout.trim() : '';
   if (!SHA_RE.test(base)) return undefined;
 
   let since: string | undefined;
   if (input.since !== undefined && isSafeGitRef(input.since)) {
-    const sinceRes = git(commitArgs(input.since));
+    const sinceRes = yield [commitArgs(input.since)];
     const candidate = sinceRes.ok ? sinceRes.stdout.trim() : '';
-    if (SHA_RE.test(candidate) && git(ancestorArgs(candidate, head)).ok) since = candidate;
+    if (SHA_RE.test(candidate) && (yield [ancestorArgs(candidate, head)]).ok) since = candidate;
   }
 
-  const ownLog = git(logArgs(head, since ? [base, since] : [base]));
+  const ownLog = yield [logArgs(head, since ? [base, since] : [base])];
   if (!ownLog.ok) return undefined;
 
-  const mergePending = git(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).ok;
+  const mergePending = (yield [['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']]).ok;
 
   const workerShas = new Set<string>();
   const delivered = createVolume();
@@ -268,41 +264,41 @@ export function measureOwnWorkSync(input: OwnWorkInput): OwnWorkFacts | undefine
     if (!isSafeGitRef(worker.tip)) continue;
     if (worker.fork !== undefined && !isSafeGitRef(worker.fork)) continue;
 
-    const tipRes = git(commitArgs(worker.tip));
+    const tipRes = yield [commitArgs(worker.tip)];
     const tip = tipRes.ok ? tipRes.stdout.trim() : '';
     if (!SHA_RE.test(tip)) continue;
 
-    const ancestor = git(ancestorArgs(tip, head)).ok;
+    const ancestor = (yield [ancestorArgs(tip, head)]).ok;
     if (!ancestor) continue;
 
     let fork: string | undefined;
     if (worker.fork !== undefined) {
-      const forkRes = git(commitArgs(worker.fork));
+      const forkRes = yield [commitArgs(worker.fork)];
       const candidate = forkRes.ok ? forkRes.stdout.trim() : '';
       if (!SHA_RE.test(candidate)) continue;
       fork = candidate;
     } else {
-      const mergeRes = git(bringingMergeArgs(tip, head));
+      const mergeRes = yield [bringingMergeArgs(tip, head)];
       if (!mergeRes.ok) continue;
       const mergeCommit = mergeRes.stdout.trim().split(/\r?\n/)[0] ?? '';
       if (!SHA_RE.test(mergeCommit)) continue;
-      const parentRes = git(['rev-parse', '--verify', '--quiet', `${mergeCommit}^1`]);
+      const parentRes = yield [['rev-parse', '--verify', '--quiet', `${mergeCommit}^1`]];
       const firstParent = parentRes.ok ? parentRes.stdout.trim() : '';
       if (!SHA_RE.test(firstParent)) continue;
-      const mergeBaseRes = git(['merge-base', tip, firstParent]);
+      const mergeBaseRes = yield [['merge-base', tip, firstParent]];
       const mergeBase = mergeBaseRes.ok ? mergeBaseRes.stdout.trim() : '';
       if (!SHA_RE.test(mergeBase)) continue;
       fork = mergeBase;
     }
 
-    const commitsRes = git(workerCommitsArgs(fork, tip));
+    const commitsRes = yield [workerCommitsArgs(fork, tip)];
     if (!commitsRes.ok) continue;
     for (const line of commitsRes.stdout.split(/\r?\n/)) {
       const sha = line.trim().toLowerCase();
       if (sha) workerShas.add(sha);
     }
 
-    const deliveredLog = git(logArgs(tip, since ? [fork, base, since] : [fork, base]));
+    const deliveredLog = yield [logArgs(tip, since ? [fork, base, since] : [fork, base])];
     if (!deliveredLog.ok) continue;
     for (const commit of parseLogNumstatZ(deliveredLog.stdout)) addEntries(delivered, commit.entries);
   }
@@ -314,110 +310,41 @@ export function measureOwnWorkSync(input: OwnWorkInput): OwnWorkFacts | undefine
   }
 
   if (!mergePending) {
-    const scratch = join(tmpdir(), `onni-own-work-index-${process.pid}-${scratchSeq++}`);
     const env = { GIT_INDEX_FILE: scratch };
-    try {
-      if (!git(['read-tree', 'HEAD'], env).ok) return undefined;
-      if (!git(['add', '-N', '.'], env).ok) return undefined;
-      const dirty = git(['diff', '--numstat', '-z', '--no-renames', 'HEAD'], env);
-      if (!dirty.ok) return undefined;
-      addEntries(own, parseNumstatZ(dirty.stdout));
-    } finally {
-      removeScratchSync(scratch);
-    }
+    if (!(yield [['read-tree', 'HEAD'], env]).ok) return undefined;
+    if (!(yield [['add', '-N', '.'], env]).ok) return undefined;
+    const dirty = yield [['diff', '--numstat', '-z', '--no-renames', 'HEAD'], env];
+    if (!dirty.ok) return undefined;
+    addEntries(own, parseNumstatZ(dirty.stdout));
   }
 
   return { own: finishVolume(own), delivered: finishVolume(delivered), head, mergePending };
 }
 
+function scratchPath() {
+  return join(tmpdir(), `onni-own-work-index-${process.pid}-${scratchSeq++}`);
+}
+
+export function measureOwnWorkSync(input: OwnWorkInput): OwnWorkFacts | undefined {
+  const scratch = scratchPath();
+  const plan = measurement(input, scratch);
+  try {
+    let step = plan.next();
+    while (!step.done) step = plan.next(runGitSync(input.cwd, ...step.value));
+    return step.value;
+  } finally {
+    removeScratchSync(scratch);
+  }
+}
+
 export async function measureOwnWork(input: OwnWorkInput): Promise<OwnWorkFacts | undefined> {
-  const git = (args: string[], env?: Record<string, string>) => runGit(input.cwd, args, env);
-
-  const headRes = await git(commitArgs('HEAD'));
-  const head = headRes.ok ? headRes.stdout.trim() : '';
-  if (!SHA_RE.test(head)) return undefined;
-
-  if (!isSafeGitRef(input.base)) return undefined;
-  const baseRes = await git(commitArgs(input.base));
-  const base = baseRes.ok ? baseRes.stdout.trim() : '';
-  if (!SHA_RE.test(base)) return undefined;
-
-  let since: string | undefined;
-  if (input.since !== undefined && isSafeGitRef(input.since)) {
-    const sinceRes = await git(commitArgs(input.since));
-    const candidate = sinceRes.ok ? sinceRes.stdout.trim() : '';
-    if (SHA_RE.test(candidate) && (await git(ancestorArgs(candidate, head))).ok) since = candidate;
+  const scratch = scratchPath();
+  const plan = measurement(input, scratch);
+  try {
+    let step = plan.next();
+    while (!step.done) step = plan.next(await runGit(input.cwd, ...step.value));
+    return step.value;
+  } finally {
+    await removeScratch(scratch);
   }
-
-  const ownLog = await git(logArgs(head, since ? [base, since] : [base]));
-  if (!ownLog.ok) return undefined;
-
-  const mergePending = (await git(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'])).ok;
-
-  const workerShas = new Set<string>();
-  const delivered = createVolume();
-  for (const worker of input.workers) {
-    if (!isSafeGitRef(worker.tip)) continue;
-    if (worker.fork !== undefined && !isSafeGitRef(worker.fork)) continue;
-
-    const tipRes = await git(commitArgs(worker.tip));
-    const tip = tipRes.ok ? tipRes.stdout.trim() : '';
-    if (!SHA_RE.test(tip)) continue;
-
-    const ancestor = (await git(ancestorArgs(tip, head))).ok;
-    if (!ancestor) continue;
-
-    let fork: string | undefined;
-    if (worker.fork !== undefined) {
-      const forkRes = await git(commitArgs(worker.fork));
-      const candidate = forkRes.ok ? forkRes.stdout.trim() : '';
-      if (!SHA_RE.test(candidate)) continue;
-      fork = candidate;
-    } else {
-      const mergeRes = await git(bringingMergeArgs(tip, head));
-      if (!mergeRes.ok) continue;
-      const mergeCommit = mergeRes.stdout.trim().split(/\r?\n/)[0] ?? '';
-      if (!SHA_RE.test(mergeCommit)) continue;
-      const parentRes = await git(['rev-parse', '--verify', '--quiet', `${mergeCommit}^1`]);
-      const firstParent = parentRes.ok ? parentRes.stdout.trim() : '';
-      if (!SHA_RE.test(firstParent)) continue;
-      const mergeBaseRes = await git(['merge-base', tip, firstParent]);
-      const mergeBase = mergeBaseRes.ok ? mergeBaseRes.stdout.trim() : '';
-      if (!SHA_RE.test(mergeBase)) continue;
-      fork = mergeBase;
-    }
-
-    const commitsRes = await git(workerCommitsArgs(fork, tip));
-    if (!commitsRes.ok) continue;
-    for (const line of commitsRes.stdout.split(/\r?\n/)) {
-      const sha = line.trim().toLowerCase();
-      if (sha) workerShas.add(sha);
-    }
-
-    const deliveredLog = await git(logArgs(tip, since ? [fork, base, since] : [fork, base]));
-    if (!deliveredLog.ok) continue;
-    for (const commit of parseLogNumstatZ(deliveredLog.stdout)) addEntries(delivered, commit.entries);
-  }
-
-  const own = createVolume();
-  for (const commit of parseLogNumstatZ(ownLog.stdout)) {
-    if (workerShas.has(commit.sha)) continue;
-    addEntries(own, commit.entries);
-  }
-
-  if (!mergePending) {
-    const scratch = join(tmpdir(), `onni-own-work-index-${process.pid}-${scratchSeq++}`);
-    const env = { GIT_INDEX_FILE: scratch };
-    try {
-      if (!(await git(['read-tree', 'HEAD'], env)).ok) return undefined;
-      if (!(await git(['add', '-N', '.'], env)).ok) return undefined;
-      const dirty = await git(['diff', '--numstat', '-z', '--no-renames', 'HEAD'], env);
-      if (!dirty.ok) return undefined;
-      addEntries(own, parseNumstatZ(dirty.stdout));
-    } finally {
-      await removeScratch(scratch);
-    }
-  }
-
-  return { own: finishVolume(own), delivered: finishVolume(delivered), head, mergePending };
 }

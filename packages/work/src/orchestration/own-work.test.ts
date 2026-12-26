@@ -24,6 +24,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
     cwd,
     env: cleanEnv(),
     windowsHide: true,
+    timeout: 10_000,
     maxBuffer: 32 * 1024 * 1024,
   });
   return stdout;
@@ -70,6 +71,11 @@ describe('isWorkVolumePath', () => {
       'docs/guide.md',
       'src/domain.ts',
       'src/build-utils.ts',
+      'src/build/x.ts',
+      'out/helpers.ts',
+      'target/config.ts',
+      'coverage/model.ts',
+      'generated/types.ts',
       'src/outbound.ts',
       'packages/work/src/orchestration/own-work.ts',
     ];
@@ -94,18 +100,29 @@ describe('isWorkVolumePath', () => {
       'assets/app.min',
       'dist/index.js',
       'packages/web/dist/main.js',
-      'build/out.js',
       'node_modules/pkg/index.js',
-      'coverage/lcov.info',
       'src/foo.generated.ts',
       'src/api.generated.json',
-      'generated/types.ts',
     ];
     for (const path of skipped) expect(isWorkVolumePath(path), path).toBe(false);
   });
 });
 
 describe('measureOwnWork', () => {
+  it('measures linked worktrees with both drivers, including a dirty tracked deletion', async () => {
+    const { dir, base } = await newRepo();
+    const cwd = join(dir, 'linked');
+    await git(dir, ['worktree', 'add', '-q', '-b', 'task', cwd, base]);
+    const head = await commit(cwd, 'source', { 'src/build/x.ts': 'a\nb\n' });
+    rmSync(join(cwd, 'base.txt'));
+    const input = { cwd, base, workers: [] };
+    const expected = { own: { files: 2, lines: 3 }, delivered: { files: 0, lines: 0 }, head, mergePending: false };
+    expect(measureOwnWorkSync(input)).toEqual(expected);
+    expect(await measureOwnWork(input)).toEqual(expected);
+    expect((await git(cwd, ['diff', '--name-status'])).trim()).toBe('D\tbase.txt');
+    expect(await git(cwd, ['diff', '--cached', '--name-only'])).toBe('');
+  });
+
   it('counts only the manager own commits, with unique paths and summed lines', async () => {
     const { dir, base } = await newRepo();
     const first = await commit(dir, 'own first', { 'src/a.ts': 'a1\na2\na3\n', 'src/b.ts': 'b1\nb2\n' });

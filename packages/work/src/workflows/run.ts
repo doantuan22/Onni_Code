@@ -242,7 +242,7 @@ import {
   writeManagerMemory as writeProjectManagerMemory,
   writeTreePlan as writeManagerTreePlan,
 } from './run/manager-state.ts';
-import { checkManagerComplexity as checkManagerTaskComplexity, inspectSolo } from './run/solo.ts';
+import { checkManagerComplexity as checkManagerTaskComplexity, checkpointSolo, inspectSolo } from './run/solo.ts';
 import { PENDING_MERGE } from '../orchestration/solo-gate.ts';
 import {
   answerAssistFor,
@@ -2738,6 +2738,7 @@ export class RunManager {
       clearMonitoringWakeTimer: (run, runId) => this.clearMonitoringWakeTimer(state(run), runId),
       clearSoftAsk: (runId, requestId, answer) => this.clearSoftAsk(runId, requestId, answer),
       dropActive: (runId, run) => this.dropActive(runId, run ? state(run) : undefined),
+      checkpointSolo: (runId, run) => checkpointSolo(this.managerStateContext(), runId, state(run)),
       enterMonitoring: (runId, spawnParked) => this.enterMonitoring(runId, spawnParked),
       failOwnedContinuation: (runId, ownerToken, message) => this.failOwnedContinuation(runId, ownerToken, message),
       finishReview: (runId) => this.finishReview(runId),
@@ -3133,8 +3134,10 @@ export class RunManager {
     return settleRunUnansweredPark(this.settlementContext(), runId, finishedAt, monitorHandoff);
   }
 
-  private settleSuccess(runId: string, owner?: ActiveRun): Promise<boolean> {
-    return settleRunSuccess(this.settlementContext(), runId, owner);
+  private async settleSuccess(runId: string, owner?: ActiveRun): Promise<boolean> {
+    const settled = await settleRunSuccess(this.settlementContext(), runId, owner);
+    if (settled && owner?.soloDone) await checkpointSolo(this.managerStateContext(), runId, owner);
+    return settled;
   }
 
   private landingPolicy(

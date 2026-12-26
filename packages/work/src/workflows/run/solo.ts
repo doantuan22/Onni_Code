@@ -1,4 +1,5 @@
 import type { RunRecord } from '../../runs/store.ts';
+import { getHeadCommit } from '../../server/git.ts';
 import { measureOwnWork, measureOwnWorkSync, type OwnWorkFacts } from '../../orchestration/own-work.ts';
 import { soloEligible, soloGate, soloWorkers } from '../../orchestration/solo-gate.ts';
 import type { ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
@@ -46,6 +47,21 @@ export function advanceSolo(ctx: ManagerStateContext, id: string, head: string |
     solo: { since: head ?? d.solo?.since },
     ...(d.softAsk?.solo ? { softAsk: undefined } : {}),
   }));
+}
+
+/** DONE inspected the dirty overlay. Include its final autosave/landing in that same delivery. */
+export async function checkpointSolo(ctx: ManagerStateContext, id: string, owner: ManagerStateActive) {
+  const run = ctx.store.getRun(id);
+  const solo = run?.dispatch?.solo;
+  const cwd = run?.worktreePath ?? (run?.worktree === false ? ctx.repoRoot : undefined);
+  const stillSettled = () => owner.soloDone && !owner.cancelled && !owner.continueOnDrop &&
+    ctx.active.get(id) === owner && ctx.store.getRun(id) === run && run?.dispatch?.solo === solo &&
+    (run?.status === 'done' || run?.status === 'review');
+  if (!cwd || !solo || !stillSettled()) return;
+  const head = await getHeadCommit(cwd);
+  if (head && head !== solo.since && stillSettled()) {
+    ctx.updateDispatch(id, d => ({ ...d, solo: { ...d.solo, since: head } }));
+  }
 }
 
 const probes = new WeakMap<ManagerStateActive, { at: number; pending: boolean }>();

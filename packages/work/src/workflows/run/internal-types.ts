@@ -281,6 +281,7 @@ export interface PairWorkerTurnResult {
 
 /** The small live-run surface used by manager memory, asks, complexity and inbox delivery. */
 export interface ManagerStateActive {
+  continueOnDrop?: unknown;
   cancelled: boolean;
   autonomous?: boolean;
   currentStepId?: string;
@@ -464,6 +465,7 @@ export interface DispatchContext {
 
 /** The live-run fields read or updated by queued and live message handling. */
 export interface MessageActiveRun {
+  soloDone?: boolean;
   cancelled: boolean;
   sessionEverOpened?: boolean;
   session?: Pick<AgentSession, 'open' | 'sendMessage' | 'sendMessageWithReceipt'>;
@@ -723,6 +725,7 @@ export interface ContinuationOptions {
 
 /** Active-run fields used by continuation and finish flows. */
 export interface ContinuationActiveRun {
+  soloDone?: boolean;
   awaitingWork?: boolean;
   usedTool?: boolean;
   ownerToken: symbol;
@@ -828,6 +831,7 @@ export interface ContinuationContext {
   clearMonitoringWakeTimer(state: ContinuationActiveRun, runId?: string): void;
   clearSoftAsk(runId: string, requestId: string, answer?: string): void;
   dropActive(runId: string, expectedState?: ContinuationActiveRun): void;
+  checkpointSolo(runId: string, owner: ContinuationActiveRun): Promise<void>;
   enterMonitoring(runId: string, spawnParked: boolean): void;
   failOwnedContinuation(runId: string, ownerToken: symbol, message: string): void;
   finishReview(runId: string): Promise<void>;
@@ -1094,7 +1098,6 @@ export interface AgentStepContext {
 
 /** The owner fields read or updated by run settlement and landing operations. */
 export interface SettlementActiveRun extends ContinuationActiveRun {
-  soloDone?: boolean;
   releaseRepoRoot?: () => void;
 }
 

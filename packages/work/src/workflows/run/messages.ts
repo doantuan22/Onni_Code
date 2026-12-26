@@ -596,6 +596,7 @@ export function deliverMessage(
     // workflow may advance past this step again. The durable twin
     // (`RunRecord.askParked`) is retired by the status write below.
     if (!managerDeliveryId) state.askPark = undefined;
+    state.soloDone = false;
     // Clear any `monitoring` activity — the agent is actively working again
     // (spec 2026-07-18-subagent-monitoring-status, #490).
     ctx.store.updateRun(runId, { status: 'running', activity: undefined, ...(!managerDeliveryId && { askParked: undefined }) });

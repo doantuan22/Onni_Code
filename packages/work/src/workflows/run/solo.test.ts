@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rosterSchema } from '@onni/contract';
 import { seedRepo } from '../../git-seed.testkit.ts';
+import { autosaveCommit } from '../../git-worktree.ts';
 import { RunStore } from '../../runs/store.ts';
 import { RunManager } from '../run.ts';
 import { WorkspaceSemaphore } from '../../workspace/semaphore.ts';
 import { createApp } from '../../server/server.ts';
 import { apiRequest } from '../../server/loopback-request.testkit.ts';
 import type { DispatchTurnResult, ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
-import { checkManagerComplexity } from './solo.ts';
+import { checkManagerComplexity, checkpointSolo } from './solo.ts';
 
 const roster = rosterSchema.parse({ manager: { runner: 'claude' }, workers: [{ runner: 'codex' }] });
 const allow = 'Question from the manager: Allow the manager to do it';
@@ -121,9 +122,13 @@ describe('manager solo enforcement', () => {
     expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ denied: expect.stringContaining('Finish or abort') });
     expect(root().dispatch?.softAsk).toBeUndefined();
     expect(root().dispatch?.solo).toEqual({ since, holds: 1 });
+    // Even an exception that normally clears the solo gate cannot finish a pending merge.
+    const holds = vi.spyOn(semaphore, 'accountHolds').mockReturnValue({ deadline: new Set(['codex:default']), inFlight: new Set() });
+    expect(done(owner).doneBlocked).toBe(true);
     expect(await engine().settleSuccess(id, owner)).toBe(true);
     expect(root().status).toBe('review');
     expect(root().dispatch?.solo?.since).toBe(since);
+    holds.mockRestore();
     expect(await manager.mergeFromAgent(id, { into: 'base', abort: true })).toMatchObject({ outcome: 'aborted' });
     store.updateRun(id, { status: 'running' });
     expect(done(owner).doneBlocked).toBe(true);
@@ -142,6 +147,33 @@ describe('manager solo enforcement', () => {
     store.updateRun(id, { status: 'running' });
     expect(done().doneBlocked).toBeFalsy();
     expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });
+  });
+
+  it.each(['before', 'after'])('checkpoints approved dirty work autosaved %s settlement, then allows a tiny continuation', async when => {
+    const owner = state();
+    engine().active.set(id, owner);
+    writeFileSync(join(cwd, '.git', 'info', 'exclude'), '.ai/onni/\n');
+    writeFileSync(join(cwd, 'approved'), 'x\n'.repeat(160));
+    manager.askSolo(id, 'access');
+    expect(manager.sendMessage(id, [{ type: 'text', text: allow }], root().dispatch!.softAsk!.requestId)).toBe(true);
+    expect(done(owner).doneBlocked).toBeFalsy();
+    const original = git('rev-parse', 'HEAD');
+    expect(root().dispatch?.solo).toEqual({ since: original });
+    if (when === 'after') expect(await engine().settleSuccess(id, owner)).toBe(true);
+    expect(await autosaveCommit(cwd, 'turn end')).toBe('committed');
+    if (when === 'before') expect(await engine().settleSuccess(id, owner)).toBe(true);
+    else await checkpointSolo(engine().managerStateContext(), id, owner);
+    const final = git('rev-parse', 'HEAD');
+    expect(final).not.toBe(original);
+    expect(root().dispatch?.solo).toEqual({ since: final });
+
+    const next = state();
+    engine().active.set(id, next);
+    store.updateRun(id, { status: 'running' });
+    commit('tiny', 1);
+    await checkpointSolo(engine().managerStateContext(), id, owner);
+    expect(root().dispatch?.solo?.since).toBe(final);
+    expect(done(next).doneBlocked).toBeFalsy();
   });
 
   it('a merged token worker is insufficient; equal implementation passes; review gives no credit', () => {

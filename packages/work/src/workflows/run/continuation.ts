@@ -1069,7 +1069,9 @@ export async function runContinuation(ctx: ContinuationContext,
         ctx.active.get(runId) === state &&
         state.cwd !== ctx.repoRoot
       ) {
-        await autosaveCommit(state.cwd, 'turn end', await ctx.helpers.currentCheckExclusions(state.cwd, state.autosaveExcludedPaths));
+        const saved = await autosaveCommit(state.cwd, 'turn end', await ctx.helpers.currentCheckExclusions(state.cwd, state.autosaveExcludedPaths));
+        // Unlike initial execution, this final autosave follows settleSuccess.
+        if (saved === 'committed' && state.soloDone) await ctx.checkpointSolo(runId, state);
       }
       ctx.dropActive(runId, state);
     }

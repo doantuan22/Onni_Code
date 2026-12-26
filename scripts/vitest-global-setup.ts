@@ -54,10 +54,8 @@ function tryCreate(): boolean {
       closeSync(fd)
     }
     return true
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
-    // A filesystem that cannot hold the lock must not block the suite.
-    console.warn(`[onni] could not create vitest lock ${LOCK_PATH}: ${(error as Error).message}`)
+  } catch {
+    // Held, being deleted (Windows reports EPERM meanwhile) or not writable: `acquire` decides.
     return false
   }
 }
@@ -96,19 +94,26 @@ async function acquire(lock: LockState): Promise<boolean> {
 
   const deadline = Date.now() + WAIT_TIMEOUT_MS
   let announced = false
+  let misses = 0
   for (;;) {
     if (tryCreate()) return true
     // Lost a race with another run that is creating/writing the file, or a live one holds it.
     const holderPid = readLockPid()
     if (holderPid === undefined || !isAlive(holderPid)) {
-      // A dead (or half-written) holder is stale: take it over.
-      removeLock()
+      // A dead holder is stale. An unreadable file may be a holder that has not written its pid
+      // yet, so give it a second. A lock nobody can create or remove must not block the suite.
+      misses += 1
+      if (misses > 20) {
+        console.warn(`[onni] could not take the vitest lock ${LOCK_PATH}; running without it`)
+        return false
+      }
+      if (holderPid !== undefined || misses === 10) removeLock()
+      await sleep(100)
       continue
     }
+    misses = 0
     if (Date.now() >= deadline) {
-      if (!announced) {
-        console.warn(`[onni] vitest lock still held by pid ${holderPid}; proceeding after 10 minutes wait`)
-      }
+      console.warn(`[onni] vitest lock still held by pid ${holderPid}; proceeding after 10 minutes wait`)
       return false
     }
     if (!announced) {

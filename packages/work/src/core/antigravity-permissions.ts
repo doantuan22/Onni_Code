@@ -140,6 +140,10 @@ export function antigravitySettings(level: AgentPermissionLevel, input: Antigrav
   const allow = [
     ...directoryGrants(input.directories ?? []),
     ...(input.readOnlyPaths ?? []).map((path) => `read_file(${grantPath(path)})`),
+    // Documented read-only web rule (`read_url(domain)` / `read_url(*)` in agy's permissions docs):
+    // web page reading defaults to Ask headless, which auto-denies. There is no documented rule for
+    // `search_web`, so that tool is left alone rather than guessed.
+    'read_url(*)',
   ];
   if (level === 'allow-rules') {
     allow.unshift(...commandGrants([...ANTIGRAVITY_WORKER_COMMANDS, ...(input.bashAllowlist ?? [])]));

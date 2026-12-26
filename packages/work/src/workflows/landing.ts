@@ -313,4 +313,4 @@ export function landingPromptPart(baseBranch: string | undefined, checks: string
 export const READ_ONLY_PROMPT =
   'This is a READ-ONLY task: answer from the files in the repository. Do not create, edit, move or delete any file, and do not commit, branch or push. If the request needs a change, say so in your answer instead.';
 
-export const READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'];
+export const READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];

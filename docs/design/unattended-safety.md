@@ -10,7 +10,7 @@ vào nhánh/dữ liệu ngoài worktree**.
 
 | Backend | Cờ quyền thực tế | Dẫn chứng |
 | --- | --- | --- |
-| claude | `--permission-mode dontAsk` (hoặc `acceptEdits` nếu `ONNI_APPROVAL_GATE=1`) + `--allowedTools`. Mặc định `Read,Edit,Write,Grep,Glob,Bash`; `Bash` **không có allowlist** nên là shell tự do | `claude-cli-runner.ts:413-436`, `workflows/types.ts:239`, `agent-runner.ts:55-60` |
+| claude | `--permission-mode dontAsk` (hoặc `acceptEdits` nếu `ONNI_APPROVAL_GATE=1`) + `--allowedTools`. Mặc định `Read,Edit,Write,Grep,Glob,Bash,WebSearch,WebFetch`; `Bash` **không có allowlist** nên là shell tự do | `claude-cli-runner.ts:413-436`, `workflows/types.ts:239`, `agent-runner.ts:55-60` |
 | codex | `approvalPolicy: never`, `sandbox: danger-full-access` (có mạng). Chỉ `ONNI_CODEX_NETWORK=0` mới hạ xuống `workspace-write` không mạng. `allowedTools` bị bỏ qua | `codex-app-server-runner.ts:64-68,430-432` |
 | opencode | Mỗi permission prompt được runner tự trả lời; từ chối `external_directory` trừ file handoff của chính run. `allowedTools` bị bỏ qua | `opencode-server-runner.ts:92-94,743-757,895-912` |
 | cursor | `-p --force --trust` (tự duyệt mọi thứ) | `cursor-agent-runner.ts:98` |

@@ -10,7 +10,8 @@ import { RunManager } from '../run.ts';
 import { WorkspaceSemaphore } from '../../workspace/semaphore.ts';
 import { createApp } from '../../server/server.ts';
 import { apiRequest } from '../../server/loopback-request.testkit.ts';
-import type { DispatchTurnResult, ManagerStateActive, ManagerStateTurnContext } from './internal-types.ts';
+import type { DispatchTurnResult, ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
+import { checkManagerComplexity } from './solo.ts';
 
 const roster = rosterSchema.parse({ manager: { runner: 'claude' }, workers: [{ runner: 'codex' }] });
 const allow = 'Question from the manager: Allow the manager to do it';
@@ -32,6 +33,7 @@ describe('manager solo enforcement', () => {
   const root = () => store.getRun(id)!;
   const engine = () => manager as unknown as {
     active: Map<string, ManagerStateActive>;
+    managerStateContext(): ManagerStateContext;
     handleDispatchTurn(id: string, text: string, turn: ManagerStateTurnContext): DispatchTurnResult;
     settleSuccess(id: string): Promise<boolean>;
   };
@@ -82,6 +84,39 @@ describe('manager solo enforcement', () => {
     expect(root().dispatch?.softAsk?.requestId).toBe(ask?.requestId);
     expect(root().dispatch?.solo?.holds).toBe(3);
   }, 30_000);
+
+  it('drops an in-flight probe after ownership changes and throttles tool checks', async () => {
+    commit('manager', 150);
+    const first = state();
+    const second = state();
+    const probe = (owner: ManagerStateActive) =>
+      checkManagerComplexity(engine().managerStateContext(), id, { state: owner, stepId: 'task', done: false }, true);
+    engine().active.set(id, first);
+    const stale = probe(first);
+    engine().active.set(id, second);
+    expect(await stale).toBe(false);
+    expect(root().dispatch?.solo?.warnedLines).toBeUndefined();
+    const fresh = probe(second);
+    expect(await probe(second)).toBe(false);
+    expect(await fresh).toBe(true);
+    commit('more', 150);
+    expect(await probe(second)).toBe(false);
+    expect(second.session.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts an answer on continuation and spends it on clean DONE', () => {
+    commit('manager', 150);
+    manager.askSolo(id, 'access');
+    const replyTo = root().dispatch!.softAsk!.requestId;
+    store.addStep(id, { id: 'task', kind: 'agent', name: 'Task' });
+    store.updateStep(id, 'task', { status: 'done', sessionId: 'prior' });
+    store.updateRun(id, { status: 'review' });
+    expect(manager.continueRun(id, { text: allow, replyTo }, true)).toEqual({ ok: true });
+    expect(root().dispatch?.solo?.approvedAt).toBeTruthy();
+    store.updateRun(id, { status: 'running' });
+    expect(done().doneBlocked).toBeFalsy();
+    expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });
+  });
 
   it('a merged token worker is insufficient; equal implementation passes; review gives no credit', () => {
     commit('manager', 150);

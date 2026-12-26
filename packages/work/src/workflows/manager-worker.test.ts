@@ -617,7 +617,9 @@ describe('manager–worker engine (dry-run)', () => {
 
       const big = await parked();
       await waitFor(big.id, (x) => x?.worktreePath !== undefined);
-      await ok(big.id, 'mock:monitoring piece', { backend: 'opencode', title: 'piece' });
+      const worker = await ok(big.id, 'mock:monitoring piece', { backend: 'opencode', title: 'piece' });
+      await waitFor(worker.id, run => !!run?.dispatch?.forkCommit);
+      expect(store.getRun(worker.id)?.dispatch?.forkCommit).toMatch(/^[0-9a-f]{40,64}$/);
       const b = fakeState(big.id);
       writeFiles(store.getRun(big.id)!.worktreePath!, COMPLEXITY.warnFiles + 1);
       await vi.waitFor(async () => {

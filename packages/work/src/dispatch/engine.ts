@@ -166,7 +166,7 @@ export function failureAdvice(child: Pick<RunRecord, 'status' | 'error' | 'failu
   const who = child.runner ? `the ${child.runner} worker` : 'this worker';
   if (permission) {
     return {
-      recommended_next_action: `cause: permission — ${who} was denied a command it needs. The same order will fail the same way. Give that part to a worker from your roster with command access, or stop and tell the user to raise the permission level; do not do it yourself without saying so in your final report.`,
+      recommended_next_action: `cause: permission — ${who} was denied a command it needs. The same order will fail the same way. Give that part to a worker from your roster with command access, or stop and tell the user to raise the permission level; take a large part yourself only if no worker can take it and the user approves via onni task solo.`,
     };
   }
   if (child.failureClass === 'transient') {
@@ -177,7 +177,7 @@ export function failureAdvice(child: Pick<RunRecord, 'status' | 'error' | 'failu
   }
   if (child.failureClass === 'auth' || child.failureClass === 'billing' || child.failureClass === 'usage_limit') {
     return {
-      recommended_next_action: `cause: ${child.failureClass} — re-dispatching to ${who} will fail again. Use a different worker from your roster, or report the cause to the user; do not do the part yourself without saying so.`,
+      recommended_next_action: `cause: ${child.failureClass} — re-dispatching to ${who} will fail again. Use a different worker from your roster, or report the cause to the user; take a large part yourself only if no worker can take it and the user approves via onni task solo.`,
     };
   }
   return {};

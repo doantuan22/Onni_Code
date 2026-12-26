@@ -53,6 +53,14 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     compact: 'ask "<question>" [--option "…"] [--timeout <minutes>]',
   },
   {
+    name: 'solo',
+    role: 'manager',
+    usage: 'onni task solo "<why no worker can take it>"   ask the user to allow doing a large job alone',
+    brief: 'onni task solo "<why no worker can take it>"   ask the user for a solo exception',
+    oneLine: 'ask the user to allow doing a large job alone',
+    compact: 'solo "<why no worker can take it>"',
+  },
+  {
     name: 'ask-manager',
     role: 'worker',
     optIn: 'exchange',

@@ -325,7 +325,7 @@ export function dispatch(
     const rootId = parent.dispatch?.rootRunId ?? parent.id;
     const total = runs.filter((r) => r.dispatch?.rootRunId === rootId && r.id !== rootId).length;
     if (total + 1 > subtaskCap) {
-      const refused = `this tree already has ${total} subtask${total === 1 ? '' : 's'}; ${intent?.maxSubtasks !== undefined ? `the user capped it at ${subtaskCap}` : `the cap is ${subtaskCap}`}. Finish with what exists and report. If complex work remains, either do it yourself and say so in your report, or tell the user which parts are left and that "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
+      const refused = `this tree already has ${total} subtask${total === 1 ? '' : 's'}; ${intent?.maxSubtasks !== undefined ? `the user capped it at ${subtaskCap}` : `the cap is ${subtaskCap}`}. Finish with what exists, do only what is needed to leave the tree consistent, and report. If larger work remains, tell the user what is left and that "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
       note(`dispatch refused — ${refused}`, 'danger');
       return { refused };
     }

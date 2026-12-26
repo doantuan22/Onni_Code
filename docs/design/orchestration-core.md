@@ -81,7 +81,7 @@ Mỗi phiên nhận cùng một khung, sinh từ dữ liệu:
 
 - **Bạn là ai**: manager / worker / pair, đang ở trong Onni, cây task nào.
 - **Việc của bạn**: mục tiêu, vì sao, lời yêu cầu gốc của user (trích nguyên văn).
-- **Bạn tự quyết được**: ví dụ cách làm trong scope; chia việc thế nào; tự làm hay giao.
+- **Bạn tự quyết được**: ví dụ cách làm trong scope; chia việc thế nào, giao worker nào, kiểm gì (không còn tự quyết làm trọn việc lớn trong roster có bật chính sách cỡ việc).
 - **Bạn phải hỏi**: ai, bằng lệnh nào, trong lúc chờ làm gì.
 - **Engine sẽ chặn**: danh sách ngắn, đúng với quyền thật của run này.
 - **Bạn phải trả về**: hình dạng báo cáo hoặc quyết định.
@@ -94,7 +94,7 @@ Mỗi phiên nhận cùng một khung, sinh từ dữ liệu:
 | Roster, độ sâu, trần subtask, retry, ngân sách | Engine + nhắc dài trong prompt | Engine; prompt một dòng số liệu |
 | Merge, push | Engine (`managerFullAccess`, push guard) + khối prompt | Engine; playbook khi xin merge |
 | Mỗi worker xong phải có quyết định | Engine (giữ DONE tối đa 2 lần) + quy trình 6 bước | Engine; quy trình đi kèm báo cáo |
-| Việc phức tạp phải giao, có plan | Phần lớn là chữ cấm trong prompt; engine cảnh báo khi manager tự đổi nhiều mà chưa giao | **Nới**: manager tự chọn, nêu lý do một câu; giữ cảnh báo theo diff |
+| Việc phức tạp phải giao, có plan | Phần lớn là chữ cấm trong prompt; engine cảnh báo khi manager tự đổi nhiều mà chưa giao | **Siết lại (2026-12-26)**: chủ dự án đảo ngược hướng nới; manager chỉ tự làm việc nhỏ, sửa xung đột/lỗi cuối sau khi worker giao, hoặc việc không worker nào nhận được (qua `onni task solo`); engine giữ cảnh báo và chặn `ONNI:DONE`/merge khi tự làm việc lớn |
 | Không poll, chờ bằng `ONNI:MONITORING` | Prompt | Prompt, ngắn |
 | Viết đề bài tốt | Một gạch đầu dòng dài | Engine bắt đủ `scope/success/evidence` với `implement`; phần còn lại là ví dụ |
 | Phản biện, nghiên cứu, đề xuất | Gần như không có | Quyền ghi trong thẻ + kênh ở 4.3 |
@@ -151,17 +151,19 @@ chạy trước và sau:
 - Phản biện tốn lượt và token; có thể thành hình thức. Trần 3 mục.
 - Giá trị enum mới (`investigate`) có thể làm bản Onni cũ không đọc được `runs.json`. Phải kiểm
   tương thích trước đợt 4.
-- Nới "việc phức tạp phải giao" có thể khiến manager tự làm hết. Cảnh báo theo diff và cờ
+- Trước đây nới "việc phức tạp phải giao" khiến manager có thể tự làm hết (đã bị chủ dự án đảo ngược ngày 2026-12-26; thay bằng cổng chặn `ONNI:DONE` và `--to-base` khi tự làm việc lớn vượt phần worker giao). Cảnh báo theo diff và cờ
   `managerDidNotDelegate` vẫn còn.
 
 ## 8. Cần chủ dự án quyết
 
-1. Manager có được tự chọn làm trực tiếp một việc phức tạp (nêu lý do) không? Đề xuất: được.
+1. Manager có được tự chọn làm trực tiếp một việc phức tạp (nêu lý do) không? Đề xuất cũ: được.
 2. One & One: lượt chỉ hỏi đáp hoặc vận hành có được kết thúc không cần order không? Đề xuất: được,
    khi không có order và không đổi tệp.
 3. Giao thức hai chiều bật mặc định? Đề xuất: bật, với trần ở 4.3 (tốn thêm token).
 
-Chủ dự án đã chốt: cả ba câu trên là **được**.
+Chủ dự án đã chốt ban đầu: cả ba câu trên là **được**.
+
+**Đảo ngược quyết định mục 1 (2026-12-26):** chủ dự án đã đảo ngược quyết định cho phép manager tự chọn làm trực tiếp việc lớn. Trong task có roster, manager lãnh đạo (lập plan, giao việc, kiểm tra, quyết định, sửa cuối) và worker làm phần chính; manager chỉ tự triển khai việc nhỏ (`simpleMaxFiles`/`simpleMaxLines`), xử lý xung đột và sửa cuối sau khi worker giao, hoặc việc không worker nào nhận được (mọi worker không khả dụng/hết lượt, hoặc người dùng duyệt qua `onni task solo "<lý do>"`). Lý do "tự thấy làm tốt hơn" không được chấp nhận.
 
 ## 9. Đã triển khai
 
@@ -199,7 +201,7 @@ Chưa làm: đo trước/sau trên việc thật (§6), đổi mặc định san
 | Cổng ý định (chỉ làm khi được nhờ; không chắc thì hỏi) | Thẻ: `Your job` |
 | Danh sách worker, rào 409, năng lực lệnh | `Your workers`, `Onni refuses` |
 | Giải thích đổi roster trực tiếp | Một dòng "live roster is authoritative" và cú pháp `roster add/remove`; thông báo đổi roster do engine gửi |
-| Chính sách cỡ việc (simple/complex, cách chia plan) | Một dòng trong `You decide`; ngưỡng cảnh báo theo diff vẫn ở engine. **Bỏ**: định nghĩa "simple", ví dụ API/UI/fixtures, câu nhắc "Unlimited worker calls" (engine nói khi từ chối) |
+| Chính sách cỡ việc (simple/complex, cách chia plan) | Một dòng trong `You decide` (việc lớn giao worker, lập plan trước; tự làm chỉ trong các ngoại lệ) và dòng chặn trong `Onni refuses` (`ONNI:DONE`/merge khi tự làm việc lớn; `onni task solo` xin ngoại lệ); ngưỡng cảnh báo/chặn vẫn ở engine. **Bỏ**: định nghĩa "simple", ví dụ API/UI/fixtures, câu nhắc "Unlimited worker calls" (engine nói khi từ chối) |
 | Cú pháp lệnh kèm mô tả | `Commands` (chỉ cú pháp; `--help` có đủ); `merge` chỉ hiện khi được cấp quyền |
 | `--after`, đề bài là toàn bộ việc, phạm vi rời nhau, không `--budget` | `Orders and waiting`; `scope/success/evidence` do engine bắt buộc |
 | Gợi ý skill `/onni-*` | **Bỏ** (tùy chọn; skill vẫn dùng được) |

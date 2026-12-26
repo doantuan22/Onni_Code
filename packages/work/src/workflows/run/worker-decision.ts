@@ -49,7 +49,7 @@ export async function decideWorkerFor(
     const status = workerReportStatus(target);
     if (status === 'failed' || status === 'blocked') {
       return {
-        denied: `cannot accept ${id8}: its report is ${status}. Redirect it with a sharper order, do the part yourself, or leave it out.`,
+        denied: `cannot accept ${id8}: its report is ${status}. Redirect it with a sharper order, give it to another worker, or leave it out.`,
         status: 409,
       };
     }

@@ -839,6 +839,18 @@ export function cliVersionFrom(output: string): string | null {
 }
 
 export class ProviderAuthService {
+  private copilotVersionCheck?: Promise<void>;
+
+  /** Copilot extracts the same runtime for --version and --acp. Even a live status
+   * request from the first paint must not launch both together on a cold install. */
+  waitForCopilotVersion(checks: Promise<unknown>): void {
+    const pending = checks.then(() => {}, () => {});
+    this.copilotVersionCheck = pending;
+    void pending.then(() => {
+      if (this.copilotVersionCheck === pending) this.copilotVersionCheck = undefined;
+    });
+  }
+
   private readonly runCommand: RunProviderCommand;
   private readonly now: () => number;
   private readonly platform: NodeJS.Platform;
@@ -1275,6 +1287,7 @@ export class ProviderAuthService {
   }
 
   private async probe(descriptor: ProviderDescriptor, configDir?: string | null): Promise<ProviderStatus> {
+    if (descriptor.id === 'copilot' && this.copilotVersionCheck) await this.copilotVersionCheck;
     const precheck = descriptor.precheck?.();
     if (precheck !== undefined) return { provider: descriptor.id, status: precheck };
     let result: ProviderCommandResult;

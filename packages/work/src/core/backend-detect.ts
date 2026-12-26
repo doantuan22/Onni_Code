@@ -28,13 +28,15 @@ export interface BackendCheck {
  * least one agent CLI — the GUI degrades gracefully, only offers the
  * runners that are present, and shows the hints for the rest.
  */
-export async function detectEnvironment(): Promise<BackendCheck[]> {
+export async function detectEnvironment(onCopilotProbe?: (probe: Promise<BackendCheck>) => void): Promise<BackendCheck[]> {
+  const copilot = probeCopilot();
+  onCopilotProbe?.(copilot);
   return Promise.all([
     probeClaude(),
     probeCodex(),
     probeOpencode(),
     probeCursor(),
-    probeCopilot(),
+    copilot,
     probeCline(),
     probeAntigravity(),
     probeCommandCode(),

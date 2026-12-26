@@ -121,3 +121,7 @@ export const healthResponseSchema = z.object({
   disk: diskInfoSchema.optional(),
 });
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
+
+/** GET /api/v1/ready — liveness only, independent of tool detection. */
+export const readyResponseSchema = z.object({ version: z.string().min(1) }).strict();
+export type ReadyResponse = z.infer<typeof readyResponseSchema>;

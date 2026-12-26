@@ -4,7 +4,7 @@
 //! checkout named by `ONNI_DESKTOP_ENTRY`, else the active link (`~/.onni/versions/current` that
 //! `onni link --use` set) — runs it as a sidecar through the user's login shell (so the
 //! `node`, `claude`, `gh` on their PATH are the ones onni sees — a GUI app inherits none of
-//! that), waits for `/api/v1/health`, and points the webview at the cockpit.
+//! that), waits for `/api/v1/ready`, and points the webview at the cockpit.
 //!
 //! OnniCode ships no signed update channel, so the shell never downloads, installs or replaces
 //! onni; updating the engine is a rebuild plus `onni link --use` in the checkout. What the
@@ -800,7 +800,7 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
         let health_started = Instant::now();
         desktop_diagnostic(&format!("event=health-wait-start url={url:?} host={:?} timeout_ms={} pid={pid}", "127.0.0.1", HEALTH_TIMEOUT.as_millis()));
         if let Some(version) = wait_for_health(port, &mut child, HEALTH_TIMEOUT) {
-            desktop_diagnostic(&format!("event=health-ok elapsed_ms={} version={version:?} pid={pid}", health_started.elapsed().as_millis()));
+            desktop_diagnostic(&format!("event=ready-ok elapsed_ms={} version={version:?} pid={pid}", health_started.elapsed().as_millis()));
             *shell.running_version.lock().unwrap() = Some(version);
             if let Ok(parsed) = url::Url::parse(&url) {
                 let _ = window.navigate(parsed);
@@ -1263,7 +1263,7 @@ fn spawn_sidecar(entry: &Path, port: u16, project: Option<&Path>, log: Arc<Mutex
     command.creation_flags(WINDOWS_CREATE_SUSPENDED | WINDOWS_CREATE_NO_WINDOW);
     let cwd = home_dir();
     let canonical_entry = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
-    desktop_diagnostic(&format!("event=sidecar-spawn node_program={:?} entry_arg={entry:?} canonical_entry={canonical_entry:?} cwd={cwd:?} args={args:?} port={port} health_url={:?}", node_program(), format!("http://127.0.0.1:{port}/api/v1/health")));
+    desktop_diagnostic(&format!("event=sidecar-spawn node_program={:?} entry_arg={entry:?} canonical_entry={canonical_entry:?} cwd={cwd:?} args={args:?} port={port} ready_url={:?}", node_program(), format!("http://127.0.0.1:{port}/api/v1/ready")));
     #[cfg(windows)]
     log_command_environment(&command);
     let mut child = match command.spawn() {
@@ -1914,29 +1914,44 @@ fn wide(text: &str) -> Option<Vec<u16>> {
     Some(text.encode_utf16().chain(std::iter::once(0)).collect())
 }
 
-/// A one-shot loopback HTTP GET without an HTTP client dependency. Answers the body of a 200,
-/// None otherwise. The caller is this shell, so the Host header is always its own loopback.
-fn http_get(port: u16, path: &str) -> Option<String> {
+/// Keep HTTP errors distinct from connection failure: while the engine isn't listening,
+/// trying another path on the same port would only delay the next poll.
+fn http_response(port: u16, path: &str) -> Option<String> {
     let mut stream = TcpStream::connect_timeout(&format!("127.0.0.1:{port}").parse().ok()?, Duration::from_millis(500)).ok()?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
     let request = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).ok()?;
     let mut buffer = Vec::new();
     let _ = stream.read_to_end(&mut buffer);
-    let text = String::from_utf8_lossy(&buffer);
+    if buffer.is_empty() { return None; }
+    Some(String::from_utf8_lossy(&buffer).into_owned())
+}
+
+fn ok_body(text: &str) -> Option<&str> {
     if !(text.starts_with("HTTP/1.0 200") || text.starts_with("HTTP/1.1 200")) {
         return None;
     }
-    text.split("\r\n\r\n").nth(1).map(str::to_owned)
+    text.split_once("\r\n\r\n").map(|(_, body)| body)
 }
 
-/// Answers the `version` `/api/v1/health` reports on a 200, None otherwise.
-fn health_version(port: u16) -> Option<String> {
-    let body = http_get(port, "/api/v1/health")?;
-    let version = serde_json::from_str::<serde_json::Value>(&body)
+fn http_get(port: u16, path: &str) -> Option<String> {
+    ok_body(&http_response(port, path)?).map(str::to_owned)
+}
+
+fn response_version(body: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(body)
         .ok()
-        .and_then(|json| json.get("version").and_then(|v| v.as_str()).map(str::to_owned));
-    Some(version.unwrap_or_default())
+        .and_then(|json| json.get("version").and_then(|v| v.as_str()).map(str::to_owned))
+}
+
+fn ready_version(response: &str, legacy: impl FnOnce() -> Option<String>) -> Option<String> {
+    ok_body(response).and_then(response_version).filter(|v| !v.trim().is_empty())
+        // Older engines accept any successful health response, even without a version.
+        .or_else(|| legacy().map(|body| response_version(&body).unwrap_or_default()))
+}
+
+fn health_version(port: u16) -> Option<String> {
+    ready_version(&http_response(port, "/api/v1/ready")?, || http_get(port, "/api/v1/health"))
 }
 
 // ---- taskbar badge -------------------------------------------------------------------------
@@ -2065,7 +2080,7 @@ fn wait_for_health(port: u16, child: &mut Child, timeout: Duration) -> Option<St
         if let Ok(Some(_)) = child.try_wait() {
             return None; // died while starting
         }
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(100));
     }
     None
 }
@@ -2301,8 +2316,6 @@ fn probe_ipc(window: &WebviewWindow) {
 fn splash_reset(window: &WebviewWindow, title: &str, detail: &str) {
     if let Ok(url) = url::Url::parse(&format!("{}?title={}&detail={}", app_origin(), urlencode(title), urlencode(detail))) {
         let _ = window.navigate(url);
-        // Navigation is asynchronous; give the page a beat before the first `eval` lands.
-        std::thread::sleep(Duration::from_millis(400));
     }
 }
 
@@ -2348,6 +2361,17 @@ fn urlencode(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ready_version_prefers_ready_and_falls_back_for_old_engines() {
+        let ok = "HTTP/1.1 200 OK\r\n\r\n";
+        let ready = format!("{ok}{{\"version\":\"2-dev\"}}");
+        assert_eq!(ready_version(&ready, || panic!("unexpected health request")).as_deref(), Some("2-dev"));
+        for reply in ["HTTP/1.1 404 Not Found\r\n\r\n".to_owned(), format!("{ok}<html>"), format!("{ok}{{\"version\":\" \"}}")] {
+            assert_eq!(ready_version(&reply, || Some(r#"{"version":"1"}"#.into())).as_deref(), Some("1"));
+            assert_eq!(ready_version(&reply, || None), None);
+        }
+    }
 
     fn url(raw: &str) -> url::Url {
         url::Url::parse(raw).unwrap()

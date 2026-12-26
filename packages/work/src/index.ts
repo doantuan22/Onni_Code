@@ -4,7 +4,6 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { detectEnvironment } from './core/backend-detect.ts';
 import {
   ProviderAuthService,
   providerAuthChecksDisabled,
@@ -13,7 +12,7 @@ import { applyProviderEnablement } from './core/provider-availability.ts';
 import type { RunnerId } from './core/agent-runner.ts';
 import { ensureDataGitignore } from './data-gitignore.ts';
 import { pruneOrphans, sweepVerifyBaselines } from './git-worktree.ts';
-import { getRepoInfo } from './server/git.ts';
+import { getRepoInfo, type RepoInfo } from './server/git.ts';
 import { DEFAULT_WORKTREE_RETENTION, loadConfig, resolveWorktreeRetention } from './config.ts';
 import { reclaimWorktrees } from './runs/retention.ts';
 import { armRepoHandle } from './runs/arm-repo-handle.ts';
@@ -92,6 +91,11 @@ Manager/workers: onni run "<task>" --manager claude:opus --workers codex,opencod
 Limits: onni run "<task>" --no-limit, or --limit cost=5,time=120,tokens=5000000,iterations=20
         (default: the workspace setting). onni stop --all cancels every live task.`;
 
+// Node's monotonic process clock includes module loading before main().
+function bootLog(event: string): void {
+  console.log(`event=${event} elapsed_ms=${Math.round(performance.now())}`);
+}
+
 async function main(): Promise<void> {
   if (process.argv[2] === 'tracker-connections') {
     process.exitCode = await runTrackerConnectionsCommand(process.argv.slice(3));
@@ -152,13 +156,14 @@ async function main(): Promise<void> {
   }
 
   const command = positionals[0] ?? 'serve';
+  if (command === 'serve') bootLog('main-start');
   const cwd = resolve(values.repo ?? process.cwd());
   const repoInfo = await getRepoInfo(cwd);
   const repoRoot = repoInfo?.root ?? cwd;
 
   switch (command) {
     case 'serve':
-      await serveCommand(repoRoot, Number(values.port), !values['no-open'], values['bind-host']);
+      await serveCommand(repoRoot, repoInfo, Number(values.port), !values['no-open'], values['bind-host']);
       return;
     case 'run':
       {
@@ -220,6 +225,7 @@ async function main(): Promise<void> {
 
 async function serveCommand(
   repoRoot: string,
+  repo: RepoInfo | null,
   preferredPort: number,
   openBrowser: boolean,
   bindHost?: string,
@@ -280,9 +286,6 @@ async function serveCommand(
   });
   // Shown on health and the banner; update checks compare the raw version.
   const version = shownVersion();
-
-  const checks = await detectEnvironment();
-  const repo = await getRepoInfo(repoRoot);
 
   // Startup reconcile (spec 006): sweep worktrees whose run no longer exists.
   if (repo) {
@@ -351,17 +354,22 @@ async function serveCommand(
     providerAuth,
     providerRuntimeAuth,
     workspaceEvents,
+    onListening: () => bootLog('listen'),
+    onChecksDone: (checks) => {
+      bootLog('checks-done');
+      for (const check of checks) {
+        const mark = check.available ? '✓' : '✗';
+        const detail = check.available ? (check.version ?? 'ok') : (check.hint ?? 'missing');
+        console.log(`  ${mark} ${check.name.padEnd(6)} ${detail}`);
+      }
+    },
+    onAuthWarmDone: () => bootLog('auth-warm-done'),
   }, port);
   httpServer.once('listening', () => manager.lifecycle.start());
   const url = `http://localhost:${port}`;
 
   console.log(`\n  onni v${version} — ${repoRoot}`);
   console.log(`  ${repo ? `branch ${repo.branch}` : 'not a git repository (tasks run in place, one at a time; repo view is empty)'}`);
-  for (const check of checks) {
-    const mark = check.available ? '✓' : '✗';
-    const detail = check.available ? (check.version ?? 'ok') : (check.hint ?? 'missing');
-    console.log(`  ${mark} ${check.name.padEnd(6)} ${detail}`);
-  }
   if (port !== preferredPort) console.log(`  (port ${preferredPort} was busy — using ${port})`);
   console.log(`\n  cockpit → ${url}\n`);
 
@@ -406,7 +414,7 @@ async function serveCommand(
   // Open the browser only once the server actually answers, so the first
   // paint is the cockpit and never a connection error.
   if (openBrowser) {
-    const healthy = await waitForHealth(`${url}/api/v1/health`, 5_000);
+    const healthy = await waitForHealth(`${url}/api/v1/ready`, 5_000);
     if (healthy) openUrl(launchPageUrl(url));
   }
 }

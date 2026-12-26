@@ -23,8 +23,7 @@ import {
  * unavailable, and a cog row into Settings → Agents.
  *
  * The rows are exactly `checks[]`, never a hardcoded tool list: what the menu claims is
- * installed is what the server actually probed, or the menu says nothing at all (no health
- * answer → no trigger — same honesty rule as the repo/version chips).
+ * installed is what the server actually probed. Until health arrives, show only a pending label.
  */
 
 /** The agent CLIs among `checks[]` — the tools a task actually needs one of. `gh` and `git` are
@@ -130,7 +129,14 @@ export function forgeNote(forge: ForgeInfo | null | undefined, t: Translate = en
 
 export function ToolsMenu({ health, forge }: { health: HealthResponse | undefined; forge: ForgeInfo | null | undefined }) {
   const { t } = useI18n()
-  if (!health) return null
+  if (!health) {
+    return (
+      <span role="status" className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <StatusDot tone="pending" />
+        {t('Tools')}: {t('Checking…')}
+      </span>
+    )
+  }
   const note = forgeNote(forge, t)
 
   // Green when onni can actually work: at least one agent CLI is present and the default runner

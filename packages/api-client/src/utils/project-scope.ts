@@ -35,10 +35,10 @@ export interface ProjectScope {
  * Workspace-level routes — single-mount on the server, never mirrored under `/p/:projectId`, so
  * scoping them would 404. `/workspace/*` (config, ui-state, events), `/projects` (the registry
  * plus `/checkout`), `/fs/*` (the folder picker — one filesystem, not one per project),
- * `/providers/*` and `/models` (host state shared across projects), and `/health`.
+ * `/providers/*` and `/models` (host state shared across projects), `/health` and `/ready`.
  */
 const WORKSPACE_LEVEL =
-  /^\/(?:health$|models(?:$|[/?])|providers(?:$|[/?])|projects(?:$|[/?])|meetings(?:$|[/?])|workspace\/|fs\/)/
+  /^\/(?:health$|ready$|models(?:$|[/?])|providers(?:$|[/?])|projects(?:$|[/?])|meetings(?:$|[/?])|workspace\/|fs\/)/
 
 /** Matches a cockpit API URL and captures the part after `/api`, scope included. */
 const API_URL = /^\/api(?:\/v1)?(\/.*)$/

@@ -222,6 +222,9 @@ import { SHELL_CACHE_CONTROL, BUILD_HINT_HTML, resolveGetRequest } from './stati
 import { AssetCache } from './static-assets.ts';
 
 export interface ServerDeps {
+  onListening?: () => void;
+  onChecksDone?: (checks: Awaited<ReturnType<typeof detectEnvironment>>) => void;
+  onAuthWarmDone?: () => void;
   meetingService?: MeetingService;
   /** Register app-owned cleanup for the hosting server lifecycle. */
   onDispose?: (cleanup: () => void) => void;
@@ -822,7 +825,7 @@ async function probeWritableDir(dir: string, create: boolean): Promise<string | 
 // this function, and `AppType` (src/server/app-type.ts) is `ReturnType<typeof createApp>`.
 // Annotating it `Hono` here would erase every route from the type and leave the typed client
 // with nothing to offer. See the `routed` assembly at the end of the function.
-export function createApp(deps: ServerDeps) {
+export function createApp(deps: ServerDeps, afterListen?: (warm: () => void) => void) {
   const { version, bindHost, bootProjectId } = deps;
   const env = deps.env ?? process.env;
   const semaphore = deps.semaphore ?? deps.manager.semaphore;
@@ -1157,11 +1160,12 @@ export function createApp(deps: ServerDeps) {
   const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
   const isHostedMode = () => !resolveCapabilities(env, bindHost).localHandoff;
   app.use('/api/*', async (c, next) => {
-    // Opt-in bearer gate (ONNI_AUTH_TOKEN); health stays open for liveness probes and
+    // Opt-in bearer gate (ONNI_AUTH_TOKEN); liveness probes stay open and
     // `/api/v1/mcp/*` enforces its own per-run session token while keeping Host/Origin guards.
     const authToken = configuredAuthToken(env);
     const isMcpEndpoint = c.req.path.startsWith(`${V1_PREFIX}/mcp/`) && isMcpServerEnabled(c.req.path.slice(`${V1_PREFIX}/mcp/`.length));
-    if (authToken && c.req.path !== `${V1_PREFIX}/health` && !isMcpEndpoint && !bearerMatches(c.req.header('authorization'), authToken)) {
+    const isReady = c.req.method === 'GET' && c.req.path === `${V1_PREFIX}/ready`;
+    if (authToken && c.req.path !== `${V1_PREFIX}/health` && !isReady && !isMcpEndpoint && !bearerMatches(c.req.header('authorization'), authToken)) {
       return c.json({ error: 'unauthorized: missing or invalid bearer token' }, 401, { 'www-authenticate': 'Bearer' });
     }
     const hostName = hostnameOfHost(c.req.header('host'));
@@ -1380,7 +1384,7 @@ export function createApp(deps: ServerDeps) {
   let checksCache: { at: number; value: Promise<Awaited<ReturnType<typeof detectEnvironment>>> } | undefined;
   const cachedChecks = () => {
     if (!checksCache || Date.now() - checksCache.at > CHECKS_TTL_MS) {
-      const value = detectEnvironment();
+      const value = detectEnvironment((probe) => providerAuth.waitForCopilotVersion(probe));
       checksCache = { at: Date.now(), value };
       value.catch(() => { if (checksCache?.value === value) checksCache = undefined; });
     }
@@ -1532,11 +1536,6 @@ export function createApp(deps: ServerDeps) {
     // keeps the default: trusted connections only.
     { loopbackReadable: true },
   );
-  // Pre-warm on the live-server path only (startServer injects the hub; a bare
-  // app in tests does not, so tests never spawn the probes here): the cache
-  // fills while the browser is still downloading the bundle, so its first
-  // `GET /api/health` reads a warm value instead of the cold ~1 s compute.
-  if (deps.socketHub) void refreshHealth().catch(() => {});
   // The Machine card's live channel (spec `.ai/specs/2026-09-20-host-resource-telemetry.md`):
   // demand-driven like every topic — the sampler's timer starts on 0→1 and stops on 1→0, so an
   // idle workspace pays nothing — and trusted-only by the DEFAULT options, deliberately: unlike
@@ -1575,10 +1574,18 @@ export function createApp(deps: ServerDeps) {
         .catch(() => {});
     }
   };
-  // Same gate as `refreshHealth`, same reason (startServer injects the hub; a bare app in tests does
-  // not, so tests never spawn probes here). Fire-and-forget: a probe that fails leaves that row
-  // cold, which is exactly the state every reader already handles.
-  if (deps.socketHub) void warmAgentKnowledge();
+  // The banner and the HTTP/WS snapshot share a single detection wave. Wait for
+  // that wave (not the other health reads) before warming the provider logins.
+  const prewarm = () => {
+    const checks = cachedChecks();
+    void refreshHealth().catch(() => {});
+    void checks.then((rows) => deps.onChecksDone?.(rows), () => {})
+      .then(warmAgentKnowledge)
+      .then(() => deps.onAuthWarmDone?.())
+      .catch(() => {});
+  };
+  if (afterListen) afterListen(prewarm);
+  else if (deps.socketHub) prewarm(); // Embedded live app with no server lifecycle.
 
   const modelsRoutes = createModelsRoutes({ modelCatalog });
 
@@ -2273,6 +2280,7 @@ export function createApp(deps: ServerDeps) {
   // Workspace-level families answer for the whole workspace, so they are single-mount: never a
   // project-scoped spelling, which would be a second surface to protect with no consumer.
   const workspaceV1 = new Hono()
+    .get('/ready', (c) => c.json({ version }))
     .route('/', healthRoutes)
     .route('/', modelsRoutes)
     .route('/', providersRoutes)
@@ -2350,6 +2358,7 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
   const automationsEnabled = () => resolveCapabilities(deps.env ?? process.env, deps.bindHost).automations;
   let rescheduleAutomations = () => {};
   const appCleanups: Array<() => void> = [];
+  let prewarm: () => void;
   const app = createApp({
     ...deps,
     onDispose: (cleanup) => { appCleanups.push(cleanup); deps.onDispose?.(cleanup); },
@@ -2358,7 +2367,7 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
     workspaceEvents,
     socketHub,
     automationsChanged: () => rescheduleAutomations(),
-  });
+  }, (warm) => { prewarm = warm; });
   // SECURITY: default to loopback. This server executes agents locally and its endpoints are
   // same-origin-trusted (only /api/health is CORS-open); binding to a non-loopback host would
   // expose an agent-executing box to the network. `bindHost` exists only for a deliberate
@@ -2370,6 +2379,10 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
     hostname: deps.bindHost ?? '127.0.0.1',
   });
   applyKeepAlive(server);
+  server.once('listening', () => {
+    deps.onListening?.();
+    prewarm();
+  });
   // Every registered project gets a handle (spec 2026-09-14): `github` only when the remote is
   // on GitHub (github.com or Enterprise) — a project without one still fires its scheduled automations.
   const automationProjects = new Map<string, { root: string; github?: { owner: string; repo: string; host: string } }>();

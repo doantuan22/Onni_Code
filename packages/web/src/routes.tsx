@@ -248,7 +248,7 @@ function TaskWorkspaceProjectRoute({ view }: { view?: ViewId }) {
  * Legacy flat URLs — every pre-multi-project path, `/tasks/:id` bookmarks and the `/new?...`
  * bookmarklet grammar included — redirect to the boot project's scoped twin, preserving path,
  * query and hash byte-for-byte (BACKWARD_COMPATIBILITY.md protects the bookmarklet contract).
- * The exact bare root is the sole exception: once health and the registry settle, it may restore
+ * The exact bare root is the sole exception: once the registry settles, it may restore
  * the last valid project-scoped page THIS browser was on (localStorage, so a second client never
  * decides where this one lands). Any query/hash makes `/` explicit, so pasted links always win.
  * `replace` keeps Back from bouncing off either startup redirect.
@@ -258,12 +258,9 @@ function LegacyPathRedirect() {
   const health = useHealth()
   const projects = useProjects()
   const resolvedBoot = health.data?.bootProject ?? projects.data?.bootProject
-  const bootSourcesSettled =
-    (health.data !== undefined || health.isError) &&
-    (projects.data !== undefined || projects.isError)
-  if (resolvedBoot === undefined && !bootSourcesSettled) return <ScopeResolving />
-  // Health and the registry normally name the same boot project. If neither can answer after
-  // both queries settle, the server-side `default` alias remains the no-config fallback.
+  if (resolvedBoot === undefined && projects.data === undefined && !projects.isError) return <ScopeResolving />
+  // The registry supplies the boot slug without tool probes. Even on a registry error, mount
+  // the default alias now; ProjectScopeRoute can canonicalize it once health arrives.
   const boot = resolvedBoot ?? 'default'
 
   const isBareRoot =

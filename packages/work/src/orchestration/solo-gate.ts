@@ -21,6 +21,13 @@ export const ALLOW_SOLO = 'Allow the manager to do it';
 export const HAND_OVER = 'Hand it to workers';
 export const PENDING_MERGE = 'Finish or abort the merge before marking the task done.';
 
+export function capacityException(remaining: number) {
+  return {
+    breach: false as const,
+    note: remaining <= 0 ? 'No worker can take work: subtask limit reached.' : 'No worker can take work: all worker accounts are on hold.',
+  };
+}
+
 export function soloGate(run: RunRecord, facts: OwnWorkFacts | undefined, remaining: number, held: boolean):
   { breach: false; note?: string } | { breach: true; message: string; warn: boolean } {
   if (!facts) return { breach: false, note: 'Could not measure manager and worker changes.' };
@@ -28,10 +35,7 @@ export function soloGate(run: RunRecord, facts: OwnWorkFacts | undefined, remain
   const { warnFiles, warnLines } = complexityFor(run.intensity);
   if (run.dispatch?.solo?.approvedAt || own.lines <= delivered.lines ||
     (own.files < warnFiles && own.lines < warnLines)) return { breach: false };
-  if (remaining <= 0 || held) return {
-    breach: false,
-    note: remaining <= 0 ? 'No worker can take work: subtask limit reached.' : 'No worker can take work: all worker accounts are on hold.',
-  };
+  if (remaining <= 0 || held) return capacityException(remaining);
   const warned = run.dispatch?.solo?.warnedLines;
   return {
     breach: true,

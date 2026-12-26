@@ -392,6 +392,8 @@ export async function preparePairContinuation(
     try {
       const opened = pairs.openNextTask(pairId);
       mirrorPairState(context.store, opened);
+      const dispatch = context.store.getRun(runId)?.dispatch;
+      if (dispatch?.research) context.store.updateRun(runId, { dispatch: { ...dispatch, research: undefined } });
     } catch (error) {
       return { ok: false, error: errorText(error) };
     }
@@ -448,6 +450,7 @@ export async function parkPairManager(
   context: Pick<PairCoordinatorContext, 'store' | 'dataDir' | 'repoRoot'>,
   runId: string,
   excludedPaths: readonly string[],
+  checkResearch = true,
 ): Promise<{ ok: true; state: PairState } | { ok: false; error: string }> {
   const run = context.store.getRun(runId);
   const pairId = run?.dispatch?.pair?.pairId;
@@ -458,7 +461,7 @@ export async function parkPairManager(
   if (!state) return { ok: false, error: 'One & One pair state is missing' };
   if (state.phase === 'user_wait') return { ok: true, state };
   // A task that never had an order and changed nothing has nothing to accept (E1).
-  if (pairHasNoOrder(state)) return parkIdlePair(context, pairs, pairId, excludedPaths);
+  if (pairHasNoOrder(state)) return parkIdlePair(context, pairs, pairId, excludedPaths, checkResearch);
   const order = state.currentOrderId ? pairs.getOrder(pairId, state.currentOrderId) : null;
   if (!order || order.status !== 'accepted' || !['final_check', 'transitioning'].includes(state.phase)) {
     return { ok: false, error: 'One & One cannot park until the manager accepts the reported order and finishes final checks' };
@@ -490,12 +493,14 @@ async function parkIdlePair(
   pairs: PairStore,
   pairId: string,
   excludedPaths: readonly string[],
+  checkResearch: boolean,
 ): Promise<{ ok: true; state: PairState } | { ok: false; error: string }> {
   const valid = await validatePairWorkspace(context.repoRoot, pairs, pairId);
   if (!valid.ok) return valid;
   const current = pairs.readState(pairId);
   if (!current || !pairHasNoOrder(current)) return { ok: false, error: 'One & One state changed before parking' };
-  const verdict = pairIdleGate(pairChangedPathsSync(current.workspace.repoRoot, excludedPaths));
+  const verdict = pairIdleGate(pairChangedPathsSync(current.workspace.repoRoot, excludedPaths),
+    checkResearch ? context.store.getRun(current.managerRunId) : undefined);
   if (!verdict.allow) return { ok: false, error: verdict.message };
   try {
     return { ok: true, state: mirrorPairState(context.store, pairs.transition(pairId, 'user_wait', 'manager')) };

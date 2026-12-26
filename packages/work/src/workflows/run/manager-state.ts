@@ -419,7 +419,7 @@ export function handleDispatchTurn(
     context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, tone: 'danger' });
     const wait = holds >= 2 || !!run.dispatch?.softAsk?.solo;
     if (wait && !run.dispatch?.softAsk && !run.dispatch?.pendingAsk) {
-      askSolo(context, runId, `Manager: ${solo.facts!.own.lines} lines; merged workers: ${solo.facts!.delivered.lines} lines.`);
+      askSolo(context, runId, solo.verdict.message);
     }
     const rePrompted = !wait && ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: message }]);
     return { ...idle, hasDispatch: true, doneBlocked: true, rePrompted };
@@ -466,7 +466,8 @@ export function handleDispatchTurn(
     const currentOrder = current?.currentOrderId ? pairs.getOrder(pairId, current.currentOrderId) : null;
     // Only read the checkout when it decides something: an order-less task asking to end.
     const idle = ctx.done && !dispatched && !acceptedNow && current && pairHasNoOrder(current)
-      ? pairIdleGate(pairChangedPathsSync(current.workspace.repoRoot, ownedCheckExclusions(current.workspace.repoRoot, ctx.state.autosaveExcludedPaths)))
+      ? pairIdleGate(pairChangedPathsSync(current.workspace.repoRoot, ownedCheckExclusions(current.workspace.repoRoot, ctx.state.autosaveExcludedPaths)),
+        context.managerComplexityPolicyEnabled() ? run : undefined)
       : undefined;
     const verdict = pairDoneGate({ dispatched, acceptedNow, state: current, order: currentOrder, idle });
     if (ctx.done && !verdict.allow) {
@@ -485,7 +486,7 @@ export function handleDispatchTurn(
     const gate = run?.roster && run.id === dispatch?.rootRunId ? integrationGate(context, runId, ctx) : undefined;
     if (gate) return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: gate.rePrompted, doneBlocked: true };
     if (solo) {
-      advanceSolo(context, runId, solo.facts?.head);
+      advanceSolo(context, runId, solo.facts?.head, true);
       ctx.state.soloDone = true;
     }
     return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false };

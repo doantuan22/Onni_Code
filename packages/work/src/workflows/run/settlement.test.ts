@@ -81,6 +81,7 @@ it('settles a reported pair worker without ordinary landing', async () => {
     dataDir,
     repoRoot: root,
     active: new Map([[WORKER_ID, owner]]),
+    managerComplexityPolicyEnabled: () => true,
     waiting: new Set<string>(),
     lastNamerKey: new Map<string, string>(),
     queuedImageSeq: new Map<string, number>(),
@@ -128,6 +129,7 @@ it('skips the live namer for a dispatched tree member whose title comes from its
     const context = {
       store,
       repoRoot: root,
+      managerComplexityPolicyEnabled: () => true,
       lastNamerKey,
       reviveWorkflow: vi.fn(async () => null),
       autoNameRun,
@@ -149,6 +151,7 @@ it('still refreshes the live title for a root run', async () => {
     const context = {
       store,
       repoRoot: root,
+      managerComplexityPolicyEnabled: () => true,
       lastNamerKey,
       reviveWorkflow: vi.fn(async () => null),
       autoNameRun,

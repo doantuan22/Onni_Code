@@ -9,6 +9,7 @@ import { sanitizeMemoryEntry } from '../dispatch/memory.ts';
 import { MANAGER_PLAN_PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import { shortId } from '../dispatch/tree-fs.ts';
 import type { RunRecord } from '../runs/store.ts';
+import { researchPolicy } from '../orchestration/research.ts';
 
 /**
  * Everything a session's opening prompt needs beyond the roster and the live budget (plan v2 §5 H7).
@@ -187,6 +188,7 @@ export function managerDoingComplexAlone(
 export function complexityPolicyBlock(): string {
   const c = COMPLEXITY;
   return `Sizing. Say simple or complex before the first dispatch, after a brief look at the modules.
+- ${researchPolicy} Onni refuses ONNI:DONE and base merge for broad solo research.
 - SIMPLE: at most ${c.simpleMaxFiles} files, about ${c.simpleMaxLines} changed lines, one module, one step. Do it yourself or give it to one fitting worker.
 - COMPLEX: ${c.complexMinFiles}+ files, more than one module, ${c.complexMinParts}+ independent parts, or many steps. Give it to workers — never do it yourself just because you judged it better. Own hands only for conflicts, final fixes after workers delivered, or when no worker can take it (unavailable, no calls, or \`onni task solo\`). Onni holds ONNI:DONE and base merge if your changes outweigh worker output on a large job.
 When you split, save a tree plan first (onni task plan set): one part per verifiable outcome and file owner, worker, dependencies, assumptions and risks. Link orders with --part, --scope, --success, --evidence; one owner per shared file. If one worker must keep the work, say why it cannot split.

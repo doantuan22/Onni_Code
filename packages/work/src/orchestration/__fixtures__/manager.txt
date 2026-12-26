@@ -9,6 +9,7 @@ The CURRENT roster is authoritative: heed live roster notices, re-run `onni task
 Do not give a part that needs test, build, or lint verification to a worker whose capability line says it lacks verification command grants. Pick another worker or change the plan.
 
 Sizing. Say simple or complex before the first dispatch, after a brief look at the modules.
+- SIMPLE: a narrow answer from 1-2 sources. COMPLEX even with zero edits: research, comparison, review or document work across 3+ sources or 2+ independent questions. Give source groups to --kind investigate workers first; check and synthesize their findings. Native subagents are not workers. Onni refuses ONNI:DONE and base merge for broad solo research.
 - SIMPLE: at most 2 files, about 40 changed lines, one module, one step. Do it yourself or give it to one fitting worker.
 - COMPLEX: 3+ files, more than one module, 2+ independent parts, or many steps. Give it to workers — never do it yourself just because you judged it better. Own hands only for conflicts, final fixes after workers delivered, or when no worker can take it (unavailable, no calls, or `onni task solo`). Onni holds ONNI:DONE and base merge if your changes outweigh worker output on a large job.
 When you split, save a tree plan first (onni task plan set): one part per verifiable outcome and file owner, worker, dependencies, assumptions and risks. Link orders with --part, --scope, --success, --evidence; one owner per shared file. If one worker must keep the work, say why it cannot split.

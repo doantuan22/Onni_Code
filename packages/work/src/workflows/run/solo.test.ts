@@ -69,6 +69,59 @@ describe('manager solo enforcement', () => {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 
+  it('warns during a burst, holds zero-edit research across restart and credits an investigation once', async () => {
+    let owner = state();
+    engine().active.set(id, owner);
+    store.updateRun(id, { baseBranch: undefined });
+    const worker = state();
+    const lookup = (n: number, target = id) => checkManagerComplexity(engine().managerStateContext(), target,
+      { state: target === id ? owner : worker, stepId: 'task', done: false }, { type: 'tool-call', id: `c${n}`, tool: 'webSearch', input: {} });
+    await Promise.all([1, 2, 3, 3, 4, 5, 6].map(n => lookup(n)));
+    expect(owner.session.sendMessage).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(owner.session.sendMessage.mock.calls)).toContain('--kind investigate');
+    expect(done().doneBlocked).toBe(true);
+    close();
+    boot();
+    owner = state();
+    engine().active.set(id, owner);
+    store.updateRun(id, { status: 'running' });
+    await lookup(6);
+    expect(root().dispatch?.research?.web).toBe(6);
+    expect(done().doneBlocked).toBe(true);
+    expect(root().dispatch?.softAsk?.solo).toBe(true);
+    const child = store.createRun({ title: 'sources', workflow: '(planned)', task: 't', steps: [] });
+    store.updateRun(child.id, { status: 'running', dispatch: { rootRunId: id, parentRunId: id, investigate: true } });
+    await lookup(7);
+    for (const n of [1, 2, 3, 4]) await lookup(n, child.id);
+    store.updateRun(child.id, { status: 'done' });
+    expect(done().doneBlocked).toBeFalsy();
+    expect(root().dispatch?.research?.web).toBe(0);
+    expect(root().dispatch?.softAsk).toBeUndefined();
+    store.updateRun(child.id, { createdAt: new Date(0).toISOString() });
+    await lookup(1);
+    expect(done().doneBlocked).toBeFalsy();
+    await Promise.all([11, 12, 13, 14, 15, 16].map(n => lookup(n)));
+    expect(done().doneBlocked).toBe(true);
+  });
+
+  it('protects markerless research and honors user approval and policy off', async () => {
+    const research = { local: 24, web: 0, native: 0, warned: false };
+    store.updateRun(id, { dispatch: { rootRunId: id, research: { ...research, local: 23 } } });
+    expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ outcome: 'up-to-date' });
+    expect(root().dispatch?.research?.local).toBe(23);
+    store.updateRun(id, { dispatch: { rootRunId: id, research } });
+    expect(await engine().settleSuccess(id)).toBe(true);
+    expect(root().status).toBe('review');
+    store.updateRun(id, { status: 'running' });
+    engine().active.set(id, state());
+    manager.askSolo(id, 'no access');
+    expect(manager.sendMessage(id, [{ type: 'text', text: allow }], root().dispatch!.softAsk!.requestId)).toBe(true);
+    expect(done().doneBlocked).toBeFalsy();
+    store.updateRun(id, { dispatch: { rootRunId: id, research } });
+    vi.spyOn(semaphore, 'safety').mockReturnValue({ ...semaphore.safety(), managerComplexityPolicy: false });
+    expect(done().doneBlocked).toBeFalsy();
+  });
+
   it('holds a root with no dispatch, survives restart and never forces DONE through', () => {
     commit('manager', 150);
     expect(root().dispatch).toBeUndefined();
@@ -91,7 +144,8 @@ describe('manager solo enforcement', () => {
     const first = state();
     const second = state();
     const probe = (owner: ManagerStateActive) =>
-      checkManagerComplexity(engine().managerStateContext(), id, { state: owner, stepId: 'task', done: false }, true);
+      checkManagerComplexity(engine().managerStateContext(), id, { state: owner, stepId: 'task', done: false },
+        { type: 'tool-call', id: 'probe', tool: 'Edit', input: {} });
     engine().active.set(id, first);
     const stale = probe(first);
     engine().active.set(id, second);

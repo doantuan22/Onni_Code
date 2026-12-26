@@ -176,7 +176,7 @@ export async function runAgentStep(
     emit({ ...event, stepId: step.id });
     if (event.type === 'tool-call') state.usedTool = true;
     if (event.type === 'tool-call' || event.type === 'tool-result') {
-      ctx.probeSolo(runId, state, step.id);
+      ctx.probeSolo(runId, state, step.id, event);
     }
     if (event.type === 'note') ctx.recordNoteMeta(runId, event);
     if (event.type === 'error') {

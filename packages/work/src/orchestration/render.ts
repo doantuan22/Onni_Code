@@ -66,7 +66,7 @@ ${section}` : prompt;
 }
 
 export function renderManagerBrief(seat: ManagerSeat, env: NodeJS.ProcessEnv = process.env): string {
-  if (isOneAndOneRoster(seat.roster)) return oneAndOneManagerPrompt(seat.roster.workers[0]!);
+  if (isOneAndOneRoster(seat.roster)) return oneAndOneManagerPrompt(seat.roster.workers[0]!, seat.complexityPolicy);
   const brief = compactBriefEnabled(env) ? compactManagerBrief(seat) : managerPrompt(seat.roster, seat.left, {
     complexityPolicy: seat.complexityPolicy,
     fullAccess: seat.fullAccess,

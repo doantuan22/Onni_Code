@@ -4,6 +4,7 @@
  * teaches the rest. Pure: no store, no git, no clock.
  */
 import type { OrderKind } from '@onni/contract';
+import { researchPolicy } from './research.ts';
 
 export interface RoleCard {
   /** Who this session is, inside which tree. */
@@ -52,6 +53,7 @@ export function managerCard(facts: ManagerCardFacts): RoleCard {
       facts.sizing
         ? `For ${facts.sizing.files}+ files, several modules or ${facts.sizing.parts}+ independent parts, plan first and give the work to workers; use your own hands only for a small job, conflict resolution, final fixes after workers delivered, or when no worker can take it.`
         : 'Whether to handle a part yourself or hand it to workers.',
+      ...(facts.sizing ? [researchPolicy] : []),
     ],
     ask: [
       'The user, only for a real fork you cannot settle from the request or the repository: onni task ask "<question>" — you keep working meanwhile.',
@@ -61,7 +63,7 @@ export function managerCard(facts: ManagerCardFacts): RoleCard {
     blocked: [
       'A backend or model outside your workers (409 lists them); ONNI:DONE while a worker runs or has no decision.',
       ...(facts.sizing
-        ? ['ONNI:DONE and merging to base while your own changes outweigh what workers delivered on a large job; onni task solo "<why no worker can take it>" asks the user for an exception.']
+        ? ['ONNI:DONE and merging to base for broad solo research or while your own changes outweigh what workers delivered on a large job; onni task solo "<why no worker can take it>" asks the user for an exception.']
         : []),
       facts.fullAccess
         ? 'Raw push or history rewrite. You may merge only with onni task merge (checked and logged), and into the base branch only after the checks pass.'

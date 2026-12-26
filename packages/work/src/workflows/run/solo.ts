@@ -1,6 +1,10 @@
+import { createHash } from 'node:crypto';
+import type { AgentEvent } from '../../core/agent-runner.ts';
+import { childrenOf, isTerminalStatus } from '../../dispatch/engine.ts';
+import { classifyResearch, emptyResearch, researchGate, researchScore, type Research } from '../../orchestration/research.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import { headCommitSync, measureOwnWork, measureOwnWorkSync, type OwnWorkFacts } from '../../orchestration/own-work.ts';
-import { soloEligible, soloGate, soloWorkers } from '../../orchestration/solo-gate.ts';
+import { capacityException, soloEligible, soloGate, soloWorkers } from '../../orchestration/solo-gate.ts';
 import type { ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
 
 function snapshot(ctx: ManagerStateContext, id: string) {
@@ -18,9 +22,61 @@ export function seedSolo(ctx: ManagerStateContext, run: RunRecord) {
   if (!run.dispatch) ctx.store.updateRun(run.id, { dispatch: { rootRunId: run.id } });
 }
 
-function evaluate(ctx: ManagerStateContext, run: RunRecord, facts?: OwnWorkFacts) {
+function researchVerdict(ctx: ManagerStateContext, run: RunRecord, research: Research) {
+  if (run.dispatch?.solo?.approvedAt) return;
+  const pair = run.dispatch?.pair;
+  if (pair) {
+    if (pair.phase === 'planning' && !pair.currentOrderId) return researchGate(research, run.intensity, 0, true);
+    return;
+  }
+  let credit = 0;
+  for (const child of childrenOf(ctx.store.listRuns(), run.id)) {
+    if (!isTerminalStatus(child.status) || ctx.active.has(child.id)) return;
+    const dispatch = child.dispatch!;
+    if ((research.since && child.createdAt < research.since) || dispatch.decision?.decision === 'leave-out'
+      || dispatch.redirectedTo || (child.status !== 'done' && child.status !== 'review')
+      || (dispatch.report && dispatch.report.status !== 'done')) continue;
+    credit += Math.max(12, researchScore(dispatch.research));
+  }
+  return researchGate(research, run.intensity, credit);
+}
+
+// Keep full deduplication for the live delivery; persist only the recent replay window.
+const seen = new WeakMap<ManagerStateActive, { since: string | undefined; calls: Set<string> }>();
+
+function recordResearch(ctx: ManagerStateContext, id: string, turn: ManagerStateTurnContext, event: Extract<AgentEvent, { type: 'tool-call' }>) {
+  const run = ctx.store.getRun(id);
+  if (!run || (!run.roster?.workers.length && !run.dispatch?.parentRunId) || !ctx.managerComplexityPolicyEnabled()) return;
+  const kind = classifyResearch(event);
+  if (kind === 'none') return;
+  const prior: Research = run.dispatch?.research ?? emptyResearch;
+  const hash = createHash('sha256').update(event.id).digest('hex').slice(0, 16);
+  let delivery = seen.get(turn.state);
+  if (!delivery || delivery.since !== prior.since) {
+    delivery = { since: prior.since, calls: new Set(prior.recent) };
+    seen.set(turn.state, delivery);
+  }
+  if (delivery.calls.has(hash)) return;
+  delivery.calls.add(hash);
+  const research = { ...prior, [kind]: prior[kind] + 1, recent: [...(prior.recent ?? []).slice(-63), hash] };
+  // The store updates synchronously but coalesces disk saves across bursts of tool calls.
+  ctx.store.updateRun(id, { dispatch: { ...(run.dispatch ?? { rootRunId: id }), research } });
+  if (run.dispatch?.parentRunId || run.dispatch?.softAsk?.solo || !researchGate(research, run.intensity).warn) return;
+  const verdict = researchVerdict(ctx, run, research);
+  if (!verdict?.warn) return;
+  const capacity = ctx.workerCapacity(run);
+  if (capacity.held || capacity.remaining <= 0) return;
+  ctx.updateDispatch(id, d => ({ ...d, research: { ...research, warned: true } }));
+  ctx.store.appendEvent(id, { type: 'note', stepId: turn.stepId, message: `Manager complexity policy: ${verdict.message}`, tone: 'danger' });
+  if (turn.state.session?.open) turn.state.session.sendMessage([{ type: 'text', text: verdict.message }]);
+}
+
+function evaluate(ctx: ManagerStateContext, run: RunRecord, facts?: OwnWorkFacts, boundary = false) {
   const { remaining, held } = ctx.workerCapacity(run);
-  const verdict = soloGate(run, facts, remaining, held);
+  const research = boundary && run.dispatch?.research && researchVerdict(ctx, run, run.dispatch.research);
+  const verdict = research && research.breach
+    ? remaining <= 0 || held ? capacityException(remaining) : { ...research, breach: true as const }
+    : soloGate(run, facts, remaining, held);
   if (!verdict.breach && verdict.note && run.dispatch?.solo?.reason !== verdict.note) {
     seedSolo(ctx, run);
     ctx.updateDispatch(run.id, d => ({ ...d, solo: { ...d.solo, reason: verdict.note } }));
@@ -34,16 +90,17 @@ export function inspectSolo(ctx: ManagerStateContext, id: string) {
   const snap = snapshot(ctx, id);
   if (!snap) return;
   const facts = snap.input && measureOwnWorkSync(snap.input);
-  return { facts, verdict: evaluate(ctx, snap.run, facts) };
+  return { facts, verdict: evaluate(ctx, snap.run, facts, true) };
 }
 
-export function advanceSolo(ctx: ManagerStateContext, id: string, head: string | undefined) {
+export function advanceSolo(ctx: ManagerStateContext, id: string, head: string | undefined, delivered = false) {
   const run = ctx.store.getRun(id);
   if (!run) return;
   seedSolo(ctx, run);
   ctx.updateDispatch(id, d => ({
     ...d,
     solo: { since: head ?? d.solo?.since },
+    ...(delivered ? { research: { ...emptyResearch, since: new Date().toISOString() } } : {}),
     ...(d.softAsk?.solo ? { softAsk: undefined } : {}),
   }));
 }
@@ -66,11 +123,19 @@ export function checkpointSolo(ctx: ManagerStateContext, id: string, owner: Mana
 const probes = new WeakMap<ManagerStateActive, { at: number; pending: boolean }>();
 
 export async function checkManagerComplexity(
-  ctx: ManagerStateContext, id: string, turn: ManagerStateTurnContext, tool = false,
+  ctx: ManagerStateContext, id: string, turn: ManagerStateTurnContext, tool?: AgentEvent,
 ): Promise<boolean> {
   const state = turn.state;
+  if (state.cancelled) return false;
+  if (tool?.type === 'tool-call') {
+    try {
+      recordResearch(ctx, id, turn, tool);
+    } catch {
+      // Malformed adapter input must not interrupt the event loop or the Git probe.
+    }
+  }
   const prior = probes.get(state);
-  if (state.cancelled || prior?.pending || (tool && prior && Date.now() - prior.at < 30_000)) return false;
+  if (prior?.pending || (tool && prior && Date.now() - prior.at < 30_000)) return false;
   const probe = { at: Date.now(), pending: true };
   probes.set(state, probe);
   try {

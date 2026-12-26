@@ -1071,7 +1071,7 @@ export async function runContinuation(ctx: ContinuationContext,
       ) {
         const saved = await autosaveCommit(state.cwd, 'turn end', await ctx.helpers.currentCheckExclusions(state.cwd, state.autosaveExcludedPaths));
         // Unlike initial execution, this final autosave follows settleSuccess.
-        if (saved === 'committed' && state.soloDone) await ctx.checkpointSolo(runId, state);
+        if (saved === 'committed' && state.soloDone) ctx.checkpointSolo(runId, state);
       }
       ctx.dropActive(runId, state);
     }

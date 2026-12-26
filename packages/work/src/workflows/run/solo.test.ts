@@ -162,7 +162,11 @@ describe('manager solo enforcement', () => {
     if (when === 'after') expect(await engine().settleSuccess(id, owner)).toBe(true);
     expect(await autosaveCommit(cwd, 'turn end')).toBe('committed');
     if (when === 'before') expect(await engine().settleSuccess(id, owner)).toBe(true);
-    else await checkpointSolo(engine().managerStateContext(), id, owner);
+    else {
+      // A Continue queued while the old turn unwinds has not started: its HEAD still belongs to this delivery.
+      Object.assign(owner, { continueOnDrop: { opts: {}, deferForCapacity: false } });
+      checkpointSolo(engine().managerStateContext(), id, owner);
+    }
     const final = git('rev-parse', 'HEAD');
     expect(final).not.toBe(original);
     expect(root().dispatch?.solo).toEqual({ since: final });
@@ -171,7 +175,7 @@ describe('manager solo enforcement', () => {
     engine().active.set(id, next);
     store.updateRun(id, { status: 'running' });
     commit('tiny', 1);
-    await checkpointSolo(engine().managerStateContext(), id, owner);
+    checkpointSolo(engine().managerStateContext(), id, owner);
     expect(root().dispatch?.solo?.since).toBe(final);
     expect(done(next).doneBlocked).toBeFalsy();
   });

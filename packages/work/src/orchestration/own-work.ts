@@ -139,6 +139,11 @@ function runGit(cwd: string, args: string[], extraEnv?: Record<string, string>):
   });
 }
 
+export function headCommitSync(cwd: string): string | undefined {
+  const head = runGitSync(cwd, commitArgs('HEAD')).stdout.trim();
+  return SHA_RE.test(head) ? head : undefined;
+}
+
 function removeScratchSync(path: string): void {
   for (const file of [path, `${path}.lock`]) {
     try {

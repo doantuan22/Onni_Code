@@ -281,7 +281,6 @@ export interface PairWorkerTurnResult {
 
 /** The small live-run surface used by manager memory, asks, complexity and inbox delivery. */
 export interface ManagerStateActive {
-  continueOnDrop?: unknown;
   cancelled: boolean;
   autonomous?: boolean;
   currentStepId?: string;
@@ -831,7 +830,7 @@ export interface ContinuationContext {
   clearMonitoringWakeTimer(state: ContinuationActiveRun, runId?: string): void;
   clearSoftAsk(runId: string, requestId: string, answer?: string): void;
   dropActive(runId: string, expectedState?: ContinuationActiveRun): void;
-  checkpointSolo(runId: string, owner: ContinuationActiveRun): Promise<void>;
+  checkpointSolo(runId: string, owner: ContinuationActiveRun): void;
   enterMonitoring(runId: string, spawnParked: boolean): void;
   failOwnedContinuation(runId: string, ownerToken: symbol, message: string): void;
   finishReview(runId: string): Promise<void>;

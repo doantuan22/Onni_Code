@@ -3136,7 +3136,7 @@ export class RunManager {
 
   private async settleSuccess(runId: string, owner?: ActiveRun): Promise<boolean> {
     const settled = await settleRunSuccess(this.settlementContext(), runId, owner);
-    if (settled && owner?.soloDone) await checkpointSolo(this.managerStateContext(), runId, owner);
+    if (settled && owner?.soloDone) checkpointSolo(this.managerStateContext(), runId, owner);
     return settled;
   }
 

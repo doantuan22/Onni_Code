@@ -150,8 +150,9 @@ describe('toolsBlocker', () => {
 })
 
 describe('ToolsMenu', () => {
-  it('renders nothing while health is unknown — no invented tool list', () => {
+  it('shows pending checks while health is unknown — no invented tool list', () => {
     renderMenu(undefined)
+    expect(screen.getByRole('status').textContent).toContain('Checking…')
     expect(document.querySelector('[data-slot="tools-menu-trigger"]')).toBeNull()
   })
 

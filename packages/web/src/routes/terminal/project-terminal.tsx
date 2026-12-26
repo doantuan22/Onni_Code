@@ -80,7 +80,8 @@ export function ProjectTerminalRoute() {
   const [confirming, setConfirming] = useState<TerminalSession | null>(null)
 
   const installed = useMemo(() => {
-    const checks = health.data?.checks ?? []
+    const checks = health.data?.checks
+    if (!checks) return undefined
     return new Set(checks.filter((check) => check.available).map((check) => check.name))
   }, [health.data?.checks])
 
@@ -244,12 +245,14 @@ export function ProjectTerminalRoute() {
               <DropdownMenuItem
                 key={agent.id}
                 data-agent={agent.id}
-                disabled={!installed.has(agent.id)}
+                disabled={!installed?.has(agent.id)}
                 onSelect={() => void open(agent.id)}
               >
                 {agent.label}
-                {installed.has(agent.id) ? null : (
-                  <span className="ml-auto pl-3 text-xs text-muted-foreground">{t('not installed')}</span>
+                {installed?.has(agent.id) ? null : (
+                  <span className="ml-auto pl-3 text-xs text-muted-foreground">
+                    {installed ? t('not installed') : t('Checking…')}
+                  </span>
                 )}
               </DropdownMenuItem>
             ))}

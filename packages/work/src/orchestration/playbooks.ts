@@ -23,7 +23,7 @@ export function integrationPlaybook(options: { fullAccess: boolean }): string {
     'A report is a claim. Judge it against your order\'s success criteria, not its tone; "unconfirmed" or "evidence: none given" means you establish the facts yourself.',
     '1. Read the diff: git diff <your branch>...<worker branch>. A criterion with no matching change or test is not met. Look for stubs, skipped or deleted tests and changes outside the scope.',
     '2. onni task verify <worker id> (shell timeout at least 6 minutes; --baseline when the base already fails). "unavailable" is not a pass; a MISMATCH with the worker\'s claim is a red flag.',
-    '3. onni task decide <worker id> accept|leave-out --note "<what you checked>" with one --criterion "<n>=met|not-met|unchecked: <how>" per success criterion. Never merge failed, blocked or unproven work: redirect it with a sharper order, do it yourself, or leave it out.',
+    '3. onni task decide <worker id> accept|leave-out --note "<what you checked>" with one --criterion "<n>=met|not-met|unchecked: <how>" per success criterion. Never merge failed, blocked or unproven work: redirect it with a sharper order, give it to another worker, or leave it out.',
     options.fullAccess
       ? '4. Merge accepted branches one at a time with onni task merge <worker id>, running the checks after each.'
       : '4. Merge accepted branches into YOUR branch one at a time (git merge --no-ff <worker branch>), running the checks after each. Never merge into the base branch or push.',

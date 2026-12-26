@@ -32,9 +32,15 @@ describe('compact briefs', () => {
       expect(brief).toContain(fact);
     }
     // The merge command is listed only when the user granted it; the integration steps arrive with reports.
+    expect(brief).not.toContain('Doing it yourself is allowed');
+    expect(brief).toContain('onni task solo');
     expect(brief).not.toContain('merge --to-base');
     expect(brief).not.toContain('onni task verify <worker id> (shell timeout');
     expect(renderManagerBrief({ ...seat, fullAccess: true }, {})).toContain('merge --to-base');
+
+    const policyOff = renderManagerBrief({ ...seat, complexityPolicy: false }, {});
+    expect(policyOff).toContain('Whether to handle a part yourself or hand it to workers.');
+    expect(policyOff).not.toContain('while your own changes outweigh');
   });
 
   it('tells a worker what it may decide, quotes the user request safely, and caps it around 400 chars with a brief.md pointer', () => {

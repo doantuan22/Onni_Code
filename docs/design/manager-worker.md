@@ -71,12 +71,12 @@ Kết luận: **chưa có cờ `--backend`** (tên hiện là `--runner`). **Kh�
 
 - `checkRoster(roster, rootRunners, input, parentRunner)` → `{ok}` | `{refused: "<backend> is not an allowed worker for this task; allowed: codex (backend tests), opencode (docs)"}`; model được kiểm tra nhẹ: nếu worker có `model` cố định thì order không được đặt model khác backend đó (order có thể đổi model *trong* backend nếu roster để trống model).
 - `rosterPrompt(roster, remaining)` gồm: danh sách worker + vai trò + model + `maxConcurrent`; cú pháp `onni task create "<objective>" --backend X --model Y --scope … --budget …`; cách nhận báo cáo (report được giao vào session; đọc diff trước khi tin); giới hạn còn lại tính từ `limits`/`safety` (USD còn lại, số subtask còn lại, độ sâu 1); quy trình tích hợp (merge `--no-ff` từng nhánh `onni/<id8>` trong worktree của chính manager, giải xung đột, chạy lại check, không merge vào base, không push). Ghép vào `state.dispatchPrompt` của root thay cho/bên cạnh `dispatchIntentPrompt`.
-- Manager không có trong `workers` ⇒ chỉ dispatch tới worker; manager tự làm việc nếu không cần giao.
+- Manager không có trong `workers` ⇒ chỉ dispatch tới worker; manager chỉ tự làm việc nhỏ, sửa xung đột/lỗi cuối sau khi worker giao, hoặc việc không worker nào nhận được (cập nhật 2026-12-26: chủ dự án đã đảo ngược thiết kế ban đầu cho phép manager tự làm việc lớn).
 - Backend khả dụng: `GET /providers/status` + `disabledProviders`; roster chứa backend `disconnected`/`not-installed` ⇒ `startRun` trả 409 kèm `unavailableProviderMessage`. Lúc dispatch, backend rớt đăng nhập giữa chừng ⇒ từ chối bằng cùng thông báo.
 
 ## 5. Rủi ro
 
-1. **Manager bỏ qua prompt** (tự làm thay vì giao, giao sai nơi): allowlist chặn *sai nơi* bằng server nhưng không ép *phải giao*. Giảm thiểu: trần ngân sách/turn của `limits`; không ép ở engine.
+1. **Manager bỏ qua prompt** (tự làm thay vì giao, giao sai nơi): allowlist chặn *sai nơi* bằng server; ban đầu không ép *phải giao* bằng engine (cập nhật 2026-12-26: chủ dự án đã đảo ngược quyết định đó — Onni giữ `ONNI:DONE` và `merge --to-base` khi manager tự làm việc lớn vượt phần worker giao mà chưa được duyệt qua `onni task solo`). Giảm thiểu khác: trần ngân sách/turn của `limits`.
 2. **Xung đột merge** giữa nhiều worker: worker fork cùng HEAD, sửa cùng file ⇒ conflict khi tích hợp. Giảm thiểu: `--scope` bắt buộc trong prompt, tích hợp từng nhánh, check sau mỗi lần; manager chịu trách nhiệm giải quyết — đã có chỗ cho review task (`--kind review`).
 3. **WIP mất:** nếu autosave thất bại (repo bẩn/lock) con fork từ commit cũ. Phải dừng dispatch với lỗi rõ thay vì fork âm thầm.
 4. **Roster bất biến nhưng provider đổi:** worker bị đăng xuất giữa chừng ⇒ task con fail (retry_limit giới hạn).
@@ -90,7 +90,7 @@ Kết luận: **chưa có cờ `--backend`** (tên hiện là `--runner`). **Kh�
 
 - **Q1.** Cho phép roster dùng cả 7 backend hiện có (mọi backend đang `connected`) hay giới hạn ở `claude, codex, opencode` như R1? (Đề xuất: mọi backend `connected`; UI chỉ liệt kê cái khả dụng.)
 - **Q2.** Môi trường worker: bỏ hẳn `ONNI_API_URL` (worker không báo cáo được bằng CLI → engine tự ghi report từ kết thúc run) hay giữ để `onni task report` hoạt động và chỉ bỏ phần dạy dispatch (đề xuất)?
-- **Q3.** Manager có được tự đứng trong danh sách worker không (ví dụ Claude vừa quản lý vừa làm)? (Đề xuất: không; manager chỉ giao, tự làm khi không giao.)
+- **Q3.** Manager có được tự đứng trong danh sách worker không (ví dụ Claude vừa quản lý vừa làm)? (Đề xuất: không; manager chỉ giao, chỉ tự làm việc nhỏ/sửa cuối hoặc khi không worker nào nhận được — cập nhật 2026-12-26.)
 - **Q4.** Preset lưu ở workspace (dùng mọi project; đề xuất) hay theo project?
 - **Q5.** Vị trí Settings: thêm vào Settings → Resources như phần Limits (đề xuất, không đổi registry/test) hay một mục riêng?
 
@@ -115,8 +115,7 @@ Theo tin nhắn duyệt, **tin nhắn thắng**. Chỗ lệch / làm khác so v�
 | Deadlock (9) | Kiểm chứng: manager đỗ `monitoring` vì chính dispatch của nó (`unitParents`) **không tính** vào `maxParallel` (`busySlots`), nên không cần sửa. Còn lại: trong lúc turn của manager còn chạy nó giữ 1 slot, worker xếp hàng tới khi turn kết thúc — bounded bởi inactivity/ceiling | Test với `maxParallel` 1 và 2 |
 
 **Rủi ro còn lại (thêm):** (a) run top-level tạo qua HTTP thô không bị ràng roster (chấp nhận, đã ghi vào docs/UI);
-(b) manager bỏ qua prompt hoặc merge kém — engine chỉ rào *nơi giao*, không ép *phải giao* (có ghi chú "manager không
-giao việc"); (c) hai worker cùng sửa một file vẫn xung đột; (d) `maxConcurrent` cao hơn `maxParallel` vô nghĩa (UI cảnh báo).
+(b) manager bỏ qua prompt hoặc merge kém — ban đầu engine chỉ rào *nơi giao*, không ép *phải giao* (có ghi chú "manager không giao việc"); đến ngày 2026-12-26 chủ dự án đã đảo ngược quyết định này và bổ sung cổng giữ `ONNI:DONE`/`--to-base` khi manager tự làm việc lớn; (c) hai worker cùng sửa một file vẫn xung đột; (d) `maxConcurrent` cao hơn `maxParallel` vô nghĩa (UI cảnh báo).
 
 ## Phụ lục B — prompt của manager, nguyên văn (roster mẫu: manager claude/opus; worker codex/gpt-5 "backend tests and migrations" ×2, opencode "documentation and changelogs" ×1; còn lại $7.50, 4 200 000 token, 180 phút, 25 bước, 9 subtask, độ sâu 1)
 
@@ -157,8 +156,7 @@ Never merge into the repository's base branch and never push; your branch goes t
 Remember the Guard: before anything irreversible or outside your scope, end the turn with ONNI:ASK and stop.
 ````
 
-> Phụ lục B là bản chụp trước 2026-11-03: câu chữ hiện tại (bảng lệnh, dòng `--after`, dòng "Prefer workers") xem
-> trực tiếp `managerPrompt()` — nguồn duy nhất.
+> Phụ lục B là bản chụp trước 2026-11-03 (đã lỗi thời sau quyết định ngày 2026-12-26 của chủ dự án đảo ngược việc cho phép manager tự làm việc lớn): câu chữ hiện tại (bảng lệnh, dòng `--after`, chính sách giao việc) xem trực tiếp `managerPrompt()` và `managerCard()` — nguồn duy nhất.
 
 ## Phụ lục C — Đợt 1: hạ tầng chung (2026-11-03)
 

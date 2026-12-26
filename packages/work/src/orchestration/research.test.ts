@@ -6,6 +6,7 @@ it('classifies raw v1 calls once, including ACP fallback titles and nested MCP t
   const cases: Record<string, [string, unknown][]> = {
     web: [
       ['WebSearch', {}], ['webFetch', {}], ['search_web', {}], ['read_url_content', {}],
+      ['Agent', { subagent_type: 'web-fetch' }], ['Task', { subagent_type: 'web-fetch' }],
       ['mcpToolCall', { server: 'brave', tool: 'brave_web_search' }], ['mcp__tavily__search', {}],
       ['commandExecution', { command: 'rg a; curl https://example.org' }],
       ['run_command', { CommandLine: 'Invoke-WebRequest https://example.org' }], ['execute', { title: 'Ran wget x' }],
@@ -19,7 +20,7 @@ it('classifies raw v1 calls once, including ACP fallback titles and nested MCP t
       ['commandExecution', { command: '/bin/bash -lc "cat src/a"' }],
     ],
     native: [
-      ['Agent', {}], ['Task', {}], ['invoke_subagent', {}], ['collabAgentToolCall', { tool: 'spawnAgent' }],
+      ['Agent', { subagent_type: 'Explore' }], ['Task', {}], ['invoke_subagent', {}], ['collabAgentToolCall', { tool: 'spawnAgent' }],
       ['collabToolCall', { operation: 'spawn_agent' }],
     ],
     none: [

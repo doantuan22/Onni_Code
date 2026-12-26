@@ -253,6 +253,7 @@ describe('One & One coordinator', () => {
       const ctx = {
         store, dataDir, repoRoot: root,
         active: new Map([[MANAGER_ID, owner]]),
+        managerComplexityPolicyEnabled: () => true,
         currentCheckExclusions: async () => [],
       } as unknown as Parameters<typeof settleSuccess>[0];
       expect(await settleSuccess(ctx, MANAGER_ID, owner as never)).toBe(true);
@@ -289,6 +290,7 @@ describe('One & One coordinator', () => {
         dataDir,
         repoRoot: root,
         active: new Map(owner ? [[MANAGER_ID, owner]] : []),
+        managerComplexityPolicyEnabled: () => true,
         reviewGateApplies: async () => false,
       } as unknown as Parameters<typeof settleSuccess>[0];
     }

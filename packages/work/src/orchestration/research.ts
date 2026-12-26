@@ -34,6 +34,8 @@ export function classifyResearch({ tool, input }: { tool: string; input: unknown
   if (/^(?:collabagenttoolcall|collabtoolcall)$/.test(name)) {
     return /^spawn(?:_?agent)?$/i.test(String(args.tool ?? args.operation)) ? 'native' : 'none';
   }
+  // Some runners wrap a single WebFetch in the Agent/Task envelope.
+  if ((name === 'agent' || name === 'task') && (args.subagent_type ?? args.subagentType) === 'web-fetch') return 'web';
   if (/^(?:agent|task|subagent|spawnagent|invokesubagent|runsubagent)$/.test(name)) return 'native';
   if (/^(?:bash|shell|commandexecution|execute|executecommand|runcommand|powershell|terminal|runinterminal)$/.test(name)) {
     const cmd = args.command ?? args.CommandLine ?? args.cmd ?? (typeof input === 'string' ? input : title || label);

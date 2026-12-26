@@ -313,7 +313,7 @@ export function listToolsForRole(
     return [
       {
         name: 'dispatch_create',
-        description: 'Dispatch one child task (commits manager WIP first); allowed_tools takes exact names, including WebSearch and WebFetch for web research.',
+        description: 'Dispatch one child task (commits WIP first); allowed_tools: e.g. WebSearch.',
         inputSchema: DISPATCH_CREATE_SCHEMA,
       },
       {

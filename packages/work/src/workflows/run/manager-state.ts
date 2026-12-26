@@ -29,7 +29,7 @@ import { isTerminalStatus, pendingReportsBlock, workerStatusBoard } from '../../
 import { unansweredIds } from '../../orchestration/exchange.ts';
 import { appendManagerMemory, readManagerMemory as readMemory, sanitizeMemoryEntry, writeManagerMemory as writeMemory, type MemoryWriteResult } from '../../dispatch/memory.ts';
 import { SOFT_ASK_EXPIRED_NUDGE } from '../manager-worker.ts';
-import { ALLOW_SOLO, HAND_OVER, soloEligible } from '../../orchestration/solo-gate.ts';
+import { ALLOW_SOLO, HAND_OVER, PENDING_MERGE, soloEligible } from '../../orchestration/solo-gate.ts';
 import { advanceSolo, checkManagerComplexity, inspectSolo, seedSolo } from './solo.ts';
 import { PairStore } from '../../dispatch/pair-store.ts';
 import { mirrorPairState, pairChangedPathsSync } from './pair-runtime.ts';
@@ -323,7 +323,8 @@ export function clearSoftAsk(context: ManagerStateContext, runId: string, reques
   if (timer) clearTimeout(timer);
   context.softAskTimers.delete(runId);
   if (!soft) return;
-  const allow = soft.solo && requestId === soft.requestId && answer === `${ASK_HEADER}: ${ALLOW_SOLO}` &&
+  const choice = `${ASK_HEADER}: ${ALLOW_SOLO}`;
+  const allow = soft.solo && requestId === soft.requestId && (answer === choice || answer?.startsWith(`${choice}, `)) &&
     (soft.expiresAt === undefined || Date.parse(soft.expiresAt) > Date.now());
   context.updateDispatch(runId, ({ softAsk: _answered, ...rest }) => allow
     ? { ...rest, solo: { ...rest.solo, approvedAt: new Date().toISOString(), reason: soft.question.slice(0, 1000) } }
@@ -404,6 +405,11 @@ export function handleDispatchTurn(
   // Before the no-dispatch early return: a manager that never dispatched is exactly the case.
   const solo = ctx.done ? inspectSolo(context, runId) : undefined;
   if (!ctx.done) void checkManagerComplexity(context, runId, ctx);
+  if (solo?.facts?.mergePending) {
+    context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: `ONNI:DONE held. ${PENDING_MERGE}` });
+    const rePrompted = ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: PENDING_MERGE }]);
+    return { ...idle, hasDispatch: true, doneBlocked: true, rePrompted };
+  }
   if (solo?.verdict.breach) {
     const run = context.store.getRun(runId)!;
     seedSolo(context, run);
@@ -571,15 +577,17 @@ export async function mergeFromAgent(
       impliedAccept = { worker: hit, head };
     }
   }
-  const saved = await autosaveCommit(run.worktreePath, 'wip before merge');
-  if (saved === 'refused' || saved === 'failed') {
-    // A half-resolved merge from an earlier conflict is fine: runManagerMerge reports it.
-    if (saved === 'failed') return { denied: 'your uncommitted work could not be committed before merging' };
-  }
+  // Check before autosave: an already staged merge must not be silently completed here.
   const solo = input.into === 'base' && !input.abort ? inspectSolo(context, runId) : undefined;
+  if (solo?.facts?.mergePending) return { denied: PENDING_MERGE };
   if (solo?.verdict.breach) {
     note(`Base merge refused. ${solo.verdict.message}`, 'danger');
     return { denied: solo.verdict.message };
+  }
+  const saved = input.abort ? undefined : await autosaveCommit(run.worktreePath, 'wip before merge');
+  if (saved === 'refused' || saved === 'failed') {
+    // A half-resolved merge from an earlier conflict is fine: runManagerMerge reports it.
+    if (saved === 'failed') return { denied: 'your uncommitted work could not be committed before merging' };
   }
   const result = await runManagerMerge({
     worktree: run.worktreePath,

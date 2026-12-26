@@ -63,7 +63,7 @@ export async function checkManagerComplexity(
     if (!snap || snap.run.dispatch?.solo?.approvedAt) return false;
     const facts = snap.input && await measureOwnWork(snap.input);
     const current = ctx.store.getRun(id);
-    if (ctx.active.get(id) !== state || state.cancelled || state.soloDone ||
+    if (facts?.mergePending || ctx.active.get(id) !== state || state.cancelled || state.soloDone ||
       !soloEligible(current, ctx.managerComplexityPolicyEnabled()) || current.dispatch?.solo?.since !== snap.input?.since) return false;
     const verdict = evaluate(ctx, current, facts);
     if (!facts || !verdict.breach || !verdict.warn || current.dispatch?.softAsk?.solo) return false;

@@ -19,13 +19,14 @@ export function soloWorkers(runs: readonly RunRecord[], rootId: string): OwnWork
 
 export const ALLOW_SOLO = 'Allow the manager to do it';
 export const HAND_OVER = 'Hand it to workers';
+export const PENDING_MERGE = 'Finish or abort the merge before marking the task done.';
 
 export function soloGate(run: RunRecord, facts: OwnWorkFacts | undefined, remaining: number, held: boolean):
   { breach: false; note?: string } | { breach: true; message: string; warn: boolean } {
   if (!facts) return { breach: false, note: 'Could not measure manager and worker changes.' };
   const { own, delivered } = facts;
   const { warnFiles, warnLines } = complexityFor(run.intensity);
-  if (facts.mergePending || run.dispatch?.solo?.approvedAt || own.lines <= delivered.lines ||
+  if (run.dispatch?.solo?.approvedAt || own.lines <= delivered.lines ||
     (own.files < warnFiles && own.lines < warnLines)) return { breach: false };
   if (remaining <= 0 || held) return {
     breach: false,

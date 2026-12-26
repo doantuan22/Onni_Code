@@ -46,8 +46,8 @@ describe('solo gate', () => {
     expect(gate(5, 150, 151)).toBe(false);
   });
 
-  it('defers merges and explains unmeasurable and unavailable cases', () => {
-    expect(soloGate(root, { ...facts, mergePending: true }, 1, false)).toEqual({ breach: false });
+  it('judges committed edits during merges and explains unmeasurable and unavailable cases', () => {
+    expect(soloGate(root, { ...facts, mergePending: true }, 1, false).breach).toBe(true);
     expect(soloGate(root, undefined, 1, false)).toMatchObject({ breach: false, note: expect.stringContaining('measure') });
     expect(soloGate(root, facts, 0, false)).toMatchObject({ breach: false, note: expect.stringContaining('subtask') });
     expect(soloGate(root, facts, 1, true)).toMatchObject({ breach: false, note: expect.stringContaining('hold') });

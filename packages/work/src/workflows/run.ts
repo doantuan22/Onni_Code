@@ -243,6 +243,7 @@ import {
   writeTreePlan as writeManagerTreePlan,
 } from './run/manager-state.ts';
 import { checkManagerComplexity as checkManagerTaskComplexity, inspectSolo } from './run/solo.ts';
+import { PENDING_MERGE } from '../orchestration/solo-gate.ts';
 import {
   answerAssistFor,
   extendAssistFor,
@@ -3090,7 +3091,9 @@ export class RunManager {
       fileInAttachmentLibrary: (saved, name, deferredWrites) => this.fileInAttachmentLibrary(saved, name, deferredWrites),
       landBeforeSettle: runId => this.landBeforeSettle(runId),
       soloBreach: id => {
-        const verdict = inspectSolo(this.managerStateContext(), id)?.verdict;
+        const solo = inspectSolo(this.managerStateContext(), id);
+        if (solo?.facts?.mergePending) return PENDING_MERGE;
+        const verdict = solo?.verdict;
         return verdict?.breach ? verdict.message : undefined;
       },
       landNow: (runId, policy) => this.landNow(runId, policy as NonNullable<ActiveRun['autoLand']>),

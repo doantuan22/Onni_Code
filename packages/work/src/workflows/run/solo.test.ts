@@ -35,7 +35,7 @@ describe('manager solo enforcement', () => {
     active: Map<string, ManagerStateActive>;
     managerStateContext(): ManagerStateContext;
     handleDispatchTurn(id: string, text: string, turn: ManagerStateTurnContext): DispatchTurnResult;
-    settleSuccess(id: string): Promise<boolean>;
+    settleSuccess(id: string, owner?: ManagerStateActive): Promise<boolean>;
   };
   const state = (accept = true) => ({
     cancelled: false, doneGateBlocks: 100, session: { open: true, sendMessage: vi.fn(() => accept) },
@@ -104,6 +104,32 @@ describe('manager solo enforcement', () => {
     expect(second.session.sendMessage).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps pending merges out of solo holds and checkpoints, even for committed work', async () => {
+    git('checkout', '-qb', 'side');
+    commit('side', 1);
+    git('checkout', '-q', 'task');
+    commit('manager', 150);
+    git('merge', '--no-commit', '--no-ff', 'side');
+    const owner = state();
+    engine().active.set(id, owner);
+    const since = git('rev-parse', 'main');
+    store.updateRun(id, { dispatch: { rootRunId: id, solo: { since, holds: 1 } } });
+    expect(await checkManagerComplexity(engine().managerStateContext(), id, { state: owner, stepId: 'task', done: false })).toBe(false);
+    expect(owner.session.sendMessage).not.toHaveBeenCalled();
+    expect(done(owner)).toMatchObject({ doneBlocked: true, rePrompted: true });
+    expect(JSON.stringify(owner.session.sendMessage.mock.calls)).toContain('Finish or abort');
+    expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ denied: expect.stringContaining('Finish or abort') });
+    expect(root().dispatch?.softAsk).toBeUndefined();
+    expect(root().dispatch?.solo).toEqual({ since, holds: 1 });
+    expect(await engine().settleSuccess(id, owner)).toBe(true);
+    expect(root().status).toBe('review');
+    expect(root().dispatch?.solo?.since).toBe(since);
+    expect(await manager.mergeFromAgent(id, { into: 'base', abort: true })).toMatchObject({ outcome: 'aborted' });
+    store.updateRun(id, { status: 'running' });
+    expect(done(owner).doneBlocked).toBe(true);
+    expect(root().dispatch?.solo?.holds).toBe(2);
+  });
+
   it('accepts an answer on continuation and spends it on clean DONE', () => {
     commit('manager', 150);
     manager.askSolo(id, 'access');
@@ -168,11 +194,11 @@ describe('manager solo enforcement', () => {
     for (const route of ['messages', 'continue']) expect((await post(route, { text: allow, replyTo })).status).toBe(403);
     expect((await post('messages', { text: allow, replyTo: 'wrong' }, true)).status).toBe(200);
     expect(root().dispatch?.solo?.approvedAt).toBeUndefined();
-    expect((await post('messages', { text: 'Question from the manager: Hand it to workers', replyTo }, true)).status).toBe(200);
+    expect((await post('messages', { text: `Question from the manager: Hand it to workers, ${allow}`, replyTo }, true)).status).toBe(200);
     expect(root().dispatch?.solo?.approvedAt).toBeUndefined();
     expect(done().doneBlocked).toBe(true);
     await post('solo', { reason: 'access' });
-    expect((await post('messages', { text: allow, replyTo: root().dispatch!.softAsk!.requestId }, true)).status).toBe(200);
+    expect((await post('messages', { text: `${allow}, only for this delivery`, replyTo: root().dispatch!.softAsk!.requestId }, true)).status).toBe(200);
     expect(root().dispatch?.solo?.approvedAt).toBeTruthy();
     expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ outcome: 'merged' });
     expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });

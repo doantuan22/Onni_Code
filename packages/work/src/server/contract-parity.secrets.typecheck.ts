@@ -1,6 +1,5 @@
 import type { InferRequestType, InferResponseType } from 'hono/client';
 import { hc } from 'hono/client';
-import { expect, it } from 'vitest';
 import type { SecretsErrorResponse, SecretsList, SecretParams, SecretValueInput } from '@onni/contract';
 import type { AppType } from './app-type.ts';
 
@@ -24,7 +23,4 @@ type Checks = [
   Assert<Mutual<SecretsErrorResponse, InferResponseType<typeof unscoped[':name']['$delete'], 404>>>,
   Assert<Mutual<SecretsErrorResponse, InferResponseType<typeof workspace[':name']['$delete'], 404>>>,
 ];
-it('pins the secrets route types to the contract', () => {
-  const checks: Checks | undefined = undefined;
-  expect(checks).toBeUndefined();
-});
+type _Checks = Checks;

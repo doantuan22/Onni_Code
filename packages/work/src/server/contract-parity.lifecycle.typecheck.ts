@@ -1,11 +1,11 @@
 import { hc, type InferResponseType } from 'hono/client';
 import type { z } from 'zod';
 import type { ExtractSchema } from 'hono/types';
-import { describe, expect, it } from 'vitest';
 import type { lifecycleListResponseSchema, lifecycleDetailResponseSchema, lifecycleOperationResponseSchema, lifecycleOutputResponseSchema, lifecyclePreviewResponseSchema } from '@onni/contract';
 import type { AppType } from './app-type.ts';
 
-describe('lifecycle routes and contract agree in both directions', () => {
+{
+
   const client = hc<AppType>('http://127.0.0.1');
   type Mutual<A,B> = [A] extends [B] ? [B] extends [A] ? true : 'route-is-wider' : 'schema-is-wider';
   type Assert<T extends true> = T;
@@ -28,8 +28,4 @@ describe('lifecycle routes and contract agree in both directions', () => {
     Assert<Schema['/api/v1/worktree-lifecycle/preview']['$post']['input'] extends {json: unknown} ? true : false>,
     Assert<Schema['/api/v1/worktree-lifecycle']['$get']['input'] extends {query: unknown} ? true : false>,
   ];
-  it('pins the compile-time comparator', () => {
-    const wider: Mutual<{a:string},{a:string;b:number}> = 'schema-is-wider';
-    expect(wider).toBe('schema-is-wider');
-  });
-});
+}

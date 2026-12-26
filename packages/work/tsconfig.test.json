@@ -4,7 +4,9 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": ".",
+    // The vitest config imports the shared `scripts/vitest-limits.ts`, outside this package —
+    // noEmit, so the wider rootDir only tells tsc every input is expected.
+    "rootDir": "../..",
     "types": ["node"],
     // The api-client drift guards (api-types.test.ts, tool-display-mirror.test.ts) read that
     // package's SOURCE, so they name the real `.ts` files. Safe only here: this config never

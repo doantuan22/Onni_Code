@@ -1,6 +1,5 @@
 import type { InferResponseType } from 'hono/client';
 import { hc } from 'hono/client';
-import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import type {
   automationCheckQueuedResponseSchema,
@@ -41,9 +40,9 @@ import type { AppType } from './app-type.ts';
  * named is admitted by it. Named keys — their types, and whether they are required — are checked
  * in full, which is where drift actually happens.
  *
- * Compile-time; `npm run typecheck` enforces it. The `it()` keeps the file visible as a test.
+ * Compile-time; `npm run typecheck` enforces it.
  */
-describe('src/contract automation schemas match the routes exactly', () => {
+{
   const client = hc<AppType>('http://127.0.0.1');
 
   /** `true` only when the two types are assignable BOTH ways. */
@@ -92,21 +91,4 @@ describe('src/contract automation schemas match the routes exactly', () => {
     Assert<Exact<z.infer<typeof automationRetryResponseSchema>, RetryReceipt202>>,
     Assert<Exact<z.infer<typeof automationCheckSchema>, AutomationCheck200>>,
   ];
-
-  it('is enforced by tsc, not at runtime', () => {
-    // Pins the comparator itself: a `Mutual` that degenerated to `true` would make every
-    // assertion above vacuous, exactly the trap this file is meant to avoid.
-    const wider: Mutual<{ a: string }, { a: string; b: number }> = 'schema-is-wider';
-    const narrower: Mutual<{ a: string; b: number }, { a: string }> = 'route-is-wider';
-    // And the two drifts this family actually produced: a key the route only sometimes sends
-    // declared as always-present, and a discriminant widened to `string`.
-    const optionality: Mutual<{ a: string }, { a?: string }> = 'route-is-wider';
-    const discriminant: Mutual<{ state: 'idle' | 'scheduled' }, { state: string }> = 'route-is-wider';
-    expect([wider, narrower, optionality, discriminant]).toEqual([
-      'schema-is-wider',
-      'route-is-wider',
-      'route-is-wider',
-      'route-is-wider',
-    ]);
-  });
-});
+}

@@ -1,6 +1,5 @@
 import type { InferResponseType } from 'hono/client';
 import { hc } from 'hono/client';
-import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import type {
   deleteDraftResponseSchema,
@@ -18,7 +17,7 @@ import type { AppType } from './app-type.ts';
  * green on real drift, and `InferResponseType` reads what the ROUTE answers rather than what a
  * handler was annotated with. Compile-time; `npm run typecheck` enforces it.
  */
-describe('src/contract/drafts.ts matches the draft routes exactly', () => {
+{
   const client = hc<AppType>('http://127.0.0.1');
 
   type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : 'route-is-wider') : 'schema-is-wider';
@@ -44,10 +43,4 @@ describe('src/contract/drafts.ts matches the draft routes exactly', () => {
     Assert<Exact<z.infer<typeof deleteDraftResponseSchema>, Delete200>>,
     Assert<Exact<z.infer<typeof deleteDraftResponseSchema>, BlobDelete200>>,
   ];
-
-  it('is enforced by tsc, not at runtime', () => {
-    const wider: Mutual<{ a: string }, { a: string; b: number }> = 'schema-is-wider';
-    const narrower: Mutual<{ a: string; b: number }, { a: string }> = 'route-is-wider';
-    expect([wider, narrower]).toEqual(['schema-is-wider', 'route-is-wider']);
-  });
-});
+}

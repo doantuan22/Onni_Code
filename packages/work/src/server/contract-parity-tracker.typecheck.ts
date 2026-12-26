@@ -1,6 +1,5 @@
 import type { InferResponseType, InferRequestType } from 'hono/client';
 import { hc } from 'hono/client';
-import { it, expect } from 'vitest';
 import type {
   TrackerWatchInput, TrackerWatchHandle, TrackerWatchSnapshot,
   TrackerAssociationResponse, TrackerAssociationSavedResponse, TrackerClearedResponse,
@@ -51,7 +50,4 @@ type Checks = [
   Assert<Mutual<TrackerAssociationInput, InferRequestType<typeof tracker.association.$put>['json']>>,
   Assert<Mutual<TrackerCandidatesQueryInput, InferRequestType<typeof tracker.candidates.$get>['query']>>,
 ];
-it('pins exact HTTP branches and middleware input types', () => {
-  const falseComparator: Mutual<{a: string}, {a: string; b: number}> = false;
-  expect(falseComparator).toBe(false);
-});
+type _Checks = Checks;

@@ -1,4 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+
+import { maxWorkers } from './scripts/vitest-limits.ts'
+
+const globalSetup = fileURLToPath(new URL('./scripts/vitest-global-setup.ts', import.meta.url))
 
 // Three packages, one `npm test`. Each owns its own vitest config — this file only names
 // them, so `npm test -w <pkg>` and the whole-repo run execute the identical setup:
@@ -10,9 +15,8 @@ export default defineConfig({
     // The suites are still being grown; a project that currently matches no file must not
     // fail the validation gate. Root-level only — vitest rejects this inside a project.
     passWithNoTests: true,
-    // Windows suites launch real Git, CIM probes and taskkill trees; reserve OS
-    // capacity so the existing liveness deadlines test hangs rather than overload.
-    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {}),
+    maxWorkers,
+    globalSetup: [globalSetup],
     projects: [
       './packages/work/vitest.config.ts',
       './packages/api-client/vitest.config.ts',

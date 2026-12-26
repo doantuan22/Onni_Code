@@ -1,4 +1,5 @@
-import { accessSync, constants, existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeEach } from 'vitest'
@@ -66,11 +67,19 @@ if (!process.env.GIT_CONFIG_COUNT) {
   })
 }
 
+// Every test file gets one private temp root and a matching TMPDIR/TEMP/TMP. Cases that forget
+// a cleanup, or whose delete fails on Windows while a child is still exiting, then leave their
+// folders inside this root — removed once in afterAll below instead of piling up in the user's
+// temp directory. The name is short to stay clear of Windows path-length limits.
+const hostTemp = realpathSync(tmpdir())
+const sandboxRoot = mkdtempSync(join(hostTemp, 'onni-t-'))
+process.env.TMPDIR = process.env.TMP = process.env.TEMP = sandboxRoot
+
 // Fixtures under `tmpdir()` that are deliberately NOT repositories must stay that way when the
 // temp dir itself sits inside a checkout — a onni task points TMPDIR into the repo's
 // `.ai/onni/tmp/`, and git would otherwise discover the onni repo above every fixture.
 process.env.GIT_CEILING_DIRECTORIES = [
-  ...new Set([tmpdir(), realpathSync(tmpdir())]),
+  ...new Set([sandboxRoot, hostTemp]),
   ...(process.env.GIT_CEILING_DIRECTORIES ? [process.env.GIT_CEILING_DIRECTORIES] : []),
 ].join(':')
 
@@ -90,7 +99,8 @@ for (const name of [
 // `gh`'s signed-in hosts decide which remotes count as GitHub Enterprise (`src/github-hosts.ts`);
 // a developer's own `hosts.yml` must not change what the suite classifies. A case that wants
 // a host sets `GH_CONFIG_DIR` itself.
-process.env.GH_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'onni-gh-config-'))
+process.env.GH_CONFIG_DIR = join(sandboxRoot, 'gh-config')
+mkdirSync(process.env.GH_CONFIG_DIR, { recursive: true })
 delete process.env.GH_HOST
 
 // LLM task naming is on by default (`autoNamingActive`), so any case that starts a run on
@@ -112,7 +122,8 @@ afterEach(pinAutonameOff)
 // turn held open says `mock:pause`/`mock:slow`, which never scale.
 if (process.env.ONNI_MOCK_PACE === undefined) process.env.ONNI_MOCK_PACE = '0'
 
-const sandboxHome = mkdtempSync(join(realpathSync(tmpdir()), 'onni-vitest-home-'))
+const sandboxHome = join(sandboxRoot, 'home')
+mkdirSync(sandboxHome, { recursive: true })
 
 const pinSandboxHome = (): void => {
   if (!process.env.ONNI_HOME) process.env.ONNI_HOME = sandboxHome
@@ -123,6 +134,6 @@ beforeEach(pinSandboxHome)
 // Registered before any suite's own hooks, so vitest runs it last on the way out —
 // after a case's `afterEach` has deleted the pin.
 afterEach(pinSandboxHome)
-afterAll(() => {
-  rmSync(sandboxHome, { recursive: true, force: true })
+afterAll(async () => {
+  await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {})
 })

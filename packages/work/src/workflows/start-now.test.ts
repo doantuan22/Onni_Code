@@ -1,17 +1,13 @@
-import { execFile } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { seedRepo } from '../git-seed.testkit.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { RunManager } from './run.ts';
 import { QUICK_TASK_WORKFLOW } from './types.ts';
 import { removeTempDir, stopRuns } from '../test-fixtures/remove-temp-dir.testkit.ts';
-
-const run = promisify(execFile);
-const GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@local'];
 
 /** "Start now" on a queued task: it starts over a saturated `maxParallel`, and only that task does. */
 describe('RunManager.startNow', () => {
@@ -27,10 +23,7 @@ describe('RunManager.startNow', () => {
   beforeEach(async () => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-start-now-'));
     process.env.ONNI_DRY_RUN = '1';
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
-    writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
-    await run('git', ['add', '-A'], { cwd: repoRoot });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'base'], { cwd: repoRoot });
+    seedRepo(repoRoot, { 'a.txt': 'one\n' }, { refreshIndex: false });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     semaphore = new WorkspaceSemaphore({ initial: { maxParallel: 1 } });
     // Another project holding the only workspace slot for the whole test.
@@ -66,7 +59,7 @@ describe('RunManager.startNow', () => {
   it('starts the chosen queued run over the cap and leaves the rest queued', async () => {
     const first = manager.startRun(QUICK_TASK_WORKFLOW, { task: 'mock:done first', worktree: false });
     const second = manager.startRun(QUICK_TASK_WORKFLOW, { task: 'mock:done second', worktree: false });
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 50));
     expect(store.getRun(first.id)?.status).toBe('queued');
     expect(store.getRun(second.id)?.status).toBe('queued');
 
@@ -83,13 +76,13 @@ describe('RunManager.startNow', () => {
   it('refuses a run whose account is held, and leaves no mark to jump the cap once it lifts', async () => {
     heldAccounts.add('claude:default');
     const queued = manager.startRun(QUICK_TASK_WORKFLOW, { task: 'mock:done held', worktree: false });
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 50));
 
     expect(await manager.startNow(queued.id)).toBe('held');
 
     heldAccounts.clear();
     await semaphore.release(); // a pump with the hold gone — the cap is still saturated
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 150));
     expect(store.getRun(queued.id)?.status).toBe('queued');
   });
 });

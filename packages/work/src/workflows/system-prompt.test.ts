@@ -233,7 +233,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     const deadline = Date.now() + 50_000; // a loaded CI box needs far more than an idle one
     while (!terminal.has(store.getRun(record.id)?.status ?? '')) {
       if (Date.now() > deadline) throw new Error('run did not finish in time');
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 25));
     }
     return record.id;
   }
@@ -324,7 +324,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
       const deadline = Date.now() + 50_000;
       while (store.getRun(root.id)?.activity !== 'monitoring') {
         if (Date.now() > deadline) throw new Error('manager did not park');
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, 25));
       }
       writeFileSync(argsFile, '', 'utf8');
       const dispatched = await manager.dispatchFromAgent(root.id, {
@@ -337,7 +337,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
       if ('refused' in dispatched) throw new Error(dispatched.refused);
       while (!['done', 'review', 'failed', 'cancelled'].includes(store.getRun(dispatched.id)?.status ?? '')) {
         if (Date.now() > deadline) throw new Error('worker did not finish');
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, 25));
       }
       const workerPromptText = capturedSystemPrompt();
       expect(workerPromptText).not.toContain('onni automation');
@@ -348,7 +348,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
       expect(workerPromptText).toContain('ONNI:DONE');
       manager.cancel(root.id);
       while ((manager.isActive(root.id) || manager.isActive(dispatched.id)) && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 50));
+        await new Promise((r) => setTimeout(r, 25));
       }
     } finally {
       process.env.ONNI_DISPATCH = '0';
@@ -501,7 +501,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     const deadline = Date.now() + 50_000; // a loaded CI box needs far more than an idle one
     while (!terminal.has(store.getRun(record.id)?.status ?? '')) {
       if (Date.now() > deadline) throw new Error('run did not finish in time');
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 25));
     }
     // Settle window for the async namer to (not) apply.
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -546,7 +546,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     const deadline = Date.now() + 15_000;
     while (store.getRun(id)?.titleSummary !== '432: implementing cr fixes') {
       if (Date.now() > deadline) break;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 25));
     }
     const named = store.getRun(id);
     expect(named?.titleSummary).toBe('432: implementing cr fixes');
@@ -594,7 +594,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     const deadline = Date.now() + 50_000; // a loaded CI box needs far more than an idle one
     while (readFileSync(argsFile, 'utf8').trim().split('\n').length < 2) {
       if (Date.now() > deadline) throw new Error('continuation did not start in time');
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 25));
     }
     expect(capturedSystemPrompt(1)).toBe(expected);
   }, 60_000);

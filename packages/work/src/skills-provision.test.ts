@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedRepo } from './git-seed.testkit.ts';
 import type { Skill } from './skills.ts';
 import { mentionsSkill, provisionSkills, skillClosure } from './skills-provision.ts';
 
@@ -51,8 +52,7 @@ describe('provisionSkills', () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'onni-provision-'));
     cwd = join(root, 'worktree');
-    mkdirSync(cwd);
-    execFileSync('git', ['init', '-q'], { cwd });
+    seedRepo(cwd, {}, { commit: false, refreshIndex: false });
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 

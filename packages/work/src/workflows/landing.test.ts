@@ -1,38 +1,67 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedRepo } from '../git-seed.testkit.ts';
 import { lf } from '../test-fixtures/lf.testkit.ts';
 import { fallbackCommitMessage, hasUnlanded, landInPlace } from './landing.ts';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
 
+let parent: string;
+let templateRoot: string;
 let dir: string;
 let remote: string;
 let checkout: string;
 let other: string;
 
+beforeAll(() => {
+  templateRoot = mkdtempSync(join(tmpdir(), 'onni-landing-seed-'));
+  const templateRemote = join(templateRoot, 'remote.git');
+  const templateCheckout = join(templateRoot, 'checkout');
+  const templateOther = join(templateRoot, 'other');
+  execFileSync('git', ['init', '--bare', '-b', 'main', templateRemote]);
+  execFileSync('git', ['clone', '-q', templateRemote, templateCheckout], { stdio: 'pipe' });
+  git(templateCheckout, 'checkout', '-q', '-b', 'main');
+  writeFileSync(join(templateCheckout, 'daily.md'), 'one\n');
+  git(templateCheckout, 'add', '-A');
+  git(templateCheckout, 'commit', '-qm', 'init');
+  git(templateCheckout, 'push', '-q', '-u', 'origin', 'main');
+  execFileSync('git', ['clone', '-q', templateRemote, templateOther]);
+});
+
+afterAll(() => {
+  rmSync(templateRoot, { recursive: true, force: true });
+});
+
 beforeEach(() => {
   vi.stubEnv('ONNI_DRY_RUN', '');
-  dir = mkdtempSync(join(tmpdir(), 'onni-landing-'));
+  parent = mkdtempSync(join(tmpdir(), 'onni-landing-'));
+  dir = join(parent, 'fixture');
+  cpSync(templateRoot, dir, { recursive: true });
   remote = join(dir, 'remote.git');
   checkout = join(dir, 'checkout');
   other = join(dir, 'other');
-  execFileSync('git', ['init', '--bare', '-b', 'main', remote]);
-  execFileSync('git', ['clone', '-q', remote, checkout], { stdio: 'pipe' });
-  git(checkout, 'checkout', '-q', '-b', 'main');
-  writeFileSync(join(checkout, 'daily.md'), 'one\n');
-  git(checkout, 'add', '-A');
-  git(checkout, 'commit', '-qm', 'init');
-  git(checkout, 'push', '-q', '-u', 'origin', 'main');
-  execFileSync('git', ['clone', '-q', remote, other]);
+  // Copies carry the template's absolute remote URLs; point both clones at this copy's bare repo.
+  // git config escapes Windows backslashes, so match the escaped and POSIX spellings too.
+  const replacements: Array<[string, string]> = [
+    [templateRoot.replaceAll('\\', '\\\\'), dir.replaceAll('\\', '\\\\')],
+    [templateRoot, dir],
+    [templateRoot.replaceAll('\\', '/'), dir.replaceAll('\\', '/')],
+  ];
+  for (const repo of [checkout, other]) {
+    const config = join(repo, '.git', 'config');
+    let text = readFileSync(config, 'utf8');
+    for (const [from, to] of replacements) text = text.replaceAll(from, to);
+    writeFileSync(config, text);
+  }
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(parent, { recursive: true, force: true });
 });
 
 const ok = async () => ({ ok: true, output: '' });
@@ -128,10 +157,7 @@ describe('landInPlace', () => {
 
   it('commits locally when the branch has no upstream', async () => {
     const local = join(dir, 'local');
-    execFileSync('git', ['init', '-q', '-b', 'main', local]);
-    writeFileSync(join(local, 'a.md'), 'a\n');
-    git(local, 'add', '-A');
-    git(local, 'commit', '-qm', 'init');
+    seedRepo(local, { 'a.md': 'a\n' }, { message: 'init', refreshIndex: false });
     const since = git(local, 'rev-parse', 'HEAD');
     writeFileSync(join(local, 'b.md'), 'b\n');
     const result = await landInPlace(local, { describe: async () => 'note', since, checks: [] });
@@ -140,10 +166,7 @@ describe('landInPlace', () => {
 
   it('with no upstream, a failing check commits nothing, so the retry still sees the change', async () => {
     const local = join(dir, 'local');
-    execFileSync('git', ['init', '-q', '-b', 'main', local]);
-    writeFileSync(join(local, 'a.md'), 'a\n');
-    git(local, 'add', '-A');
-    git(local, 'commit', '-qm', 'init');
+    seedRepo(local, { 'a.md': 'a\n' }, { message: 'init', refreshIndex: false });
     const before = git(local, 'rev-parse', 'HEAD');
     writeFileSync(join(local, 'b.md'), 'b\n');
     const failing = async () => ({ ok: false, output: 'nope' });

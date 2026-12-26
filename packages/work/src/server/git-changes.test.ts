@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedRepo } from '../git-seed.testkit.ts';
 import { RunStore, type RunRecord } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import {
@@ -70,12 +71,16 @@ function gAt(dir: string, iso: string, ...args: string[]): string {
   });
 }
 
-/** Fresh repo with identity configured and one initial commit on `main`. */
+/** The identity every fixture repo commits with. */
+const GIT_TEST_CONFIG = {
+  'user.email': 'test@onni.local',
+  'user.name': 'onni-test',
+  'commit.gpgsign': 'false',
+};
+
+/** Fresh repo with identity configured on `main` and no commits yet. */
 function initRepo(dir: string): void {
-  g(dir, 'init', '-b', 'main');
-  g(dir, 'config', 'user.email', 'test@onni.local');
-  g(dir, 'config', 'user.name', 'onni-test');
-  g(dir, 'config', 'commit.gpgsign', 'false');
+  seedRepo(dir, {}, { commit: false, config: GIT_TEST_CONFIG, refreshIndex: false });
 }
 
 describe('collectChanges — structured diff vs base', () => {
@@ -681,11 +686,11 @@ describe('session git API routes', () => {
 
   beforeEach(() => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-gitapi-'));
-    initRepo(repoRoot);
-    writeFileSync(join(repoRoot, '.gitignore'), '.ai/\nwt/\n');
-    writeFileSync(join(repoRoot, 'root-base.txt'), 'base\n');
-    g(repoRoot, 'add', '-A');
-    g(repoRoot, 'commit', '-m', 'root base');
+    seedRepo(
+      repoRoot,
+      { '.gitignore': '.ai/\nwt/\n', 'root-base.txt': 'base\n' },
+      { config: GIT_TEST_CONFIG, message: 'root base', refreshIndex: false },
+    );
     repoBaseSha = g(repoRoot, 'rev-parse', 'HEAD').trim();
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     app = createApp({
@@ -697,12 +702,11 @@ describe('session git API routes', () => {
     // The "worktree" fixture is a plain repo — the routes only need a git
     // dir the record points at, not a literal `git worktree add` product.
     worktree = join(repoRoot, 'wt');
-    mkdirSync(worktree);
-    initRepo(worktree);
-    writeFileSync(join(worktree, 'base.txt'), 'base\n');
-    g(worktree, 'add', '-A');
-    g(worktree, 'commit', '-m', 'base');
-    g(worktree, 'checkout', '-b', 'task');
+    seedRepo(
+      worktree,
+      { 'base.txt': 'base\n' },
+      { config: GIT_TEST_CONFIG, message: 'base', branch: 'task', refreshIndex: false },
+    );
     run = store.createRun({ title: 't', workflow: 'quick-task', task: 't', steps: [] });
     store.updateRun(run.id, { worktreePath: worktree, baseBranch: 'main', branch: 'task' });
   });
@@ -1157,13 +1161,13 @@ describe('repo git API routes (R5 Step 1.3 — main working tree)', () => {
 
   beforeEach(() => {
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-repoapi-'));
-    initRepo(repoRoot);
     // The RunStore lives inside the repo (.ai/onni) — ignore it so it never
     // shows up in /api/v1/repo/changes.
-    writeFileSync(join(repoRoot, '.gitignore'), '.ai/\n');
-    writeFileSync(join(repoRoot, 'base.txt'), 'base\n');
-    g(repoRoot, 'add', '-A');
-    g(repoRoot, 'commit', '-m', 'base');
+    seedRepo(
+      repoRoot,
+      { '.gitignore': '.ai/\n', 'base.txt': 'base\n' },
+      { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false },
+    );
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     app = createApp({
       repoRoot,
@@ -1431,10 +1435,7 @@ describe('createOrSwitchBranch — dash-guard on both operands (#431)', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'onni-dashguard-'));
-    initRepo(dir);
-    writeFileSync(join(dir, 'a.txt'), 'a\n');
-    g(dir, 'add', '-A');
-    g(dir, 'commit', '-m', 'base');
+    seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -1467,10 +1468,7 @@ describe('createOrSwitchBranch — a branch another worktree holds (telemetry da
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'onni-held-'));
     other = `${dir}-wt`;
-    initRepo(dir);
-    writeFileSync(join(dir, 'a.txt'), 'a\n');
-    g(dir, 'add', '-A');
-    g(dir, 'commit', '-m', 'base');
+    seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
     g(dir, 'worktree', 'add', '-q', '-b', 'held', other);
   });
 
@@ -1512,10 +1510,7 @@ describe('commitAll / pushCurrentBranch — direct degradation paths', () => {
   it('pushCurrentBranch reports detached HEAD as a reason', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-detached-'));
     try {
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-m', 'base');
+      seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
       g(dir, 'checkout', '--detach');
       const res = await pushCurrentBranch(dir);
       expect(res.ok).toBe(false);
@@ -1530,10 +1525,7 @@ describe('commitAll / pushCurrentBranch — direct degradation paths', () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-unsafe-push-'));
     try {
       g(remote, 'init', '--bare', '-q');
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-m', 'base');
+      seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
       appendFileSync(join(dir, '.git', 'config'), `\n[remote "--upload-pack=evil"]\n\turl = ${remote.replace(/\\/g, '/')}\n`);
       pushCalls.length = 0;
       const badRemote = await pushCurrentBranch(dir);
@@ -1561,11 +1553,7 @@ describe('commitAll / pushCurrentBranch — direct degradation paths', () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-safe-push-'));
     try {
       g(remote, 'init', '--bare', '-q');
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-m', 'base');
-      g(dir, 'branch', '-M', 'main');
+      seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
       g(dir, 'remote', 'add', 'origin', remote);
       pushCalls.length = 0;
       await pushCurrentBranch(dir);
@@ -1581,11 +1569,11 @@ describe('worktreeGitStatus — what has not left the worktree', () => {
   it('counts uncommitted files (untracked and renamed included) and reports no upstream as null', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-gitstatus-'));
     try {
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      writeFileSync(join(dir, 'b.txt'), 'b\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-m', 'base');
+      seedRepo(
+        dir,
+        { 'a.txt': 'a\n', 'b.txt': 'b\n' },
+        { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false },
+      );
       expect(await worktreeGitStatus(dir)).toEqual({ ok: true, uncommitted: 0, unpushed: null, behind: null, ahead: null });
 
       writeFileSync(join(dir, 'a.txt'), 'changed\n');
@@ -1603,10 +1591,7 @@ describe('worktreeGitStatus — what has not left the worktree', () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-gitstatus-local-'));
     try {
       g(remote, 'init', '--bare', '-q');
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-m', 'base');
+      seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
       g(dir, 'remote', 'add', 'origin', remote);
       g(dir, 'push', '-q', '-u', 'origin', 'HEAD');
       expect(await worktreeGitStatus(dir)).toEqual({ ok: true, uncommitted: 0, unpushed: 0, behind: null, ahead: null });
@@ -1625,11 +1610,7 @@ describe('worktreeGitStatus — what has not left the worktree', () => {
     const dir = mkdtempSync(join(tmpdir(), 'onni-gitstatus-behind-'));
     try {
       g(remote, 'init', '--bare', '-q');
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-qm', 'base');
-      g(dir, 'branch', '-M', 'main');
+      seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
       g(dir, 'remote', 'add', 'origin', remote);
       g(dir, 'push', '-q', 'origin', 'main');
       const fork = g(dir, 'rev-parse', 'HEAD').trim();
@@ -1670,11 +1651,7 @@ describe('worktreeGitStatus — what has not left the worktree', () => {
     try {
       g(fork, 'init', '--bare', '-q');
       g(canonical, 'init', '--bare', '-q');
-      initRepo(dir);
-      writeFileSync(join(dir, 'a.txt'), 'a\n');
-      g(dir, 'add', '-A');
-      g(dir, 'commit', '-qm', 'base');
-      g(dir, 'branch', '-M', 'main');
+      seedRepo(dir, { 'a.txt': 'a\n' }, { config: GIT_TEST_CONFIG, message: 'base', refreshIndex: false });
       g(dir, 'remote', 'add', 'origin', fork);
       g(dir, 'remote', 'add', 'upstream', canonical);
       g(dir, 'push', '-q', 'origin', 'main');

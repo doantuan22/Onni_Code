@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedRepo } from '../git-seed.testkit.ts';
 import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
@@ -45,12 +45,12 @@ describe('a reference onni changes itself is forgotten, not waited out', () => {
   beforeEach(() => {
     vi.mocked(forgetRefStatus).mockClear();
     repoRoot = mkdtempSync(join(tmpdir(), 'onni-refinvalidate-'));
+    seedRepo(repoRoot, {}, {
+      remote: { name: 'origin', url: 'https://github.com/acme/demo.git' },
+      message: 'init',
+      refreshIndex: false,
+    });
     mkdirSync(join(repoRoot, '.ai/onni'), { recursive: true });
-    execFileSync('git', ['init', '-b', 'main'], { cwd: repoRoot });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoRoot });
-    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoRoot });
-    execFileSync('git', ['commit', '--allow-empty', '-m', 'init'], { cwd: repoRoot });
-    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/demo.git'], { cwd: repoRoot });
     store = RunStore.open(join(repoRoot, '.ai/onni'));
     app = createApp({
       repoRoot,
@@ -96,10 +96,7 @@ describe('a reference onni changes itself is forgotten, not waited out', () => {
     // A number asked about BEFORE the pull request existed is cached as "this repository has no
     // such number" — exactly what a `ONNI:PR=N` marker declared ahead of the push looks like.
     const worktree = mkdtempSync(join(tmpdir(), 'onni-refinvalidate-wt-'));
-    execFileSync('git', ['init', '-b', 'onni/abc'], { cwd: worktree });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: worktree });
-    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: worktree });
-    execFileSync('git', ['commit', '--allow-empty', '-m', 'work'], { cwd: worktree });
+    seedRepo(worktree, {}, { branch: 'onni/abc', message: 'work', refreshIndex: false });
     const run = store.createRun({ title: 'Ship it', task: 'ship it', workflow: 'quick-task', steps: [] });
     store.updateRun(run.id, { status: 'review', worktreePath: worktree, branch: 'onni/abc' });
 

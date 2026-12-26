@@ -765,6 +765,15 @@ export const dispatchSchema = z.object({
   rootRunId: z.string(),
   /** Initial worker checkout, before any edits. Never reset by a continuation. */
   forkCommit: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i).optional().catch(undefined),
+  /** Read-only effort in this delivery. Keep no source paths, commands or queries. */
+  research: z.object({
+    local: z.number().int().nonnegative(),
+    web: z.number().int().nonnegative(),
+    native: z.number().int().nonnegative(),
+    warned: z.boolean(),
+    since: z.string().datetime().optional(),
+    recent: z.array(z.string().max(16)).max(64).optional(),
+  }).optional().catch(undefined),
   solo: z.object({
     since: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i).optional().catch(undefined),
     warnedLines: z.number().int().nonnegative().optional().catch(undefined),

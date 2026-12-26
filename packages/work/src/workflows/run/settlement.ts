@@ -18,6 +18,8 @@ import { autoNamingActive, liveTitleUpdatesEnabled, orderTitledRun, postValidate
 import { parseTaskMarkers } from '../../runs/task-markers.ts';
 import { reviewGateEnabled } from '../../runs/review-gate.ts';
 import { childrenOf } from '../../dispatch/engine.ts';
+import { emptyResearch } from '../../orchestration/research.ts';
+import { pairHasNoOrder, pairIdleGate } from '../../orchestration/gates.ts';
 import { PairStore } from '../../dispatch/pair-store.ts';
 import { isUnattended } from '../unattended.ts';
 import { loadConfig, type OnniConfig } from '../../config.ts';
@@ -305,7 +307,7 @@ export async function settleSuccess(
     // manager keeps its context and the user hands it the next instruction. The user's Finish
     // button (`pairFinishRequested`) is the one terminal exit, through `finishPairManager`.
     if (owner && !owner.pairFinishRequested) {
-      const parked = await parkPairManager(ctx, runId, excludedPaths);
+      const parked = await parkPairManager(ctx, runId, excludedPaths, ctx.managerComplexityPolicyEnabled());
       if (!canSettle()) return false;
       if (!parked.ok) return holdForRetry(parked.error);
       ctx.store.updateRun(runId, {
@@ -316,6 +318,10 @@ export async function settleSuccess(
         autoResumeReason: undefined,
       });
       return true;
+    }
+    if (!owner && pairHasNoOrder(run.dispatch?.pair) && ctx.managerComplexityPolicyEnabled()) {
+      const idle = pairIdleGate([], run);
+      if (!idle.allow) return holdForRetry(idle.message);
     }
     const finalized = await finishPairManager(ctx, runId, excludedPaths);
     if (!canSettle()) return false;
@@ -367,6 +373,10 @@ export async function settleSuccess(
   }
   const review = await ctx.reviewGateApplies(runId);
   if (!canSettle()) return false;
+  const dispatch = ctx.store.getRun(runId)?.dispatch;
+  if (!owner?.soloDone && run?.roster && dispatch && !dispatch.parentRunId) {
+    ctx.store.updateRun(runId, { dispatch: { ...dispatch, research: { ...emptyResearch, since: new Date().toISOString() } } });
+  }
   ctx.store.updateRun(runId, {
     status: review ? 'review' : 'done',
     finishedAt: new Date().toISOString(),

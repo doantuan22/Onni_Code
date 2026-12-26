@@ -9,6 +9,7 @@ import type { RunRecord } from '../runs/store.ts';
 import { managerDoingComplexAlone } from '../workflows/manager-worker.ts';
 import { parseScope } from '../dispatch/conflicts.ts';
 import { openCriteria } from './criteria.ts';
+import { researchGate } from './research.ts';
 
 export type GateVerdict = { allow: true } | { allow: false; message: string };
 
@@ -31,11 +32,17 @@ export function pairHasNoOrder(state: Pick<PairState, 'phase' | 'currentOrderId'
  * question, a status check or running the app has nothing to accept (E1). Changed or unreadable
  * files keep the old rule — they must go through an order.
  */
-export function pairIdleGate(changed: readonly string[] | undefined): GateVerdict {
+export function pairIdleGate(changed: readonly string[] | undefined, manager?: Pick<RunRecord, 'dispatch' | 'intensity'>): GateVerdict {
   if (changed === undefined) {
     return { allow: false, message: 'One & One cannot end this task: the shared checkout could not be read, so onni cannot tell that nothing changed. Check git status, then end the turn again.' };
   }
-  if (changed.length === 0) return ALLOW;
+  if (changed.length === 0) {
+    const research = manager?.dispatch?.research;
+    if (research && researchGate(research, manager?.intensity).breach) {
+      return { allow: false, message: 'One & One cannot finish broad research without an order. Give source groups to your worker with onni task create --kind review and accept its report. Native subagents are not workers.' };
+    }
+    return ALLOW;
+  }
   return {
     allow: false,
     message: `One & One cannot end this task: it has no order, but the shared checkout has changed files (${namePaths(changed)}). Hand that work to the worker with onni task create and accept its report, or remove changes you made yourself, then end the turn again. A turn that only answers a question or runs something needs no order.`,

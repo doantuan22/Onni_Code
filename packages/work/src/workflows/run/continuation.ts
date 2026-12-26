@@ -564,7 +564,7 @@ export async function runContinuation(ctx: ContinuationContext,
       ctx.store.appendEvent(runId, { ...event, stepId });
       if (event.type === 'tool-call') state.usedTool = true;
       if (event.type === 'tool-call' || event.type === 'tool-result') {
-        ctx.probeSolo(runId, state, stepId);
+        ctx.probeSolo(runId, state, stepId, event);
       }
       if (event.type === 'note') ctx.recordNoteMeta(runId, event);
       if (event.type === 'error') {

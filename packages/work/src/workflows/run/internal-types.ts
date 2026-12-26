@@ -837,7 +837,7 @@ export interface ContinuationContext {
   flushDeferred(runId: string): void;
   flushInbox(runId: string): string | undefined;
   flushPendingReports(runId: string): string | undefined;
-  probeSolo(runId: string, state: ContinuationActiveRun, stepId: string): void;
+  probeSolo(runId: string, state: ContinuationActiveRun, stepId: string, event: AgentEvent): void;
   handleDispatchTurn(runId: string, turnText: string, ctx: { state: ContinuationActiveRun; stepId: string; done: boolean }): DispatchTurnResult;
   handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult>;
   handleRunnerUiEvent(runId: string, state: ContinuationActiveRun, sink: UiEventSink, event: UiEvent): void;
@@ -1067,7 +1067,7 @@ export interface AgentStepContext {
   agentPermissionSpec(runId: string, backend: string, onEvent: (event: AgentEvent) => void, bashAllowlist?: readonly string[]): Promise<{ permissionLevel?: AgentPermissionLevel; bashAllowlist?: string[] }>;
   markQueuedManagerDeliveriesDelivered(runId: string): void;
   flushDeferred(runId: string): void;
-  probeSolo(runId: string, state: AgentStepActiveRun, stepId: string): void;
+  probeSolo(runId: string, state: AgentStepActiveRun, stepId: string, event: AgentEvent): void;
   handleDispatchTurn(runId: string, turnText: string, turn: { state: AgentStepActiveRun; stepId: string; done: boolean }): DispatchTurnResult;
   handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult>;
   recordTurnEnd(runId: string, turnText: string, owner?: AgentStepActiveRun): Promise<void>;
@@ -1102,6 +1102,7 @@ export interface SettlementActiveRun extends ContinuationActiveRun {
 
 /** State and manager-owned effects used by turn-end settlement, landing, and attachment storage. */
 export interface SettlementContext {
+  managerComplexityPolicyEnabled(): boolean;
   soloBreach(runId: string): string | undefined;
   store: RunStore;
   repoRoot: string;

@@ -2745,7 +2745,7 @@ export class RunManager {
       flushDeferred: (runId) => this.flushDeferred(runId),
       flushInbox: (runId) => this.flushInbox(runId),
       flushPendingReports: (runId) => this.flushPendingReports(runId),
-      probeSolo: (id, run, stepId) => void checkManagerTaskComplexity(this.managerStateContext(), id, { state: state(run), stepId, done: false }, true),
+      probeSolo: (id, run, stepId, event) => void checkManagerTaskComplexity(this.managerStateContext(), id, { state: state(run), stepId, done: false }, event),
       handleDispatchTurn: (runId, turnText, ctx) => this.handleDispatchTurn(runId, turnText, {
         ...ctx,
         state: state(ctx.state),
@@ -3000,7 +3000,7 @@ export class RunManager {
       privateMcpForLaunch: (runId, backend, onEvent) => this.privateMcpForLaunch(runId, backend, onEvent),
       agentPermissionSpec: (runId, backend, onEvent, bashAllowlist) => this.agentPermissionSpec(runId, backend, onEvent, bashAllowlist),
       markQueuedManagerDeliveriesDelivered: (runId) => this.markQueuedManagerDeliveriesDelivered(runId),
-      probeSolo: (id, run, stepId) => void checkManagerTaskComplexity(this.managerStateContext(), id, { state: run as ActiveRun, stepId, done: false }, true),
+      probeSolo: (id, run, stepId, event) => void checkManagerTaskComplexity(this.managerStateContext(), id, { state: run as ActiveRun, stepId, done: false }, event),
       handleDispatchTurn: (runId, text, turn) => this.handleDispatchTurn(runId, text, turn as { state: ActiveRun; stepId: string; done: boolean }),
       handlePairWorkerTurn: (runId, text, excludedPaths) => this.handlePairWorkerTurn(runId, text, excludedPaths),
       recordTurnEnd: (runId, text, state) => this.recordTurnEnd(runId, text, state as ActiveRun | undefined),
@@ -3091,6 +3091,7 @@ export class RunManager {
       deliverMessage: (runId, content, announce) => this.deliverMessage(runId, content, announce),
       fileInAttachmentLibrary: (saved, name, deferredWrites) => this.fileInAttachmentLibrary(saved, name, deferredWrites),
       landBeforeSettle: runId => this.landBeforeSettle(runId),
+      managerComplexityPolicyEnabled: () => this.semaphore.safety().managerComplexityPolicy !== false,
       soloBreach: id => {
         const solo = inspectSolo(this.managerStateContext(), id);
         if (solo?.facts?.mergePending) return PENDING_MERGE;

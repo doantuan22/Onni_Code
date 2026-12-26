@@ -61,6 +61,11 @@ npm run build && npm run test:package   # pack/install the built CLI and exercis
 npm run test:e2e     # real-browser cockpit suite (boots the app with ONNI_DRY_RUN=1)
 ```
 
+Prefer targeted files (`npx vitest run path/to/file.test.ts`) or `npm run test:changed` while
+iterating: Vitest is capped at 3 workers by default on every OS (set `ONNI_TEST_WORKERS` to 1–8 to
+override) and a machine-wide lock under `~/.cache/onni/` lets only one Vitest run execute at a
+time. The `node:test` scripts run with `--test-concurrency=2`.
+
 `npm test` and `npm run test:unit` need no server and no browser. Windows launcher tests discover
 Git Bash; keep Git for Windows on the machine. Run process/Git fixtures with ordinary host
 access, because a tool sandbox can deny CIM or process cleanup. Investigate failures instead of

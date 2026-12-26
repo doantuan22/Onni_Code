@@ -238,6 +238,11 @@ Không coi lỗi Windows là mặc nhiên chấp nhận được. Chạy fixture
 hợp, kiểm tra nguyên nhân và ghi kết quả thực vào bằng chứng của từng bản build. Không dùng các
 số test từ khảo sát tháng 10 làm trạng thái của mã nguồn hiện tại.
 
+Vitest mặc định giới hạn 3 worker trên mọi hệ điều hành (`ONNI_TEST_WORKERS` ghi đè, kẹp trong
+1–8) và khóa máy dưới `~/.cache/onni/` chỉ cho một phiên Vitest chạy tại một thời điểm; khi làm
+cục bộ hãy ưu tiên `npm run test:changed` hoặc chỉ định file test cụ thể thay vì chạy toàn bộ.
+`test:unit` và `test:package` dùng thêm `--test-concurrency=2`.
+
 ```bash
 npm install
 npm run dev            # API :4321 + Vite

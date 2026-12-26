@@ -34,8 +34,8 @@
     "dev": "tsx src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:unit": "node --import tsx --test test/unit/*.test.ts",
-    "test:package": "node --import tsx --test test/e2e/*.test.ts",
+    "test:unit": "node --import tsx --test --test-concurrency=2 test/unit/*.test.ts",
+    "test:package": "node --import tsx --test --test-concurrency=2 test/e2e/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "postbuild": "node scripts/inline-contract.mjs && node scripts/bundle-repo-map.mjs"
   },

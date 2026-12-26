@@ -1,4 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+
+import { maxWorkers } from '../../scripts/vitest-limits.ts'
+
+const globalSetup = fileURLToPath(new URL('../../scripts/vitest-global-setup.ts', import.meta.url))
 
 // The service + CLI suite: Node ESM, no DOM, no bundler. `test/` is deliberately NOT included
 // — those are the node:test suites (`npm run test:unit`, `npm run test:package`), which pack
@@ -14,5 +19,7 @@ export default defineConfig({
     // Pins ONNI_HOME to a per-worker sandbox so no case can write the developer's
     // real ~/.onni — see the file for the failure it prevents.
     setupFiles: ['./vitest.setup.ts'],
+    maxWorkers,
+    globalSetup: [globalSetup],
   },
 })

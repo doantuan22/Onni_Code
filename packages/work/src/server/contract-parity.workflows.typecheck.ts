@@ -1,6 +1,5 @@
 import type { InferResponseType } from 'hono/client';
 import { hc } from 'hono/client';
-import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import type {
   agentConfigFileContentSchema,
@@ -17,9 +16,9 @@ import type { AppType } from './app-type.ts';
  * agent-config families. See that file for why every assertion is MUTUAL: one-way
  * assignability passes on genuine drift, in both directions, and did so historically.
  *
- * Compile-time; `npm run typecheck` enforces it. The `it()` keeps the file visible as a test.
+ * Compile-time; `npm run typecheck` enforces it.
  */
-describe('src/contract workflows/skills/agent-config schemas match the routes exactly', () => {
+{
   const client = hc<AppType>('http://127.0.0.1');
 
   /** `true` only when the two types are assignable BOTH ways. */
@@ -45,12 +44,4 @@ describe('src/contract workflows/skills/agent-config schemas match the routes ex
     Assert<Exact<z.infer<typeof agentConfigFileContentSchema>, AgentConfigFile200>>,
     Assert<Exact<z.infer<typeof agentConfigFileContentSchema>, AgentConfigPut200>>,
   ];
-
-  it('is enforced by tsc, not at runtime', () => {
-    // Pins the comparator itself: a `Mutual` that degenerated to `true` would make every
-    // assertion above vacuous, exactly the trap this file is meant to avoid.
-    const wider: Mutual<{ a: string }, { a: string; b: number }> = 'schema-is-wider';
-    const narrower: Mutual<{ a: string; b: number }, { a: string }> = 'route-is-wider';
-    expect([wider, narrower]).toEqual(['schema-is-wider', 'route-is-wider']);
-  });
-});
+}

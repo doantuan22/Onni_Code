@@ -1,5 +1,4 @@
 import { hc, type InferResponseType } from 'hono/client';
-import { describe, it, expect } from 'vitest';
 import type {
   DashboardSnapshot,
   DashboardAutomations,
@@ -56,6 +55,3 @@ function typedQueries() {
   // @ts-expect-error unknown feed filter
   dashboard.feed.$get({ query: { filter: 'other' } });
 }
-describe('dashboard response and typed query parity', () => {
-  it('keeps chained routes visible to the typed client', () => expect(dashboard).toBeDefined());
-});

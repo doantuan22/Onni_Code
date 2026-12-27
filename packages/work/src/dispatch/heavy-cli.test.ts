@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { HeavyStatus } from '@onni/contract';
-import { formatHeavyStatus } from './heavy-cli.ts';
+import { formatHeavyStatus, HEAVY_ACQUIRE_CHUNK_MS } from './heavy-cli.ts';
 import { runTaskCommand, type TaskCliEnv, type TaskCliIo } from './task-cli.ts';
 
 const env: TaskCliEnv = { ONNI_API_URL: 'http://127.0.0.1:4321', ONNI_PROJECT_ID: 'proj', ONNI_TASK_ID: 'run-1' };
@@ -72,6 +72,58 @@ describe('onni task heavy -- <command>', () => {
     expect(code).toBe(75);
     expect(h.err).toEqual(['slots busy: do other work and retry']);
     expect(h.calls).toHaveLength(1);
+  }, 30_000);
+
+  it('polls in shorter requests when the long-poll chunk ends, and never runs uncounted', async () => {
+    vi.useFakeTimers();
+    try {
+      let acquires = 0;
+      const h = harness((url, init) => {
+        if (url.endsWith('/heavy/acquire')) {
+          acquires += 1;
+          if (acquires === 1) {
+            return new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+            });
+          }
+          return jsonResponse({ granted: true, leaseId: 'lease-poll', limit: 1 });
+        }
+        return jsonResponse({ ok: true });
+      });
+      const pending = runTaskCommand(['heavy', '--wait', '120', '--', ...nodeExit(8)], env, h.io);
+      await vi.advanceTimersByTimeAsync(HEAVY_ACQUIRE_CHUNK_MS);
+      vi.useRealTimers();
+      expect(await pending).toBe(8);
+      expect(acquires).toBe(2);
+      expect(h.calls.filter((call) => call.url.endsWith('/heavy/acquire'))).toHaveLength(2);
+      expect(h.calls.find((call) => call.url.endsWith('/heavy/release'))?.body).toEqual({ leaseId: 'lease-poll' });
+      expect(h.err).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('keeps polling across chunk boundaries and exits 75 when --wait runs out', async () => {
+    vi.useFakeTimers();
+    try {
+      let acquires = 0;
+      const h = harness((url, init) => {
+        if (url.endsWith('/heavy/acquire')) {
+          acquires += 1;
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+          });
+        }
+        return jsonResponse({ ok: true });
+      });
+      const pending = runTaskCommand(['heavy', '--wait', '65', '--', ...nodeExit(42)], env, h.io);
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(await pending).toBe(75);
+      expect(acquires).toBe(2);
+      expect(h.err).toEqual(['slots busy: do other work and retry']);
+    } finally {
+      vi.useRealTimers();
+    }
   }, 30_000);
 
   it('nested heavy (env marker) runs the command directly and never asks the engine', async () => {

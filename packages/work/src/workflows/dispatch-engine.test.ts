@@ -1106,6 +1106,55 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       blocker.release();
     }, 60_000);
 
+    it('a client disconnect while checks run does not cancel them, and a terminal run keeps the engine lease', async () => {
+      writeChecks(['npm test', 'npm run build']);
+      const heavy = manager.semaphore.heavy;
+      heavy.setLimit(1);
+      const parent = await managerRoot();
+      const worker = settledWorker(parent.id);
+      let release: (() => void) | undefined;
+      let sawAbort = false;
+      const seen: string[] = [];
+      useVerifyDeps({
+        resolveBash: FAKE_BASH,
+        runCommand: (opts) => {
+          seen.push(opts.command);
+          return new Promise((resolve) => {
+            opts.signal?.addEventListener('abort', () => {
+              sawAbort = true;
+              resolve({ ...okRun, exitCode: null, aborted: true });
+            });
+            release = () => resolve({ ...okRun });
+          });
+        },
+      });
+      const controller = new AbortController();
+      const pending = verify(parent.id, { target: worker.id.slice(0, 8) }, controller.signal);
+      await until(() => seen.length === 1 && release !== undefined);
+      // The client goes away (HTTP request aborted): only the slot WAIT may be cancelled; the
+      // running check continues under the held engine slot.
+      controller.abort();
+      const other = heavy.acquire({ kind: 'cli', runId: 'other', command: 'npm test' });
+      await until(() => heavy.snapshot().queue.length === 1);
+      // The caller run reaching a terminal status must NOT free the running engine lease — landing
+      // checks run around settlement and the engine releases the slot in finally.
+      store.updateRun(parent.id, { status: 'cancelled' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(heavy.snapshot().holders.map((slot) => `${slot.kind}:${slot.runId}`)).toEqual([`engine:${parent.id}`]);
+      expect(heavy.snapshot().queue.map((slot) => slot.runId)).toEqual(['other']);
+      release?.();
+      await until(() => seen.length === 2 && release !== undefined);
+      release?.();
+      const outcome = await pending;
+      expect(sawAbort).toBe(false);
+      expect(outcome).toMatchObject({ state: 'passed' });
+      expect(seen).toEqual(['npm test', 'npm run build']);
+      const otherLease = await other;
+      expect(otherLease?.runId).toBe('other');
+      otherLease?.release();
+      expect(heavy.snapshot()).toMatchObject({ holders: [], queue: [] });
+    }, 60_000);
+
     it('a run that ends or is cancelled frees its heavy leases and queue place, waking the next waiter', async () => {
       const heavy = manager.semaphore.heavy;
       heavy.setLimit(1);

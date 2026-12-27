@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { REPORT_CHECKS_MAX } from '@onni/contract';
+import { REPORT_CHECKS_MAX, VERIFY_QUEUE_WAIT_ALLOWANCE_MS, VERIFY_TOTAL_TIMEOUT_MS } from '@onni/contract';
 import { RUNNER_IDS } from '../core/agent-runner.ts';
-import { runTaskCommand, type TaskCliIo } from './task-cli.ts';
+import { runTaskCommand, VERIFY_CLIENT_TIMEOUT_MS, type TaskCliIo } from './task-cli.ts';
 
 function containsRunnerToken(text: string, runner: string): boolean {
   return new RegExp(`(?:^|[^A-Za-z0-9_-])${runner}(?=$|[^A-Za-z0-9_-])`).test(text);
@@ -543,6 +543,12 @@ describe('onni task', () => {
     const old = harness({ status: 404, body: { error: 'not found' } });
     expect(await runTaskCommand(['redirect', 'worker', 'try again'], env, old.io)).toBe(1);
     expect(old.err[0]).toContain('server does not support this command yet');
+  });
+
+  it('verify waits for heavy-slot queue time beyond the verify total timeout on the client too', () => {
+    expect(VERIFY_CLIENT_TIMEOUT_MS).toBe(VERIFY_TOTAL_TIMEOUT_MS + VERIFY_QUEUE_WAIT_ALLOWANCE_MS + 30_000);
+    expect(VERIFY_QUEUE_WAIT_ALLOWANCE_MS).toBeGreaterThanOrEqual(VERIFY_TOTAL_TIMEOUT_MS);
+    expect(VERIFY_CLIENT_TIMEOUT_MS).toBeGreaterThanOrEqual(VERIFY_TOTAL_TIMEOUT_MS * 2 + 30_000);
   });
 
   it('verify posts the target and --only, prints the verdict and maps the exit code', async () => {

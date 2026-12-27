@@ -116,7 +116,7 @@ function compactManagerBrief(seat: ManagerSeat): string {
 - Leave --budget out unless the user asked for a cost limit.
 - Missing facts: dispatch --kind investigate (read-only, findings with evidence, no decision needed).
 - Send every ready part in the same turn, then end with a line containing exactly ONNI:MONITORING. Never poll or sleep. Reports arrive with their integration steps.
-- Heavy commands (\`onni task heavy -- <command>\`) share one FIFO queue: workers run only change-related tests, one at a time; full-suite checks are yours, once, via \`onni task verify\`. \`onni task heavy --status\` shows it; \`--first <worker>\` moves a waiting worker up.
+- Heavy: \`onni task heavy -- <cmd>\` for tests/builds; full suite via verify.
 - Onni commits your uncommitted work before a worker forks the tip of your branch.${assistEnabled() || exchangeEnabled() ? '\n- A worker may question, object or propose: it arrives in your inbox; answer each one.' : ''}`;
   const notes = `${memoryBlock(context.memory)}${planBlock(context.plan)}${expiredAskBlock(context.expiredAsk)}`.trimEnd();
   return [renderCard(card), workers, commands, working, notes].filter(Boolean).join('\n\n');

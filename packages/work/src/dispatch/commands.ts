@@ -203,9 +203,9 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     usage: `onni task heavy -- <command> [args…] [--wait <seconds>]   run a test suite, build or typecheck inside a shared heavy slot
   onni task heavy --status              show the heavy-slot limit, current holders and the queue
   onni task heavy --first <worker id>   (manager) move a waiting worker to the front of the queue`,
-    brief: 'onni task heavy -- <command>   wrap any test suite, build or typecheck in a shared heavy slot (waits up to --wait, default 90s; exit 75 "slots busy" = do other work and retry)',
+    brief: 'onni task heavy -- <command>  shared slot',
     oneLine: 'run a heavy test/build command inside a shared CPU slot',
-    compact: 'heavy -- <command> | heavy --status | heavy --first <worker>',
+    compact: 'heavy -- <cmd> | --status | --first <id>',
   },
   {
     name: 'decide',

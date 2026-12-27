@@ -103,6 +103,8 @@ export const VERIFY_MAX_COMMANDS = 10;
 export const VERIFY_MAX_RUNS_PER_WORKER = 3;
 export const VERIFY_COMMAND_TIMEOUT_MS = 120_000;
 export const VERIFY_TOTAL_TIMEOUT_MS = 280_000;
+/** Extra client deadline for a verify to wait for a heavy slot before its total timer starts. */
+export const VERIFY_QUEUE_WAIT_ALLOWANCE_MS = VERIFY_TOTAL_TIMEOUT_MS;
 export const VERIFY_TAIL_MAX_LINES = 40;
 export const VERIFY_TAIL_MAX_CHARS_PER_LINE = 200;
 export const VERIFY_TAIL_TOTAL_MAX_CHARS = 8_000;

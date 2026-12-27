@@ -159,6 +159,84 @@ describe('HeavySlotLimiter', () => {
     nextLease!.release();
   });
 
+  it('an engine lease outlives the CLI heartbeat TTL and still blocks the next waiter', async () => {
+    let now = 1_000;
+    const limiter = make({ limit: 1, ttlMs: 50, now: () => now });
+    const engine = (await limiter.acquire({ kind: 'engine', runId: 'm', command: 'verify w' }))!;
+    let granted: unknown;
+    const waiting = limiter.acquire({ kind: 'cli', runId: 'w', command: 'npm test' }).then((lease) => {
+      granted = lease;
+      return lease;
+    });
+    await until(() => limiter.snapshot().queue.length === 1);
+    // Ten minutes pass without any heartbeat; an engine lease must not expire like a dead CLI.
+    now += 10 * 60_000;
+    await wait(90);
+    expect(granted).toBeUndefined();
+    expect(limiter.snapshot().holders.map((slot) => [slot.kind, slot.runId])).toEqual([['engine', 'm']]);
+    expect(limiter.snapshot().queue.map((slot) => slot.runId)).toEqual(['w']);
+    expect(limiter.heartbeat(engine.id)).toBe(true);
+    expect(engine.release()).toBe(true);
+    const next = await waiting;
+    expect(next?.runId).toBe('w');
+    next!.release();
+  });
+
+  it('releaseRun frees CLI leases and aborts waits, but leaves a running engine lease to its finally', async () => {
+    const limiter = make({ limit: 1 });
+    const engine = (await limiter.acquire({ kind: 'engine', runId: 'run', command: 'verify w' }))!;
+    const engineWait = limiter.acquire({ kind: 'engine', runId: 'run', command: 'landing checks' });
+    const cliWait = limiter.acquire({ kind: 'cli', runId: 'other', command: 'npm test' });
+    await until(() => limiter.snapshot().queue.length === 2);
+    limiter.releaseRun('run');
+    expect(await engineWait).toBeNull();
+    // The running engine check still holds its slot until it releases it itself.
+    expect(limiter.snapshot().holders.map((slot) => [slot.kind, slot.runId])).toEqual([['engine', 'run']]);
+    expect(limiter.snapshot().queue.map((slot) => slot.runId)).toEqual(['other']);
+    expect(engine.release()).toBe(true);
+    const cli = await cliWait;
+    expect(cli?.runId).toBe('other');
+    cli!.release();
+  });
+
+  it('releaseRun frees a CLI lease and a retained CLI place of the run', async () => {
+    const limiter = make({ limit: 1, retainMs: 60_000 });
+    const cli = (await limiter.acquire({ kind: 'cli', runId: 'run', command: 'npm test' }))!;
+    const abort = new AbortController();
+    const abandoned = limiter.acquire({ kind: 'cli', runId: 'run', command: 'npm run build', signal: abort.signal });
+    await until(() => limiter.snapshot().queue.length === 1);
+    abort.abort();
+    await abandoned;
+    expect(limiter.snapshot().queue).toHaveLength(1);
+    const next = limiter.acquire({ kind: 'cli', runId: 'next', command: 'npm test' });
+    limiter.releaseRun('run');
+    expect(cli.release()).toBe(false);
+    const nextLease = await next;
+    expect(nextLease?.runId).toBe('next');
+    expect(limiter.snapshot().queue).toEqual([]);
+    expect(limiter.snapshot().holders.map((slot) => slot.runId)).toEqual(['next']);
+    nextLease!.release();
+  });
+
+  it('adopts a live previous CLI waiter for the same run+command instead of queueing it twice', async () => {
+    const limiter = make({ limit: 1 });
+    const held = (await limiter.acquire({ kind: 'cli', runId: 'holder', command: 'x' }))!;
+    const abortFirst = new AbortController();
+    const firstPoll = limiter.acquire({ kind: 'cli', runId: 'w', command: 'npm test', signal: abortFirst.signal });
+    await until(() => limiter.snapshot().queue.length === 1);
+    const entryId = limiter.snapshot().queue[0]!.id;
+    // A new long-poll arrives before the server noticed the old socket closed: same entry, same place.
+    const retry = limiter.acquire({ kind: 'cli', runId: 'w', command: 'npm test' });
+    expect(await firstPoll).toBeNull();
+    expect(limiter.snapshot().queue.map((slot) => [slot.id, slot.retained])).toEqual([[entryId, false]]);
+    abortFirst.abort();
+    expect(limiter.snapshot().queue.map((slot) => [slot.id, slot.retained])).toEqual([[entryId, false]]);
+    held.release();
+    const lease = await retry;
+    expect(lease?.runId).toBe('w');
+    lease!.release();
+  });
+
   it('keeps an abandoned CLI waiter in its queue place for the retention window and lets a retry adopt it', async () => {
     let now = 10_000;
     const limiter = make({ limit: 1, now: () => now, retainMs: 5_000 });

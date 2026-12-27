@@ -101,6 +101,7 @@ function serve({
       monitoringWakeIntervalMinutes: null,
       autoResumeOnUsageLimit: true,
       memoryLimitMb: null,
+      heavyParallel: null,
       worktreeRetentionDefault: 10,
     },
     agentDefaults,
@@ -228,6 +229,7 @@ describe('Agent accounts → Defaults for new projects', () => {
               monitoringWakeIntervalMinutes: null,
               autoResumeOnUsageLimit: true,
               memoryLimitMb: null,
+              heavyParallel: null,
               worktreeRetentionDefault: 10,
             },
             // …and no `agentDefaults`.

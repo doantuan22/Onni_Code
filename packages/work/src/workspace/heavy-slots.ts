@@ -11,9 +11,12 @@ import { availableParallelism } from 'node:os';
  * Rules:
  * - FIFO queue. Engine checks are placed ahead of waiting worker commands, FIFO among themselves.
  * - A CLI lease is kept alive by heartbeats; missing one for ~30 s frees the slot (a dead CLI).
+ *   Engine leases are held by this process and never expire — their runner releases them in
+ *   finally (a verify/check/landing command may legitimately run for minutes).
  * - A CLI waiter that gives up (the agent's shell timeout) keeps its queue place for ~3 min, so a
  *   retry from the same run + command resumes its position instead of going to the back.
- * - `releaseRun(runId)` drops every lease and waiter of a run that ended or was cancelled.
+ * - `releaseRun(runId)` frees every CLI lease and waiter of a run that ended or was cancelled
+ *   (engine waits abort too); an engine lease still running is left for its finally to release.
  */
 
 export const HEAVY_PARALLEL_MIN = 1;
@@ -142,24 +145,41 @@ export class HeavySlotLimiter {
     const { signal } = request;
     if (signal?.aborted) return Promise.resolve(null);
     this.expireStale();
-    const retained = request.kind === 'cli'
-      ? this.waiters.find((w) => !w.live && w.kind === 'cli' && w.runId !== undefined && w.runId === request.runId && w.command === request.command)
+    // A CLI long-poll that timed out client-side and re-asked arrives as the same run+command:
+    // adopt its existing entry (retained, or a still-live previous request the server has not yet
+    // seen close) so it keeps its queue place and never queues twice.
+    const existing = request.kind === 'cli' && request.runId !== undefined
+      ? this.waiters.find((w) => w.kind === 'cli' && w.runId === request.runId && w.command === request.command)
       : undefined;
-    const waiter: Waiter = retained ?? {
-      id: randomUUID(),
-      ...(request.runId !== undefined ? { runId: request.runId } : {}),
-      command: request.command,
-      since: this.now(),
-      kind: request.kind,
-      resolve: () => {},
-      live: false,
-    };
+    let waiter: Waiter;
+    if (existing) {
+      existing.cleanup?.();
+      existing.cleanup = undefined;
+      if (existing.live) {
+        const prior = existing.resolve;
+        existing.resolve = () => {};
+        prior(null);
+      }
+      existing.live = true;
+      existing.retainedUntil = undefined;
+      waiter = existing;
+    } else {
+      waiter = {
+        id: randomUUID(),
+        ...(request.runId !== undefined ? { runId: request.runId } : {}),
+        command: request.command,
+        since: this.now(),
+        kind: request.kind,
+        resolve: () => {},
+        live: false,
+      };
+    }
     waiter.live = true;
     waiter.retainedUntil = undefined;
     const promise = new Promise<HeavySlotLease | null>((resolve) => {
       waiter.resolve = resolve;
     });
-    if (!retained) {
+    if (!existing) {
       if (waiter.kind === 'engine') {
         // Engine checks jump ahead of waiting worker commands, FIFO among themselves.
         const firstCli = this.waiters.findIndex((w) => w.kind === 'cli');
@@ -195,7 +215,7 @@ export class HeavySlotLimiter {
   heartbeat(leaseId: string, runId?: string): boolean {
     const lease = this.leases.get(leaseId);
     if (!lease || (runId !== undefined && lease.runId !== runId)) return false;
-    if (this.now() - lease.heartbeatAt > this.ttlMs) {
+    if (lease.kind === 'cli' && this.now() - lease.heartbeatAt > this.ttlMs) {
       this.expireStale();
       this.pump();
       return false;
@@ -213,11 +233,13 @@ export class HeavySlotLimiter {
     return true;
   }
 
-  /** A run ended or was cancelled: every lease and queue entry it holds is freed. */
+  /** A run ended or was cancelled: its CLI leases and every waiter it holds are freed.
+   *  An engine lease is owned by this process and released in its own `finally`; freeing it here
+   *  would let a landing check or verify that is still running over-admit a second engine check. */
   releaseRun(runId: string): void {
     let changed = false;
     for (const [id, lease] of this.leases) {
-      if (lease.runId !== runId) continue;
+      if (lease.runId !== runId || lease.kind !== 'cli') continue;
       this.leases.delete(id);
       changed = true;
     }
@@ -285,7 +307,9 @@ export class HeavySlotLimiter {
   private expireStale(): void {
     const now = this.now();
     for (const [id, lease] of this.leases) {
-      if (now - lease.heartbeatAt > this.ttlMs) this.leases.delete(id);
+      // Only CLI leases are heartbeat-backed; engine leases belong to this process and are
+      // released in finally, however long the check runs.
+      if (lease.kind === 'cli' && now - lease.heartbeatAt > this.ttlMs) this.leases.delete(id);
     }
     this.waiters = this.waiters.filter((w) => w.live || w.retainedUntil === undefined || w.retainedUntil > now);
   }
@@ -334,7 +358,9 @@ export class HeavySlotLimiter {
     if (this.waiters.length === 0) return;
     const now = this.now();
     let at = Infinity;
-    for (const lease of this.leases.values()) at = Math.min(at, lease.heartbeatAt + this.ttlMs + 1);
+    for (const lease of this.leases.values()) {
+      if (lease.kind === 'cli') at = Math.min(at, lease.heartbeatAt + this.ttlMs + 1);
+    }
     for (const waiter of this.waiters) {
       if (!waiter.live && waiter.retainedUntil !== undefined) at = Math.min(at, waiter.retainedUntil);
     }

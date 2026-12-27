@@ -174,6 +174,7 @@ describe('heavy command permission — Antigravity allowlist', () => {
     const allow = (JSON.parse(settings) as { permissions: { allow: string[] } }).permissions.allow;
     expect(allow).toContain('command(npm test)');
     expect(allow).toContain('command(onni task heavy -- npm test)');
+    expect(allow).toContain('command(node "$ONNI_BIN" task heavy -- npm test)');
     expect(allow).not.toContain('command(onni task heavy -- npm * )');
   });
 });

@@ -52,6 +52,7 @@ function serve(resources: Partial<WorkspaceConfigResponse['resources']> = {}) {
       monitoringWakeIntervalMinutes: null,
       autoResumeOnUsageLimit: true,
       memoryLimitMb: null,
+      heavyParallel: null,
       worktreeRetentionDefault: 10,
       ...resources,
     },

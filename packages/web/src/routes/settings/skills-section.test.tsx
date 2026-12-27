@@ -37,6 +37,7 @@ function serve(overrides: Partial<WorkspaceConfigResponse> = {}) {
       monitoringWakeIntervalMinutes: null,
       autoResumeOnUsageLimit: true,
       memoryLimitMb: null,
+      heavyParallel: null,
       worktreeRetentionDefault: 10,
     },
     agentDefaults: {},

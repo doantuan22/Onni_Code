@@ -93,10 +93,16 @@ export async function verifyFor(
   // Claimed before the first await: two simultaneous calls must not both pass the check above.
   const controller = new AbortController();
   context.verifying.set(caller.id, controller);
-  const onRequestAbort = () => controller.abort('verify-client-aborted');
+  // A client disconnect only cancels the WAIT for a heavy slot. Once checks run, the engine owns
+  // the deadline (the client polls or reconnects for the result later), exactly as before heavy
+  // slots existed. A cancel/dispose aborts both the wait and the running checks.
+  const waitAbort = new AbortController();
+  const abortWait = () => waitAbort.abort();
+  if (controller.signal.aborted) abortWait();
+  else controller.signal.addEventListener('abort', abortWait, { once: true });
   if (signal) {
-    if (signal.aborted) controller.abort('verify-client-aborted');
-    else signal.addEventListener('abort', onRequestAbort, { once: true });
+    if (signal.aborted) abortWait();
+    else signal.addEventListener('abort', abortWait, { once: true });
   }
   const cancelledWhileWaiting = (source: DispatchVerifyResult['source']): DispatchVerifyResult => {
     const result: DispatchVerifyResult = {
@@ -130,9 +136,9 @@ export async function verifyFor(
         kind: 'engine',
         runId: caller.id,
         command: `verify ${id8}`,
-        signal: controller.signal,
+        signal: waitAbort.signal,
       })) ?? undefined;
-      if (!lease || controller.signal.aborted) {
+      if (!lease || waitAbort.signal.aborted) {
         lease?.release();
         return cancelledWhileWaiting(resolved.source);
       }
@@ -147,7 +153,8 @@ export async function verifyFor(
       lease?.release();
     }
   } finally {
-    signal?.removeEventListener('abort', onRequestAbort);
+    signal?.removeEventListener('abort', abortWait);
+    controller.signal.removeEventListener('abort', abortWait);
     context.verifying.delete(caller.id);
   }
 }

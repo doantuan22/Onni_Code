@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ASSIST_WAIT_MAX_SECONDS, MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type AssistListResponse, type AssistResponse, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
+import { ASSIST_WAIT_MAX_SECONDS, MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_QUEUE_WAIT_ALLOWANCE_MS, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type AssistListResponse, type AssistResponse, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
 import { missingCockpitMessage } from '../cockpit-address.ts';
 import { formatBudgetLine } from './budget-format.ts';
 import { formatPeek } from './peek.ts';
@@ -21,6 +21,10 @@ import { sanitizeMemoryEntry } from './memory.ts';
 import { taskUsage } from './commands.ts';
 import { runHeavyCommand } from './heavy-cli.ts';
 import { authedFetch } from '../server/auth-token.ts';
+
+/** How long the `onni task verify` client waits for the HTTP response: total run + heavy-slot
+ *  queue wait + margin (the server's verify timer starts only once the slot is held). */
+export const VERIFY_CLIENT_TIMEOUT_MS = VERIFY_TOTAL_TIMEOUT_MS + VERIFY_QUEUE_WAIT_ALLOWANCE_MS + 30_000;
 
 export interface TaskCliEnv {
   ONNI_API_URL?: string;
@@ -815,7 +819,7 @@ export async function runTaskCommand(
             ...(values.only?.length ? { only: values.only } : {}),
             ...(values.baseline ? { baseline: true } : {}),
           }),
-          signal: AbortSignal.timeout(VERIFY_TOTAL_TIMEOUT_MS + 30_000),
+          signal: AbortSignal.timeout(VERIFY_CLIENT_TIMEOUT_MS),
         }, 'verify refused —')) as DispatchVerifyResult;
         io.log(formatVerify(result, target.slice(0, 8)));
         if (result.baseline) {

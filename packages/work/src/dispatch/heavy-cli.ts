@@ -21,6 +21,10 @@ export const HEAVY_BUSY_EXIT_CODE = 75;
 export const HEAVY_ACTIVE_ENV = 'ONNI_HEAVY_ACTIVE';
 const HEAVY_PROGRESS_MS = 20_000;
 const HEAVY_HEARTBEAT_MS = 10_000;
+/** One acquire long-poll stays open at most this long: Node's fetch gives up after ~300 s without
+ *  response headers, so a longer `--wait` polls in fresh requests (the server keeps the queue
+ *  place for ~3 min across them) instead of mistaking that client timeout for an unreachable engine. */
+export const HEAVY_ACQUIRE_CHUNK_MS = 60_000;
 
 export interface HeavyCliEnv {
   ONNI_API_URL?: string;
@@ -289,57 +293,84 @@ export async function runHeavyCommand(
     io.error('heavy: cockpit unreachable — running without a slot');
     return runWithoutSlot(parsed.commandArgs, io);
   }
-  const controller = new AbortController();
-  let timedOut = false;
-  const waitTimer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, parsed.waitSeconds * 1000);
   const startedAt = Date.now();
+  const deadline = startedAt + parsed.waitSeconds * 1000;
   const progress = setInterval(() => {
     const elapsed = Math.round((Date.now() - startedAt) / 1000);
     io.log(`still waiting for a heavy slot (${elapsed}s)…`);
   }, HEAVY_PROGRESS_MS);
   progress.unref?.();
-  let response: Response;
+  let leaseId: string | undefined;
   try {
-    response = await io.fetch(acquireUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ command: label }),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    if (timedOut) {
-      io.error('slots busy: do other work and retry');
-      return HEAVY_BUSY_EXIT_CODE;
+    while (leaseId === undefined) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        io.error('slots busy: do other work and retry');
+        return HEAVY_BUSY_EXIT_CODE;
+      }
+      const controller = new AbortController();
+      let chunkExpired = false;
+      const chunkTimer = setTimeout(() => {
+        chunkExpired = true;
+        controller.abort();
+      }, Math.min(HEAVY_ACQUIRE_CHUNK_MS, remaining));
+      let response: Response;
+      try {
+        response = await io.fetch(acquireUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ command: label }),
+          signal: controller.signal,
+        });
+      } catch (error) {
+        clearTimeout(chunkTimer);
+        // Our own chunk boundary, not an engine failure: re-ask within the remaining wait so the
+        // retained queue place is adopted (never run uncounted because a long poll timed out).
+        if (chunkExpired) {
+          if (Date.now() >= deadline) {
+            io.error('slots busy: do other work and retry');
+            return HEAVY_BUSY_EXIT_CODE;
+          }
+          continue;
+        }
+        if (Date.now() >= deadline) {
+          io.error('slots busy: do other work and retry');
+          return HEAVY_BUSY_EXIT_CODE;
+        }
+        io.error(`heavy: cockpit unreachable (${error instanceof Error ? error.message : String(error)}) — running without a slot`);
+        return runWithoutSlot(parsed.commandArgs, io);
+      }
+      clearTimeout(chunkTimer);
+      if (!response.ok) {
+        const message = await readError(response);
+        if (response.status === 404 && message === null) {
+          io.error('heavy: cockpit does not support heavy slots yet — running without a slot');
+          return runWithoutSlot(parsed.commandArgs, io);
+        }
+        if (response.status >= 500) {
+          io.error(`heavy: cockpit error (${response.status}) — running without a slot`);
+          return runWithoutSlot(parsed.commandArgs, io);
+        }
+        const detail = message ?? `${response.status} ${response.statusText}`;
+        io.error(message?.startsWith('heavy refused') ? message : `heavy refused — ${detail}`);
+        return 1;
+      }
+      const answer = (await response.json()) as { granted?: boolean; leaseId?: string };
+      if (answer.granted && answer.leaseId) {
+        leaseId = answer.leaseId;
+        break;
+      }
+      // granted:false: the wait ended (the request/slot was released). Re-ask within the wait; if
+      // the run ended the next request is a 409 refusal. A short pause prevents a hot loop.
+      if (Date.now() >= deadline) {
+        io.error('slots busy: do other work and retry');
+        return HEAVY_BUSY_EXIT_CODE;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    io.error(`heavy: cockpit unreachable (${error instanceof Error ? error.message : String(error)}) — running without a slot`);
-    return runWithoutSlot(parsed.commandArgs, io);
   } finally {
-    clearTimeout(waitTimer);
     clearInterval(progress);
   }
-  if (!response.ok) {
-    const message = await readError(response);
-    if (response.status === 404 && message === null) {
-      io.error('heavy: cockpit does not support heavy slots yet — running without a slot');
-      return runWithoutSlot(parsed.commandArgs, io);
-    }
-    if (response.status >= 500) {
-      io.error(`heavy: cockpit error (${response.status}) — running without a slot`);
-      return runWithoutSlot(parsed.commandArgs, io);
-    }
-    const detail = message ?? `${response.status} ${response.statusText}`;
-    io.error(message?.startsWith('heavy refused') ? message : `heavy refused — ${detail}`);
-    return 1;
-  }
-  const answer = (await response.json()) as { granted?: boolean; leaseId?: string };
-  if (!answer.granted || !answer.leaseId) {
-    io.error('heavy refused — no slot was granted');
-    return 1;
-  }
-  const leaseId = answer.leaseId;
   const heartbeatUrl = taskUrl(api, env, '/heartbeat');
   const releaseUrl = taskUrl(api, env, '/release');
   const heartbeat = setInterval(() => {

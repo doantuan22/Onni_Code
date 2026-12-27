@@ -32,7 +32,7 @@ Giving work. Use node "$ONNI_BIN" for every onni task command below.
   onni task redirect <worker> "<instruction>" [--backend <backend> [--model <model>]]   re-dispatch the order; change backend after a usage limit
   onni task revise <worker> "<instruction>" [--success "..."] [--scope "..."]   resume settled work
   onni task verify <worker id> [--only "<command>" …] [--baseline]   run checks in a settled worker's tree; --baseline shows new failures vs base (heuristic); 3 runs, ~5 min
-  onni task heavy -- <command>   wrap any test suite, build or typecheck in a shared heavy slot (waits up to --wait, default 90s; exit 75 "slots busy" = do other work and retry)
+  onni task heavy -- <command>  shared slot
   onni task decide <worker> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"] [--manual]   your verdict per settled worker; ONNI:DONE waits for one each
   onni task conflicts [<worker id>]   advisory, never blocks: files workers share, files outside path-like scopes, and trial-merge results. Run it before merging and when workers run side by side
   onni task memory add "<lesson>"   save a durable lesson (build order, a trap, a convention) for later tasks in this repository; one line

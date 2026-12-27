@@ -14,10 +14,10 @@ import { MANAGER_MEMORY_MAX_BYTES } from '@onni/contract';
 export const MANAGER_PROMPT_BASE_MAX_CHARS = 7_750;
 /** Roster: `ROSTER_MAX_WORKERS` capability lines. */
 export const MANAGER_CAPABILITIES_MAX_CHARS = 1_200;
-/** The command block generated from `dispatch/commands.ts`. 2 800 holds every manager command
- *  with its brief (the roster entry alone is ~230 chars and `onni task heavy` adds its own line);
- *  at 2 100 the tail line `onni task tree` was silently dropped. */
-export const MANAGER_COMMANDS_MAX_CHARS = 2_800;
+/** The command block generated from `dispatch/commands.ts`. 2 600 holds every manager command
+ *  with its brief (the roster entry alone is ~230 chars); at 2 100 the tail line `onni task tree`
+ *  was silently dropped. */
+export const MANAGER_COMMANDS_MAX_CHARS = 2_600;
 /** The default-on worker exchange: its two manager commands, and its paragraph in the brief. */
 export const MANAGER_EXCHANGE_COMMANDS_EXTRA_CHARS = 350;
 export const MANAGER_EXCHANGE_PROMPT_MAX_CHARS = 800;

@@ -59,16 +59,36 @@ describe('buildActivityGraph', () => {
     for (const a of g.nodes) for (const b of g.nodes) if (a !== b && a.position.y === b.position.y) expect(Math.abs(a.position.x - b.position.x)).toBeGreaterThanOrEqual(NODE_WIDTH)
   })
 
-  it('folds finished workers into one group past the threshold, but never hides a failure or a running one', () => {
+  it('folds every terminal outcome only above the threshold and keeps all live states visible', () => {
     const done = Array.from({ length: COLLAPSE_ABOVE }, (_, i) => worker(String(i + 1), { status: 'done' }))
-    const extra = [worker('50', { status: 'failed', error: 'boom' }), worker('51', { status: 'running' })]
-    const g = buildActivityGraph([MANAGER, ...done, ...extra], 'm')
-    expect(g.hiddenDone).toBe(COLLAPSE_ABOVE)
-    expect(g.nodes.find((n) => n.kind === 'group')).toMatchObject({ count: COLLAPSE_ABOVE })
-    expect(g.nodes.some((n) => n.id === '50')).toBe(true)
-    expect(g.nodes.some((n) => n.id === '51')).toBe(true)
-    // Expanded: everyone is there.
-    expect(buildActivityGraph([MANAGER, ...done, ...extra], 'm', { collapseDone: false }).nodes).toHaveLength(1 + COLLAPSE_ABOVE + 2)
+    expect(buildActivityGraph([MANAGER, ...done], 'm').hiddenFinished).toBe(0)
+    const runs = [
+      MANAGER, ...done, worker('50', { status: 'failed' }), worker('51', { status: 'failed', deniedActions: ['write'] }),
+      worker('52', { status: 'cancelled' }), worker('53', { status: 'queued' }), worker('54'),
+      worker('55', { activity: 'monitoring' }), worker('56', { status: 'waiting' }),
+    ]
+    const g = buildActivityGraph(runs, 'm')
+    expect(g.hiddenFinished).toBe(COLLAPSE_ABOVE + 3)
+    expect(g.nodes.find((n) => n.kind === 'group')).toMatchObject({
+      count: g.hiddenFinished, state: 'failed', outcomes: { done: COLLAPSE_ABOVE, failed: 1, blocked: 1, cancelled: 1 },
+    })
+    expect(g.nodes.filter((n) => n.kind === 'agent').map((n) => n.id)).toEqual(['m', '53', '54', '55', '56'])
+    expect(buildActivityGraph(runs, 'm', { collapseFinished: false }).nodes).toHaveLength(runs.length)
+  })
+
+  it('resolves folded parents and dependencies once per wire, retaining original dependency titles', () => {
+    const finished = Array.from({ length: COLLAPSE_ABOVE }, (_, i) => worker(String(i), { status: 'cancelled' }))
+    const child = worker('50', { dispatch: { rootRunId: 'm', parentRunId: '1', after: ['2', '2', '3', 'missing', '51'] } })
+    const g = buildActivityGraph([MANAGER, ...finished, child, worker('51')], 'm')
+    const group = g.nodes.find((n) => n.kind === 'group')!
+    expect(group.state).toBe('cancelled')
+    expect(g.nodes.find((n) => n.id === '50')?.after).toEqual(['worker 2', 'worker 3', 'worker 51'])
+    expect(g.edges.filter((e) => e.target === '50').map((e) => [e.kind, e.source])).toEqual([
+      ['assign', group.id], ['after', group.id], ['after', '51'],
+    ])
+    const ids = new Set(g.nodes.map((n) => n.id))
+    expect(g.edges.every((e) => ids.has(e.source) && ids.has(e.target))).toBe(true)
+    expect(new Set(g.edges.map((e) => e.id)).size).toBe(g.edges.length)
   })
 
   it('marks a permission-blocked worker distinctly from a plain failure', () => {
@@ -87,7 +107,7 @@ describe('buildActivityGraph', () => {
   })
 
   it('answers an empty graph for an unknown root, and rootOf finds the tree root', () => {
-    expect(buildActivityGraph([], 'x')).toEqual({ nodes: [], edges: [], hiddenDone: 0 })
+    expect(buildActivityGraph([], 'x')).toEqual({ nodes: [], edges: [], hiddenFinished: 0 })
     expect(rootOf(worker('1'))).toBe('m')
     expect(rootOf(run({ id: 'solo' }))).toBe('solo')
   })

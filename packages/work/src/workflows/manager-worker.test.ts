@@ -356,6 +356,50 @@ describe('manager–worker engine (dry-run)', () => {
       const notes = store.readEvents(m.id).map((e) => String((e as { message?: string }).message ?? ''));
       expect(notes.filter((n) => n.startsWith('merge (')).length).toBe(2);
     }, 120_000);
+
+    it('deletes an accepted worker after decide then merge, while the manager still runs', async () => {
+      writeFileSync(join(repoRoot, '.git', 'info', 'exclude'), '.ai/\n', { flag: 'a' });
+      const m = startManager('mock:monitoring manage', ROSTER, { managerFullAccess: true });
+      await waitFor(m.id, (x) => x?.activity === 'monitoring');
+      const w = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'w' });
+      await commitInWorker(w.id, 'from-worker.txt');
+      expect(manager.sendMessage(w.id, [{ type: 'text', text: 'mock:done finished' }])).toBe(true);
+      await waitFor(w.id, (x) => x?.status === 'done' && !manager.isActive(w.id));
+      const branch = store.getRun(w.id)!.branch!;
+      const wt = store.getRun(w.id)!.worktreePath!;
+
+      expect(await manager.decideWorkerFor(m.id, { target: w.id, decision: 'accept', note: 'read the diff by hand', manual: true, criteria: [{ n: 1, state: 'met', how: 'checked' }] }))
+        .toMatchObject({ decision: 'accept' });
+      expect(await manager.cleanupWorkerBranches(m.id)).toEqual([]); // unmerged stays
+      expect(store.getRun(w.id)!.branchCleanup).toBeUndefined();
+      expect(await manager.mergeFromAgent(m.id, { into: 'task', source: w.id.slice(0, 8) })).toMatchObject({ outcome: 'merged' });
+
+      await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+      expect(existsSync(wt)).toBe(false);
+      expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
+      expect(['running', 'waiting']).toContain(store.getRun(m.id)!.status);
+    }, 120_000);
+
+    it('deletes a worker when merge implies accept (merge then decide), while the manager still runs', async () => {
+      writeFileSync(join(repoRoot, '.git', 'info', 'exclude'), '.ai/\n', { flag: 'a' });
+      const m = startManager('mock:monitoring manage', ROSTER, { managerFullAccess: true });
+      await waitFor(m.id, (x) => x?.activity === 'monitoring');
+      const w = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'w' });
+      await commitInWorker(w.id, 'from-worker.txt');
+      expect(manager.sendMessage(w.id, [{ type: 'text', text: 'mock:done finished' }])).toBe(true);
+      await waitFor(w.id, (x) => x?.status === 'done' && !manager.isActive(w.id));
+      const wt = store.getRun(w.id)!.worktreePath!;
+      const head = (await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: wt })).stdout.trim();
+      store.updateRun(w.id, { dispatch: { ...store.getRun(w.id)!.dispatch!, verify: { runs: 1, last: { at: 'now', headCommit: head, state: 'passed', source: 'discovered', results: [] } } } });
+      const branch = store.getRun(w.id)!.branch!;
+
+      expect(await manager.mergeFromAgent(m.id, { into: 'task', source: w.id.slice(0, 8) })).toMatchObject({ outcome: 'merged' });
+      await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+      expect(store.getRun(w.id)!.dispatch?.decision).toMatchObject({ decision: 'accept' });
+      expect(existsSync(wt)).toBe(false);
+      expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
+      expect(['running', 'waiting']).toContain(store.getRun(m.id)!.status);
+    }, 120_000);
   });
 
   it('a finished manager tree deletes the accepted, merged worker branch', async () => {
@@ -376,15 +420,32 @@ describe('manager–worker engine (dry-run)', () => {
     await run('git', [...GIT_ID, 'merge', '--no-ff', '--no-edit', branch], { cwd: store.getRun(m.id)!.worktreePath! });
 
     expect(manager.sendMessage(m.id, [{ type: 'text', text: 'mock:done all integrated' }])).toBe(true);
-    // An interactive manager parks after its last turn; nothing is deleted until the task finishes.
+    // The raw git merge is caught at the manager's turn end: the worker is deleted while the manager waits.
     await waitFor(m.id, (x) => x?.status === 'waiting');
-    expect(store.getRun(w.id)!.branchCleanup).toBeUndefined();
-    expect(manager.finish(m.id)).toBe(true);
-    await waitFor(m.id, (x) => x?.status === 'done');
     await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+    expect(store.getRun(m.id)!.status).toBe('waiting');
     expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
     expect(existsSync(wt)).toBe(false);
+
+    // Continue brings the branch and worktree back while the root is still live.
+    expect(manager.continueRun(w.id, { text: 'mock:monitoring resume work' })).toEqual({ ok: true });
+    await waitFor(w.id, (x) => x?.status === 'running' && x?.activity === 'monitoring');
+    expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toContain(branch);
+    expect(existsSync(wt)).toBe(true);
   }, 120_000);
+
+  it('a finished verify triggers the worker cleanup sweep for its root', async () => {
+    const m = await parked();
+    const w = store.createRun({ title: 'verify me', workflow: 'quick-task', task: 't', steps: [] });
+    store.updateRun(w.id, { status: 'done', dispatch: { rootRunId: m.id, parentRunId: m.id } });
+    const spy = vi.spyOn(manager, 'cleanupWorkerBranches');
+    try {
+      await manager.verifyFor(m.id, { target: w.id });
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(m.id));
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
 
   describe('integration gate: decide, and ONNI:DONE waits for a decision per worker', () => {
     const fakeState = () => {

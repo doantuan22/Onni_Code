@@ -442,13 +442,15 @@ export function clearAutoResume(context: SchedulingContext, runId: string): void
   }
 }
 
-/** Delete merged worker branches of finished manager trees, unless Settings switched it off. */
-export async function cleanupWorkerBranches(context: SchedulingContext): Promise<string[]> {
+/** Delete merged worker branches of manager trees, unless Settings switched it off. */
+export async function cleanupWorkerBranches(context: SchedulingContext, rootId?: string): Promise<string[]> {
   if (context.semaphore.safety().managerBranchCleanup === false) return [];
   return sweepWorkerBranches(context.repoRoot, context.store, {
     dataDir: join(context.repoRoot, '.ai/onni'),
     isActive: (id) => context.active.has(id) || context.starting.has(id) || context.queue.includes(id),
     lifecycle: context.lifecycle,
+    ...(rootId ? { rootId } : {}),
+    rootBusy: (id) => context.rootBusy?.(id) ?? false,
   });
 }
 

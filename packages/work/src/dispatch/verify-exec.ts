@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { killProcessTree } from '../core/antigravity-runner.ts';
 import { withBashPath } from '../core/bash-path.ts';
+import { lowerPriority } from '../core/task-process-spawn.ts';
 import { utf8Collector } from '../core/utf8-chunks.ts';
 
 /** Memory bound for one command's output, however chatty it is. */
@@ -99,6 +100,7 @@ export function runVerifyCommand(
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       }) as unknown as ChildProcessWithoutNullStreams;
+      lowerPriority(child, opts.env);
     } catch (err) {
       const error = err as NodeJS.ErrnoException;
       resolve({

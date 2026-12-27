@@ -30,7 +30,7 @@ import { writeClipboard } from '@/lib/clipboard'
  *  explicit `false` hides it: the route stays authoritative while health is still loading. */
 export function useCanOpenTerminal(run: ApiRun): boolean {
   const localHandoff = useHealth().data?.capabilities?.localHandoff
-  return runActionFlags(run).terminal && localHandoff !== false
+  return run.branchCleanup?.status !== 'deleted' && runActionFlags(run).terminal && localHandoff !== false
 }
 
 /** The mutations + confirm state, bundled so the desktop bar and the mobile kebab drive the
@@ -195,7 +195,7 @@ export function useRunOpenChoices(run: ApiRun, canResume: boolean) {
   const agentAvailable = (runner: ApiRun['runner']) =>
     !providers.isSuccess || availableRunners.includes(runner ?? 'claude')
   const canResumeHere = canResume && agentAvailable(run.runner)
-  const choices: OpenInChoice[] = run.worktreePath
+  const choices: OpenInChoice[] = run.worktreePath && run.branchCleanup?.status !== 'deleted'
     ? (targets.data?.targets ?? [])
         .filter((target) => {
           const runner = cliTargetRunner(target.id)

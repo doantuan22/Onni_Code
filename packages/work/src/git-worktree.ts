@@ -60,6 +60,25 @@ function git(
   });
 }
 
+/** Older cleanups may only name the manager branch. Its current tip already contains
+ *  the worker: only an explicit merge gives us the manager's pre-merge parent. */
+export async function mergedWorkerBase(repoRoot: string, tip: string, recorded?: string, manager?: string): Promise<string | undefined> {
+  if (!isSafeGitRef(tip)) return;
+  if (recorded) {
+    if (!isSafeGitRef(recorded)) return;
+    return (await git(repoRoot, ['merge-base', '--is-ancestor', recorded, tip])).ok ? recorded : undefined;
+  }
+  if (!manager || !isSafeGitRef(manager)) return;
+  const merges = await git(repoRoot, ['log', '--first-parent', '--merges', '-512', '--format=%P', `${tip}..refs/heads/${manager}`, '--']);
+  if (!merges.ok) return;
+  const parents = merges.stdout.trim().split('\n').map((line) => line.split(' '));
+  const matches = parents.filter((p) => p.length === 2 && p[1] === tip);
+  if (matches.length !== 1) return;
+  const fork = await git(repoRoot, ['merge-base', '--all', matches[0]![0]!, tip]);
+  const base = fork.stdout.trim();
+  if (fork.ok && base !== tip && !base.includes('\n')) return base;
+}
+
 /** Upper bound on the pre-fork fetch; a slow or unreachable remote must not stall task start. */
 const FETCH_TIMEOUT_MS = 15_000;
 

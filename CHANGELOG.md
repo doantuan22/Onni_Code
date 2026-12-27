@@ -3,6 +3,20 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
+## 2026-12-27 — Lighter machine load, tidier worker graph
+
+- **Activity graph.** Failed, blocked and cancelled workers now fold into the group card together
+  with the finished ones, and the card shows how many ended each way.
+- **Heavy commands.** Tests, builds and other heavy commands of workers take turns through a
+  machine-wide queue: `onni task heavy -- <command>` waits for a free slot, and the engine's own
+  checks use the same slots. Settings → Resources sets how many may run at once; the default
+  follows the number of CPU cores. A worker that does not use the command is not queued.
+- **CPU priority.** Agents and what they start run below normal priority, with a cap on parallel
+  compile jobs, so the machine stays usable. `ONNI_CPU_LIMITS=0` turns this off.
+- **Worker clean-up.** A worker's worktree and branch are removed as soon as its work is accepted
+  and merged. Unmerged or uncommitted work is kept, and the Changes and Commits tabs still show a
+  removed worker's work from git history.
+
 ## 2026-12-26 — Shorter meetings, skill tools, one built-in workflow
 
 - **Meetings.** Replies keep only the answer: short notes an agent writes between tool calls are

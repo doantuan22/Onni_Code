@@ -322,6 +322,20 @@ export const dispatchVerifyResultSchema = z.object({
 });
 export type DispatchVerifyResult = z.infer<typeof dispatchVerifyResultSchema>;
 
+/** How long one `POST /runs/:id/verify/poll` request waits before answering `{ state: 'running' }`. */
+export const VERIFY_POLL_WAIT_MS = 20_000;
+
+/**
+ * `POST /runs/:id/verify/poll` — starts a verify job (or joins the one already running for this
+ * caller + target) and answers its result, or `{ state: 'running' }` after a short wait. The CLI
+ * polls so a long queue wait plus the checks never hits Node's response-header timeout.
+ */
+export const dispatchVerifyPollResponseSchema = z.union([
+  dispatchVerifyResultSchema,
+  z.object({ state: z.literal('running') }),
+]);
+export type DispatchVerifyPollResponse = z.infer<typeof dispatchVerifyPollResponseSchema>;
+
 export const CONFLICT_FILES_STATES = ['ok', 'timeout', 'unavailable'] as const;
 export const CONFLICT_SCOPE_STATES = ['none', 'free-text', 'checked'] as const;
 export const CONFLICT_TRIAL_STATES = ['clean', 'conflict', 'unavailable', 'timeout'] as const;
@@ -948,6 +962,8 @@ export const HEAVY_COMMAND_MAX_CHARS = 2_000;
 export const heavyAcquireInputSchema = z
   .object({
     command: z.string().trim().min(1).max(HEAVY_COMMAND_MAX_CHARS),
+    /** One CLI invocation's random id: a live waiter is adopted only by the same id. */
+    waiterId: z.string().trim().min(1).max(120).optional(),
   })
   .strict();
 export type HeavyAcquireInput = z.infer<typeof heavyAcquireInputSchema>;
@@ -963,7 +979,20 @@ export type HeavyAcquireResponse = z.infer<typeof heavyAcquireResponseSchema>;
 export const heavyLeaseIdInputSchema = z.object({ leaseId: z.string().min(1).max(120) }).strict();
 export type HeavyLeaseIdInput = z.infer<typeof heavyLeaseIdInputSchema>;
 
-export const heavyLeaseResponseSchema = z.object({ ok: z.boolean() });
+/** Heartbeat carries the command so an expired/restarted lease can be re-registered for a live run. */
+export const heavyHeartbeatInputSchema = z.object({
+  leaseId: z.string().min(1).max(120),
+  command: z.string().trim().min(1).max(HEAVY_COMMAND_MAX_CHARS).optional(),
+}).strict();
+export type HeavyHeartbeatInput = z.infer<typeof heavyHeartbeatInputSchema>;
+
+export const heavyLeaseResponseSchema = z.object({
+  ok: z.boolean(),
+  /** Heartbeat only: the run ended, so the CLI must stop its child tree. */
+  ended: z.boolean().optional(),
+  /** Heartbeat only: the lease was lost (expired or engine restarted) and re-registered as a holder. */
+  reattached: z.boolean().optional(),
+});
 export type HeavyLeaseResponse = z.infer<typeof heavyLeaseResponseSchema>;
 
 /** `POST /runs/:id/heavy/first` — the root manager moves a waiting worker to the front. */

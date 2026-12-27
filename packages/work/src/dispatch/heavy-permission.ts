@@ -1,6 +1,7 @@
 import type { AgentPermissionLevel } from '@onni/contract';
 import {
   ANTIGRAVITY_WORKER_COMMANDS,
+  commandGrants,
   discoverTaskTestCommands,
   discoverVerifyCommands,
   effectiveAntigravityLevel,
@@ -21,7 +22,11 @@ import { DEFAULT_ALLOWED_TOOLS, stepKind, type WorkflowStepDef } from '../workfl
 
 export type HeavyCommandDecision = { allowed: true } | { allowed: false; reason: string };
 
-const SHELL_CHAIN = /[;&|<>`\n\r]|\$\(/;
+/**
+ * Shell operators and cmd.exe-expanded/reserved characters: a restricted seat may only wrap a
+ * plain allowed command line, because the approved text must be exactly what the shell executes.
+ */
+const RESTRICTED_COMMAND_FORBIDDEN = /[;&|<>`\n\r%^!"]|\$\(/;
 
 /** A shell command matches a Claude-style prefix allowlist (`Bash(<prefix>:*)`). */
 export function matchesCommandPrefixes(command: string, allowed: readonly string[]): boolean {
@@ -73,13 +78,15 @@ export function antigravityAllowedCommands(
   cwd: string | undefined,
 ): string[] {
   const dir = run.worktreePath ?? cwd;
+  // Same filter as the direct grants: a line `commandGrants` drops is never granted, and so must
+  // never be allowed through `heavy` either.
   const lines = [
     ...ANTIGRAVITY_WORKER_COMMANDS,
     ...(step?.bashAllowlist ?? []),
     ...(run.dispatch?.parentRunId ? discoverTaskTestCommands(dir, run.task) : []),
     ...discoverVerifyCommands(dir),
   ];
-  return [...new Set(lines.map((line) => line.trim()).filter(Boolean))];
+  return [...new Set(lines.map((line) => line.trim()).filter((line) => line && commandGrants([line]).length > 0))];
 }
 
 /**
@@ -105,7 +112,7 @@ export function heavyCommandDecision(
     }
     const allow = (step?.bashAllowlist ?? []).map((line) => line.trim()).filter(Boolean);
     if (allow.length === 0) return { allowed: true };
-    if (SHELL_CHAIN.test(requested)) {
+    if (RESTRICTED_COMMAND_FORBIDDEN.test(requested)) {
       return { allowed: false, reason: 'this task may run only its allowlisted commands, without shell operators' };
     }
     if (matchesCommandPrefixes(requested, allow)) return { allowed: true };
@@ -121,7 +128,7 @@ export function heavyCommandDecision(
       return { allowed: false, reason: 'this antigravity task is files-only — it may not run shell commands' };
     }
     const allow = antigravityAllowedCommands(run, step, opts.cwd);
-    if (SHELL_CHAIN.test(requested)) {
+    if (RESTRICTED_COMMAND_FORBIDDEN.test(requested)) {
       return { allowed: false, reason: 'this task may run only its granted commands, without shell operators' };
     }
     if (allow.includes(requested)) return { allowed: true };

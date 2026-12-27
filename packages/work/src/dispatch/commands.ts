@@ -200,9 +200,10 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
   {
     name: 'heavy',
     role: 'both',
-    usage: `onni task heavy -- <command> [args…] [--wait <seconds>]   run a test suite, build or typecheck inside a shared heavy slot
+    usage: `onni task heavy [--wait <seconds>] -- <command> [args…]   run a test suite, build or typecheck inside a shared heavy slot
   onni task heavy --status              show the heavy-slot limit, current holders and the queue
-  onni task heavy --first <worker id>   (manager) move a waiting worker to the front of the queue`,
+  onni task heavy --first <worker id>   (manager) move a waiting worker to the front of the queue
+  Windows: a literal %NAME% argument reaches the command unchanged; mixing % with quotes may still be expanded by cmd.exe`,
     brief: 'onni task heavy -- <command>  shared slot',
     oneLine: 'run a heavy test/build command inside a shared CPU slot',
     compact: 'heavy -- <cmd> | --status | --first <id>',

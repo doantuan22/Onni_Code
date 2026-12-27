@@ -25,6 +25,7 @@ describe('the dispatch routes', () => {
   let budget: Record<string, unknown> | undefined;
   let peek: unknown;
   let verify: unknown = { state: 'passed' };
+  let verifyGate: Promise<void> | undefined;
   let conflicts: unknown = { workers: [], workersOmitted: 0, overlaps: [], overlapsOmitted: 0, trialMerges: [], trialMergesSkipped: 0, trialState: 'ran', checkedAt: 'now' };
   let plan: unknown;
   let memory = { content: '', bytes: 0, maxBytes: 3072, revision: '0' };
@@ -74,6 +75,7 @@ describe('the dispatch routes', () => {
       },
       verifyFor: async (runId: string, body: unknown) => {
         calls.push({ kind: 'verify', runId, body });
+        await verifyGate;
         return verify;
       },
     conflictsFor: async (runId: string, body: unknown) => {
@@ -378,6 +380,7 @@ describe('the dispatch routes', () => {
 
   it('passes the verify body through validated and maps the manager’s denial status unchanged', async () => {
     verify = { state: 'passed' };
+    verifyGate = undefined;
     const ok = await apiRequest(app, '/api/v1/runs/root/verify', json({ target: 'abcd1234', only: ['npm test'], baseline: true }));
     expect(ok.status).toBe(200);
     expect(calls[0]).toEqual({ kind: 'verify', runId: 'root', body: { target: 'abcd1234', only: ['npm test'], baseline: true } });
@@ -390,6 +393,34 @@ describe('the dispatch routes', () => {
     expect((await apiRequest(app, '/api/v1/runs/root/verify', json({ target: 'a', command: 'rm -rf /' }))).status).toBe(400);
     expect((await apiRequest(app, '/api/v1/runs/root/verify', json({ target: 'a', only: Array.from({ length: 11 }, () => 'x') }))).status).toBe(400);
     expect(calls).toHaveLength(before);
+  });
+
+  it('starts one verify job for /verify/poll, shares its result with a joined poll, and passes denials through', async () => {
+    verify = { state: 'passed' };
+    let release!: () => void;
+    verifyGate = new Promise<void>((resolve) => { release = resolve; });
+    const body = { target: 'abcd1234', only: ['npm test'] };
+    const first = apiRequest(app, '/api/v1/runs/root/verify/poll', json(body));
+    const deadline = Date.now() + 2_000;
+    while (!calls.some((call) => call.kind === 'verify')) {
+      if (Date.now() > deadline) throw new Error('verify job did not start');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const second = apiRequest(app, '/api/v1/runs/root/verify/poll', json(body));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    const [r1, r2] = await Promise.all([first, second]);
+    expect(r1.status).toBe(200);
+    expect(await r1.json()).toEqual({ state: 'passed' });
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toEqual({ state: 'passed' });
+    expect(calls.filter((call) => call.kind === 'verify')).toHaveLength(1);
+
+    verifyGate = undefined;
+    verify = { denied: 'worker abcd1234 is still running', status: 409 };
+    const denied = await apiRequest(app, '/api/v1/runs/root/verify/poll', json({ target: 'abcd1234' }));
+    expect(denied.status).toBe(409);
+    expect(await denied.json()).toEqual({ error: 'worker abcd1234 is still running' });
   });
 
   it('passes the conflicts query through validated and maps manager denials unchanged', async () => {
@@ -497,7 +528,7 @@ describe('the dispatch routes', () => {
   it('answers 409 on both routes while ONNI_DISPATCH=0, before touching the manager', async () => {
     serverEnv.ONNI_DISPATCH = '0';
     app = createApp({ repoRoot, store, manager: {} as RunManager, version: '0.0.0-test', env: serverEnv, providerAuth: connectedProviderAuth() });
-    for (const path of ['/api/v1/runs/p/dispatch', '/api/v1/runs/p/report', '/api/v1/runs/p/budget', '/api/v1/runs/p/peek', '/api/v1/runs/p/verify', '/api/v1/runs/p/conflicts', '/api/v1/runs/p/worker-message', '/api/v1/runs/p/worker-cancel', '/api/v1/runs/p/worker-redirect', '/api/v1/runs/p/worker-revise', '/api/v1/runs/p/ask', '/api/v1/runs/p/roster']) {
+    for (const path of ['/api/v1/runs/p/dispatch', '/api/v1/runs/p/report', '/api/v1/runs/p/budget', '/api/v1/runs/p/peek', '/api/v1/runs/p/verify', '/api/v1/runs/p/verify/poll', '/api/v1/runs/p/conflicts', '/api/v1/runs/p/worker-message', '/api/v1/runs/p/worker-cancel', '/api/v1/runs/p/worker-redirect', '/api/v1/runs/p/worker-revise', '/api/v1/runs/p/ask', '/api/v1/runs/p/roster']) {
       const res = await apiRequest(app, path, json({ objective: 'x', status: 'done', result: 'r', question: 'q' }));
       expect(res.status).toBe(409);
       expect(((await res.json()) as { error: string }).error).toMatch(/^dispatch is disabled on this cockpit \(ONNI_DISPATCH=0\).*stop and report/);

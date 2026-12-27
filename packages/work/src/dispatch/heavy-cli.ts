@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import type { HeavySlotEntry, HeavyStatus } from '@onni/contract';
 import { killProcessTree } from '../core/antigravity-runner.ts';
 
@@ -44,9 +45,10 @@ export interface HeavyCliApi {
   scope: string;
 }
 
-const HEAVY_USAGE = `usage: onni task heavy -- <command> [args…] [--wait <seconds>]
+const HEAVY_USAGE = `usage: onni task heavy [--wait <seconds>] -- <command> [args…]
        onni task heavy --status
-       onni task heavy --first <worker id>`;
+       onni task heavy --first <worker id>
+  Windows: a literal %NAME% argument reaches the command unchanged; mixing % with quotes may still be expanded by cmd.exe`;
 
 interface ParsedHeavyArgs {
   status: boolean;
@@ -128,16 +130,68 @@ export function formatHeavyStatus(status: HeavyStatus, now = Date.now()): string
   return lines.join('\n');
 }
 
-/** A cmd.exe command line: simple tokens stay bare, anything else is double-quoted. */
+/** How long a 5xx answer pauses before re-asking for a slot within `--wait`. */
+export const HEAVY_RETRY_5XX_MS = 500;
+
+const POSIX_BARE = /^[A-Za-z0-9_./:=+@%-]+$/;
+const WIN_BARE = /^[A-Za-z0-9_./:=+-]+$/;
+/** Chunks joined to a literal `^%` must stay unquoted; anything needing quotes goes inside them. */
+const WIN_PERCENT_CHUNK_BARE = /^[A-Za-z0-9_./:=+@-]+$/;
+
+function posixQuote(arg: string): string {
+  if (arg === '') return "''";
+  return POSIX_BARE.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+}
+
+/** One Windows argv token as a double-quoted cmd.exe/CommandLineToArgvW segment. */
+function windowsQuote(arg: string): string {
+  let out = '"';
+  let backslashes = 0;
+  for (const ch of arg) {
+    if (ch === '\\') {
+      backslashes += 1;
+      continue;
+    }
+    if (ch === '"') {
+      out += '\\'.repeat(backslashes * 2 + 1) + '"';
+      backslashes = 0;
+      continue;
+    }
+    out += '\\'.repeat(backslashes) + ch;
+    backslashes = 0;
+  }
+  out += '\\'.repeat(backslashes * 2) + '"';
+  return out;
+}
+
+/**
+ * A cmd.exe command line that reaches the child with the argv we were given. cmd.exe expands
+ * `%NAME%` even inside quotes; outside quotes `^%` reaches the child as a literal `%`, and adjacent
+ * quoted/unquoted segments concatenate into one argv token, so a literal `%NAME%` stays literal.
+ */
 function windowsCommandLine(argv: readonly string[]): string {
   return argv
-    .map((arg) => (/^[A-Za-z0-9_./:=+-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`))
+    .map((arg) => {
+      if (!arg.includes('%')) return WIN_BARE.test(arg) ? arg : windowsQuote(arg);
+      return arg
+        .split('%')
+        .map((chunk, index) => {
+          const text = chunk === '' ? '' : WIN_PERCENT_CHUNK_BARE.test(chunk) ? chunk : windowsQuote(chunk);
+          return index === 0 ? text : `^%${text}`;
+        })
+        .join('');
+    })
     .join(' ');
 }
 
-function spawnCommand(argv: string[], io: HeavyCliIo): Promise<number> {
+/** The faithful quoted form of argv: sent to the engine for approval and executed verbatim. */
+export function buildCommandLine(argv: readonly string[], platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? windowsCommandLine(argv) : argv.map(posixQuote).join(' ');
+}
+
+function spawnCommand(argv: string[], commandLine: string, io: HeavyCliIo, stop?: AbortSignal): Promise<number> {
   return new Promise((resolve) => {
-    const [file, ...args] = argv;
+    const [file] = argv;
     if (!file) {
       io.error(HEAVY_USAGE);
       resolve(2);
@@ -145,17 +199,18 @@ function spawnCommand(argv: string[], io: HeavyCliIo): Promise<number> {
     }
     let child: ChildProcess;
     try {
-      // POSIX: own process group so the kill sweeps the tree, args passed verbatim. Windows: build
-      // one quoted command line for cmd.exe (npm resolves through npm.cmd; taskkill /T sweeps).
+      // POSIX: own process group so the kill sweeps the tree, args passed verbatim. Windows: the
+      // same quoted command line the engine approved, handed to cmd.exe (npm resolves through
+      // npm.cmd; taskkill /T sweeps).
       child = process.platform === 'win32'
-        ? spawn(windowsCommandLine(argv), {
+        ? spawn(commandLine, {
             cwd: process.cwd(),
             stdio: 'inherit',
             env: { ...process.env, [HEAVY_ACTIVE_ENV]: '1' },
             shell: true,
             windowsHide: false,
           })
-        : spawn(file, args, {
+        : spawn(file, argv.slice(1), {
             cwd: process.cwd(),
             stdio: 'inherit',
             env: { ...process.env, [HEAVY_ACTIVE_ENV]: '1' },
@@ -177,11 +232,17 @@ function spawnCommand(argv: string[], io: HeavyCliIo): Promise<number> {
     };
     const onSigint = () => forward('SIGINT');
     const onSigterm = () => forward('SIGTERM');
+    const onStop = () => forward('SIGTERM');
     process.once('SIGINT', onSigint);
     process.once('SIGTERM', onSigterm);
+    if (stop) {
+      if (stop.aborted) onStop();
+      else stop.addEventListener('abort', onStop, { once: true });
+    }
     const cleanup = () => {
       process.removeListener('SIGINT', onSigint);
       process.removeListener('SIGTERM', onSigterm);
+      stop?.removeEventListener('abort', onStop);
     };
     child.on('error', (error) => {
       cleanup();
@@ -195,8 +256,8 @@ function spawnCommand(argv: string[], io: HeavyCliIo): Promise<number> {
   });
 }
 
-function runWithoutSlot(commandArgs: string[], io: HeavyCliIo): Promise<number> {
-  return spawnCommand(commandArgs, io);
+function runWithoutSlot(commandArgs: string[], commandLine: string, io: HeavyCliIo): Promise<number> {
+  return spawnCommand(commandArgs, commandLine, io);
 }
 
 function taskUrl(api: HeavyCliApi, env: HeavyCliEnv, suffix: string): string | null {
@@ -281,18 +342,21 @@ export async function runHeavyCommand(
     io.error(HEAVY_USAGE);
     return 2;
   }
+  // The same faithful quoted form is approved by the engine and executed by us.
+  const commandLine = buildCommandLine(parsed.commandArgs);
   // Nested heavy (a heavy command spawning another): run directly, never queue against ourselves.
-  if (env[HEAVY_ACTIVE_ENV] === '1') return runWithoutSlot(parsed.commandArgs, io);
+  if (env[HEAVY_ACTIVE_ENV] === '1') return runWithoutSlot(parsed.commandArgs, commandLine, io);
   if (!api || !env.ONNI_TASK_ID) {
     io.error('heavy: cockpit unreachable — running without a slot');
-    return runWithoutSlot(parsed.commandArgs, io);
+    return runWithoutSlot(parsed.commandArgs, commandLine, io);
   }
-  const label = parsed.commandArgs.join(' ');
+  const label = commandLine;
   const acquireUrl = taskUrl(api, env, '/acquire');
   if (!acquireUrl) {
     io.error('heavy: cockpit unreachable — running without a slot');
-    return runWithoutSlot(parsed.commandArgs, io);
+    return runWithoutSlot(parsed.commandArgs, commandLine, io);
   }
+  const waiterId = randomUUID();
   const startedAt = Date.now();
   const deadline = startedAt + parsed.waitSeconds * 1000;
   const progress = setInterval(() => {
@@ -319,7 +383,7 @@ export async function runHeavyCommand(
         response = await io.fetch(acquireUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ command: label }),
+          body: JSON.stringify({ command: label, waiterId }),
           signal: controller.signal,
         });
       } catch (error) {
@@ -338,18 +402,24 @@ export async function runHeavyCommand(
           return HEAVY_BUSY_EXIT_CODE;
         }
         io.error(`heavy: cockpit unreachable (${error instanceof Error ? error.message : String(error)}) — running without a slot`);
-        return runWithoutSlot(parsed.commandArgs, io);
+        return runWithoutSlot(parsed.commandArgs, commandLine, io);
       }
       clearTimeout(chunkTimer);
       if (!response.ok) {
         const message = await readError(response);
         if (response.status === 404 && message === null) {
           io.error('heavy: cockpit does not support heavy slots yet — running without a slot');
-          return runWithoutSlot(parsed.commandArgs, io);
+          return runWithoutSlot(parsed.commandArgs, commandLine, io);
         }
+        // 5xx means the engine could not decide or grant: never run uncounted. Retry within
+        // --wait, then report busy so the agent can do other work and retry.
         if (response.status >= 500) {
-          io.error(`heavy: cockpit error (${response.status}) — running without a slot`);
-          return runWithoutSlot(parsed.commandArgs, io);
+          if (Date.now() >= deadline) {
+            io.error('slots busy: do other work and retry');
+            return HEAVY_BUSY_EXIT_CODE;
+          }
+          await new Promise((resolve) => setTimeout(resolve, Math.min(HEAVY_RETRY_5XX_MS, Math.max(0, deadline - Date.now()))));
+          continue;
         }
         const detail = message ?? `${response.status} ${response.statusText}`;
         io.error(message?.startsWith('heavy refused') ? message : `heavy refused — ${detail}`);
@@ -373,18 +443,35 @@ export async function runHeavyCommand(
   }
   const heartbeatUrl = taskUrl(api, env, '/heartbeat');
   const releaseUrl = taskUrl(api, env, '/release');
+  const stopChild = new AbortController();
   const heartbeat = setInterval(() => {
     if (!heartbeatUrl) return;
-    void io.fetch(heartbeatUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ leaseId }),
-      signal: AbortSignal.timeout(5_000),
-    }).catch(() => {});
+    void (async () => {
+      let response: Response;
+      try {
+        response = await io.fetch(heartbeatUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ leaseId, command: label }),
+          signal: AbortSignal.timeout(5_000),
+        });
+      } catch {
+        // A failed heartbeat request alone does not stop the child.
+        return;
+      }
+      if (!response.ok) return; // an HTTP error alone does not stop the child
+      try {
+        const answer = (await response.json()) as { ok?: boolean; ended?: boolean };
+        // The engine answered that this lease no longer stands (run ended): stop the child tree.
+        if (answer.ok === false) stopChild.abort();
+      } catch {
+        // unreadable body: leave the child running
+      }
+    })();
   }, HEAVY_HEARTBEAT_MS);
   heartbeat.unref?.();
   try {
-    return await spawnCommand(parsed.commandArgs, io);
+    return await spawnCommand(parsed.commandArgs, commandLine, io, stopChild.signal);
   } finally {
     clearInterval(heartbeat);
     if (releaseUrl) {

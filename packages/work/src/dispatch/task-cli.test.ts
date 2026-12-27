@@ -560,7 +560,7 @@ describe('onni task', () => {
     });
     const passed = harness({ status: 200, body: result('passed') });
     expect(await runTaskCommand(['verify', 'abcd1234', '--only', 'npm test', '--only', 'npm run build'], env, passed.io)).toBe(0);
-    expect(passed.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/verify');
+    expect(passed.calls[0]?.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/verify/poll');
     expect(JSON.parse(String(passed.calls[0]?.init?.body))).toEqual({ target: 'abcd1234', only: ['npm test', 'npm run build'] });
     expect(passed.out[0]).toContain('PASSED');
     expect(passed.out[0]).toContain('run 2 of 3');
@@ -596,6 +596,28 @@ describe('onni task', () => {
     expect(await runTaskCommand(['verify', 'abcd1234', '--baseline'], env, cleanAgainstBase.io)).toBe(0);
     const unclear = harness({ status: 200, body: { ...body, baseline: { ...body.baseline, verdict: 'inconclusive' } } });
     expect(await runTaskCommand(['verify', 'abcd1234', '--baseline'], env, unclear.io)).toBe(4);
+  });
+
+  it('verify starts and polls until the job finishes, never holding one long request', async () => {
+    const result = {
+      state: 'passed', source: 'required-checks', headCommit: 'abc1234', startedAt: 'now', durationMs: 2000,
+      results: [{ command: 'npm test', outcome: 'passed', exitCode: 0, durationMs: 10, timedOut: false, tail: [], tailTruncated: false }],
+      runsUsed: 2, runsMax: 3, warnings: [],
+    };
+    const h = sequence([
+      { status: 200, body: { state: 'running' } },
+      { status: 200, body: { state: 'running' } },
+      { status: 200, body: result },
+    ]);
+    expect(await runTaskCommand(['verify', 'abcd1234'], env, h.io)).toBe(0);
+    expect(h.calls).toHaveLength(3);
+    for (const call of h.calls) {
+      expect(call.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/verify/poll');
+      expect(JSON.parse(String(call.init?.body))).toEqual({ target: 'abcd1234' });
+      expect(call.init?.signal).toBeTruthy();
+    }
+    expect(h.out).toHaveLength(1);
+    expect(h.out[0]).toContain('PASSED');
   });
 
   it('verify needs one worker id, prints a refusal with its prefix and the version sentence on 404', async () => {

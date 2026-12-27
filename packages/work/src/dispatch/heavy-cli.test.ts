@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HeavyStatus } from '@onni/contract';
-import { formatHeavyStatus, HEAVY_ACQUIRE_CHUNK_MS } from './heavy-cli.ts';
+import { buildCommandLine, formatHeavyStatus, HEAVY_ACQUIRE_CHUNK_MS, HEAVY_RETRY_5XX_MS } from './heavy-cli.ts';
 import { runTaskCommand, type TaskCliEnv, type TaskCliIo } from './task-cli.ts';
 
 const env: TaskCliEnv = { ONNI_API_URL: 'http://127.0.0.1:4321', ONNI_PROJECT_ID: 'proj', ONNI_TASK_ID: 'run-1' };
@@ -41,7 +41,7 @@ describe('onni task heavy -- <command>', () => {
     expect(h.calls[0]).toMatchObject({
       url: 'http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/heavy/acquire',
       method: 'POST',
-      body: { command: command.join(' ') },
+      body: { command: buildCommandLine(command) },
     });
     const release = h.calls.find((call) => call.url.endsWith('/heavy/release'));
     expect(release).toMatchObject({ method: 'POST', body: { leaseId: 'lease-1' } });
@@ -95,9 +95,121 @@ describe('onni task heavy -- <command>', () => {
       vi.useRealTimers();
       expect(await pending).toBe(8);
       expect(acquires).toBe(2);
-      expect(h.calls.filter((call) => call.url.endsWith('/heavy/acquire'))).toHaveLength(2);
+      const acquireBodies = h.calls.filter((call) => call.url.endsWith('/heavy/acquire')).map((call) => call.body as { waiterId?: string });
+      expect(acquireBodies).toHaveLength(2);
+      expect(acquireBodies[0]!.waiterId).toBeTruthy();
+      expect(acquireBodies[1]!.waiterId).toBe(acquireBodies[0]!.waiterId);
       expect(h.calls.find((call) => call.url.endsWith('/heavy/release'))?.body).toEqual({ leaseId: 'lease-poll' });
       expect(h.err).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('never runs the command on a 5xx: retries within --wait, then exits 75', async () => {
+    const h = harness((url) => {
+      if (url.endsWith('/heavy/acquire')) return jsonResponse({ error: 'engine unavailable' }, 503);
+      return jsonResponse({ ok: true });
+    });
+    const code = await runTaskCommand(['heavy', '--wait', '1', '--', ...nodeExit(42)], env, h.io);
+    expect(code).toBe(75);
+    expect(h.err).toEqual(['slots busy: do other work and retry']);
+    expect(h.calls.filter((call) => call.url.endsWith('/heavy/acquire')).length).toBeGreaterThanOrEqual(2);
+    expect(h.err.join('\n')).not.toContain('running without a slot');
+    expect(HEAVY_RETRY_5XX_MS).toBeLessThanOrEqual(1_000);
+  }, 30_000);
+
+  it('retries a 5xx within --wait and runs once a slot is granted', async () => {
+    let acquires = 0;
+    const h = harness((url) => {
+      if (url.endsWith('/heavy/acquire')) {
+        acquires += 1;
+        return acquires === 1
+          ? jsonResponse({ error: 'engine unavailable' }, 503)
+          : jsonResponse({ granted: true, leaseId: 'lease-after-5xx', limit: 1 });
+      }
+      return jsonResponse({ ok: true });
+    });
+    const code = await runTaskCommand(['heavy', '--wait', '5', '--', ...nodeExit(7)], env, h.io);
+    expect(code).toBe(7);
+    expect(acquires).toBe(2);
+    expect(h.err).toEqual([]);
+    expect(h.calls.find((call) => call.url.endsWith('/heavy/release'))?.body).toEqual({ leaseId: 'lease-after-5xx' });
+  }, 30_000);
+
+  it('sends the faithful quoted argv form to the engine and executes the same text', async () => {
+    const h = harness((url) => {
+      if (url.endsWith('/heavy/acquire')) return jsonResponse({ granted: true, leaseId: 'lease-quote', limit: 1 });
+      return jsonResponse({ ok: true });
+    });
+    const args = [process.execPath, '-e', 'process.exit(process.argv.slice(1).includes("a b") ? 0 : 9)', 'a b'];
+    expect(await runTaskCommand(['heavy', '--', ...args], env, h.io)).toBe(0);
+    const acquire = h.calls.find((call) => call.url.endsWith('/heavy/acquire'));
+    expect((acquire?.body as { command: string }).command).toBe(buildCommandLine(args));
+    expect((acquire?.body as { command: string }).command).not.toBe(args.join(' '));
+    expect(buildCommandLine(['npm', 'test'], 'win32')).toBe('npm test');
+    expect(buildCommandLine(['npm', 'test'], 'linux')).toBe('npm test');
+    expect(buildCommandLine(['node', '-e', 'a "b"'], 'win32')).toBe('node -e "a \\"b\\""');
+  }, 30_000);
+
+  it.skipIf(process.platform !== 'win32')('passes a literal %NAME% unchanged to the child on Windows', async () => {
+    vi.stubEnv('REVIEW_SAMPLE', 'blue');
+    try {
+      const h = harness(() => jsonResponse({}));
+      const args = [
+        process.execPath,
+        '-e',
+        `process.exit(process.argv.at(-1) === String.fromCharCode(37) + 'REVIEW_SAMPLE' + String.fromCharCode(37) ? 0 : 9)`,
+        '%REVIEW_SAMPLE%',
+      ];
+      expect(buildCommandLine(args, 'win32')).toContain('^%REVIEW_SAMPLE^%');
+      const code = await runTaskCommand(['heavy', '--', ...args], { ...env, ONNI_HEAVY_ACTIVE: '1' }, h.io);
+      expect(code).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+
+  it('heartbeats with the command and stops the child tree when the engine answers that the run ended', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness((url) => {
+        if (url.endsWith('/heavy/acquire')) return jsonResponse({ granted: true, leaseId: 'lease-beat', limit: 1 });
+        if (url.endsWith('/heavy/heartbeat')) return jsonResponse({ ok: false, ended: true });
+        return jsonResponse({ ok: true });
+      });
+      const args = [process.execPath, '-e', 'setTimeout(() => {}, 30000)'];
+      const pending = runTaskCommand(['heavy', '--', ...args], env, h.io);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      const code = await pending;
+      expect(code).not.toBe(0);
+      const beat = h.calls.find((call) => call.url.endsWith('/heavy/heartbeat'));
+      expect(beat?.body).toMatchObject({ leaseId: 'lease-beat', command: buildCommandLine(args) });
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('keeps the child running when a heartbeat request itself fails', async () => {
+    vi.useFakeTimers();
+    try {
+      let beats = 0;
+      const h = harness((url) => {
+        if (url.endsWith('/heavy/acquire')) return jsonResponse({ granted: true, leaseId: 'lease-net', limit: 1 });
+        if (url.endsWith('/heavy/heartbeat')) {
+          beats += 1;
+          return Promise.reject(new TypeError('fetch failed'));
+        }
+        return jsonResponse({ ok: true });
+      });
+      const pending = runTaskCommand(['heavy', '--', process.execPath, '-e', 'setTimeout(() => process.exit(4), 1000)'], env, h.io);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      expect(await pending).toBe(4);
+      expect(beats).toBeGreaterThanOrEqual(1);
     } finally {
       vi.useRealTimers();
     }
@@ -160,7 +272,7 @@ describe('onni task heavy -- <command>', () => {
     expect(await runTaskCommand(['heavy'], env, h.io)).toBe(2);
     expect(await runTaskCommand(['heavy', '--'], env, h.io)).toBe(2);
     expect(await runTaskCommand(['heavy', '--bogus', '--', 'echo', 'x'], env, h.io)).toBe(1);
-    expect(h.err.join('\n')).toContain('usage: onni task heavy -- <command>');
+    expect(h.err.join('\n')).toContain('usage: onni task heavy [--wait <seconds>] -- <command>');
     expect(h.calls).toHaveLength(0);
   });
 });

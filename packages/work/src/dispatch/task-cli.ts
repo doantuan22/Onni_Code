@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ASSIST_WAIT_MAX_SECONDS, MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_QUEUE_WAIT_ALLOWANCE_MS, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type AssistListResponse, type AssistResponse, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
+import { ASSIST_WAIT_MAX_SECONDS, MANAGER_ASK_TIMEOUT_MINUTES_MAX, MANAGER_CANCEL_REASON_MAX_CHARS, MANAGER_MESSAGE_MAX_CHARS, MANAGER_REDIRECT_INSTRUCTION_MAX_CHARS, REPORT_CHECKS_MAX, PEEK_TAIL_MAX_LINES, VERIFY_POLL_WAIT_MS, VERIFY_QUEUE_WAIT_ALLOWANCE_MS, VERIFY_TOTAL_TIMEOUT_MS, WORKER_DECISION_NOTE_MAX_CHARS, WORKER_DECISION_NOTE_MIN_CHARS, pairAcceptInputSchema, pairDecisionInputSchema, pairMessageInputSchema, pairProposalInputSchema, rosterWorkerKey, rosterWorkerSchema, runnerSchema, type AssistListResponse, type AssistResponse, type DispatchBudget, type DispatchConflicts, type DispatchManagerCancelResult, type DispatchManagerMessageResult, type DispatchManagerRedirectResult, type DispatchPeek, type DispatchVerifyPollResponse, type DispatchVerifyResult, type ManagerMemoryRead, type PairAcceptInput, type PairDecisionInput, type PairMessage, type PairMessageInput, type PairProposalInput, type PairSnapshot, type Roster, type RosterWorker, type TreePlan, type WorkerDecisionResult } from '@onni/contract';
 import { missingCockpitMessage } from '../cockpit-address.ts';
 import { formatBudgetLine } from './budget-format.ts';
 import { formatPeek } from './peek.ts';
@@ -22,7 +22,7 @@ import { taskUsage } from './commands.ts';
 import { runHeavyCommand } from './heavy-cli.ts';
 import { authedFetch } from '../server/auth-token.ts';
 
-/** How long the `onni task verify` client waits for the HTTP response: total run + heavy-slot
+/** How long the `onni task verify` client waits for the result overall: total run + heavy-slot
  *  queue wait + margin (the server's verify timer starts only once the slot is held). */
 export const VERIFY_CLIENT_TIMEOUT_MS = VERIFY_TOTAL_TIMEOUT_MS + VERIFY_QUEUE_WAIT_ALLOWANCE_MS + 30_000;
 
@@ -811,16 +811,29 @@ export async function runTaskCommand(
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running task can verify a worker');
         const target = positionals[0];
         if (!target || positionals.length !== 1) throw new Error('a worker id is required: onni task verify <worker id>');
-        const result = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/verify`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            target,
-            ...(values.only?.length ? { only: values.only } : {}),
-            ...(values.baseline ? { baseline: true } : {}),
-          }),
-          signal: AbortSignal.timeout(VERIFY_CLIENT_TIMEOUT_MS),
-        }, 'verify refused —')) as DispatchVerifyResult;
+        const body = JSON.stringify({
+          target,
+          ...(values.only?.length ? { only: values.only } : {}),
+          ...(values.baseline ? { baseline: true } : {}),
+        });
+        // Start + poll: each request waits only ~20 s (well under Node's ~300 s response-header
+        // timeout), so a long queue wait plus the checks can take the whole verify allowance.
+        const startedAt = Date.now();
+        let result: DispatchVerifyResult;
+        for (;;) {
+          if (Date.now() - startedAt > VERIFY_CLIENT_TIMEOUT_MS) {
+            throw new Error('verify timed out waiting for the result');
+          }
+          const polled = (await callRoute(api, io, `/runs/${encodeURIComponent(env.ONNI_TASK_ID)}/verify/poll`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body,
+            signal: AbortSignal.timeout(VERIFY_POLL_WAIT_MS + 40_000),
+          }, 'verify refused —')) as DispatchVerifyPollResponse;
+          if (polled.state === 'running') continue;
+          result = polled;
+          break;
+        }
         io.log(formatVerify(result, target.slice(0, 8)));
         if (result.baseline) {
           if (result.baseline.state === 'unavailable') return 4;

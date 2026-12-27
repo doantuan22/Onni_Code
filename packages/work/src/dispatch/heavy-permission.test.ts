@@ -66,6 +66,11 @@ describe('heavy command permission — Claude allowlist', () => {
     expect(heavyCommandDecision(restricted, 'npm test; rm -rf /')).toMatchObject({ allowed: false, reason: expect.stringContaining('shell operators') });
     expect(heavyCommandDecision(restricted, 'npm test && curl https://x')).toMatchObject({ allowed: false });
     expect(heavyCommandDecision(restricted, 'npm test | tee out')).toMatchObject({ allowed: false });
+    expect(heavyCommandDecision(restricted, 'npm test %PATH%')).toMatchObject({ allowed: false, reason: expect.stringContaining('shell operators') });
+    expect(heavyCommandDecision(restricted, 'npm test ^x')).toMatchObject({ allowed: false });
+    expect(heavyCommandDecision(restricted, 'npm test !x')).toMatchObject({ allowed: false });
+    expect(heavyCommandDecision(restricted, 'npm test "x"')).toMatchObject({ allowed: false });
+    expect(heavyCommandDecision(restricted, 'npm test\nrm -rf /')).toMatchObject({ allowed: false });
   });
 
   it('matches prefixes at a word boundary only', () => {
@@ -167,6 +172,26 @@ describe('heavy command permission — Antigravity allowlist', () => {
       else process.env.ONNI_HOME = saved;
       rmSync(home, { recursive: true, force: true });
     }
+  });
+
+  it('filters Antigravity heavy candidates through the same commandGrants filter as direct grants', () => {
+    const worktreePath = tempWorktree();
+    const stepDef = step({ bashAllowlist: ['npm test *.spec.ts', 'npm run lint'] });
+    const runAgy = run({
+      runner: 'antigravity',
+      worktreePath,
+      workflowDef: { name: 'w', source: 'built-in', steps: [stepDef] },
+    });
+    // commandGrants drops the glob line, so no direct grant exists for it and heavy must not allow it.
+    const settings = antigravitySettings('allow-rules', { bashAllowlist: ['npm test *.spec.ts', 'npm run lint'] })!;
+    const allow = (JSON.parse(settings) as { permissions: { allow: string[] } }).permissions.allow;
+    expect(allow).not.toContain('command(npm test *.spec.ts)');
+    expect(allow).not.toContain('command(onni task heavy -- npm test *.spec.ts)');
+    const candidates = antigravityAllowedCommands(runAgy as RunRecord, stepDef, worktreePath);
+    expect(candidates).not.toContain('npm test *.spec.ts');
+    expect(candidates).toContain('npm run lint');
+    expect(heavyCommandDecision(runAgy, 'npm test *.spec.ts', { antigravityLevel: 'allow-rules' })).toMatchObject({ allowed: false });
+    expect(heavyCommandDecision(runAgy, 'npm run lint', { antigravityLevel: 'allow-rules' })).toEqual({ allowed: true });
   });
 
   it('the Antigravity settings grant the wrapped heavy form of every allowed check command', () => {

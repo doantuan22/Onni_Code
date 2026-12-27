@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import {
   ASSIST_WAIT_MAX_SECONDS,
+  VERIFY_POLL_WAIT_MS,
   assistAnswerInputSchema,
   assistExtendInputSchema,
   assistCreateInputSchema,
@@ -22,6 +23,7 @@ import {
   treePlanPatchSchema,
   treePlanPutSchema,
   workerDecisionInputSchema,
+  type DispatchVerifyResult,
   type MergeResult,
 } from '@onni/contract';
 import type { ProjectContext } from '../project-context.ts';
@@ -41,6 +43,25 @@ export function createDispatchRoutes(deps: {
   requireDispatch: MiddlewareHandler<ProjectApiEnv>;
   providerActionError: (required: readonly ProviderId[], scope?: ProviderAccountScope) => Promise<string | null>;
 }) {
+  type VerifyOutcome = DispatchVerifyResult | { denied: string; status: 400 | 403 | 404 | 409 };
+  interface VerifyJob { promise: Promise<VerifyOutcome> }
+  // Start-and-poll verify jobs, per manager (one project context): a poll joins the in-flight job
+  // for the same caller + request instead of starting another verify. Completed jobs are dropped
+  // once delivered; a denial is answered immediately and never kept.
+  const verifyJobs = new WeakMap<object, Map<string, VerifyJob>>();
+  const waitOutcome = (promise: Promise<VerifyOutcome>, ms: number): Promise<VerifyOutcome | null> =>
+    new Promise((resolve) => {
+      let settled = false;
+      const finish = (value: VerifyOutcome | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), ms);
+      timer.unref?.();
+      void promise.then((value) => finish(value));
+    });
   return new Hono<ProjectApiEnv>()
     .use('/runs/:id/dispatch', deps.requireDispatch)
     .use('/runs/:id/report', deps.requireDispatch)
@@ -48,6 +69,7 @@ export function createDispatchRoutes(deps: {
     .use('/runs/:id/budget', deps.requireDispatch)
     .use('/runs/:id/peek', deps.requireDispatch)
     .use('/runs/:id/verify', deps.requireDispatch)
+    .use('/runs/:id/verify/poll', deps.requireDispatch)
     .use('/runs/:id/worker-decision', deps.requireDispatch)
     .use('/runs/:id/worker-revise', deps.requireDispatch)
     .use('/runs/:id/conflicts', deps.requireDispatch)
@@ -283,6 +305,39 @@ export function createDispatchRoutes(deps: {
     .post('/runs/:id/verify', jsonZodValidator(dispatchVerifyInputSchema), async (c) => {
       const { manager } = c.get('project');
       const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'), c.req.raw.signal);
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json(outcome);
+    })
+
+    /** `onni task verify` with start + poll: each request waits at most VERIFY_POLL_WAIT_MS and
+     *  answers `{ state: 'running' }` while the job continues server-side; polling again joins it. */
+    .post('/runs/:id/verify/poll', jsonZodValidator(dispatchVerifyInputSchema), async (c) => {
+      const { manager } = c.get('project');
+      const callerId = c.req.param('id');
+      const input = c.req.valid('json');
+      const key = JSON.stringify([callerId, input.target, input.only ?? null, input.baseline ?? false]);
+      let jobs = verifyJobs.get(manager);
+      if (!jobs) {
+        jobs = new Map();
+        verifyJobs.set(manager, jobs);
+      }
+      let job = jobs.get(key);
+      if (!job) {
+        const promise = Promise.resolve()
+          .then(() => manager.verifyFor(callerId, input))
+          .catch((error: unknown): VerifyOutcome => ({
+            denied: `verify failed — ${error instanceof Error ? error.message : String(error)}`,
+            status: 409,
+          }));
+        job = { promise };
+        jobs.set(key, job);
+        void promise.then((outcome) => {
+          if ('denied' in outcome) jobs?.delete(key);
+        });
+      }
+      const outcome = await waitOutcome(job.promise, VERIFY_POLL_WAIT_MS);
+      if (!outcome) return c.json({ state: 'running' as const });
+      jobs.delete(key);
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);
     })

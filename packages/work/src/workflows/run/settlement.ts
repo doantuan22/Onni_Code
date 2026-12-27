@@ -452,47 +452,66 @@ export async function landNow(
 ): Promise<LandResult> {
   const canLand = ctx.landingFence(runId);
   const run = ctx.store.getRun(runId);
+  const state = ctx.active.get(runId);
+  // A real signal for landing: it aborts when the run is cancelled (its status update) and when a
+  // pre-check finds the run may no longer land. A cancelled run never commits or pushes.
+  const abort = new AbortController();
+  const stillLanding = (): boolean => {
+    const ok = !abort.signal.aborted && !state?.cancelled && canLand();
+    if (!ok) abort.abort();
+    return ok;
+  };
+  const onRun = (updated: { id?: string; status?: string }) => {
+    if (updated.id === runId && updated.status === 'cancelled') abort.abort();
+  };
+  ctx.store.on('run', onRun);
   ctx.store.appendEvent(runId, {
     type: 'note',
     message: `auto-land — committing, rebasing${policy.checks.length ? ', running required checks' : ''} and pushing`,
   });
   const env = { ...process.env, ...ctx.agentEnv(runId), ONNI_HEAVY_ACTIVE: '1' };
-  const outcome = await landInPlace(ctx.repoRoot, {
-    // From the staged change itself: the title names the first request and goes stale.
-    describe: async (staged) => {
-      const written = await generateCommitMessage(ctx.repoRoot, staged, ctx.latestRequest(runId));
-      if (written.subject === undefined && staged.files.length > 0) {
-        ctx.store.appendEvent(runId, {
-          type: 'note',
-          message: `commit message named from the files — ${ctx.store.redactRunText(runId, written.reason)}`,
-        });
-      }
-      return written.subject;
-    },
-    baseBranch: policy.baseBranch,
-    since: run?.baseBranch,
-    checks: policy.checks,
-    env,
-    runId,
-    ...(ctx.heavy ? { heavy: ctx.heavy } : {}),
-  });
-  if (!canLand()) return outcome;
-  const at = new Date().toISOString();
-  if (outcome.result === 'landed') {
-    ctx.store.updateRun(runId, {
-      landing: { status: 'landed', at, branch: outcome.branch, sha: outcome.sha, pushed: outcome.pushed, files: outcome.files },
+  try {
+    const outcome = await landInPlace(ctx.repoRoot, {
+      // From the staged change itself: the title names the first request and goes stale.
+      describe: async (staged) => {
+        const written = await generateCommitMessage(ctx.repoRoot, staged, ctx.latestRequest(runId));
+        if (written.subject === undefined && staged.files.length > 0) {
+          ctx.store.appendEvent(runId, {
+            type: 'note',
+            message: `commit message named from the files — ${ctx.store.redactRunText(runId, written.reason)}`,
+          });
+        }
+        return written.subject;
+      },
+      baseBranch: policy.baseBranch,
+      since: run?.baseBranch,
+      checks: policy.checks,
+      env,
+      runId,
+      signal: abort.signal,
+      canLand: stillLanding,
+      ...(ctx.heavy ? { heavy: ctx.heavy } : {}),
     });
-    ctx.store.appendEvent(runId, {
-      type: 'note',
-      message: `landed ${outcome.sha.slice(0, 8)} on ${outcome.branch}${outcome.pushed ? ' and pushed' : ' (no upstream — committed locally)'}: ${outcome.files.length} file${outcome.files.length === 1 ? '' : 's'}`,
-    });
-  } else if (outcome.result === 'nothing') {
-    if (!run?.landing) ctx.store.updateRun(runId, { landing: { status: 'nothing', at } });
-    ctx.store.appendEvent(runId, { type: 'note', message: 'auto-land — nothing to land' });
-  } else {
-    ctx.store.updateRun(runId, { landing: { status: 'failed', at, stage: outcome.stage, error: ctx.store.redactRunText(runId, outcome.error) } });
+    if (!canLand()) return outcome;
+    const at = new Date().toISOString();
+    if (outcome.result === 'landed') {
+      ctx.store.updateRun(runId, {
+        landing: { status: 'landed', at, branch: outcome.branch, sha: outcome.sha, pushed: outcome.pushed, files: outcome.files },
+      });
+      ctx.store.appendEvent(runId, {
+        type: 'note',
+        message: `landed ${outcome.sha.slice(0, 8)} on ${outcome.branch}${outcome.pushed ? ' and pushed' : ' (no upstream — committed locally)'}: ${outcome.files.length} file${outcome.files.length === 1 ? '' : 's'}`,
+      });
+    } else if (outcome.result === 'nothing') {
+      if (!run?.landing) ctx.store.updateRun(runId, { landing: { status: 'nothing', at } });
+      ctx.store.appendEvent(runId, { type: 'note', message: 'auto-land — nothing to land' });
+    } else {
+      ctx.store.updateRun(runId, { landing: { status: 'failed', at, stage: outcome.stage, error: ctx.store.redactRunText(runId, outcome.error) } });
+    }
+    return outcome;
+  } finally {
+    ctx.store.off('run', onRun);
   }
-  return outcome;
 }
 
 /**

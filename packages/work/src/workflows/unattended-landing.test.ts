@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -8,6 +8,7 @@ import { RunManager } from './run.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { isUnattended } from './unattended.ts';
 import { landingPromptPart } from './landing.ts';
+import { resolveBash } from '../core/bash-path.ts';
 
 let root: string, store: RunStore, manager: RunManager;
 const workflow = { name: 'quick-task', source: 'built-in' as const, steps: [{ id: 'task', name: 'Task', prompt: '{{task}}' }] };
@@ -32,7 +33,7 @@ afterEach(() => {
   store.flush();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 function inPlaceRun(patch: Parameters<RunStore['updateRun']>[1] = {}) {
@@ -65,6 +66,30 @@ it('landing:auto still lands an attended in-place run', async () => {
   const run = inPlaceRun();
   expect((await manager.land(run.id)).outcome).toBe('landed');
 });
+
+it('a cancelled run never runs the next check, commits or pushes', async () => {
+  if (!resolveBash()) return;
+  writeFileSync(join(root, '.ai/onni/config.json'), JSON.stringify({
+    landing: 'auto',
+    requiredChecks: [
+      `node -e "require('fs').writeFileSync('check1.started','1'); setTimeout(() => {}, 5000)"`,
+      `node -e "require('fs').appendFileSync('check2.ran','1')"`,
+    ],
+  }));
+  const run = inPlaceRun();
+  const before = git('rev-parse', 'HEAD');
+  const landing = manager.land(run.id);
+  for (let i = 0; i < 100 && !existsSync(join(root, 'check1.started')); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  expect(existsSync(join(root, 'check1.started'))).toBe(true);
+  // Cancel the run while its landing check is running.
+  store.updateRun(run.id, { status: 'cancelled' });
+  await landing;
+  expect(git('rev-parse', 'HEAD')).toBe(before);
+  expect(existsSync(join(root, 'check2.ran'))).toBe(false);
+  expect(store.getRun(run.id)?.landing).toBeUndefined();
+}, 30_000);
 
 // The landing text ("onni pushes to the base branch itself") reaches an agent only through
 // `landingPolicy` -> `state.autoLand` -> `landingPromptPart`, and the policy is the gate.

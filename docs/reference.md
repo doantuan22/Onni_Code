@@ -566,7 +566,7 @@ onni task tree <run id>              # a dispatch tree
 onni task roster                    # current manager and workers (inside a manager task)
 onni task roster add codex:codex-1 --role "tests" --tier standard --kinds test --concurrent 2
 onni task roster remove codex:codex-1
-onni task heavy -- npm test             # run a suite/build in a shared heavy slot
+onni task heavy [--wait <seconds>] -- npm test   # run a suite/build in a shared heavy slot
 onni task heavy --status                 # limit, holders and waiting workers (with titles)
 onni task heavy --first <worker id>      # (manager) move a waiting worker to the front
 ```
@@ -672,15 +672,18 @@ the subtask cap and the wait expiry apply to the whole tree (see Limits above); 
 **Heavy slots.** Tests, builds and typechecks from many workers all compete for the same machine CPU, so the cockpit
 keeps one shared, FIFO **heavy-slot limiter** across every project (`resources.heavyParallel` in
 `~/.onni/config.json`: integer **1–16**, absent or `null` = automatic `clamp(floor(cores / 6), 1, 4)`). Workers wrap
-any test suite, build or typecheck in `onni task heavy -- <command>`: the CLI waits for a slot (printing a line every
-~20 s), runs the command with inherited stdio, heartbeats its lease and returns the command's exit code; after
-`--wait` seconds (default 90) it exits **75** with `slots busy: do other work and retry`, keeping the run's queue
-place for about 3 minutes. A dead CLI's lease expires after ~30 s without a heartbeat and a run that ends or is
-cancelled frees its slot. Nested calls (`ONNI_HEAVY_ACTIVE`) run directly. Engine-run checks (`onni task verify`,
-workflow check steps, landing checks) take a slot from the same limiter ahead of waiting worker commands, acquired
-before their timeout starts. A seat with a restricted command allowlist can only run commands it was already
-allowed, and read-only seats are refused; `onni task heavy --status` and `--first <worker id>` (manager of the same
-tree only) show and reorder the queue.
+any test suite, build or typecheck in `onni task heavy [--wait <seconds>] -- <command>` (put `--wait` before `--`):
+the CLI waits for a slot (printing a line every ~20 s), runs the command with inherited stdio, heartbeats its lease and
+returns the command's exit code; after `--wait` seconds (default 90) it exits **75** with
+`slots busy: do other work and retry`, keeping the run's queue place for about 3 minutes. A dead CLI's lease expires
+after ~30 s without a heartbeat and a run that ends or is cancelled frees its slot; a heartbeat after a lost lease
+re-registers the command as a holder for a still-live run, and the CLI stops its child if the run ended. Engine
+5xx answers are retried within `--wait` (never run uncounted). Nested calls (`ONNI_HEAVY_ACTIVE`) run directly.
+Engine-run checks (`onni task verify`, workflow check steps, landing checks) take a slot from the same limiter ahead
+of waiting worker commands, acquired before their timeout starts; a cancelled run stops before its next check, commit
+or push. A seat with a restricted command allowlist can only run commands it was already allowed (no shell operators,
+`% ^ ! "` or newlines), and read-only seats are refused; `onni task heavy --status` and `--first <worker id>`
+(manager of the same tree only) show and reorder the queue.
 
 Each worker report shown to the manager repeats that order's `--success` and `--evidence`, and marks a
 `done` without an `onni task report` as unconfirmed. The manager records a verdict per settled worker with

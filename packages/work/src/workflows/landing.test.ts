@@ -143,6 +143,54 @@ describe('landInPlace', () => {
     heavy.dispose();
   });
 
+  it('stops before the next check, the commit and the push once the run may no longer land', async () => {
+    const local = join(dir, 'local-cancel');
+    seedRepo(local, { 'a.md': 'a\n' }, { message: 'init', refreshIndex: false });
+    const before = git(local, 'rev-parse', 'HEAD');
+    writeFileSync(join(local, 'b.md'), 'b\n');
+    let canLand = true;
+    const seen: string[] = [];
+    const result = await landInPlace(local, {
+      describe: async () => 'note',
+      checks: ['first', 'second'],
+      canLand: () => canLand,
+      runCheck: async (command) => {
+        seen.push(command);
+        canLand = false;
+        return { ok: true, output: '' };
+      },
+    });
+    expect(result).toMatchObject({ result: 'failed', stage: 'checks', error: 'landing was cancelled' });
+    expect(seen).toEqual(['first']);
+    expect(git(local, 'rev-parse', 'HEAD')).toBe(before);
+    expect(await hasUnlanded(local)).toBe(true);
+  });
+
+  it('does not commit or push when the run may no longer land before the commit', async () => {
+    writeFileSync(join(checkout, 'person.md'), 'x\n');
+    const before = git(checkout, 'rev-parse', 'HEAD');
+    const result = await landInPlace(checkout, { describe: async () => 'mine', checks: [], canLand: () => false });
+    expect(result).toMatchObject({ result: 'failed', stage: 'commit', error: 'landing was cancelled' });
+    expect(git(checkout, 'rev-parse', 'HEAD')).toBe(before);
+    expect(git(remote, 'log', '-1', '--format=%s', 'main')).toBe('init');
+  });
+
+  it('never pushes when the run may no longer land while checks run', async () => {
+    writeFileSync(join(checkout, 'person.md'), 'x\n');
+    let canLand = true;
+    const result = await landInPlace(checkout, {
+      describe: async () => 'mine',
+      checks: ['one'],
+      canLand: () => canLand,
+      runCheck: async () => {
+        canLand = false;
+        return { ok: true, output: '' };
+      },
+    });
+    expect(result).toMatchObject({ result: 'failed', error: 'landing was cancelled' });
+    expect(git(remote, 'log', '-1', '--format=%s', 'main')).toBe('init');
+  });
+
   it('rebases over a teammate push that touched other files', async () => {
     writeFileSync(join(other, 'project.md'), 'p\n');
     git(other, 'add', '-A');

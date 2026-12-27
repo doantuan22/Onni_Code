@@ -171,6 +171,73 @@ describe('the heavy-slot routes', () => {
     await release(agy.id, agyLease.leaseId);
   });
 
+  it('heartbeat re-registers a lost lease for a live run (counted) and answers ended for a terminal run, freeing it', async () => {
+    const worker = mkRun('Worker');
+    const granted = (await (await acquire(worker.id, 'npm test')).json()) as { leaseId: string };
+    // The lease was lost (machine slept past the TTL, or the engine restarted): no holder remains.
+    semaphore.heavy.release(granted.leaseId);
+    expect(heavyStatusSchema.parse(await (await status(worker.id)).json()).holders).toEqual([]);
+    const reattached = await apiRequest(app, `/api/v1/runs/${worker.id}/heavy/heartbeat`, json({ leaseId: granted.leaseId, command: 'npm test' }));
+    expect(reattached.status).toBe(200);
+    expect(await reattached.json()).toEqual({ ok: true, reattached: true });
+    expect(heavyStatusSchema.parse(await (await status(worker.id)).json()).holders).toEqual([
+      expect.objectContaining({ id: granted.leaseId, runId: worker.id, command: 'npm test', kind: 'cli' }),
+    ]);
+    // The re-registered holder counts: no new grant until it drains.
+    const other = mkRun('Other');
+    const pending = acquire(other.id, 'npm run build');
+    await until(async () => heavyStatusSchema.parse(await (await status(worker.id)).json()).queue.length === 1);
+    expect(heavyStatusSchema.parse(await (await status(worker.id)).json()).queue.map((slot) => slot.runId)).toEqual([other.id]);
+
+    // The run ended: the heartbeat says so and frees the CLI lease.
+    store.updateRun(worker.id, { status: 'cancelled' });
+    const ended = await apiRequest(app, `/api/v1/runs/${worker.id}/heavy/heartbeat`, json({ leaseId: granted.leaseId, command: 'npm test' }));
+    expect(ended.status).toBe(200);
+    expect(await ended.json()).toEqual({ ok: false, ended: true });
+    const next = (await (await pending).json()) as { granted: boolean; leaseId: string };
+    expect(next.granted).toBe(true);
+    await release(other.id, next.leaseId);
+  });
+
+  it('never renews or releases an engine lease over HTTP', async () => {
+    const worker = mkRun('Worker');
+    const engineLease = (await semaphore.heavy.acquire({ kind: 'engine', runId: worker.id, command: 'verify w' }))!;
+    const beat = await apiRequest(app, `/api/v1/runs/${worker.id}/heavy/heartbeat`, json({ leaseId: engineLease.id, command: 'verify w' }));
+    expect(beat.status).toBe(403);
+    const rel = await release(worker.id, engineLease.id);
+    expect(rel.status).toBe(403);
+    expect(heavyStatusSchema.parse(await (await status(worker.id)).json()).holders).toEqual([
+      expect.objectContaining({ id: engineLease.id, kind: 'engine', runId: worker.id }),
+    ]);
+    const waiting = acquire(worker.id, 'npm test');
+    await until(async () => heavyStatusSchema.parse(await (await status(worker.id)).json()).queue.length === 1);
+    // The genuine engine release is what frees the slot for the waiter.
+    expect(engineLease.release()).toBe(true);
+    const got = (await (await waiting).json()) as { granted: boolean; leaseId: string };
+    expect(got.granted).toBe(true);
+    await release(worker.id, got.leaseId);
+  });
+
+  it('keeps two identical live commands of one run apart by their waiter ids', async () => {
+    const holder = mkRun('Holder');
+    const worker = mkRun('Worker');
+    const held = (await (await acquire(holder.id, 'npm test')).json()) as { leaseId: string };
+    const waitA = apiRequest(app, `/api/v1/runs/${worker.id}/heavy/acquire`, json({ command: 'npm test', waiterId: 'inv-a' }));
+    const waitB = apiRequest(app, `/api/v1/runs/${worker.id}/heavy/acquire`, json({ command: 'npm test', waiterId: 'inv-b' }));
+    await until(async () => heavyStatusSchema.parse(await (await status(holder.id)).json()).queue.length === 2);
+    const queued = heavyStatusSchema.parse(await (await status(holder.id)).json()).queue;
+    expect(new Set(queued.map((slot) => slot.id)).size).toBe(2);
+    expect(queued.map((slot) => [slot.runId, slot.retained])).toEqual([[worker.id, false], [worker.id, false]]);
+    await release(holder.id, held.leaseId);
+    const leaseA = (await (await waitA).json()) as { granted: boolean; leaseId: string };
+    expect(leaseA.granted).toBe(true);
+    await release(worker.id, leaseA.leaseId);
+    const leaseB = (await (await waitB).json()) as { granted: boolean; leaseId: string };
+    expect(leaseB.granted).toBe(true);
+    await release(worker.id, leaseB.leaseId);
+    expect(heavyStatusSchema.parse(await (await status(holder.id)).json())).toMatchObject({ holders: [], queue: [] });
+  });
+
   it('keeps a CLI waiter’s queue place for ~3 min after it leaves, and a retry adopts that place', async () => {
     const holder = mkRun('Holder');
     const waiter = mkRun('Waiter');

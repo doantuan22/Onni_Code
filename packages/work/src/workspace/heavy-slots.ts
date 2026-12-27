@@ -32,11 +32,15 @@ export interface HeavySlotRequest {
   kind: HeavySlotKind;
   command: string;
   runId?: string;
+  /** One CLI invocation's random id. A live waiter is adopted only by the same id. */
+  waiterId?: string;
   /** Aborts the wait (never a granted lease). A CLI wait keeps a retained queue entry. */
   signal?: AbortSignal;
   /** Overrides how long an aborted CLI waiter keeps its place (0 drops it). */
   retainMs?: number;
 }
+
+export type HeavyHeartbeatOutcome = 'renewed' | 'reattached' | 'missing' | 'engine' | 'mismatch';
 
 export interface HeavySlotLeaseInfo {
   id: string;
@@ -106,6 +110,7 @@ interface Waiter {
   command: string;
   since: number;
   kind: HeavySlotKind;
+  waiterId?: string;
   resolve: (lease: HeavySlotLease | null) => void;
   live: boolean;
   retainedUntil?: number;
@@ -145,12 +150,16 @@ export class HeavySlotLimiter {
     const { signal } = request;
     if (signal?.aborted) return Promise.resolve(null);
     this.expireStale();
-    // A CLI long-poll that timed out client-side and re-asked arrives as the same run+command:
-    // adopt its existing entry (retained, or a still-live previous request the server has not yet
-    // seen close) so it keeps its queue place and never queues twice.
-    const existing = request.kind === 'cli' && request.runId !== undefined
-      ? this.waiters.find((w) => w.kind === 'cli' && w.runId === request.runId && w.command === request.command)
-      : undefined;
+    // A CLI invocation polls in chunks: a live waiter is adopted only by the same random waiter id,
+    // so two identical commands of one run keep independent FIFO places. A retained (not live)
+    // entry may still be adopted by run + command — that is a fresh retry after exit 75.
+    let existing: Waiter | undefined;
+    if (request.kind === 'cli' && request.runId !== undefined) {
+      const same = (w: Waiter) => w.kind === 'cli' && w.runId === request.runId && w.command === request.command;
+      existing = (request.waiterId !== undefined
+        ? this.waiters.find((w) => same(w) && w.live && w.waiterId === request.waiterId)
+        : undefined) ?? this.waiters.find((w) => same(w) && !w.live);
+    }
     let waiter: Waiter;
     if (existing) {
       existing.cleanup?.();
@@ -162,6 +171,7 @@ export class HeavySlotLimiter {
       }
       existing.live = true;
       existing.retainedUntil = undefined;
+      if (request.waiterId !== undefined) existing.waiterId = request.waiterId;
       waiter = existing;
     } else {
       waiter = {
@@ -170,6 +180,7 @@ export class HeavySlotLimiter {
         command: request.command,
         since: this.now(),
         kind: request.kind,
+        ...(request.waiterId !== undefined ? { waiterId: request.waiterId } : {}),
         resolve: () => {},
         live: false,
       };
@@ -211,6 +222,11 @@ export class HeavySlotLimiter {
     resolve(null);
   }
 
+  /** The kind of a current lease (for HTTP routes that must only touch CLI leases). */
+  kindOf(leaseId: string): HeavySlotKind | undefined {
+    return this.leases.get(leaseId)?.kind;
+  }
+
   /** A lease's owner is still alive. `runId` (when given) must match the lease. */
   heartbeat(leaseId: string, runId?: string): boolean {
     const lease = this.leases.get(leaseId);
@@ -224,10 +240,55 @@ export class HeavySlotLimiter {
     return true;
   }
 
+  /**
+   * CLI heartbeat: renews its lease, and if the lease was lost (machine slept past the TTL, or the
+   * engine restarted) re-registers it as a holder for a still-live run. Re-registering may exceed
+   * the limit briefly, but the holder is counted and no new grant happens until it drains. Engine
+   * leases are never renewed through this path.
+   */
+  heartbeatLease(leaseId: string, opts: { runId?: string; command?: string } = {}): HeavyHeartbeatOutcome {
+    const lease = this.leases.get(leaseId);
+    if (lease) {
+      if (lease.kind !== 'cli') return 'engine';
+      if (opts.runId !== undefined && lease.runId !== opts.runId) return 'mismatch';
+      const now = this.now();
+      if (now - lease.heartbeatAt <= this.ttlMs) {
+        lease.heartbeatAt = now;
+        return 'renewed';
+      }
+      // Expired: drop it, then re-register below when the heartbeat carries the command.
+      this.leases.delete(leaseId);
+    }
+    if (opts.runId !== undefined && opts.command) {
+      const now = this.now();
+      this.leases.set(leaseId, {
+        id: leaseId,
+        runId: opts.runId,
+        command: opts.command,
+        since: now,
+        kind: 'cli',
+        heartbeatAt: now,
+      });
+      this.armSweep();
+      return 'reattached';
+    }
+    this.pump();
+    return 'missing';
+  }
+
   /** The command finished (or the waiter/lease was released). `runId` (when given) must match. */
   release(leaseId: string, runId?: string): boolean {
     const lease = this.leases.get(leaseId);
     if (!lease || (runId !== undefined && lease.runId !== runId)) return false;
+    this.leases.delete(leaseId);
+    this.pump();
+    return true;
+  }
+
+  /** HTTP release: acts on CLI leases only; an engine lease is released by its own `finally`. */
+  releaseCli(leaseId: string, runId?: string): boolean {
+    const lease = this.leases.get(leaseId);
+    if (!lease || lease.kind !== 'cli' || (runId !== undefined && lease.runId !== runId)) return false;
     this.leases.delete(leaseId);
     this.pump();
     return true;

@@ -59,6 +59,11 @@ describe('the command table is the one source of help and briefs', () => {
     }
   });
 
+  it('advertises --wait before -- in the heavy usage text', () => {
+    expect(taskUsage()).toContain('onni task heavy [--wait <seconds>] -- <command> [args…]');
+    expect(taskUsage()).not.toContain('onni task heavy -- <command> [args…] [--wait');
+  });
+
   it('looks a command up by name', () => {
     expect(taskCommand('merge')?.role).toBe('manager');
     expect(taskCommand('pair')?.role).toBe('both');

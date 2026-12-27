@@ -2,6 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import {
   heavyAcquireInputSchema,
   heavyFirstInputSchema,
+  heavyHeartbeatInputSchema,
   heavyLeaseIdInputSchema,
   type HeavySlotEntry,
 } from '@onni/contract';
@@ -55,7 +56,7 @@ export function createHeavyRoutes(deps: HeavyRouteDeps) {
       const run = project.store.getRun(runId);
       if (!run) return c.json({ error: `no such run: ${runId}` }, 404);
       if (isTerminalStatus(run.status)) return c.json({ error: `run ${runId.slice(0, 8)} has ended` }, 409);
-      const { command } = c.req.valid('json');
+      const { command, waiterId } = c.req.valid('json');
       const decision = await resolveHeavyCommandDecision(run, command, { cwd: project.root });
       if (!decision.allowed) return c.json({ error: `heavy refused — ${decision.reason}` }, 403);
       if (c.req.raw.signal.aborted) return c.json({ granted: false, limit: heavy.limit() }, 202);
@@ -63,6 +64,7 @@ export function createHeavyRoutes(deps: HeavyRouteDeps) {
         kind: 'cli',
         runId,
         command,
+        ...(waiterId !== undefined ? { waiterId } : {}),
         signal: c.req.raw.signal,
         retainMs: HEAVY_QUEUE_RETAIN_MS,
       });
@@ -70,16 +72,36 @@ export function createHeavyRoutes(deps: HeavyRouteDeps) {
       return c.json({ granted: true, leaseId: lease.id, limit: heavy.limit() });
     })
 
-    .post('/runs/:id/heavy/heartbeat', jsonZodValidator(heavyLeaseIdInputSchema), (c) => {
-      const heavy = heavyOf(c.get('project'));
+    .post('/runs/:id/heavy/heartbeat', jsonZodValidator(heavyHeartbeatInputSchema), (c) => {
+      const project = c.get('project');
+      const heavy = heavyOf(project);
       if (!heavy) return c.json({ ok: false });
-      return c.json({ ok: heavy.heartbeat(c.req.valid('json').leaseId, c.req.param('id')) });
+      const runId = c.req.param('id');
+      const { leaseId, command } = c.req.valid('json');
+      // HTTP acts on CLI leases only: an engine lease belongs to this process's runner.
+      if (heavy.kindOf(leaseId) === 'engine') {
+        return c.json({ error: 'engine leases are not renewed over HTTP' }, 403);
+      }
+      const run = project.store.getRun(runId);
+      if (!run || isTerminalStatus(run.status)) {
+        heavy.releaseCli(leaseId, runId);
+        return c.json({ ok: false, ended: true });
+      }
+      const outcome = heavy.heartbeatLease(leaseId, { runId, ...(command !== undefined ? { command } : {}) });
+      if (outcome === 'engine') return c.json({ error: 'engine leases are not renewed over HTTP' }, 403);
+      if (outcome === 'mismatch') return c.json({ ok: false });
+      if (outcome === 'reattached') return c.json({ ok: true, reattached: true });
+      return c.json({ ok: outcome === 'renewed' });
     })
 
     .post('/runs/:id/heavy/release', jsonZodValidator(heavyLeaseIdInputSchema), (c) => {
       const heavy = heavyOf(c.get('project'));
       if (!heavy) return c.json({ ok: false });
-      return c.json({ ok: heavy.release(c.req.valid('json').leaseId, c.req.param('id')) });
+      const { leaseId } = c.req.valid('json');
+      if (heavy.kindOf(leaseId) === 'engine') {
+        return c.json({ error: 'engine leases are released by the engine' }, 403);
+      }
+      return c.json({ ok: heavy.releaseCli(leaseId, c.req.param('id')) });
     })
 
     /** The manager's queue view: the limit, every holder, and the queue with worker titles. */

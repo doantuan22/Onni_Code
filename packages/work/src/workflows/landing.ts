@@ -35,8 +35,10 @@ export interface LandOptions {
   heavy?: HeavySlotLimiter;
   /** The run whose landing this is (released when the run ends). */
   runId?: string;
-  /** Aborts the wait for a heavy slot. */
+  /** Aborts the wait for a heavy slot and any running check. */
   signal?: AbortSignal;
+  /** False once the run may no longer land (cancelled or superseded): stop before check/commit/push. */
+  canLand?: () => boolean;
 }
 
 // onni's own state never lands: committing `.ai/onni/config.json` would track it, and a tracked
@@ -69,6 +71,7 @@ export function runShellCheck(
   cwd: string,
   env?: NodeJS.ProcessEnv,
   timeoutMs = CHECK_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; output: string }> {
   const bash = resolveBash();
   if (!bash) return Promise.resolve({ ok: false, output: BASH_MISSING_MESSAGE });
@@ -77,10 +80,16 @@ export function runShellCheck(
     const child = spawn(bash.path, ['-lc', command], { cwd, env: withBashPath(env ?? process.env, bash), detached: process.platform !== 'win32', windowsHide: true });
     let output = '';
     let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+    const onAbort = () => {
+      killProcessTree(child, true);
+      settle({ ok: false, output: [output.trim(), '(cancelled)'].filter(Boolean).join('\n') });
+    };
     const settle = (result: { ok: boolean; output: string }) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       resolve(result);
     };
     const append = (text: string) => {
@@ -91,11 +100,15 @@ export function runShellCheck(
     const stderr = utf8Collector(append);
     // Kill the whole tree and answer now: killing only bash left its child holding the stdout pipe,
     // so `close` never fired and this "bound" lasted as long as the hung command did.
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       killProcessTree(child, true);
       const note = `(timed out after ${Math.round((timeoutMs / 60_000) * 10) / 10} min — killed)`;
       settle({ ok: false, output: [output.trim(), note].filter(Boolean).join('\n') });
     }, timeoutMs);
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
     child.stdout.on('data', stdout.write);
     child.stderr.on('data', stderr.write);
     child.on('error', (err) => settle({ ok: false, output: `failed to spawn: ${err.message}` }));
@@ -128,6 +141,15 @@ async function changedFiles(root: string, range: string): Promise<string[]> {
   return res.ok ? res.stdout.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 200) : [];
 }
 
+function landingStopped(stage: LandStage): LandResult {
+  return { result: 'failed', stage, error: 'landing was cancelled' };
+}
+
+function mayStillLand(options: LandOptions): boolean {
+  if (options.signal?.aborted) return false;
+  return options.canLand ? options.canLand() : true;
+}
+
 export async function landInPlace(root: string, options: LandOptions): Promise<LandResult> {
   const head = await git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const branch = head.stdout.trim();
@@ -152,13 +174,15 @@ export async function landInPlace(root: string, options: LandOptions): Promise<L
     if (pending.ok && !pending.stdout.trim()) return { result: 'nothing' };
     const checked = await runChecks(root, options);
     if (checked) return checked;
-    const committed = await commitTask(root, options.describe, identity);
+    if (!mayStillLand(options)) return landingStopped('commit');
+    const committed = await commitTask(root, options.describe, identity, () => mayStillLand(options));
     if (committed.result === 'failed') return { result: 'failed', stage: 'commit', error: committed.error };
     if (committed.result === 'nothing') return { result: 'nothing' };
     const files = options.since ? await changedFiles(root, `${options.since}..HEAD`) : [];
     return { result: 'landed', branch, sha: committed.sha, pushed: false, files };
   }
-  const committed = await commitTask(root, options.describe, identity);
+  if (!mayStillLand(options)) return landingStopped('commit');
+  const committed = await commitTask(root, options.describe, identity, () => mayStillLand(options));
   if (committed.result === 'failed') return { result: 'failed', stage: 'commit', error: committed.error };
   // Nothing new against the last-fetched upstream: no network, nothing to land.
   if (committed.result === 'nothing' && (await count(root, `${upstream.ref}..HEAD`)) === 0) return { result: 'nothing' };
@@ -183,9 +207,11 @@ export async function landInPlace(root: string, options: LandOptions): Promise<L
     }
     const checked = await runChecks(root, options);
     if (checked) return checked;
+    if (!mayStillLand(options)) return landingStopped('push');
     const files = await changedFiles(root, `${upstream.ref}..HEAD`);
     const sha = (await git(root, ['rev-parse', 'HEAD'])).stdout.trim();
     if (dryRun) return { result: 'landed', branch, sha, pushed: false, files };
+    if (!mayStillLand(options)) return landingStopped('push');
     const pushed = await git(root, ['push', upstream.remote, `HEAD:${upstream.branch}`], NETWORK_TIMEOUT_MS);
     if (pushed.ok) return { result: 'landed', branch, sha, pushed: true, files };
     const rejected = /rejected|non-fast-forward|fetch first/i.test(pushed.stderr);
@@ -243,7 +269,9 @@ async function commitTask(
   root: string,
   describe: LandOptions['describe'],
   identity: string[],
+  mayCommit?: () => boolean,
 ): Promise<{ result: 'committed'; sha: string } | { result: 'nothing' } | { result: 'failed'; error: string }> {
+  if (mayCommit && !mayCommit()) return { result: 'failed', error: 'landing was cancelled' };
   const status = await git(root, ['status', '--porcelain', ...PATHSPEC]);
   if (!status.ok) return { result: 'failed', error: reason(status, 'git status failed') };
   if (!status.stdout.trim()) return { result: 'nothing' };
@@ -261,6 +289,7 @@ async function commitTask(
     });
   const patch = (await git(root, ['diff', '--cached', '--no-color'])).stdout.slice(0, STAGED_PATCH_CAP);
   const described = describe ? await describe({ files, patch }).catch(() => undefined) : undefined;
+  if (mayCommit && !mayCommit()) return { result: 'failed', error: 'landing was cancelled' };
   const message = described?.trim() || fallbackCommitMessage(files);
   const commit = await git(root, [...identity, 'commit', '--no-verify', '-m', message]);
   if (!commit.ok) return { result: 'failed', error: reason(commit, 'git commit failed') };
@@ -293,7 +322,11 @@ export async function checkoutGitStatus(
 }
 
 async function runChecks(root: string, options: LandOptions): Promise<LandResult | undefined> {
-  const run = options.runCheck ?? runShellCheck;
+  const stopped = (): LandResult | undefined => (mayStillLand(options) ? undefined : landingStopped('checks'));
+  const pre = stopped();
+  if (pre) return pre;
+  const run = options.runCheck ?? ((command: string, cwd: string, env?: NodeJS.ProcessEnv) =>
+    runShellCheck(command, cwd, env, CHECK_TIMEOUT_MS, options.signal));
   let lease: HeavySlotLease | undefined;
   if (options.heavy && options.checks.length > 0) {
     lease = (await options.heavy.acquire({
@@ -308,12 +341,16 @@ async function runChecks(root: string, options: LandOptions): Promise<LandResult
   }
   try {
     for (const command of options.checks) {
+      const before = stopped();
+      if (before) return before;
       const res = await run(command, root, options.env);
+      const interrupted = stopped();
+      if (interrupted) return interrupted;
       if (!res.ok) {
         return { result: 'failed', stage: 'checks', error: `required check \`${command}\` failed:\n${res.output}` };
       }
     }
-    return undefined;
+    return stopped();
   } finally {
     lease?.release();
   }

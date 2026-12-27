@@ -5,17 +5,19 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
 ## 2026-12-27 — Lighter machine load, tidier worker graph
 
-- **Activity graph.** Failed, blocked and cancelled workers now fold into the group card together
-  with the finished ones, and the card shows how many ended each way.
-- **Heavy commands.** Tests, builds and other heavy commands of workers take turns through a
-  machine-wide queue: `onni task heavy -- <command>` waits for a free slot, and the engine's own
-  checks use the same slots. Settings → Resources sets how many may run at once; the default
-  follows the number of CPU cores. A worker that does not use the command is not queued.
-- **CPU priority.** Agents and what they start run below normal priority, with a cap on parallel
-  compile jobs, so the machine stays usable. `ONNI_CPU_LIMITS=0` turns this off.
-- **Worker clean-up.** A worker's worktree and branch are removed as soon as its work is accepted
-  and merged. Unmerged or uncommitted work is kept, and the Changes and Commits tabs still show a
-  removed worker's work from git history.
+- **Activity graph.** With more than 12 workers, one expandable card now groups completed, failed,
+  blocked and cancelled workers and shows a count for each outcome.
+- **Heavy commands.** Tests and builds share slots with Onni's own checks across all projects.
+  Worker commands only join the queue when run through `onni task heavy -- <command>`. Managers
+  can see the queue and give a waiting worker priority. In Settings → Resources, choose 1–16 slots
+  or leave Automatic on for 1–4 slots based on the CPU core count.
+- **CPU priority.** Onni asks the system to run agents at below-normal priority and sets defaults
+  for parallel work in Cargo, Go and CMake unless you've set your own. `ONNI_CPU_LIMITS=0` turns
+  off both measures.
+- **Worker clean-up.** Once the manager accepts and merges a worker's changes, Onni can remove its
+  worktree and branch without waiting for the whole task to finish. It keeps unmerged commits and
+  uncommitted changes, and waits for reviews and dependent workers to finish. Changes and Commits
+  can still show the worker's work from Git history after clean-up.
 
 ## 2026-12-26 — Shorter meetings, skill tools, one built-in workflow
 

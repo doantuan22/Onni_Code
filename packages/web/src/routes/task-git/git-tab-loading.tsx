@@ -9,6 +9,15 @@ import { useI18n } from '@/lib/i18n'
 
 import type { RunTab } from '../task-thread/run-header'
 
+export function MergedWorktreeNote() {
+  const { t } = useI18n()
+  return (
+    <p className="border-b px-4 py-2 text-xs text-soft-foreground md:px-6">
+      {t('The worktree was removed after merging. Choose Continue to restore it.')}
+    </p>
+  )
+}
+
 const LOADING_TITLE: Record<Exclude<RunTab, 'session'>, string> = {
   changes: 'Loading changes…',
   commits: 'Loading changes…',

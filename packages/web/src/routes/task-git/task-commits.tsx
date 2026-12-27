@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { isRunActive } from '../task-thread/run-actions'
 import { RunHeader } from '../task-thread/run-header'
 import { CommitList } from './commit-list'
-import { GitTabLoadError, GitTabLoading } from './git-tab-loading'
+import { GitTabLoadError, GitTabLoading, MergedWorktreeNote } from './git-tab-loading'
 import { DiffViewToggles } from './diff-controls'
 
 /**
@@ -57,6 +57,7 @@ export function CommitsView({
     // `CommitDiffView`); the commit LIST scrolls with the page.
     <div data-route="task-commits" className={cn('flex min-h-full flex-col', sha && 'md:h-full')}>
       {embedded ? null : <RunHeader run={run} tab="commits" />}
+      {run.branchCleanup?.status === 'deleted' && commits.isSuccess ? <MergedWorktreeNote /> : null}
       {sha ? (
         // Keyed on the commit: its diff column scrolls on its own, outside the shell's
         // per-pathname reset of `main`, so another commit must start at the top.

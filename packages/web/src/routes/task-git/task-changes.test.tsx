@@ -7,6 +7,7 @@ import { queryKeys } from '@/api/queries'
 import { createQueryClient } from '@/api/query-client'
 import type { ApiRun, ChangesPayload, HealthResponse, RepoResponse } from '@onni/api-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
+import { loadViMessages, translate } from '@/lib/i18n/messages'
 
 import { GitActions, GitToolbar } from './git-toolbar'
 import { TaskChangesRoute } from './task-changes'
@@ -312,6 +313,22 @@ describe('the Changes tab route', () => {
     // Autosave leaves nothing uncommitted and the stored diffStat can read +0 −0 — neither may hide
     // Create PR while there is no PR (an empty branch gets the server's own refusal).
     await waitFor(() => expect(usable(toolbarAction('create-pr'))).toBe(true))
+  })
+
+  it('shows the merged diff and restoration note without offering writes on the old worktree path', async () => {
+    const sent = stubFetch({
+      'GET /api/v1/runs/r1': () => jsonResponse({
+        ...RUN, status: 'done', worktreeReclaimedAt: RUN.createdAt,
+        branchCleanup: { status: 'deleted', tip: 'a'.repeat(40), at: RUN.createdAt, mergedInto: 'main' },
+      }),
+    })
+    renderChangesRoute()
+    const note = await screen.findByText('The worktree was removed after merging. Choose Continue to restore it.')
+    await loadViMessages()
+    expect(translate('vi', note.textContent!)).toContain('Chọn Tiếp tục để khôi phục')
+    expect(document.querySelector('[data-slot="diff-pane"]')).not.toBeNull()
+    expect(gitButton()).toBeNull()
+    expect(sent.some(({ path }) => path.endsWith('/git/status'))).toBe(false)
   })
 
   it('explains what a repointed review worktree is showing', async () => {

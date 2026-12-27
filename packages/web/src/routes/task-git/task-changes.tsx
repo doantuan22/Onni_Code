@@ -26,7 +26,7 @@ import { RunHeader } from '../task-thread/run-header'
 import { ChangesTree } from './changes-tree'
 import { TreePaneResizeHandle, treePaneWidthProps, useTreePaneWidth } from './tree-pane-resize'
 import { buildFileTree } from './file-tree'
-import { GitTabLoadError, GitTabLoading } from './git-tab-loading'
+import { GitTabLoadError, GitTabLoading, MergedWorktreeNote } from './git-tab-loading'
 import { GitToolbar } from './git-toolbar'
 import type { DiffNewLineComment } from '@/components/diff/types'
 
@@ -79,6 +79,7 @@ export function ChangesView({
   // answers 409 "no worktree — this task ran directly in the repo working tree": a sentence that is
   // wrong for an isolated run, and one this pane used to keep until the user navigated away.
   const worktreeBusy = Boolean(run.worktreeLifecycle?.activeOperationId)
+  const removed = run.branchCleanup?.status === 'deleted'
   const changes = useRunChanges(run.id, isRunActive(run.status) || worktreeBusy)
   const desktop = useIsDesktop()
 
@@ -246,6 +247,7 @@ export function ChangesView({
         onPreviewChange={hasMarkdown ? setPreview : undefined}
       />
 
+      {removed && changes.isSuccess ? <MergedWorktreeNote /> : null}
       {changes.data?.repointedHead ? (
         <p data-slot="repointed-head-note" className="border-b px-4 py-2 text-xs text-soft-foreground md:px-6">
           {t('HEAD is on')} <code>{changes.data.repointedHead.headBranch}</code>
@@ -334,7 +336,7 @@ export function ChangesView({
                 imageSrc={(path) => runFileRawUrl(run.id, path)}
                 oldImageSrc={baseSha ? (path) => runFileRawUrl(run.id, path, baseSha) : undefined}
                 onOpenInApp={
-                  health.data?.capabilities.localHandoff ? (path) => openImage.mutate(path) : undefined
+                  !removed && health.data?.capabilities.localHandoff ? (path) => openImage.mutate(path) : undefined
                 }
                 comments={diffComments.comments}
                 // Not until the stored comments have loaded — see `DiffComments.ready`.

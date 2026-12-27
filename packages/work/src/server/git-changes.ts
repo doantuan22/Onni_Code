@@ -327,6 +327,8 @@ export function collectChanges(
   dir: string,
   baseBranch: string,
   opts: {
+    /** Immutable commit pair: never inspect or refresh a working tree or index. */
+    tip?: string;
     patchCap?: number;
     patchBudget?: number;
     intentToAdd?: boolean;
@@ -343,7 +345,7 @@ export function collectChanges(
   const key = JSON.stringify([
     resolve(dir), baseBranch, opts.patchCap ?? PATCH_CAP, opts.patchBudget ?? PATCH_BUDGET, opts.intentToAdd ?? true,
     opts.taskBranch ?? null, opts.runStartedAt ?? null, opts.excludeOnniData ?? false,
-    opts.timeoutMs ?? GIT_READ_TIMEOUT_MS,
+    opts.timeoutMs ?? GIT_READ_TIMEOUT_MS, opts.tip,
   ]);
   let shared = changesInFlight.get(key);
   if (!shared) {
@@ -479,6 +481,7 @@ async function collectChangesUnshared(
   dir: string,
   baseBranch: string,
   opts: {
+    tip?: string;
     patchCap?: number;
     patchBudget?: number;
     intentToAdd?: boolean;
@@ -502,7 +505,9 @@ async function collectChangesUnshared(
   let scratchIndex: string | undefined;
   const runGit = (args: string[], overrides = env) => git(dir, args, overrides, signal);
   try {
-    if (opts.intentToAdd === false) {
+    if (opts.tip !== undefined) {
+      if (!isCommitSha(opts.tip) || !isCommitSha(baseBranch)) return { ok: false, error: 'invalid commit pair' };
+    } else if (opts.intentToAdd === false) {
       scratchIndex = join(tmpdir(), `onni-scratch-index-${process.pid}-${scratchSeq++}`);
       env = { GIT_INDEX_FILE: scratchIndex };
       await runGit(['read-tree', 'HEAD']); // seed with tracked files; harmless if no HEAD
@@ -517,7 +522,7 @@ async function collectChangesUnshared(
     // refreshes and rewrites the index it reads. On the user's real main tree that would be a
     // read-only GET writing their index, and it would measure against a different index than
     // the listing below. The ref lookups themselves ignore `GIT_INDEX_FILE`.
-    const { base, repointedHead } = await resolveTaskDiffBase(
+    const { base, repointedHead } = opts.tip ? { base: baseBranch, repointedHead: undefined } : await resolveTaskDiffBase(
       (args) => runGit(args),
       baseBranch,
       {
@@ -529,14 +534,16 @@ async function collectChangesUnshared(
     // Three independent read-only listings, run concurrently. `GIT_OPTIONAL_LOCKS=0` keeps them
     // from racing each other for `index.lock` over the opportunistic stat refresh `git diff` writes,
     // so that refresh is written once here instead — else every poll re-reads each stat-dirty file.
-    await runGit(['update-index', '-q', '--refresh']);
+    if (!opts.tip) await runGit(['update-index', '-q', '--refresh']);
+    const diff = opts.tip ? ['diff-tree', '-r', '--no-commit-id'] : ['diff'];
+    const revisions = opts.tip ? [base, opts.tip] : [base];
     const readEnv = { ...env, GIT_OPTIONAL_LOCKS: '0' };
     const scope = opts.excludeOnniData ? ['--', '.', ONNI_DATA_EXCLUDE] : [];
     // Read the compact summary first. The full patch is fetched only after the file list and
     // counts are known, and its contribution to the response is bounded below.
     const [nameStatus, numstat, baseRev] = await Promise.all([
-      runGit(['diff', '--name-status', '-z', '-M', base, ...scope], readEnv),
-      runGit(['diff', '--numstat', '-z', '-M', base, ...scope], readEnv),
+      runGit([...diff, '--name-status', '-z', '-M', ...revisions, ...scope], readEnv),
+      runGit([...diff, '--numstat', '-z', '-M', ...revisions, ...scope], readEnv),
       runGit(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], readEnv),
     ]);
     for (const listing of [nameStatus, numstat]) {
@@ -552,7 +559,7 @@ async function collectChangesUnshared(
     };
     // Keep destination-only pathspecs for renames, just like the single-file diff.
     const paths = parseNameStatusZ(nameStatus.stdout).map((entry) => entry.path);
-    const readPatches = (batch: string[]) => runGit(['diff', '--patch', '-M', '--no-color', base, '--', ...batch], readEnv);
+    const readPatches = (batch: string[]) => runGit([...diff, '--patch', '-M', '--no-color', ...revisions, '--', ...batch], readEnv);
     for (let i = 0; i < paths.length && patchBudget > 0; i += PATCH_BATCH_SIZE) {
       const batch = paths.slice(i, i + PATCH_BATCH_SIZE);
       // A wildcard pathspec can match another entry in the batch and Git deduplicates matches.
@@ -668,11 +675,12 @@ export type RunCommitsResult = { ok: true; commits: RunCommit[] } | { ok: false;
  * history even though `collectChanges` narrows its payload to uncommitted work in that case.
  * Empty (not an error) when the branch has no commits past base.
  */
-export async function collectRunCommits(dir: string, baseBranch: string): Promise<RunCommitsResult> {
+export async function collectRunCommits(dir: string, baseBranch: string, tip?: string): Promise<RunCommitsResult> {
   if (!isSafeGitRef(baseBranch)) return { ok: false, error: 'refusing option-like base ref' };
-  const mergeBase = await git(dir, ['merge-base', baseBranch, 'HEAD']);
-  const base = mergeBase.ok && mergeBase.stdout.trim() ? mergeBase.stdout.trim() : baseBranch;
-  const log = await git(dir, ['log', '--pretty=format:%H%x1f%s%x1f%an%x1f%cr', `${base}..HEAD`]);
+  if (tip !== undefined && !isCommitSha(tip)) return { ok: false, error: 'invalid tip' };
+  const mergeBase = tip ? undefined : await git(dir, ['merge-base', baseBranch, 'HEAD']);
+  const base = mergeBase?.ok && mergeBase.stdout.trim() ? mergeBase.stdout.trim() : baseBranch;
+  const log = await git(dir, ['log', '--pretty=format:%H%x1f%s%x1f%an%x1f%cr', `${base}..${tip ?? 'HEAD'}`, '--']);
   if (!log.ok) return { ok: false, error: gitReason(log, 'git log failed') };
   const commits = log.stdout
     .split('\n')
@@ -873,13 +881,34 @@ export type ImageAtRevResult =
  * `FILE_CONTENT_CAP`); the size is asked first so an oversized blob is never read.
  */
 export async function readImageAtRev(dir: string, rev: string, path: string, options: GitReadOptions = {}): Promise<ImageAtRevResult> {
-  if (!isCommitSha(rev)) return { kind: 'refused', error: `invalid rev: ${rev}` };
-  const segments = path.split('/');
-  if (!path || path.startsWith('/') || path.includes('\0') || segments.some((s) => s === '.' || s === '..' || s === '.git' || s === '')) {
-    return { kind: 'refused', error: `invalid path: ${path}` };
-  }
+  const error = invalidBlobPath(rev, path);
+  if (error) return { kind: 'refused', error };
   const mime = imageMimeType(path);
   if (mime === null) return { kind: 'refused', error: `raw serving is limited to images: ${path}` };
+  const result = await readBlobAtRev(dir, rev, path, options);
+  return result.kind === 'ok' ? { ...result, mime } : result;
+}
+
+function invalidBlobPath(rev: string, path: string): string | undefined {
+  if (!isCommitSha(rev)) return `invalid rev: ${rev}`;
+  const segments = path.split('/');
+  if (!path || path.includes('\0') || segments.some((s) => s === '.' || s === '..' || s === '.git' || s === '')) {
+    return `invalid path: ${path}`;
+  }
+}
+
+/** Literal, exact file match (including either side of a rename), never a directory or glob. */
+export async function isChangedPath(dir: string, base: string, tip: string, path: string): Promise<boolean> {
+  if (!isCommitSha(base) || !isCommitSha(tip) || !path || path.includes('\0')) return false;
+  const names = await git(dir, ['--literal-pathspecs', 'diff-tree', '-r', '--no-renames', '--name-only', '-z', base, tip, '--', path]);
+  return names.ok && names.stdout === `${path}\0`;
+}
+
+export async function readBlobAtRev(dir: string, rev: string, path: string, options: GitReadOptions = {}): Promise<
+  { kind: 'ok'; bytes: Buffer } | { kind: 'refused'; error: string }
+> {
+  const error = invalidBlobPath(rev, path);
+  if (error) return { kind: 'refused', error };
   const object = `${rev}:${path}`;
   const signal = gitReadSignal(options);
   const size = await git(dir, ['cat-file', '-s', object], undefined, signal);
@@ -891,7 +920,7 @@ export async function readImageAtRev(dir: string, rev: string, path: string, opt
   if (signal.aborted) return { kind: 'refused', error: gitAbortReason(signal) };
   return new Promise((resolvePromise) => {
     execFile('git', ['cat-file', 'blob', object], { cwd: dir, encoding: 'buffer', maxBuffer: FILE_CONTENT_CAP + 1, timeout: GIT_TIMEOUT_MS, killSignal: 'SIGKILL', signal, windowsHide: true }, (err, stdout) => {
-      resolvePromise(err ? { kind: 'refused', error: signal.aborted ? gitAbortReason(signal) : err.message } : { kind: 'ok', bytes: stdout, mime });
+      resolvePromise(err ? { kind: 'refused', error: signal.aborted ? gitAbortReason(signal) : err.message } : { kind: 'ok', bytes: stdout });
     });
   });
 }

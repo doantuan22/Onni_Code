@@ -45,7 +45,7 @@ import {
   queuedStackRefusal,
 } from '../../workflows/queued-bounds.ts';
 import { checkoutGitStatus } from '../../workflows/landing.ts';
-import { removeWorktree, worktreeDiff } from '../../git-worktree.ts';
+import { mergedWorkerBase, removeWorktree, worktreeDiff } from '../../git-worktree.ts';
 import { protectedByLiveTree } from '../../runs/retention.ts';
 import { isPairRun, pairRunMutationRefusal } from '../../runs/pair-mutation.ts';
 import { lifecycleError } from '../worktree-lifecycle.ts';
@@ -59,6 +59,8 @@ import {
   isOsOpenableImage,
   listRepoPaths,
   isCommitSha,
+  isChangedPath,
+  readBlobAtRev,
   readImageAtRev,
   pushCurrentBranch,
   worktreeGitStatus,
@@ -288,6 +290,17 @@ type RunsRouteDeps = {
     topic: string;
   };
 };
+
+// Only for history reads. Never give workingDirectoryOf (also used by terminals) a checkout fallback.
+async function workerHistory(root: string, run: RunRecord) {
+  const cleanup = run.branchCleanup;
+  if (cleanup?.status !== 'deleted' || !cleanup.tip || !isCommitSha(cleanup.tip)) return;
+  const recorded = cleanup.baseSha ?? (run.baseBranch && isCommitSha(run.baseBranch) ? run.baseBranch : undefined);
+  if (recorded !== undefined && !isCommitSha(recorded)) return;
+  const manager = run.baseBranch === cleanup.mergedInto ? cleanup.mergedInto : undefined;
+  const base = await mergedWorkerBase(root, cleanup.tip, recorded, manager);
+  if (base && isCommitSha(base)) return { base, tip: cleanup.tip };
+}
 
 /** The project-scoped run API. Shared lifecycle, terminal and provider closures stay in createApp and enter through deps. */
 export function createRunsRoutes(deps: RunsRouteDeps) {
@@ -843,6 +856,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const id = c.req.param('id');
       const run = store.getRun(id);
       if (!run) return c.json({ error: 'not found' }, 404);
+      if (run.branchCleanup?.status === 'deleted') return c.json({ error: NO_WORKTREE }, 409);
       if (c.get('project').manager.lifecycle?.isBlocked(id)) return c.json({ error: 'Resolve the pending worktree lifecycle operation before opening its environment' }, 409);
       // Hosted mode: there is no "my machine" to open a terminal on. The UI
       // hides the button when localHandoff is false — this is defense in depth.
@@ -890,6 +904,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const id = c.req.param('id');
       const run = store.getRun(id);
       if (!run) return c.json({ error: 'not found' }, 404);
+      if (run.branchCleanup?.status === 'deleted') return c.json({ error: NO_WORKTREE }, 409);
       if (c.get('project').manager.lifecycle?.isBlocked(id)) return c.json({ error: 'Resolve the pending worktree lifecycle operation before opening its environment' }, 409);
       if (!capabilities().localHandoff) {
         return c.json(
@@ -1055,10 +1070,15 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
 
     // Task diff (spec 006): what this run changed — its worktree vs its base.
     .get('/runs/:id/diff', async (c) => {
-      const { store } = c.get('project');
+      const { root, store } = c.get('project');
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
       if (!run.worktreePath || !existsSync(run.worktreePath)) {
+        const history = await workerHistory(root, run);
+        if (history) {
+          const result = await collectChanges(root, history.base, { tip: history.tip, signal: c.req.raw.signal });
+          if (result.ok) return c.text(result.changes.files.map((file) => file.patch).join(''));
+        }
         return c.text('(no worktree — this task ran directly in the repo working tree)');
       }
       return c.text(await worktreeDiff(run.worktreePath, run.baseBranch ?? 'HEAD'));
@@ -1069,7 +1089,13 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
       const workingDirectory = workingDirectoryOf(run, repoRoot);
-      if (!workingDirectory) return c.json({ error: NO_WORKTREE }, 409);
+      if (!workingDirectory) {
+        const history = await workerHistory(repoRoot, run);
+        if (!history) return c.json({ error: NO_WORKTREE }, 409);
+        const result = await collectChanges(repoRoot, history.base, { tip: history.tip, signal: c.req.raw.signal });
+        if (!result.ok) return c.json({ error: result.error }, 409);
+        return c.json(result.changes);
+      }
       const readFresh = () => collectChanges(workingDirectory, run.baseBranch ?? 'HEAD', {
         taskBranch: run.branch,
         // Anchors a repointed worktree at the branch as this run found it (#751).
@@ -1096,8 +1122,9 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
       const workingDirectory = workingDirectoryOf(run, repoRoot);
-      if (!workingDirectory) return c.json({ error: NO_WORKTREE }, 409);
-      const result = await collectRunCommits(workingDirectory, run.baseBranch ?? 'HEAD');
+      const history = workingDirectory ? undefined : await workerHistory(repoRoot, run);
+      if (!workingDirectory && !history) return c.json({ error: NO_WORKTREE }, 409);
+      const result = await collectRunCommits(workingDirectory ?? repoRoot, history?.base ?? run.baseBranch ?? 'HEAD', history?.tip);
       if (!result.ok) return c.json({ error: result.error }, 409);
       return c.json({ commits: result.commits });
     })
@@ -1108,8 +1135,14 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
       const workingDirectory = workingDirectoryOf(run, repoRoot);
-      if (!workingDirectory) return c.json({ error: NO_WORKTREE }, 409);
-      const result = await collectCommitChanges(workingDirectory, c.req.param('sha'));
+      const sha = c.req.param('sha');
+      if (!workingDirectory) {
+        const history = await workerHistory(repoRoot, run);
+        if (!history) return c.json({ error: NO_WORKTREE }, 409);
+        const log = await collectRunCommits(repoRoot, history.base, history.tip);
+        if (!log.ok || !log.commits.some((commit) => commit.sha === sha)) return c.json({ error: NO_WORKTREE }, 409);
+      }
+      const result = await collectCommitChanges(workingDirectory ?? repoRoot, sha);
       if (!result.ok) return c.json({ error: result.error }, 409);
       return c.json(result.commit);
     })
@@ -1148,21 +1181,38 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
       const workingDirectory = workingDirectoryOf(run, repoRoot);
-      if (!workingDirectory) return c.json({ error: NO_WORKTREE }, 409);
+      let rev = query.rev;
+      if (!workingDirectory) {
+        const history = await workerHistory(repoRoot, run);
+        const path = query.path ?? '';
+        if (!history || (rev && rev !== history.base && rev !== history.tip)
+          || !await isChangedPath(repoRoot, history.base, history.tip, path)) return c.json({ error: NO_WORKTREE }, 409);
+        if (!wantsRaw && !rev) {
+          const blob = await readBlobAtRev(repoRoot, history.tip, path, { signal: c.req.raw.signal });
+          if (blob.kind === 'refused') return c.json({ error: blob.error }, 409);
+          const binary = blob.bytes.includes(0);
+          return c.json({
+            type: 'file' as const, path, size: blob.bytes.length, binary, tooLarge: false,
+            ...(!binary ? { content: blob.bytes.toString('utf8') } : {}),
+          });
+        }
+        rev ??= history.tip;
+      }
       // `rev` (a full sha, the changes payload's `baseSha`) serves an image's OLD side from git —
       // the before of a modified image, the only picture of a deleted one. Bytes only.
-      if (query.rev !== undefined) {
+      if (rev !== undefined) {
         if (!wantsRaw) return c.json({ error: 'rev is only served as raw image bytes' }, 409);
-        const old = await readImageAtRev(workingDirectory, query.rev, query.path ?? '');
+        const old = await readImageAtRev(workingDirectory ?? repoRoot, rev, query.path ?? '');
         if (old.kind === 'refused') return c.json({ error: old.error }, 409);
         return c.body(new Uint8Array(old.bytes).buffer as ArrayBuffer, 200, {
           'content-type': old.mime,
           'x-content-type-options': 'nosniff',
           'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
           // Addressed by content: the same sha and path are the same bytes forever.
-          'cache-control': 'private, max-age=31536000, immutable',
+          'cache-control': query.rev ? 'private, max-age=31536000, immutable' : 'no-store',
         });
       }
+      if (!workingDirectory) return c.json({ error: NO_WORKTREE }, 409);
       // A worktree-off run browses the REAL checkout: apply `/repo/files`' index guard so ignored
       // files (`.env`, `.ai/onni/` state and webhook keys) stay unreadable here too.
       let indexed: { files: Set<string>; dirs: Set<string> } | undefined;

@@ -60,6 +60,34 @@ describe('TaskGraphView — Activity mode', () => {
     expect(document.body.textContent).toContain('hero section')
   })
 
+  it('shows mixed outcomes and drops the selection when a worker folds', async () => {
+    const done = Array.from({ length: 10 }, (_, i) => run({ ...W1, id: `d${i}`, status: 'done' }))
+    mount([MANAGER, W1, W2, ...done, run({ ...W1, id: 'f', status: 'failed' }), run({ ...W1, id: 'c', status: 'cancelled' })])
+    const group = (await screen.findByText('13 finished workers')).closest('[data-slot="activity-node"]')!
+    expect(group.getAttribute('data-state')).toBe('failed')
+    expect(group.className).toContain('border-danger')
+    for (const label of ['10 Done', '1 Failed', '1 Blocked by permission', '1 Cancelled']) {
+      expect(group.contains(screen.getByText(label))).toBe(true)
+    }
+    fireEvent.click(screen.getByText('Show all'))
+    fireEvent.click(await screen.findByText(W2.title))
+    expect(await screen.findByText('Open task')).toBeTruthy()
+    fireEvent.click(screen.getByText('Group finished'))
+    await waitFor(() => expect(cards()).toHaveLength(3))
+    fireEvent.click(screen.getByText('Show all workers'))
+    await screen.findByText(W2.title)
+    expect(screen.queryByText('Open task')).toBeNull()
+  })
+
+  it('shows only nonzero counts and treats permission blocks as danger even without failures', async () => {
+    const blocked = Array.from({ length: 13 }, (_, i) => run({ ...W2, id: `b${i}` }))
+    mount([MANAGER, ...blocked])
+    const group = (await screen.findByText('13 Blocked by permission')).closest('[data-slot="activity-node"]')!
+    expect(group.getAttribute('data-state')).toBe('blocked')
+    expect(group.className).toContain('border-danger')
+    expect(group.textContent).not.toMatch(/Done|Failed|Cancelled/)
+  })
+
   it('draws a plain single task as one agent node', async () => {
     const solo = run({ id: 's', title: 'fix the bug', runner: 'claude' })
     mount([solo], solo)

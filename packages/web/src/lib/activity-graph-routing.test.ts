@@ -18,7 +18,7 @@ function crosses([ax, ay]: Point, [bx, by]: Point, card: ActivityNodeSpec): bool
 }
 
 function wires(runs: ApiRun[]) {
-  const graph = buildActivityGraph(runs, 'm', { collapseDone: false })
+  const graph = buildActivityGraph(runs, 'm')
   const node = new Map(graph.nodes.map((n) => [n.id, n]))
   return {
     graph,
@@ -51,6 +51,19 @@ describe('activity graph wiring', () => {
   it('keeps a second generation out of every card too', () => {
     const runs = [MANAGER, ...[1, 2, 3, 4, 5, 6].map((n) => worker(n)), worker(7, { parentRunId: 'w2' }), worker(8, { parentRunId: 'w6' })]
     const { graph, routes } = wires(runs)
+    for (const { edge, points } of routes) {
+      for (let i = 1; i < points.length; i++) {
+        expect(graph.nodes.find((card) => crosses(points[i - 1]!, points[i]!, card))?.id, `${edge.id} segment ${i}`).toBeUndefined()
+      }
+    }
+  })
+
+  it('routes assignments and ordering from the collapsed group without crossing cards', () => {
+    const failed = Array.from({ length: 8 }, (_, i) => ({ ...worker(i + 1), status: 'failed' as const }))
+    const live = [9, 10, 11, 12, 13].map((i) => worker(i, { after: ['w1', 'w2'] }))
+    const { graph, routes } = wires([MANAGER, ...failed, ...live, worker(14, { parentRunId: 'w3' })])
+    const group = graph.nodes.find((n) => n.kind === 'group')!
+    expect(routes.filter(({ edge }) => edge.source === group.id)).toHaveLength(6)
     for (const { edge, points } of routes) {
       for (let i = 1; i < points.length; i++) {
         expect(graph.nodes.find((card) => crosses(points[i - 1]!, points[i]!, card))?.id, `${edge.id} segment ${i}`).toBeUndefined()

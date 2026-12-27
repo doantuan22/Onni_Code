@@ -1,5 +1,29 @@
+import { availableParallelism } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { BACKEND_ALLOW_PREFIXES, buildChildEnv, isClaudeBackend, looksSecret } from './agent-env.ts';
+
+describe('agent CPU defaults', () => {
+  it.each(['0', '1'])('bounds tool parallelism with ONNI_AGENT_ENV_FULL=%s', (full) => {
+    const env = buildChildEnv({ backend: 'opencode', source: { ONNI_AGENT_ENV_FULL: full } });
+    const jobs = String(Math.max(2, Math.floor(availableParallelism() / 4)));
+    expect(env).toMatchObject({ CARGO_BUILD_JOBS: jobs, GOMAXPROCS: jobs, CMAKE_BUILD_PARALLEL_LEVEL: jobs });
+    expect(env.VITEST_MAX_WORKERS).toBeUndefined();
+  });
+
+  it('keeps host and run settings including empty and mixed-case values', () => {
+    const env = buildChildEnv({
+      backend: 'opencode',
+      source: { CARGO_BUILD_JOBS: '1', GoMaxProcs: '9', CMAKE_BUILD_PARALLEL_LEVEL: '' },
+      extraEnv: { CARGO_BUILD_JOBS: '4' },
+    });
+    expect(env).toEqual({ CARGO_BUILD_JOBS: '4', GoMaxProcs: '9', CMAKE_BUILD_PARALLEL_LEVEL: '' });
+  });
+
+  it('opts out without dropping explicit settings', () => {
+    const source = { ONNI_CPU_LIMITS: '0', GOMAXPROCS: '1' };
+    expect(buildChildEnv({ backend: 'opencode', source })).toEqual(source);
+  });
+});
 
 /**
  * #427: the spawned backend must NOT inherit the full host environment. It

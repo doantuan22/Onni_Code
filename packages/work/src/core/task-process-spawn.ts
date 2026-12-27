@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +9,15 @@ import { assertWindowsCommandLine } from './windows-command-line.ts';
 
 const INTERNAL_JOB_PAYLOAD = 'ONNI_INTERNAL_TASK_JOB_PAYLOAD';
 const WINDOWS_JOB_SPAWN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/windows-job-spawn.ps1');
+
+export function lowerPriority(child: Pick<ChildProcessWithoutNullStreams, 'pid'>, env = process.env): void {
+  if (!child.pid || (env.ONNI_CPU_LIMITS ?? process.env.ONNI_CPU_LIMITS) === '0') return;
+  try {
+    os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // A short-lived child may already be gone, or the OS may deny the change.
+  }
+}
 
 /**
  * Launch a task child inside a kill-on-close Job Object on Windows.
@@ -40,11 +50,13 @@ function spawnOwned(
     // Model discovery has no task id, but still runs behind the Windows desktop.
     // Force `detached: false` on Windows so callers cannot override `CREATE_NO_WINDOW` with `DETACHED_PROCESS`.
     if (process.platform === 'win32') assertWindowsCommandLine(file, args);
-    return nodeSpawn(file, [...args], {
+    const child = nodeSpawn(file, [...args], {
       ...options,
       ...(process.platform === 'win32' ? { detached: false } : {}),
       windowsHide: true,
     });
+    lowerPriority(child, env);
+    return child;
   }
 
   const cwd = options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd ?? process.cwd();
@@ -53,7 +65,11 @@ function spawnOwned(
   const [executable, argv] = spawnableCommand(file, args, { env, cwd });
   assertWindowsCommandLine(executable, argv);
   const payload = Buffer.from(JSON.stringify({ file: executable, args: argv, cwd: path.resolve(cwd) })).toString('base64');
-  const wrapperEnv = { ...env, [INTERNAL_JOB_PAYLOAD]: payload };
+  const wrapperEnv = {
+    ...env,
+    ONNI_CPU_LIMITS: env.ONNI_CPU_LIMITS ?? process.env.ONNI_CPU_LIMITS,
+    [INTERNAL_JOB_PAYLOAD]: payload,
+  };
   const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? env.SystemRoot ?? env.SYSTEMROOT ?? 'C:\\Windows';
   const powershell = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return nodeSpawn(

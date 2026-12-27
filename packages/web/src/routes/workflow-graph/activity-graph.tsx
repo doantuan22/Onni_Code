@@ -47,6 +47,7 @@ import {
   buildActivityGraph,
   NODE_HEIGHT,
   NODE_WIDTH,
+  OUTCOMES,
   rootOf,
   type ActivityEdgeSpec,
   type ActivityGraph,
@@ -113,24 +114,32 @@ const handles = (
 const ActivityCard = memo(function ActivityCard({ data }: NodeProps<Node<CardData>>) {
   const { t } = useI18n()
   const { spec, fresh, onExpand } = data
+  const meta = STATE_META[spec.state]
   if (spec.kind === 'group') {
     return (
       <div
         data-slot="activity-node"
-        data-state="done"
+        data-state={spec.state}
         style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
-        className="activity-node flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-success/50 bg-card/70 px-4 text-center"
+        className={cn('activity-node flex flex-col items-center justify-center gap-1.5 rounded-md border border-dashed bg-card/70 px-2 text-center', meta.tone)}
       >
         {handles}
-        <UsersIcon className="size-5 text-success" aria-hidden="true" />
-        <span className="text-[13px] font-medium text-foreground">{t('{count} finished workers', { count: spec.count ?? 0 })}</span>
+        <div className="flex items-center gap-2">
+          <UsersIcon className="size-4" aria-hidden="true" />
+          <span className="text-[13px] font-medium text-foreground">{t('{count} finished workers', { count: spec.count ?? 0 })}</span>
+        </div>
+        <div className="flex flex-wrap justify-center gap-x-3 text-[11px] leading-4 tabular-nums">
+          {OUTCOMES.map((state) => {
+            const count = spec.outcomes?.[state]
+            return count ? <span key={state} className={STATE_META[state].tone}>{count} {t(STATE_META[state].label)}</span> : null
+          })}
+        </div>
         <Button type="button" size="sm" variant="outline" className="nodrag nopan h-7" onClick={onExpand}>
           {t('Show all')}
         </Button>
       </div>
     )
   }
-  const meta = STATE_META[spec.state]
   const Icon = meta.icon
   const manager = spec.role === 'manager'
   return (
@@ -391,7 +400,7 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
   const graph = useMemo(
     () =>
       buildActivityGraph(runs.data ?? [run], rootId, {
-        collapseDone: collapse,
+        collapseFinished: collapse,
         now: hasRecentFinish ? now : latestFinishAt + REPORT_FLOW_WINDOW_MS,
       }),
     [runs.data, run, rootId, collapse, hasRecentFinish, now, latestFinishAt],
@@ -401,6 +410,8 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const edges = useMemo(() => activityEdges(graph, selectedId, hoveredId), [graph, selectedId, hoveredId])
   const selected = graph.nodes.find((n) => n.id === selectedId && n.kind === 'agent')
+  if (selectedId !== null && !selected) setSelectedId(null)
+  if (hoveredId !== null && !graph.nodes.some((n) => n.id === hoveredId)) setHoveredId(null)
   const selectedRun = (runs.data ?? []).find((r) => r.id === selectedId)
 
   // Fit when the set of nodes changes after mount, until the user takes the camera.
@@ -466,7 +477,7 @@ function ActivityGraphView({ run }: { run: ApiRun }) {
             <MaximizeIcon className="size-3.5" aria-hidden="true" />
             {t('Fit')}
           </Button>
-          {graph.hiddenDone > 0 || !collapse ? (
+          {graph.hiddenFinished > 0 || !collapse ? (
             <Button type="button" size="sm" variant="outline" className="h-7 bg-card" onClick={() => setCollapse((v) => !v)}>
               {collapse ? t('Show all workers') : t('Group finished')}
             </Button>

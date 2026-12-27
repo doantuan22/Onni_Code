@@ -5,7 +5,9 @@ import type { ApiRun } from '@onni/api-client'
  * the run records the sidebar already reads (patched live by SSE) — folded into nodes and edges.
  * Pure on purpose: the component only draws what this returns, and the mapping is table-tested.
  */
-export type ActivityState = 'queued' | 'running' | 'monitoring' | 'asking' | 'done' | 'failed' | 'blocked' | 'cancelled'
+export const OUTCOMES = ['done', 'failed', 'blocked', 'cancelled'] as const
+type Outcome = (typeof OUTCOMES)[number]
+export type ActivityState = 'queued' | 'running' | 'monitoring' | 'asking' | Outcome
 
 export type ActivityRole = 'manager' | 'worker' | 'solo'
 
@@ -27,6 +29,7 @@ export interface ActivityNodeSpec {
   after?: string[]
   /** For a collapsed group: how many finished workers it stands for. */
   count?: number
+  outcomes?: Record<Outcome, number>
   position: { x: number; y: number }
 }
 
@@ -44,7 +47,7 @@ export interface ActivityGraph {
   nodes: ActivityNodeSpec[]
   edges: ActivityEdgeSpec[]
   /** How many finished workers the group node hides (0 = nothing collapsed). */
-  hiddenDone: number
+  hiddenFinished: number
 }
 
 export const NODE_WIDTH = 252
@@ -93,26 +96,36 @@ function lineOf(run: ApiRun, state: ActivityState): string {
   }
 }
 
-const isTerminal = (state: ActivityState) => state === 'done' || state === 'failed' || state === 'blocked' || state === 'cancelled'
+const GROUP_ID = 'group:finished'
+const isTerminal = (state: ActivityState): state is Outcome => OUTCOMES.some((outcome) => outcome === state)
 
 export function buildActivityGraph(
   runs: readonly ApiRun[],
   rootId: string,
-  opts: { collapseDone?: boolean; now?: number } = {},
+  opts: { collapseFinished?: boolean; now?: number } = {},
 ): ActivityGraph {
   const now = opts.now ?? Date.now()
   const root = runs.find((r) => r.id === rootId)
-  if (!root) return { nodes: [], edges: [], hiddenDone: 0 }
+  if (!root) return { nodes: [], edges: [], hiddenFinished: 0 }
   const members = runs
     .filter((r) => r.id !== rootId && r.dispatch?.rootRunId === rootId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const isTree = members.length > 0 || root.roster !== undefined
 
   const stateOf = new Map<string, ActivityState>([[root.id, runActivityState(root)], ...members.map((m) => [m.id, runActivityState(m)] as const)])
-  const collapse = (opts.collapseDone ?? true) && members.length > COLLAPSE_ABOVE
-  const folded = collapse ? members.filter((m) => stateOf.get(m.id) === 'done') : []
-  const foldedIds = new Set(folded.map((m) => m.id))
-  const shown = members.filter((m) => !foldedIds.has(m.id))
+  const collapse = (opts.collapseFinished ?? true) && members.length > COLLAPSE_ABOVE
+  const outcomes = { done: 0, failed: 0, blocked: 0, cancelled: 0 }
+  const foldedIds = new Set<string>()
+  const shown: ApiRun[] = []
+  for (const member of members) {
+    const state = stateOf.get(member.id)!
+    if (collapse && isTerminal(state)) {
+      foldedIds.add(member.id)
+      outcomes[state]++
+    } else {
+      shown.push(member)
+    }
+  }
 
   const depthOf = (run: ApiRun): number => {
     let depth = 0
@@ -152,17 +165,18 @@ export function buildActivityGraph(
     list.push(make(member, 'worker'))
     levels.set(depth, list)
   }
-  if (folded.length > 0) {
+  if (foldedIds.size > 0) {
     const list = levels.get(1) ?? []
     list.push({
-      id: 'group:done',
+      id: GROUP_ID,
       kind: 'group',
       role: 'worker',
-      title: `${folded.length}`,
+      title: `${foldedIds.size}`,
       runner: '',
-      state: 'done',
+      state: outcomes.failed ? 'failed' : outcomes.blocked ? 'blocked' : outcomes.cancelled ? 'cancelled' : 'done',
       line: 'Finished workers',
-      count: folded.length,
+      count: foldedIds.size,
+      outcomes,
     })
     levels.set(1, list)
   }
@@ -188,9 +202,11 @@ export function buildActivityGraph(
 
   // ---- edges ----
   const edges: ActivityEdgeSpec[] = []
-  const visible = new Set(nodes.map((n) => n.id))
+  const visible = new Map(nodes.map((n) => [n.id, n]))
+  const endpoint = (id: string) => foldedIds.has(id) ? GROUP_ID : id
+  const titles = new Map([root, ...members].map((run) => [run.id, run.title]))
   for (const member of shown) {
-    const parent = member.dispatch?.parentRunId ?? rootId
+    const parent = endpoint(member.dispatch?.parentRunId ?? rootId)
     const state = stateOf.get(member.id)!
     if (visible.has(parent)) {
       edges.push({ id: `assign:${member.id}`, source: parent, target: member.id, kind: 'assign', active: state === 'queued' || state === 'running' || state === 'monitoring' })
@@ -199,19 +215,17 @@ export function buildActivityGraph(
         edges.push({ id: `report:${member.id}`, source: member.id, target: parent, kind: 'report', active: now - finished < FLOW_WINDOW_MS })
       }
     }
-    for (const dep of member.dispatch?.after ?? []) {
-      if (visible.has(dep)) edges.push({ id: `after:${dep}:${member.id}`, source: dep, target: member.id, kind: 'after', active: false })
+    // Preserve individual titles on the card even when several dependencies share one wire.
+    const deps = [...new Set(member.dispatch?.after)].filter((id) => titles.has(id))
+    if (deps.length) visible.get(member.id)!.after = deps.map((id) => titles.get(id)!)
+    for (const dep of new Set(deps.map(endpoint))) {
+      edges.push({ id: `after:${dep}:${member.id}`, source: dep, target: member.id, kind: 'after', active: false })
     }
   }
-  if (folded.length > 0) {
-    edges.push({ id: 'assign:group:done', source: rootId, target: 'group:done', kind: 'assign', active: false })
+  if (foldedIds.size > 0) {
+    edges.push({ id: `assign:${GROUP_ID}`, source: rootId, target: GROUP_ID, kind: 'assign', active: false })
   }
-  const titles = new Map(nodes.map((n) => [n.id, n.title]))
-  for (const node of nodes) {
-    const after = edges.filter((e) => e.kind === 'after' && e.target === node.id).map((e) => titles.get(e.source)!)
-    if (after.length > 0) node.after = after
-  }
-  return { nodes, edges, hiddenDone: folded.length }
+  return { nodes, edges, hiddenFinished: foldedIds.size }
 }
 
 /** The tree a run belongs to: the root of its dispatch tree, or itself. */

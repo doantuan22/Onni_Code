@@ -9,6 +9,11 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
   screen no longer depends only on the live socket: it reads right after each input, checks on its
   own while open, and recovers from a failed or stuck read. Fast typing is sent in order. If input
   may not have reached the shell, the terminal says so instead of sending it twice.
+- **Chat.** Each reply now reads as continuous text, with all its commands, file reads and thinking
+  in one box at the end. While the agent works, the closed box shows the current action, the total
+  and any failures; open it for every call. Questions, notes and sign-in cards stay outside it.
+- **Tab switching.** Coming back to a chat no longer shows a blank gap under the messages, and you
+  return to the latest message or to where you were reading.
 
 ## 2026-12-27 — Lighter machine load, tidier worker graph
 

@@ -4,6 +4,7 @@ import { useSyncedDraft } from '@/lib/use-synced-draft'
 import { Link } from 'react-router'
 
 import { putWorkspaceConfig } from '@/api/client'
+import { useHostUsage } from '@/api/host-usage'
 import { useWorkspaceConfig, workspaceQueryKeys } from '@/api/queries'
 import type { SetWorkspaceConfigInput, WorkspaceConfigResponse } from '@onni/api-client'
 import { CenteredState } from '@/components/centered-state'
@@ -38,12 +39,21 @@ import { Switch } from '@/components/ui/switch'
 
 const MAX_PARALLEL_MIN = 1
 const MAX_PARALLEL_MAX = 50
+const HEAVY_PARALLEL_MIN = 1
+const HEAVY_PARALLEL_MAX = 16
+/** Where turning Automatic off starts when host telemetry has not supplied a core count. */
+const HEAVY_PARALLEL_START = 2
 const MAX_MONITORING_MAX = 16
 const IDLE_TIMEOUT_MAX = 1440
 const WAKE_INTERVAL_MIN = 1
 const WAKE_INTERVAL_MAX = 60
 /** Below this a limit would pause almost any real agent immediately — reject it as a footgun. */
 const MEMORY_MIN_MB = 256
+
+/** Mirrors the server's automatic heavy-slot limit: clamp(floor(cores / 6), 1, 4). */
+function autoHeavyParallel(cores: number): number {
+  return Math.min(4, Math.max(HEAVY_PARALLEL_MIN, Math.floor(cores / 6)))
+}
 
 export function ResourcesSection() {
   const { t } = useI18n()
@@ -95,6 +105,22 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
   )
   const [memory, setMemory] = useSyncedDraft(
     config.resources.memoryLimitMb ? String(config.resources.memoryLimitMb) : '',
+  )
+  // The core count comes from the page's existing host sample, never a new request.
+  const hostSample = useHostUsage()
+  const configuredHeavy = config.resources.heavyParallel ?? null
+  const heavyAutomatic = configuredHeavy === null
+  const automaticHeavySlots = hostSample === undefined ? undefined : autoHeavyParallel(hostSample.cpuCount)
+  const heavyStart = automaticHeavySlots ?? HEAVY_PARALLEL_START
+  const saveHeavyAutomatic = (automatic: boolean) => save.mutate(
+    { resources: { heavyParallel: automatic ? null : heavyStart } },
+    {
+      onSuccess: () => toast(
+        automatic
+          ? t('Heavy commands are back on automatic')
+          : t('Heavy commands are capped at {count} at once', { count: heavyStart }),
+      ),
+    },
   )
   const configuredWake = config.resources.monitoringWakeIntervalMinutes ?? null
   const [wakeMode, setWakeMode] = useSyncedDraft<'park' | 'interval'>(configuredWake === null ? 'park' : 'interval')
@@ -193,6 +219,41 @@ function ResourcesForm({ config }: { config: WorkspaceConfigResponse }) {
           </Link>
           .
         </p>
+      </SettingsField>
+
+      <SettingsField
+        title={t('Heavy commands at once')}
+        hint={t('Tests, builds and type checks from all workers share this many slots; the others wait in line. Automatic picks a number from the CPU core count.')}
+      >
+        <div className="flex flex-wrap items-center gap-4">
+          {heavyAutomatic ? null : (
+            <IntegerStepper
+              aria-label={t('Heavy commands at once')}
+              data-slot="resources-heavy-parallel"
+              value={configuredHeavy}
+              min={HEAVY_PARALLEL_MIN}
+              max={HEAVY_PARALLEL_MAX}
+              onCommit={(heavyParallel) => save.mutateAsync({ resources: { heavyParallel: heavyParallel ?? HEAVY_PARALLEL_MIN } })}
+            />
+          )}
+          <label className="flex items-center gap-2">
+            <Switch
+              aria-label={t('Automatic')}
+              data-slot="resources-heavy-parallel-auto"
+              checked={heavyAutomatic}
+              onCheckedChange={saveHeavyAutomatic}
+            />
+            <span className="text-[12.5px] text-muted-foreground">{t('Automatic')}</span>
+          </label>
+        </div>
+        {heavyAutomatic && automaticHeavySlots !== undefined ? (
+          <p data-slot="resources-heavy-parallel-auto-value" className="text-[11px] text-soft-foreground">
+            {t('Automatic picks {slots} from {cores} CPU cores.', {
+              slots: automaticHeavySlots,
+              cores: hostSample?.cpuCount ?? 0,
+            })}
+          </p>
+        ) : null}
       </SettingsField>
 
       <SettingsField

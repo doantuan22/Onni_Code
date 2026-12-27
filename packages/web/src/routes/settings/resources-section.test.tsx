@@ -1,11 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { HostUsageProvider, useHostUsageStore } from '@/api/host-usage'
 import { queryKeys, workspaceQueryKeys } from '@/api/queries'
 import { createQueryClient } from '@/api/query-client'
-import type { WorkspaceConfigResponse } from '@onni/api-client'
+import type { HostUsage, WorkspaceConfigResponse } from '@onni/api-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { AppRoutes } from '@/routes'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -89,12 +91,30 @@ function gateSeededClient() {
   return client
 }
 
-function renderResources() {
+function seedHostSample(sample: HostUsage) {
+  return function SeedHostSample() {
+    const store = useHostUsageStore()
+    useEffect(() => {
+      store?.push(sample, Date.now(), 'card')
+    }, [store])
+    return null
+  }
+}
+
+function renderResources(host?: HostUsage) {
+  const SeedHostSample = host === undefined ? null : seedHostSample(host)
   render(
     <QueryClientProvider client={gateSeededClient()}>
       <ThemeProvider>
         <MemoryRouter initialEntries={['/settings/global/resources']}>
-          <AppRoutes />
+          {SeedHostSample === null ? (
+            <AppRoutes />
+          ) : (
+            <HostUsageProvider>
+              <SeedHostSample />
+              <AppRoutes />
+            </HostUsageProvider>
+          )}
           <Toaster />
         </MemoryRouter>
       </ThemeProvider>
@@ -104,6 +124,12 @@ function renderResources() {
 
 const parallelSelect = () =>
   document.querySelector<HTMLInputElement>('[data-slot="resources-max-parallel"]')
+const heavyStepper = () =>
+  document.querySelector<HTMLInputElement>('[data-slot="resources-heavy-parallel"]')
+const heavyAutoSwitch = () =>
+  document.querySelector<HTMLElement>('[data-slot="resources-heavy-parallel-auto"]')
+const heavyAutoValue = () =>
+  document.querySelector<HTMLElement>('[data-slot="resources-heavy-parallel-auto-value"]')
 const memoryInput = () =>
   document.querySelector<HTMLInputElement>('[data-slot="resources-memory-limit"]')
 const saveMemory = () =>
@@ -297,5 +323,76 @@ describe('Global settings → Resources', () => {
     await waitFor(() => expect(puts().at(-1)?.body).toEqual({
       composerDefaults: { worktree: true },
     }))
+  })
+
+  it('shows heavy commands automatic for null, derives the count from host info, and starts from it when turned off', async () => {
+    serve({ heavyParallel: null })
+    renderResources({
+      sampledAt: '2026-12-27T00:00:00.000Z',
+      cpuCount: 24,
+      memTotalBytes: 8 * 1024 ** 3,
+      memUsedBytes: 4 * 1024 ** 3,
+      memAvailableBytes: 4 * 1024 ** 3,
+    })
+    await waitFor(() => expect(heavyAutoSwitch()).not.toBeNull())
+    expect(heavyAutoSwitch()!.getAttribute('aria-checked')).toBe('true')
+    expect(heavyStepper()).toBeNull()
+    await waitFor(() =>
+      expect(heavyAutoValue()?.textContent).toBe('Automatic picks 4 from 24 CPU cores.'),
+    )
+    // The core count came from the existing host sample: only the Machine card's own read was made.
+    expect(requests.filter((r) => r.url.includes('host-usage'))).toHaveLength(1)
+
+    fireEvent.click(heavyAutoSwitch()!)
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(puts()[0]?.body).toEqual({ resources: { heavyParallel: 4 } })
+    await waitFor(() => expect(heavyStepper()).not.toBeNull())
+    expect(heavyStepper()!.value).toBe('4')
+  })
+
+  it('turns heavy commands automatic off from the fallback number and saves a typed limit', async () => {
+    serve({ heavyParallel: null })
+    renderResources()
+    await waitFor(() => expect(heavyAutoSwitch()).not.toBeNull())
+    expect(heavyStepper()).toBeNull()
+
+    fireEvent.click(heavyAutoSwitch()!)
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(puts()[0]?.body).toEqual({ resources: { heavyParallel: 2 } })
+    await waitFor(() => expect(heavyStepper()).not.toBeNull())
+    expect(heavyStepper()!.value).toBe('2')
+
+    fireEvent.change(heavyStepper()!, { target: { value: '7' } })
+    fireEvent.keyDown(heavyStepper()!, { key: 'Enter' })
+    await waitFor(() => expect(puts()).toHaveLength(2))
+    expect(puts()[1]?.body).toEqual({ resources: { heavyParallel: 7 } })
+    expect(requests.some((r) => r.method === 'PUT' && r.url === '/api/v1/config')).toBe(false)
+  })
+
+  it('switches heavy commands back to automatic (null)', async () => {
+    serve({ heavyParallel: 5 })
+    renderResources()
+    await waitFor(() => expect(heavyStepper()).not.toBeNull())
+    expect(heavyStepper()!.value).toBe('5')
+    expect(heavyAutoSwitch()!.getAttribute('aria-checked')).toBe('false')
+
+    fireEvent.click(heavyAutoSwitch()!)
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(puts()[0]?.body).toEqual({ resources: { heavyParallel: null } })
+    await waitFor(() => expect(heavyStepper()).toBeNull())
+    expect(heavyAutoSwitch()!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('refuses heavy command limits outside 1-16 and sends nothing', async () => {
+    serve({ heavyParallel: 2 })
+    renderResources()
+    await waitFor(() => expect(heavyStepper()).not.toBeNull())
+
+    for (const bad of ['0', '17', '2.5']) {
+      fireEvent.change(heavyStepper()!, { target: { value: bad } })
+      fireEvent.blur(heavyStepper()!)
+      expect(screen.getByText('Enter a whole number from 1 to 16.')).not.toBeNull()
+    }
+    expect(puts()).toHaveLength(0)
   })
 })

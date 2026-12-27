@@ -965,6 +965,8 @@ root — live once in `~/.onni/config.json`, alongside the
 in a repo's `.ai/onni/config.json` is imported into the workspace file the
 first time OnniCode boots there, and ignored afterwards.
 
+**Heavy commands at once** in **Settings → Resources** is the switch and number for that cap: **Automatic** stores `null` and takes `clamp(floor(cores / 6), 1, 4)` from the CPU core count, while turning it off starts from that number (or **2** before host telemetry arrives) and keeps a typed **1–16** value.
+
 **Settings → Resources** opens on a live **Machine** card, and the sidebar carries
 the same numbers as a one-row **glance** (CPU, its 60 s sparkline, compact RAM)
 that links here. Samples arrive every ~2 s: a local cockpit gets them pushed over

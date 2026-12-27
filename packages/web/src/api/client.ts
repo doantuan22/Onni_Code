@@ -2643,24 +2643,25 @@ export async function createRunTerminal(id: string, body: TerminalCreateInput): 
   )
 }
 
-export async function readRunTerminal(id: string, sessionId: string, cursor: number): Promise<TerminalOutput> {
+export async function readRunTerminal(id: string, sessionId: string, cursor: number, opts?: ReadOptions): Promise<TerminalOutput> {
   return unwrap(
     await onni.api.v1.p[':projectId'].runs[':id'].terminal[':sessionId'].output.$get({
       param: { projectId: queryScope(), id: encodeURIComponent(id), sessionId },
       query: { cursor: String(cursor) },
-    }),
+    }, init(opts)),
     runPath(id, `/terminal/${sessionId}/output`),
   )
 }
 
 export async function writeRunTerminal(id: string, sessionId: string, data: string): Promise<void> {
-  await unwrap(
+  const { delivered } = await unwrap(
     await onni.api.v1.p[':projectId'].runs[':id'].terminal[':sessionId'].input.$post({
       param: { projectId: queryScope(), id: encodeURIComponent(id), sessionId },
       json: { data },
     }),
     runPath(id, `/terminal/${sessionId}/input`),
   )
+  if (!delivered) throw new DOMException('Terminal session ended', 'InvalidStateError')
 }
 
 export async function resizeRunTerminal(id: string, sessionId: string, cols: number, rows: number): Promise<void> {
@@ -2697,24 +2698,25 @@ export async function createProjectTerminal(body: TerminalCreateInput): Promise<
   )
 }
 
-export async function readProjectTerminal(sessionId: string, cursor: number): Promise<TerminalOutput> {
+export async function readProjectTerminal(sessionId: string, cursor: number, opts?: ReadOptions): Promise<TerminalOutput> {
   return unwrap(
     await onni.api.v1.p[':projectId'].terminal[':sessionId'].output.$get({
       param: { projectId: queryScope(), sessionId },
       query: { cursor: String(cursor) },
-    }),
+    }, init(opts)),
     `/terminal/${sessionId}/output`,
   )
 }
 
 export async function writeProjectTerminal(sessionId: string, data: string): Promise<void> {
-  await unwrap(
+  const { delivered } = await unwrap(
     await onni.api.v1.p[':projectId'].terminal[':sessionId'].input.$post({
       param: { projectId: queryScope(), sessionId },
       json: { data },
     }),
     `/terminal/${sessionId}/input`,
   )
+  if (!delivered) throw new DOMException('Terminal session ended', 'InvalidStateError')
 }
 
 export async function resizeProjectTerminal(sessionId: string, cols: number, rows: number): Promise<void> {

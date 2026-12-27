@@ -28,8 +28,7 @@ vi.mock('@/api/client', () => ({
   readRunTerminal: (...args: unknown[]) => readRunTerminal(...(args as [])),
 }))
 
-// The pane only reads output once the transport is known; `undefined` would park it before the
-// size handshake is even reached, which would make these cases vacuous.
+// Exercise the size handshake without a live socket.
 vi.mock('@/api/host-usage', () => ({ useHostTransport: () => 'poll' as const }))
 vi.mock('@/api/ws', () => ({ subscribeTopic: () => () => {} }))
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))

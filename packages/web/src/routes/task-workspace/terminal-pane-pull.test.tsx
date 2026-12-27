@@ -24,15 +24,17 @@ let pendingReads: Array<() => void> = []
 
 const readRunTerminal = vi.fn(async (_runId: string, _sessionId: string, cursor: number) => {
   // Snapshot the answer at CALL time, the way a server would, then park it.
-  const answer = { data: serverBuffer.slice(cursor), cursor: serverBuffer.length, truncated: false, exitCode: null }
+  const answer = { data: serverBuffer.slice(cursor), cursor: serverBuffer.length, truncated: false, exitCode: null as number | null }
   await new Promise<void>((resolve) => pendingReads.push(resolve))
   return answer
 })
 
+let type: (data: string) => void
+const writeRunTerminal = vi.fn(async (_runId: string, _sessionId: string, _data: string) => {})
 vi.mock('@/api/client', () => ({
   readRunTerminal: (...args: unknown[]) => readRunTerminal(...(args as [string, string, number])),
   resizeRunTerminal: vi.fn(async () => ({ resized: true })),
-  writeRunTerminal: vi.fn(async () => ({ delivered: true })),
+  writeRunTerminal: (...args: [string, string, string]) => writeRunTerminal(...args),
 }))
 
 /** Captured so a test can ring the topic the way the server does. */
@@ -53,7 +55,7 @@ class FakeTerminal {
   cols = 80
   rows = 24
   onResize() {}
-  onData() {}
+  onData(handler: typeof type) { type = handler }
   attachCustomKeyEventHandler() {}
   hasSelection() { return false }
   getSelection() { return '' }
@@ -93,16 +95,131 @@ beforeEach(() => {
   written = []
   ring = null
   readRunTerminal.mockClear()
+  writeRunTerminal.mockReset()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1016)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(223)
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
 describe('TerminalPane — pulling output', () => {
+  async function mount() {
+    const pane = render(<TerminalPane runId="r1" session={SESSION} active />)
+    await waitFor(() => expect(readRunTerminal).toHaveBeenCalled())
+    await settleReads()
+    vi.useFakeTimers()
+    return pane
+  }
+
+  async function answer() {
+    pendingReads.shift()?.()
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  it('shows delayed echo and idle output without a single bell', async () => {
+    await mount()
+    type('x')
+    await vi.advanceTimersByTimeAsync(0)
+    await answer()
+    serverBuffer = 'x'
+    await vi.advanceTimersByTimeAsync(150)
+    await answer()
+    expect(written).toEqual(['x'])
+    serverBuffer += ' background'
+    await vi.advanceTimersByTimeAsync(3000)
+    await answer()
+    expect(written.join('')).toBe(serverBuffer)
+  })
+
+  it('recovers a coalesced ring after a rejected read', async () => {
+    await mount()
+    serverBuffer = 'prompt'
+    readRunTerminal.mockRejectedValueOnce(new Error('offline'))
+    ring?.()
+    ring?.()
+    await vi.advanceTimersByTimeAsync(500)
+    await answer()
+    expect(written).toEqual(['prompt'])
+  })
+
+  it('stops polling and sending after draining final output', async () => {
+    await mount()
+    readRunTerminal.mockResolvedValueOnce({ data: 'bye', cursor: 3, truncated: false, exitCode: 0 })
+    ring?.()
+    await vi.advanceTimersByTimeAsync(5000)
+    type('x')
+    ring?.()
+    expect(written).toEqual(['bye'])
+    expect(readRunTerminal).toHaveBeenCalledTimes(2)
+    expect(writeRunTerminal).not.toHaveBeenCalled()
+  })
+
+  it('reads a topicless archive once without polling', async () => {
+    serverBuffer = 'archive'
+    render(<TerminalPane runId="r1" session={{ ...SESSION, topic: null }} active />)
+    await waitFor(() => expect(readRunTerminal).toHaveBeenCalled())
+    vi.useFakeTimers()
+    await answer()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(written).toEqual(['archive'])
+    expect(readRunTerminal).toHaveBeenCalledTimes(1)
+    expect(ring).toBeNull()
+  })
+
+  it('recovers from a hung read and ignores its late response', async () => {
+    await mount()
+    serverBuffer = 'prompt'
+    ring?.()
+    const late = pendingReads.shift()!
+    await vi.advanceTimersByTimeAsync(5500)
+    await answer()
+    expect(written).toEqual(['prompt'])
+    late()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(written).toEqual(['prompt'])
+  })
+
+  it('batches fast typing behind one outstanding write in order', async () => {
+    await mount()
+    let release!: () => void
+    writeRunTerminal.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+    type('a')
+    type('b')
+    type('\r')
+    expect(writeRunTerminal).toHaveBeenCalledTimes(1)
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writeRunTerminal.mock.calls.map(call => call[2])).toEqual(['a', 'b\r'])
+  })
+
+  it('reports uncertain delivery without replaying input or sending a queued Enter', async () => {
+    await mount()
+    writeRunTerminal.mockRejectedValueOnce(new Error('offline'))
+    type('command')
+    type('\r')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(writeRunTerminal).toHaveBeenCalledTimes(1)
+    expect(written.join('')).toMatch(/input/i)
+  })
+
+  it('cancels trailing reads while hidden and drains once on return', async () => {
+    const pane = await mount()
+    serverBuffer = 'prompt'
+    ring?.()
+    ring?.()
+    pane.rerender(<TerminalPane runId="r1" session={SESSION} active={false} />)
+    await answer()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(readRunTerminal).toHaveBeenCalledTimes(2)
+    pane.rerender(<TerminalPane runId="r1" session={SESSION} active />)
+    await answer()
+    expect(written).toEqual(['prompt'])
+  })
+
   it('writes a burst exactly once, however many times the topic rings', async () => {
     serverBuffer = 'prompt$ sleep 120\r\n^C\r\nprompt$ '
     render(<TerminalPane runId="r1" session={SESSION} active />)

@@ -44,6 +44,10 @@ import {
   sendMessage,
   setProviderEnabled,
   retryProviderAuth,
+  readProjectTerminal,
+  readRunTerminal,
+  writeProjectTerminal,
+  writeRunTerminal,
 } from './client'
 import { setApiBaseUrl, setApiScope } from '@onni/api-client'
 
@@ -73,6 +77,25 @@ function reply(body: unknown, init: ResponseInit = {}): void {
     }),
   )
 }
+
+describe('terminal transport', () => {
+  it('forwards cancellation to task and project output fetches', async () => {
+    const { signal } = new AbortController()
+    reply({ data: '', cursor: 0, truncated: false, exitCode: null })
+    await readRunTerminal('r1', 's1', 0, { signal })
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.signal).toBe(signal)
+    reply({ data: '', cursor: 0, truncated: false, exitCode: null })
+    await readProjectTerminal('s1', 0, { signal })
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.signal).toBe(signal)
+  })
+
+  it('reports undelivered input even on HTTP 200', async () => {
+    reply({ delivered: false })
+    await expect(writeRunTerminal('r1', 's1', 'x')).rejects.toMatchObject({ name: 'InvalidStateError' })
+    reply({ delivered: false })
+    await expect(writeProjectTerminal('s1', 'x')).rejects.toMatchObject({ name: 'InvalidStateError' })
+  })
+})
 
 const VALID_PROVIDER_STATUS = {
   providers: [

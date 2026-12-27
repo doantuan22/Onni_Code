@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { readRunTerminal, resizeRunTerminal, writeRunTerminal } from '@/api/client'
 import { useHostTransport } from '@/api/host-usage'
@@ -16,16 +16,19 @@ import { writeClipboard } from '@/lib/clipboard'
  * TRANSPORT. Output is never pushed over the socket. Where the cockpit has one — locally, and on
  * a signed-in hosted cockpit whose proxy passes upgrades (`api/socket-transport.ts`) — the
  * session's topic wakes us with a cursor and the bytes come back over authenticated HTTP.
- * Everywhere else the same read is polled. The socket is only ever the bell; losing it costs
- * latency and nothing else, which is what makes the fallback below safe.
+ * Even a subscribed pane polls as a backstop: a reconnecting or half-open socket can go silent
+ * without a topic refusal. Input also prompts a read, so echo needn't wait for that backstop.
  *
  * A pane stays mounted while its tab is in the background, but it stops READING. The cursor is
- * what makes that free: on reactivation one read returns everything that accumulated, because
- * the server holds the scrollback either way.
+ * what makes that free: on reactivation one read returns all the retained scrollback since it.
  */
 
 /** How often a hosted cockpit (or one whose topic was refused) asks for new output. */
 const POLL_MS = 400
+const IDLE_MS = 2000
+const ECHO_MS = 80
+const READ_TIMEOUT_MS = 4000
+const INPUT_LIMIT = 65_536 // terminalInputSchema
 
 /** Written into the screen when retained scrollback was dropped. Plain text rather than a dimmed
  *  ANSI sequence: this is the cockpit talking, and it must not be mistakable for — or corrupt the
@@ -61,7 +64,7 @@ function terminalTheme() {
  * page's terminal are the same screen over other routes (services spec §5).
  */
 export interface TerminalIo {
-  read(cursor: number): Promise<TerminalOutput>
+  read(cursor: number, signal?: AbortSignal): Promise<TerminalOutput>
   write(data: string): Promise<void>
   resize(cols: number, rows: number): Promise<void>
 }
@@ -85,7 +88,7 @@ export function TerminalPane({
   const transport = useHostTransport()
   const ioRef = useRef<TerminalIo>(null as unknown as TerminalIo)
   ioRef.current = io ?? {
-    read: (cursor) => readRunTerminal(runId, session.id, cursor),
+    read: (cursor, signal) => readRunTerminal(runId, session.id, cursor, { signal }),
     write: (data) => writeRunTerminal(runId, session.id, data),
     resize: (cols, rows) => resizeRunTerminal(runId, session.id, cols, rows),
   }
@@ -95,6 +98,8 @@ export function TerminalPane({
   const fitRef = useRef<(() => void) | null>(null)
   const focusRef = useRef<(() => void) | null>(null)
   const cursorRef = useRef(0)
+  const afterWrite = useRef<(() => void) | null>(null)
+  const drained = useRef(false)
 
   /**
    * The emulator is mounted and can be written to.
@@ -119,6 +124,8 @@ export function TerminalPane({
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
+    cursorRef.current = 0
+    drained.current = false
     let disposed = false
     let detach: (() => void) | undefined
 
@@ -205,8 +212,38 @@ export function TerminalPane({
         void ioRef.current.resize(cols, rows).catch(() => {})
       }
       term.onResize(pushSize)
-      term.onData((data) => {
-        void ioRef.current.write(data).catch(() => {})
+      // Serialize POSTs: parallel requests can reorder keystrokes, including Enter.
+      let pending = ''
+      let writing = false
+      let ended = false
+      term.onData(async (data) => {
+        if (ended || drained.current) return
+        pending += data
+        if (writing) return
+        writing = true
+        try {
+          while (pending && !disposed && !drained.current) {
+            let end = INPUT_LIMIT
+            // Don't split a pasted surrogate pair across JSON requests.
+            if (/[\uD800-\uDBFF]/.test(pending.charAt(end - 1))) end--
+            const batch = pending.slice(0, end)
+            pending = pending.slice(end)
+            await ioRef.current.write(batch)
+            if (!disposed) afterWrite.current?.()
+          }
+        } catch (error) {
+          // The PTY may have received this batch. Neither replay it nor execute a partial line.
+          pending = ''
+          if (!disposed) {
+            ended = error instanceof DOMException && error.name === 'InvalidStateError'
+            term.write(ended
+              ? '\r\n[Terminal session ended. Input not delivered.]\r\n'
+              : '\r\n[Input delivery uncertain. Queued keys discarded; check the command line.]\r\n')
+            afterWrite.current?.()
+          }
+        } finally {
+          writing = false
+        }
       })
 
       fitRef.current()
@@ -253,56 +290,80 @@ export function TerminalPane({
    * one `^C`, one copy of the typed command and three prompt lines; the screen showed five,
    * three and eleven. The doubled opening prompt (`… % %`) was the same race at mount.
    *
-   * A ring that arrives mid-read is COALESCED rather than dropped: `again` makes the loop go
-   * round once more, so the chunk that prompted it is still fetched — with the cursor the first
-   * read left behind.
+   * Rings during a read coalesce into one trailing pull from the updated cursor. On failure
+   * the retry uses the original cursor, even if no further rings arrive.
    */
-  const reading = useRef(false)
-  const again = useRef(false)
-  const pull = useCallback(async () => {
-    if (reading.current) {
-      again.current = true
-      return
-    }
-    reading.current = true
-    try {
-      do {
-        again.current = false
-        const read = await ioRef.current.read(cursorRef.current)
-        cursorRef.current = read.cursor
-        // Say so rather than splicing a gap into the screen silently.
-        if (read.truncated) termRef.current?.write(TRUNCATION_NOTICE)
-        if (read.data) termRef.current?.write(read.data)
-      } while (again.current)
-    } finally {
-      reading.current = false
-    }
-  }, [runId, session.id])
-
   useEffect(() => {
-    if (!screenReady || !active || transport === undefined) return
-    let running = true
-    const safePull = () => {
-      if (running) void pull().catch(() => {})
-    }
-    safePull()
-
+    if (!screenReady || !active || drained.current) return
     const topic = session.topic
-    if (topic === null) return () => { running = false }
-    if (transport === 'local' && !socketRefused) {
-      // The topic carries a cursor and nothing else; this is the "there is more" bell.
-      const release = subscribeTopic(topic, safePull, () => setSocketRefused(true))
-      return () => {
-        running = false
-        release()
+    const local = transport === 'local' && !socketRefused
+    let stopped = false
+    let again = false
+    let reading: AbortController | undefined
+    let timer: ReturnType<typeof setTimeout>
+    let fastUntil = 0
+
+    function schedule(delay: number) {
+      if (topic !== null) timer = setTimeout(pull, delay)
+    }
+
+    async function pull() {
+      if (stopped || drained.current) return
+      if (reading) {
+        again = true
+        return
+      }
+      clearTimeout(timer)
+      again = false
+      const request = new AbortController()
+      reading = request
+      // Reclaim the HTTP slot and release single-flight even for an adapter ignoring abort.
+      timer = setTimeout(() => {
+        request.abort()
+        reading = undefined
+        schedule(POLL_MS)
+      }, READ_TIMEOUT_MS)
+      let read: TerminalOutput
+      try {
+        read = await ioRef.current.read(cursorRef.current, request.signal)
+      } catch {
+        if (request.signal.aborted) return
+        clearTimeout(timer)
+        reading = undefined
+        schedule(POLL_MS)
+        return
+      }
+      if (request.signal.aborted) return
+      clearTimeout(timer)
+      reading = undefined
+      if (read.truncated) termRef.current?.write(TRUNCATION_NOTICE)
+      if (read.data) termRef.current?.write(read.data)
+      cursorRef.current = read.cursor
+      // A session read returns the entire retained suffix, including the final output.
+      drained.current = read.exitCode !== null
+      if (drained.current) return
+      if (again) void pull()
+      else schedule(Date.now() < fastUntil ? ECHO_MS : local ? IDLE_MS : POLL_MS)
+    }
+
+    void pull()
+    if (topic !== null) {
+      afterWrite.current = () => {
+        fastUntil = Date.now() + 600
+        void pull()
       }
     }
-    const timer = setInterval(safePull, POLL_MS)
+    const release = topic !== null && local
+      ? subscribeTopic(topic, pull, () => setSocketRefused(true))
+      : undefined
     return () => {
-      running = false
-      clearInterval(timer)
+      stopped = true
+      afterWrite.current = null
+      clearTimeout(timer)
+      reading?.abort()
+      release?.()
     }
-  }, [active, pull, screenReady, session.topic, socketRefused, transport])
+  }, [active, screenReady, runId, session.id, session.topic, socketRefused, transport])
 
   return (
     <div

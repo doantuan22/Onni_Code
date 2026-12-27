@@ -59,7 +59,7 @@ const AGENTS: readonly { id: Runner; label: string }[] = [
 /** The pane's transport. Built once per session id: `TerminalPane` requires a stable `io`. */
 function projectIo(sessionId: string): TerminalIo {
   return {
-    read: (cursor) => readProjectTerminal(sessionId, cursor),
+    read: (cursor, signal) => readProjectTerminal(sessionId, cursor, { signal }),
     write: (data) => writeProjectTerminal(sessionId, data),
     resize: (cols, rows) => resizeProjectTerminal(sessionId, cols, rows),
   }

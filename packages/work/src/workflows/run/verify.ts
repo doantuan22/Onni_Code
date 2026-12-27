@@ -41,6 +41,7 @@ import {
 } from '../../git-worktree.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import type { VerifyContext } from './internal-types.ts';
+import type { HeavySlotLease } from '../../workspace/heavy-slots.ts';
 import { PairStore } from '../../dispatch/pair-store.ts';
 import { pairVerificationHead } from '../../dispatch/pair-verification.ts';
 import { checkpointPair } from './pair-runtime.ts';
@@ -55,6 +56,7 @@ export async function verifyFor(
   context: VerifyContext,
   callerId: string,
   input: DispatchVerifyInput,
+  signal?: AbortSignal,
 ): Promise<DispatchVerifyResult | { denied: string; status: 400 | 403 | 404 | 409 }> {
   const caller = context.store.getRun(callerId);
   const callerAccess = requireRootManager(caller, 'verify a worker');
@@ -91,7 +93,27 @@ export async function verifyFor(
   // Claimed before the first await: two simultaneous calls must not both pass the check above.
   const controller = new AbortController();
   context.verifying.set(caller.id, controller);
-  const totalTimer = setTimeout(() => controller.abort('verify-total-timeout'), VERIFY_TOTAL_TIMEOUT_MS);
+  const onRequestAbort = () => controller.abort('verify-client-aborted');
+  if (signal) {
+    if (signal.aborted) controller.abort('verify-client-aborted');
+    else signal.addEventListener('abort', onRequestAbort, { once: true });
+  }
+  const cancelledWhileWaiting = (source: DispatchVerifyResult['source']): DispatchVerifyResult => {
+    const result: DispatchVerifyResult = {
+      state: 'unavailable',
+      reasonCode: 'incomplete',
+      reason: 'verification was cancelled while waiting for a heavy slot',
+      source,
+      startedAt: new Date(context.verifyDeps.now()).toISOString(),
+      durationMs: 0,
+      results: [],
+      runsUsed: used,
+      runsMax: VERIFY_MAX_RUNS_PER_WORKER,
+      warnings: [],
+    };
+    recordVerify(context, caller, target, result);
+    return result;
+  };
   try {
     const resolved = await resolveVerifyCommands({
       repoRoot: context.repoRoot,
@@ -100,11 +122,32 @@ export async function verifyFor(
       redact: (text) => context.store.redactRunText(target.id, text),
     });
     if ('error' in resolved) return { denied: resolved.error, status: 400 };
-    return target.dispatch?.pairMember
-      ? await runPairVerify(context, caller, target, resolved, controller, input.baseline === true)
-      : await runVerify(context, caller, target, resolved, controller, input.baseline === true);
+    // One verify holds one heavy slot for its whole serial run. Acquired BEFORE the total timer
+    // starts so queue wait never eats into the verify/check timeout, and abortable while waiting.
+    let lease: HeavySlotLease | undefined;
+    if (context.heavy) {
+      lease = (await context.heavy.acquire({
+        kind: 'engine',
+        runId: caller.id,
+        command: `verify ${id8}`,
+        signal: controller.signal,
+      })) ?? undefined;
+      if (!lease || controller.signal.aborted) {
+        lease?.release();
+        return cancelledWhileWaiting(resolved.source);
+      }
+    }
+    const totalTimer = setTimeout(() => controller.abort('verify-total-timeout'), VERIFY_TOTAL_TIMEOUT_MS);
+    try {
+      return target.dispatch?.pairMember
+        ? await runPairVerify(context, caller, target, resolved, controller, input.baseline === true)
+        : await runVerify(context, caller, target, resolved, controller, input.baseline === true);
+    } finally {
+      clearTimeout(totalTimer);
+      lease?.release();
+    }
   } finally {
-    clearTimeout(totalTimer);
+    signal?.removeEventListener('abort', onRequestAbort);
     context.verifying.delete(caller.id);
   }
 }
@@ -227,7 +270,7 @@ async function runVerify(
     warnings.push('this worker changed package.json or Cargo.toml — verify runs its scripts, so a green result is only as honest as that change');
   }
 
-  const env = buildVerifyEnv(context.verifyDeps.env());
+  const env = { ...buildVerifyEnv(context.verifyDeps.env()), ONNI_HEAVY_ACTIVE: '1' };
   const raws: RawCommandRun[] = [];
   let counted = false;
   let firstAttempt = true;

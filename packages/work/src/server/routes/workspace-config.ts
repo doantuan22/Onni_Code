@@ -174,6 +174,7 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
       monitoringWakeIntervalMinutes: config.resources.monitoringWakeIntervalMinutes,
       autoResumeOnUsageLimit: config.resources.autoResumeOnUsageLimit,
       memoryLimitMb: config.resources.memoryLimitMb,
+      heavyParallel: config.resources.heavyParallel ?? null,
       worktreeRetentionDefault: config.resources.worktreeRetentionDefault,
     },
     // SPREAD, never `runner: maybeUndefined`: hono would type the key as always-present while
@@ -313,6 +314,7 @@ export function workspaceConfigRoutes(deps: WorkspaceConfigRouteDeps) {
             config.resources.autoResumeOnUsageLimit = resources.autoResumeOnUsageLimit;
           }
           if (resources?.memoryLimitMb !== undefined) config.resources.memoryLimitMb = resources.memoryLimitMb;
+          if (resources?.heavyParallel !== undefined) config.resources.heavyParallel = resources.heavyParallel;
           if (resources?.worktreeRetentionDefault !== undefined) {
             config.resources.worktreeRetentionDefault = resources.worktreeRetentionDefault;
           }

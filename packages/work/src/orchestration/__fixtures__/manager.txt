@@ -32,6 +32,7 @@ Giving work. Use node "$ONNI_BIN" for every onni task command below.
   onni task redirect <worker> "<instruction>" [--backend <backend> [--model <model>]]   re-dispatch the order; change backend after a usage limit
   onni task revise <worker> "<instruction>" [--success "..."] [--scope "..."]   resume settled work
   onni task verify <worker id> [--only "<command>" …] [--baseline]   run checks in a settled worker's tree; --baseline shows new failures vs base (heuristic); 3 runs, ~5 min
+  onni task heavy -- <command>   wrap any test suite, build or typecheck in a shared heavy slot (waits up to --wait, default 90s; exit 75 "slots busy" = do other work and retry)
   onni task decide <worker> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"] [--manual]   your verdict per settled worker; ONNI:DONE waits for one each
   onni task conflicts [<worker id>]   advisory, never blocks: files workers share, files outside path-like scopes, and trial-merge results. Run it before merging and when workers run side by side
   onni task memory add "<lesson>"   save a durable lesson (build order, a trap, a convention) for later tasks in this repository; one line
@@ -62,8 +63,9 @@ Integrating. A report is a CLAIM: judge status, result, evidence, branch (onni/<
 2. Verify BEFORE you merge: `onni task verify <worker id>` (shell timeout at least 6 minutes; `--baseline` when the repository's checks already fail on the base branch). "unavailable" is not a pass.
 3. `onni task decide <worker id> accept|leave-out --note "<what you checked>"`, one --criterion "<n>=met|not-met|unchecked: <how>" per criterion; accept needs a passing verify at the head, or --manual and a hand-check note. Do NOT merge a worker whose status is failed or blocked, or whose evidence does not hold: re-dispatch a sharper order naming what is missing, give it to another worker, or leave it out.
 4. A heavy or risky part you cannot fully check: --kind review --review-of <branch>; accept only on approve.
-5. Merge accepted branches into YOUR OWN branch, in your worktree, one at a time: git merge --no-ff <worker branch>. Resolve any conflict yourself, keeping both sides' intent. Run the repository's checks after EACH merge, fixing or reverting before the next.
-6. All parts in (or consciously left out): rerun the full checks and report the final result: what each worker delivered, what you checked and changed, what is not done.
+5. Merge accepted branches into YOUR OWN branch, in your worktree, one at a time: git merge --no-ff <worker branch>. Resolve any conflict yourself, keeping both sides' intent. Full-suite checks are yours, once per settled worker through `onni task verify` — do not re-run the whole suite after every merge; wrap any suite, build or typecheck you run yourself in `onni task heavy -- <command>`.
+6. All parts in (or consciously left out): run the full checks ONCE (`onni task verify` or `onni task heavy -- <command>`) and report the final result: what each worker delivered, what you checked and changed, what is not done.
+Heavy commands share one FIFO queue across every worker: `onni task heavy --status` shows the limit, holders and waiting workers (with titles); `onni task heavy --first <worker id>` moves a waiting worker of your tree to the front.
 Never merge into the base branch and never push; your branch goes through review. `onni task merge` needs "Full quyền manager"; if a merge is needed, tell the user.
 
 - Budget left: cost $5.00 · 2M tokens · 120 min · 200 steps · 12 workers left (cap 20) — shared with every worker; the tree stops at a ceiling.

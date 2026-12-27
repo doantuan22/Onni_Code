@@ -75,6 +75,7 @@ import { createRepoRoutes } from './routes/repo.ts';
 import { createGithubRoutes } from './routes/github.ts';
 import { createTrackerRoutes } from './routes/tracker.ts';
 import { createDispatchRoutes } from './routes/dispatch.ts';
+import { createHeavyRoutes } from './routes/heavy.ts';
 import { createMcpRoutes } from './routes/mcp.ts';
 import { defaultMcpTokenRegistry, type McpTokenRegistry } from '../mcp/index.ts';
 import { createMemoryRoutes } from './routes/memory.ts';
@@ -1928,6 +1929,21 @@ export function createApp(deps: ServerDeps, afterListen?: (warm: () => void) => 
 
   const dispatchRoutes = createDispatchRoutes({ requireDispatch, providerActionError });
 
+  const heavyRoutes = createHeavyRoutes({
+    requireDispatch,
+    limiterFor: (project) => (project.manager as { semaphore?: { heavy?: WorkspaceSemaphore['heavy'] } } | undefined)?.semaphore?.heavy ?? semaphore?.heavy,
+    titleFor: (runId) => {
+      if (!runId) return '';
+      const bootTitle = deps.store.getRun(runId)?.title;
+      if (bootTitle) return bootTitle;
+      for (const id of contexts.ids()) {
+        const title = contexts.peek(id)?.store.getRun(runId)?.title;
+        if (title) return title;
+      }
+      return '';
+    },
+  });
+
   const memoryRoutes = createMemoryRoutes({ requireDispatch });
 
   // ---- runs ----------------------------------------------------------------
@@ -2197,6 +2213,7 @@ export function createApp(deps: ServerDeps, afterListen?: (warm: () => void) => 
     }))
     .route('/', automationsRoutes)
     .route('/', dispatchRoutes)
+    .route('/', heavyRoutes)
     .route('/', memoryRoutes)
     .route('/', runsRoutes)
     .route('/', draftRoutes)

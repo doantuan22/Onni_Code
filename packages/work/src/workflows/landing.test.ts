@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { seedRepo } from '../git-seed.testkit.ts';
 import { lf } from '../test-fixtures/lf.testkit.ts';
 import { fallbackCommitMessage, hasUnlanded, landInPlace } from './landing.ts';
+import { HeavySlotLimiter } from '../workspace/heavy-slots.ts';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -86,6 +87,60 @@ describe('landInPlace', () => {
 
   it('lands nothing on a clean checkout, without touching the network', async () => {
     expect(await landInPlace(checkout, { describe: async () => 'x', checks: [] })).toEqual({ result: 'nothing' });
+  });
+
+  it('holds one shared heavy slot for the whole serial landing check run, waiting before the first check', async () => {
+    writeFileSync(join(checkout, 'person.md'), 'Bjorn\n');
+    const heavy = new HeavySlotLimiter({ limit: 1 });
+    const blocker = (await heavy.acquire({ kind: 'cli', runId: 'other', command: 'npm test' }))!;
+    const observed: Array<{ holders: number; kind?: string; runId?: string }> = [];
+    const result = landInPlace(checkout, {
+      describe: async () => 'mine',
+      checks: ['true', 'true'],
+      heavy,
+      runId: 'run-land',
+      runCheck: async () => {
+        const snapshot = heavy.snapshot();
+        observed.push({ holders: snapshot.holders.length, kind: snapshot.holders[0]?.kind, runId: snapshot.holders[0]?.runId });
+        return { ok: true, output: '' };
+      },
+    });
+    await vi.waitFor(() => expect(heavy.snapshot().queue).toEqual([expect.objectContaining({ kind: 'engine', runId: 'run-land' })]), { timeout: 10_000 });
+    expect(observed).toEqual([]);
+    blocker.release();
+    expect(await result).toMatchObject({ result: 'landed' });
+    expect(observed).toEqual([
+      { holders: 1, kind: 'engine', runId: 'run-land' },
+      { holders: 1, kind: 'engine', runId: 'run-land' },
+    ]);
+    expect(heavy.snapshot()).toMatchObject({ holders: [], queue: [] });
+    heavy.dispose();
+  });
+
+  it('aborts the heavy-slot wait when landing is cancelled, running no check', async () => {
+    writeFileSync(join(checkout, 'person.md'), 'Bjorn\n');
+    const heavy = new HeavySlotLimiter({ limit: 1 });
+    const blocker = (await heavy.acquire({ kind: 'cli', runId: 'other', command: 'npm test' }))!;
+    const controller = new AbortController();
+    let checks = 0;
+    const result = landInPlace(checkout, {
+      describe: async () => 'mine',
+      checks: ['true'],
+      heavy,
+      runId: 'run-land',
+      signal: controller.signal,
+      runCheck: async () => {
+        checks += 1;
+        return { ok: true, output: '' };
+      },
+    });
+    await vi.waitFor(() => expect(heavy.snapshot().queue).toHaveLength(1), { timeout: 10_000 });
+    controller.abort();
+    expect(await result).toMatchObject({ result: 'failed', stage: 'checks' });
+    expect(checks).toBe(0);
+    expect(heavy.snapshot().queue).toEqual([]);
+    blocker.release();
+    heavy.dispose();
   });
 
   it('rebases over a teammate push that touched other files', async () => {

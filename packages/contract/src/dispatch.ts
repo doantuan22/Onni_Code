@@ -937,3 +937,61 @@ export const dispatchResponseSchema = z.object({
   pair: pairDispatchResultSchema.optional(),
 });
 export type DispatchResponse = z.infer<typeof dispatchResponseSchema>;
+
+// ---- heavy slots (`onni task heavy -- <command>`, `--status`, `--first`) ---------------------
+
+export const HEAVY_COMMAND_MAX_CHARS = 2_000;
+
+/** `POST /runs/:id/heavy/acquire` — asks the engine for one heavy slot for this run's command. */
+export const heavyAcquireInputSchema = z
+  .object({
+    command: z.string().trim().min(1).max(HEAVY_COMMAND_MAX_CHARS),
+  })
+  .strict();
+export type HeavyAcquireInput = z.infer<typeof heavyAcquireInputSchema>;
+
+/** `granted: false` is the long-poll ending because the caller left or the run ended. */
+export const heavyAcquireResponseSchema = z.object({
+  granted: z.boolean(),
+  leaseId: z.string().optional(),
+  limit: z.number().int().positive().optional(),
+});
+export type HeavyAcquireResponse = z.infer<typeof heavyAcquireResponseSchema>;
+
+export const heavyLeaseIdInputSchema = z.object({ leaseId: z.string().min(1).max(120) }).strict();
+export type HeavyLeaseIdInput = z.infer<typeof heavyLeaseIdInputSchema>;
+
+export const heavyLeaseResponseSchema = z.object({ ok: z.boolean() });
+export type HeavyLeaseResponse = z.infer<typeof heavyLeaseResponseSchema>;
+
+/** `POST /runs/:id/heavy/first` — the root manager moves a waiting worker to the front. */
+export const heavyFirstInputSchema = z.object({ target: z.string().trim().min(1).max(200) }).strict();
+export type HeavyFirstInput = z.infer<typeof heavyFirstInputSchema>;
+
+export const heavyFirstResponseSchema = z.object({
+  targetId: z.string(),
+  /** How many queued commands of that run moved; 0 when it was not waiting. */
+  moved: z.number().int().nonnegative(),
+});
+export type HeavyFirstResponse = z.infer<typeof heavyFirstResponseSchema>;
+
+const heavySlotEntrySchema = z.object({
+  id: z.string(),
+  runId: z.string().optional(),
+  title: z.string(),
+  command: z.string(),
+  /** Epoch ms the lease was granted or the waiter joined the queue. */
+  since: z.number(),
+  kind: z.enum(['cli', 'engine']),
+  /** Queue only: the CLI left the wait and the entry is only holding its place. */
+  retained: z.boolean().optional(),
+});
+
+/** `GET /runs/:id/heavy/status` — limit, current holders and the FIFO queue (with worker titles). */
+export const heavyStatusSchema = z.object({
+  limit: z.number().int().positive(),
+  holders: z.array(heavySlotEntrySchema),
+  queue: z.array(heavySlotEntrySchema),
+});
+export type HeavyStatus = z.infer<typeof heavyStatusSchema>;
+export type HeavySlotEntry = z.infer<typeof heavySlotEntrySchema>;

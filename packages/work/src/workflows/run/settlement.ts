@@ -456,7 +456,7 @@ export async function landNow(
     type: 'note',
     message: `auto-land — committing, rebasing${policy.checks.length ? ', running required checks' : ''} and pushing`,
   });
-  const env = { ...process.env, ...ctx.agentEnv(runId) };
+  const env = { ...process.env, ...ctx.agentEnv(runId), ONNI_HEAVY_ACTIVE: '1' };
   const outcome = await landInPlace(ctx.repoRoot, {
     // From the staged change itself: the title names the first request and goes stale.
     describe: async (staged) => {
@@ -473,6 +473,8 @@ export async function landNow(
     since: run?.baseBranch,
     checks: policy.checks,
     env,
+    runId,
+    ...(ctx.heavy ? { heavy: ctx.heavy } : {}),
   });
   if (!canLand()) return outcome;
   const at = new Date().toISOString();

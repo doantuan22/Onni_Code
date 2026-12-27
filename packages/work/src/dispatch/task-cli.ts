@@ -19,12 +19,14 @@ import { workerReviseInputSchema, type WorkerReviseResult } from '@onni/contract
 import { formatConflicts } from './conflicts.ts';
 import { sanitizeMemoryEntry } from './memory.ts';
 import { taskUsage } from './commands.ts';
+import { runHeavyCommand } from './heavy-cli.ts';
 import { authedFetch } from '../server/auth-token.ts';
 
 export interface TaskCliEnv {
   ONNI_API_URL?: string;
   ONNI_PROJECT_ID?: string;
   ONNI_TASK_ID?: string;
+  ONNI_HEAVY_ACTIVE?: string;
 }
 
 export interface TaskCliIo {
@@ -177,8 +179,10 @@ export async function runTaskCommand(
     io.log(USAGE);
     return command ? 0 : 2;
   }
-  const api = base(env);
-  if (!api) {
+  const apiMaybe = base(env);
+  // `heavy -- <command>` runs without a slot when the cockpit is unreachable, so it must not be
+  // stopped here (and a `--help` after `--` belongs to the wrapped command, not to this CLI).
+  if (!apiMaybe && command !== 'heavy') {
     io.error(missingCockpitMessage({
       command: 'onni task',
       example: 'onni task tree <run id>',
@@ -186,14 +190,19 @@ export async function runTaskCommand(
     }, env));
     return 2;
   }
+  const api = apiMaybe as { url: string; scope: string };
 
-  if (rest.includes('--help') || rest.includes('-h')) {
+  const heavySeparator = command === 'heavy' ? rest.indexOf('--') : -1;
+  const helpArgs = heavySeparator >= 0 ? rest.slice(0, heavySeparator) : rest;
+  if (helpArgs.includes('--help') || helpArgs.includes('-h')) {
     io.log(USAGE);
     return 0;
   }
 
   try {
     switch (command) {
+      case 'heavy':
+        return await runHeavyCommand(rest, env, io, apiMaybe);
       case 'create': {
         const { values, positionals } = parseArgs({
           args: rest,

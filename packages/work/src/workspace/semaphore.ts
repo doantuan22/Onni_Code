@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DEFAULT_RUN_LIMITS, DEFAULT_SAFETY_SETTINGS, DEFAULT_SKILL_TOOLS, resolveSkillTools, type RunLimits, type SafetySettings, type SkillToolsSettings } from '@onni/contract';
 import { DEFAULT_IDLE_TIMEOUT_MINUTES, DEFAULT_MONITORING_WAKE_MINUTES, loadWorkspaceConfig } from './config.ts';
+import { HeavySlotLimiter } from './heavy-slots.ts';
 
 /**
  * Workspace-wide resource governance (spec 2026-07-20-multi-project-workspace,
@@ -51,6 +52,8 @@ export interface WorkspaceResourceLimits {
   autoResumeOnUsageLimit?: boolean;
   /** Per-task process-tree memory ceiling in MiB; null = no limit. */
   memoryLimitMb: number | null;
+  /** Cap on heavy commands (tests/builds) and engine checks at once; null/absent = auto. */
+  heavyParallel?: number | null;
   /**
    * Per-project concurrency ceilings, keyed by realpath-normalized project
    * root (the registry stores normalized `root`). A root absent from the map
@@ -129,6 +132,7 @@ const DEFAULT_LIMITS: WorkspaceResourceLimits = {
   monitoringWakeIntervalMinutes: DEFAULT_MONITORING_WAKE_MINUTES,
   autoResumeOnUsageLimit: true,
   memoryLimitMb: null,
+  heavyParallel: null,
 };
 
 /** Production loader: the `resources` slice of `~/.onni/config.json`
@@ -151,6 +155,7 @@ async function loadResourceLimits(): Promise<WorkspaceResourceLimits> {
     monitoringWakeIntervalMinutes: resources.monitoringWakeIntervalMinutes,
     autoResumeOnUsageLimit: resources.autoResumeOnUsageLimit,
     memoryLimitMb: resources.memoryLimitMb,
+    heavyParallel: resources.heavyParallel ?? null,
     projectLimits,
     runLimits: limits,
     skillTools: resolveSkillTools(skillTools),
@@ -169,6 +174,8 @@ export interface WorkspaceSemaphoreOptions {
 }
 
 export class WorkspaceSemaphore {
+  /** The one engine-owned heavy-command limiter, shared by every project's manager. */
+  readonly heavy: HeavySlotLimiter;
   private readonly participants = new Set<SemaphoreParticipant>();
   private readonly load: () => Promise<WorkspaceResourceLimits>;
   private limits: WorkspaceResourceLimits;
@@ -183,6 +190,7 @@ export class WorkspaceSemaphore {
   constructor(options: WorkspaceSemaphoreOptions = {}) {
     this.load = options.load ?? loadResourceLimits;
     this.limits = { ...DEFAULT_LIMITS, ...options.initial };
+    this.heavy = new HeavySlotLimiter({ limit: this.limits.heavyParallel ?? null });
   }
 
   /** Join the shared counter. Returns the unregister handle — the manager's
@@ -258,6 +266,11 @@ export class WorkspaceSemaphore {
   /** Cached per-task memory ceiling (MiB), or null for no limit. */
   memoryLimitMb(): number | null {
     return this.limits.memoryLimitMb;
+  }
+
+  /** The effective heavy-command slot cap (configured 1-16, or the auto default from cores). */
+  heavyParallel(): number {
+    return this.heavy.limit();
   }
 
   /**
@@ -368,6 +381,7 @@ export class WorkspaceSemaphore {
       // keep the last good snapshot
     }
     this.notifyAccountHoldsChanged();
+    this.heavy.setLimit(this.limits.heavyParallel ?? null);
     // A raised cap is capacity appearing everywhere at once — same sweep, but every manager
     // is pumped so config-driven reconciliation (monitoring wake, auto-resume) also applies.
     await this.broadcast(true);

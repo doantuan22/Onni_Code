@@ -282,7 +282,7 @@ export function createDispatchRoutes(deps: {
      *  400 unknown `only` entry. A check that cannot run is a 200 with state 'unavailable'. */
     .post('/runs/:id/verify', jsonZodValidator(dispatchVerifyInputSchema), async (c) => {
       const { manager } = c.get('project');
-      const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'));
+      const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'), c.req.raw.signal);
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);
     })

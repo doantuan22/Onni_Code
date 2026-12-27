@@ -68,6 +68,8 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
   const TOOLS = ['Read', 'Edit', 'Bash', 'mcp__github__create_pr'];
   const BASH = ['npm', 'git'];
   const TAIL_TOOLS = ['Read', 'Grep'];
+  /** The step's allowlist plus the wrapped heavy form of every allowed prefix. */
+  const wrapped = (lines: string[]) => lines.flatMap((line) => [line, `onni task heavy -- ${line}`, `node "$ONNI_BIN" task heavy -- ${line}`]);
 
   /** Two agent steps with DIFFERENT tools, so "the owning step's entry" and "the
    *  definition's last agent step" are distinguishable — plus a trailing check step,
@@ -192,7 +194,7 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
 
     // Anchor the first spawn, then compare the second to it rather than to a constant, so the
     // assertion fails if EITHER side drifts.
-    expect(opening.bashAllowlist).toEqual(['git']);
+    expect(opening.bashAllowlist).toEqual(wrapped(['git']));
     expect(resumed.resume).toBe(true);
     expect(resumed.bashAllowlist).toEqual(opening.bashAllowlist);
     expect(resumed.allowedTools).toEqual(opening.allowedTools);
@@ -203,7 +205,7 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
     await settled(record.id);
   });
 
-  it("Continue rebuilds the session with the OWNING step's allowedTools and bashAllowlist, verbatim", async () => {
+  it("Continue rebuilds the session with the OWNING step's allowedTools and bashAllowlist (plus wrapped heavy forms)", async () => {
     // The resumed session belongs to `implement`, NOT the definition's last agent step —
     // so this passes only when the tools come from the owning step's own entry.
     const id = terminalRun({
@@ -218,7 +220,7 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
     expect(spec.resume).toBe(true);
     expect(spec.sessionId).toBe('sess-1');
     expect(spec.allowedTools).toEqual(TOOLS);
-    expect(spec.bashAllowlist).toEqual(BASH);
+    expect(spec.bashAllowlist).toEqual(wrapped(BASH));
     await settled(id);
   });
 
@@ -298,7 +300,7 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
     const spec = await specAt(0);
     expect(spec.sessionId).toBe('sess-2');
     expect(spec.allowedTools).toEqual(TOOLS);
-    expect(spec.bashAllowlist).toEqual(BASH);
+    expect(spec.bashAllowlist).toEqual(wrapped(BASH));
     await settled(id);
   });
 
@@ -322,7 +324,7 @@ describe('a resumed session keeps its workflow step tools', { timeout: 20_000 },
     expect(spec.resume).toBe(true);
     expect(spec.sessionId).toBe('sess-1');
     expect(spec.allowedTools).toEqual(TOOLS);
-    expect(spec.bashAllowlist).toEqual(BASH);
+    expect(spec.bashAllowlist).toEqual(wrapped(BASH));
     await settled(id);
   });
 });

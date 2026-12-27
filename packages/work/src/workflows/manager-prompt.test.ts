@@ -82,7 +82,10 @@ describe('managerPrompt', () => {
     expect(prompt).toContain('git merge --no-ff <worker branch>');
     expect(prompt).toContain('one at a time');
     expect(prompt).toContain('Resolve any conflict yourself');
-    expect(prompt).toContain('Run the repository\'s checks after EACH merge');
+    expect(prompt).toContain('Full-suite checks are yours, once per settled worker through `onni task verify`');
+    expect(prompt).toContain('onni task heavy -- <command>');
+    expect(prompt).toContain('onni task heavy --status');
+    expect(prompt).toContain('onni task heavy --first <worker id>');
     expect(prompt).toContain('Do NOT merge a worker whose status is failed or blocked');
     expect(prompt).toContain('report the final result');
     expect(prompt).toContain('never push');

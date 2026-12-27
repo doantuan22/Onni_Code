@@ -4,6 +4,7 @@ import { ONNI_DATA_EXCLUDE } from '../data-gitignore.ts';
 import { killProcessTree } from '../core/antigravity-runner.ts';
 import { utf8Collector } from '../core/utf8-chunks.ts';
 import { gitHasIdentity, unresolvedConflicts } from '../git-worktree.ts';
+import type { HeavySlotLease, HeavySlotLimiter } from '../workspace/heavy-slots.ts';
 
 /**
  * Auto-land for in-place tasks (spec 2026-10-20-trunk-based-projects): commit what the task
@@ -30,6 +31,12 @@ export interface LandOptions {
   env?: NodeJS.ProcessEnv;
   /** Runs one check; injectable for tests. */
   runCheck?: (command: string, cwd: string, env?: NodeJS.ProcessEnv) => Promise<{ ok: boolean; output: string }>;
+  /** Shared heavy-slot limiter; the serial check run holds one slot from before the first check. */
+  heavy?: HeavySlotLimiter;
+  /** The run whose landing this is (released when the run ends). */
+  runId?: string;
+  /** Aborts the wait for a heavy slot. */
+  signal?: AbortSignal;
 }
 
 // onni's own state never lands: committing `.ai/onni/config.json` would track it, and a tracked
@@ -287,13 +294,29 @@ export async function checkoutGitStatus(
 
 async function runChecks(root: string, options: LandOptions): Promise<LandResult | undefined> {
   const run = options.runCheck ?? runShellCheck;
-  for (const command of options.checks) {
-    const res = await run(command, root, options.env);
-    if (!res.ok) {
-      return { result: 'failed', stage: 'checks', error: `required check \`${command}\` failed:\n${res.output}` };
+  let lease: HeavySlotLease | undefined;
+  if (options.heavy && options.checks.length > 0) {
+    lease = (await options.heavy.acquire({
+      kind: 'engine',
+      ...(options.runId ? { runId: options.runId } : {}),
+      command: `landing checks (${options.checks.length})`,
+      ...(options.signal ? { signal: options.signal } : {}),
+    })) ?? undefined;
+    if (!lease) {
+      return { result: 'failed', stage: 'checks', error: 'landing checks were cancelled while waiting for a heavy slot' };
     }
   }
-  return undefined;
+  try {
+    for (const command of options.checks) {
+      const res = await run(command, root, options.env);
+      if (!res.ok) {
+        return { result: 'failed', stage: 'checks', error: `required check \`${command}\` failed:\n${res.output}` };
+      }
+    }
+    return undefined;
+  } finally {
+    lease?.release();
+  }
 }
 
 /** What the agent is told when the owner enabled auto-land (the Guard's written permission). The

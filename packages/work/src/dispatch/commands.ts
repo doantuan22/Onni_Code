@@ -198,6 +198,16 @@ export const TASK_COMMANDS: readonly TaskCommand[] = [
     compact: 'verify <worker> [--baseline]',
   },
   {
+    name: 'heavy',
+    role: 'both',
+    usage: `onni task heavy -- <command> [args…] [--wait <seconds>]   run a test suite, build or typecheck inside a shared heavy slot
+  onni task heavy --status              show the heavy-slot limit, current holders and the queue
+  onni task heavy --first <worker id>   (manager) move a waiting worker to the front of the queue`,
+    brief: 'onni task heavy -- <command>   wrap any test suite, build or typecheck in a shared heavy slot (waits up to --wait, default 90s; exit 75 "slots busy" = do other work and retry)',
+    oneLine: 'run a heavy test/build command inside a shared CPU slot',
+    compact: 'heavy -- <command> | heavy --status | heavy --first <worker>',
+  },
+  {
     name: 'decide',
     role: 'manager',
     usage: 'onni task decide <worker id> accept|leave-out --note "<what you checked>" [--criterion "<n>=met|not-met|unchecked: <how>"]… [--manual]   record your verdict on a settled worker; accept needs a passing verify at its head, or --manual, and a --criterion per success criterion',

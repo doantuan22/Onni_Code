@@ -19,6 +19,7 @@ import { uniqueBranchName } from '../../git-worktree.ts';
 import { appendHandoffHeartbeat, handoffInstructions } from '../../handoff.ts';
 import { TrackerAgentBindingError } from '../../server/tracker/agent-credentials.ts';
 import { withWorkerRtkPath } from '../../dispatch/worker-context.ts';
+import { wrappedHeavyAllowlist } from '../../dispatch/heavy-permission.ts';
 import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
 import { READ_ONLY_TOOLS } from '../landing.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
@@ -508,7 +509,7 @@ export async function runAgentStep(
         images,
         cwd: state.cwd,
         allowedTools: state.readOnly ? READ_ONLY_TOOLS : step.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
-        bashAllowlist: state.readOnly ? undefined : step.bashAllowlist,
+        bashAllowlist: state.readOnly ? undefined : wrappedHeavyAllowlist(step.bashAllowlist),
         ...(isUnattended(ctx.store.getRun(runId)) ? { deniedTools: [...UNATTENDED_DENIED_TOOLS] } : {}),
         ...permissionSpec,
         // The handoff file lives outside the worktree — grant access.

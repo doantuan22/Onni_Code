@@ -182,6 +182,11 @@ const resourcesSchema = z
     /** Per-task memory ceiling in MiB; null = no limit (matches the file's
      *  literal `"memoryLimitMb": null` in the spec's Data Model). */
     memoryLimitMb: z.number().int().min(0).max(1_048_576).nullable().default(null).catch(null),
+    /**
+     * Cap on heavy commands (`onni task heavy -- …`) and engine checks running at once, across
+     * every project. 1-16; null/absent = auto: clamp(floor(cores / 6), 1, 4).
+     */
+    heavyParallel: z.number().int().min(1).max(16).nullable().default(null).catch(null),
     /** Default worktree retention for projects that don't override it. */
     worktreeRetentionDefault: z.number().int().min(0).max(1000).default(3).catch(3),
   })

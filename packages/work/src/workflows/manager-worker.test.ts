@@ -1,15 +1,17 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rosterSchema, type Roster } from '@onni/contract';
+import { createWorktree } from '../git-worktree.ts';
 import { protectedByLiveTree, reclaimWorktrees, selectReclaimableWorktrees } from '../runs/retention.ts';
 import { RunStore, type RunRecord } from '../runs/store.ts';
 import { WorkspaceSemaphore, type WorkspaceResourceLimits } from '../workspace/semaphore.ts';
 import { COMPLEXITY, managerDoingComplexAlone, managerPrompt, resolveWorker } from './manager-worker.ts';
 import { RunManager } from './run.ts';
+import type { VerifyDependencies } from './run/internal-types.ts';
 import type { WorkflowDef } from './types.ts';
 import { seedRepo } from '../git-seed.testkit.ts';
 import { writeReportFull } from '../dispatch/tree-fs.ts';
@@ -55,10 +57,10 @@ describe('manager–worker engine (dry-run)', () => {
   const started: string[] = [];
   const saved: Record<string, string | undefined> = {};
 
-  const boot = (limits: Partial<WorkspaceResourceLimits> = {}) => {
+  const boot = (limits: Partial<WorkspaceResourceLimits> = {}, verifyDeps?: Partial<VerifyDependencies>) => {
     manager?.dispose();
     semaphore = new WorkspaceSemaphore({ initial: { maxParallel: 4, maxMonitoringSessions: 0, ...limits } });
-    manager = new RunManager(store, repoRoot, { semaphore });
+    manager = new RunManager(store, repoRoot, { semaphore, ...(verifyDeps ? { verifyDeps } : {}) });
   };
 
   beforeEach(async () => {
@@ -434,14 +436,46 @@ describe('manager–worker engine (dry-run)', () => {
     expect(existsSync(wt)).toBe(true);
   }, 120_000);
 
-  it('a finished verify triggers the worker cleanup sweep for its root', async () => {
+  it('the verify cleanup trigger waits for verify to really end and fires once verifying releases the root', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    boot({}, {
+      runCommand: async () => {
+        started();
+        await gate;
+        return { exitCode: 0, timedOut: false, aborted: false, output: '', durationMs: 1 };
+      },
+      resolveBash: () => ({ path: 'bash', pathDirs: [] }),
+      env: () => ({ ...process.env, ONNI_DRY_RUN: '' }),
+    });
+    mkdirSync(join(repoRoot, '.ai/onni'), { recursive: true });
+    writeFileSync(join(repoRoot, '.ai/onni/config.json'), JSON.stringify({ requiredChecks: ['check one'] }));
     const m = await parked();
+    const workerDirId = 'aaaaaaaa-0000-4000-8000-000000000001';
+    const wt = await createWorktree(repoRoot, workerDirId, 'HEAD');
     const w = store.createRun({ title: 'verify me', workflow: 'quick-task', task: 't', steps: [] });
-    store.updateRun(w.id, { status: 'done', dispatch: { rootRunId: m.id, parentRunId: m.id } });
-    const spy = vi.spyOn(manager, 'cleanupWorkerBranches');
+    store.updateRun(w.id, {
+      status: 'done', worktreePath: wt.path, branch: wt.branch, baseBranch: 'HEAD',
+      dispatch: { rootRunId: m.id, parentRunId: m.id },
+    });
+    const verifying = (manager as unknown as { verifying: Map<string, AbortController> }).verifying;
+    const observed: Array<{ rootId: string | undefined; holds: boolean }> = [];
+    const spy = vi.spyOn(manager, 'cleanupWorkerBranches').mockImplementation(async (rootId?: string) => {
+      observed.push({ rootId, holds: verifying.has(m.id) });
+      return [];
+    });
     try {
-      await manager.verifyFor(m.id, { target: w.id });
-      await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(m.id));
+      const pending = manager.verifyFor(m.id, { target: w.id });
+      await running;
+      expect(verifying.has(m.id)).toBe(true);
+      expect(observed).toEqual([]);
+      release();
+      const result = await pending;
+      expect(result).toMatchObject({ state: 'passed' });
+      expect(spy).toHaveBeenCalledWith(m.id);
+      expect(observed).toEqual([{ rootId: m.id, holds: false }]);
     } finally {
       spy.mockRestore();
     }

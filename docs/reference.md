@@ -687,12 +687,17 @@ accepted on a manual review with no review worker on it, onni suggests an indepe
 `done` report without `--evidence` is refused. A tree plan part may carry `assumptions` and `risks`
 (up to 6 lines each), shown back in the manager's brief and `onni task plan show`.
 
-When a manager task finishes as `done`, onni deletes the branch and worktree of every worker whose commits
-are all in the manager's branch and that was accepted or changed no files. Everything else is kept (left out,
-failed, cancelled, not merged, squashed or cherry-picked, uncommitted changes, or still used by an unfinished
-task) and the manager's timeline says why. Nothing is deleted while the manager is running, waiting, in review,
-failed or cancelled. The deleted commit is recorded on the worker, and Continue recreates the branch from it.
-Cockpit start also sweeps older finished trees. Switch it off under Settings → Manager–Worker.
+A manager–worker worker whose commits are all in the manager's branch and that the manager accepted (or a
+review/investigate worker that changed nothing) loses its branch and worktree as soon as it is integrated —
+after `onni task merge`, a recorded decision, a verify or reviewer finishing, or the end of the manager's
+turn for a raw `git merge` — even while the manager is still running or waiting. Everything else is kept (left
+out, undecided, failed, cancelled, unmerged, squashed or cherry-picked, uncommitted changes, still reviewed,
+used by an unfinished task, or while the tree verifies or merges) and the manager's timeline says why once the
+root settles `done`. A `done` root keeps the older rule, including a worker that never committed. Nothing is
+deleted while the manager is in review, failed or cancelled. The deleted tip and its fork point (`baseSha`)
+are recorded on the worker, so its changes and commits can still be read; Continue recreates the branch and
+worktree from the tip. Cockpit start also sweeps older finished trees. Switch it off under Settings →
+Manager–Worker.
 
 With the complexity policy on, the manager leads (plans, delegates, checks, decides, makes final
 fixes) and workers do the main implementation. The manager is instructed to save a tree plan before

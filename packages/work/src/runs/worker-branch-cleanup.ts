@@ -87,6 +87,21 @@ async function neverCommitted(repoRoot: string, branch: string): Promise<boolean
   return log.ok && entries.length > 0 && entries.every((entry) => entry.startsWith('branch: Created from'));
 }
 
+/** The full commit the branch was created at, from its creation reflog entry; unproven = omitted. */
+async function forkPointOf(repoRoot: string, branch: string): Promise<string | undefined> {
+  const log = await git(repoRoot, ['reflog', 'show', '--format=%H%x09%gs', `refs/heads/${branch}`]);
+  if (!log.ok) return undefined;
+  const created = log.stdout.split(/\r?\n/).filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf('\t');
+      return tab === -1 ? undefined : { sha: line.slice(0, tab).trim(), subject: line.slice(tab + 1) };
+    })
+    .filter((entry): entry is { sha: string; subject: string } => !!entry?.subject.startsWith('branch: Created from'));
+  if (created.length !== 1) return undefined; // no reflog, or recreated: never guess
+  const sha = created[0]!.sha;
+  return /^[0-9a-f]{40,64}$/i.test(sha) ? sha : undefined;
+}
+
 function isReviewOrInvestigate(run: RunRecord): boolean {
   return run.dispatch?.investigate === true
     || run.dispatch?.order?.kind === 'review' || run.dispatch?.kind === 'review';
@@ -236,6 +251,7 @@ async function cleanOne(
     await git(repoRoot, ['worktree', 'prune']);
   }
   // Compare-and-delete: a commit that landed since `tip` was read makes git refuse.
+  const baseSha = await forkPointOf(repoRoot, branch);
   const deleted = await git(repoRoot, ['update-ref', '-d', `refs/heads/${branch}`, tip]);
   if (!deleted.ok) {
     noteKept(store, options, root, worker, `git refused to delete it: ${deleted.stderr.trim().slice(0, 200)}`);
@@ -243,7 +259,7 @@ async function cleanOne(
   }
   const at = new Date().toISOString();
   store.updateRun(worker.id, {
-    branchCleanup: { status: 'deleted', at, tip, mergedInto: root.branch! },
+    branchCleanup: { status: 'deleted', at, tip, ...(baseSha ? { baseSha } : {}), mergedInto: root.branch! },
     ...(worker.worktreePath && !worker.worktreeReclaimedAt ? { worktreeReclaimedAt: at } : {}),
   });
   // Finished tasks forked from this branch keep a diff base: the same commit, by id.

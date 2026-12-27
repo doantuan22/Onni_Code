@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rosterSchema } from '@onni/contract';
 import { autosaveCommit, branchFor, createWorktree, localBranchExists, removeWorktree } from '../git-worktree.ts';
+import { collectChanges } from '../server/git-changes.ts';
 import { liveBranchOf, rematerializeReclaimedWorktree } from './retention.ts';
 import type { RunRecord } from './store.ts';
 import { cleanupWorkerBranches, type BranchCleanupOptions, type BranchCleanupStore } from './worker-branch-cleanup.ts';
@@ -69,6 +70,7 @@ describe('cleanupWorkerBranches (real git)', () => {
   afterEach(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it('deletes an accepted, merged worker: branch and directory gone, commit recorded', async () => {
+    const base = await git(repo, 'rev-parse', branchFor(ROOT));
     const worker = await addWorker(WORKER);
     const tip = await commit(worker, 'w.txt');
     await merge(worker.branch!);
@@ -77,11 +79,56 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(await sweep()).toEqual([WORKER]);
     expect(await localBranchExists(repo, branchFor(WORKER))).toBe(false);
     expect(existsSync(path)).toBe(false);
-    expect(get(WORKER).branchCleanup).toMatchObject({ status: 'deleted', tip, mergedInto: branchFor(ROOT) });
+    expect(get(WORKER).branchCleanup).toMatchObject({ status: 'deleted', tip, baseSha: base, mergedInto: branchFor(ROOT) });
     expect(get(WORKER).worktreeReclaimedAt).toBeDefined();
     expect(liveBranchOf(get(WORKER))).toBeUndefined();
     expect(await localBranchExists(repo, branchFor(ROOT))).toBe(true);
     expect(await sweep()).toEqual([]);
+  });
+
+  it('records the fork point as baseSha, and the diff read through it is only the worker changes', async () => {
+    const base = await git(repo, 'rev-parse', branchFor(ROOT));
+    const worker = await addWorker(WORKER);
+    const tip = await commit(worker, 'w.txt');
+    // A manager commit made after the fork must not leak into the worker's diff.
+    writeFileSync(join(get(ROOT).worktreePath!, 'manager.txt'), 'manager\n');
+    await git(get(ROOT).worktreePath!, 'add', '-A');
+    await git(get(ROOT).worktreePath!, 'commit', '-q', '-m', 'manager');
+    await merge(worker.branch!);
+
+    expect(await sweep()).toEqual([WORKER]);
+    const cleanup = get(WORKER).branchCleanup!;
+    expect(cleanup).toMatchObject({ status: 'deleted', tip, baseSha: base, mergedInto: branchFor(ROOT) });
+    const result = await collectChanges(repo, cleanup.baseSha!, { tip: cleanup.tip! });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.changes.files.map((file) => file.path)).toEqual(['w.txt']);
+    expect(result.changes.stat).toEqual({ files: 1, adds: 1, dels: 0 });
+    expect(result.changes.files[0]!.patch).toContain('+w.txt');
+  });
+
+  it('records baseSha on a fast-forward merge where the worker tip equals the manager tip', async () => {
+    get(ROOT).status = 'running';
+    const base = await git(repo, 'rev-parse', branchFor(ROOT));
+    const worker = await addWorker(WORKER);
+    const tip = await commit(worker, 'w.txt');
+    await git(get(ROOT).worktreePath!, 'merge', '--ff-only', worker.branch!);
+    expect(await git(repo, 'rev-parse', branchFor(ROOT))).toBe(tip);
+
+    expect(await sweep()).toEqual([WORKER]);
+    expect(get(WORKER).branchCleanup).toMatchObject({ status: 'deleted', tip, baseSha: base });
+    expect(get(WORKER).branchCleanup!.baseSha).not.toBe(tip);
+  });
+
+  it('omits baseSha when the branch creation reflog cannot prove the fork point', async () => {
+    const worker = await addWorker(WORKER);
+    const tip = await commit(worker, 'w.txt');
+    await merge(worker.branch!);
+    await git(repo, 'reflog', 'expire', '--expire=now', '--all');
+
+    expect(await sweep()).toEqual([WORKER]);
+    expect(get(WORKER).branchCleanup).toMatchObject({ status: 'deleted', tip });
+    expect(get(WORKER).branchCleanup).not.toHaveProperty('baseSha');
   });
 
   it('deletes a worker that made no commit, without needing a decision', async () => {

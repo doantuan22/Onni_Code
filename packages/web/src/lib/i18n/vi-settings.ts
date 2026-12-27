@@ -323,6 +323,13 @@ export const viSettings: Record<string, string> = {
     'Mọi nhiệm vụ đang chờ có thể bắt đầu; workspace không còn giới hạn nhiệm vụ song song',
   'The workspace parallel limit is back in effect':
     'Giới hạn nhiệm vụ song song của workspace đã được áp dụng lại',
+  'Heavy commands at once': 'Số lệnh nặng cùng lúc',
+  'Tests, builds and type checks from all workers share this many slots; the others wait in line. Automatic picks a number from the CPU core count.':
+    'Kiểm thử, build và kiểm tra kiểu từ mọi worker dùng chung số slot này; các lệnh khác xếp hàng chờ. Tự động chọn một số theo số nhân CPU.',
+  Automatic: 'Tự động',
+  'Automatic picks {slots} from {cores} CPU cores.': 'Tự động chọn {slots} từ {cores} nhân CPU.',
+  'Heavy commands are back on automatic': 'Lệnh nặng đã quay lại chế độ tự động',
+  'Heavy commands are capped at {count} at once': 'Lệnh nặng được giới hạn {count} lệnh cùng lúc',
   Memory: 'Bộ nhớ',
   'Memory limit cleared': 'Đã xoá giới hạn bộ nhớ',
   'Memory limit set to {size} MiB': 'Đã đặt giới hạn bộ nhớ {size} MiB',

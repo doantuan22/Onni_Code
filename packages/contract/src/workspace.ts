@@ -75,6 +75,8 @@ export const workspaceConfigResponseSchema = z.object({
     /** Resume a run a provider usage limit stopped, once the limit resets. Default `true`. */
     autoResumeOnUsageLimit: z.boolean(),
     memoryLimitMb: z.number().nullable(),
+    /** Cap on heavy commands/checks at once; null = auto from the machine's core count. */
+    heavyParallel: z.number().nullable(),
     worktreeRetentionDefault: z.number(),
   }),
   /**
@@ -170,6 +172,8 @@ export const setWorkspaceConfigInputSchema = z.object({
       monitoringWakeIntervalMinutes: z.number().int().min(1).max(60).nullable().optional(),
       autoResumeOnUsageLimit: z.boolean().optional(),
       memoryLimitMb: z.number().int().min(0).max(1_048_576).nullable().optional(),
+      /** 1-16; `null` clears back to auto (derived from the machine's core count). */
+      heavyParallel: z.number().int().min(1).max(16).nullable().optional(),
       worktreeRetentionDefault: z.number().int().min(0).max(1000).optional(),
     })
     .optional(),

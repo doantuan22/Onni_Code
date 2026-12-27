@@ -123,6 +123,7 @@ describe('the workspace settings API (step 2.7)', () => {
         monitoringWakeIntervalMinutes: 5,
         autoResumeOnUsageLimit: true,
         memoryLimitMb: null,
+        heavyParallel: null,
         worktreeRetentionDefault: 3,
       },
       // Machine-wide agent defaults (spec 2026-07-29-agent-profiles). EMPTY, not populated: absent
@@ -326,6 +327,7 @@ describe('the workspace settings API (step 2.7)', () => {
         monitoringWakeIntervalMinutes: 5,
         autoResumeOnUsageLimit: false,
         memoryLimitMb: 2048,
+        heavyParallel: null,
         worktreeRetentionDefault: 3,
       },
       // Untouched by a resources write, and still empty — the two live in the same file but answer
@@ -408,8 +410,31 @@ describe('the workspace settings API (step 2.7)', () => {
       monitoringWakeIntervalMinutes: 5,
       autoResumeOnUsageLimit: true,
       memoryLimitMb: null,
+      heavyParallel: null,
       worktreeRetentionDefault: 3,
     });
+  });
+
+  it('PUT resources.heavyParallel validates 1-16, round-trips, clears to auto on null, and reaches the live limiter', async () => {
+    // Absent = auto: clamp(floor(cores / 6), 1, 4).
+    expect(semaphore.heavyParallel()).toBeGreaterThanOrEqual(1);
+    expect(semaphore.heavyParallel()).toBeLessThanOrEqual(4);
+    expect((await putConfig({ resources: { heavyParallel: 0 } })).status).toBe(400);
+    expect((await putConfig({ resources: { heavyParallel: 17 } })).status).toBe(400);
+    expect((await putConfig({ resources: { heavyParallel: 2.5 } })).status).toBe(400);
+
+    const saved = await putConfig({ resources: { heavyParallel: 3 } });
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as WorkspaceConfigResponse).resources.heavyParallel).toBe(3);
+    expect((rawConfig().resources as Record<string, unknown>).heavyParallel).toBe(3);
+    expect(semaphore.heavyParallel()).toBe(3);
+    expect(semaphore.heavy.limit()).toBe(3);
+
+    const cleared = await putConfig({ resources: { heavyParallel: null } });
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as WorkspaceConfigResponse).resources.heavyParallel).toBeNull();
+    expect(semaphore.heavyParallel()).toBeGreaterThanOrEqual(1);
+    expect(semaphore.heavyParallel()).toBeLessThanOrEqual(4);
   });
 
   it('PUT stores the global system prompt trimmed; null and empty both clear it', async () => {

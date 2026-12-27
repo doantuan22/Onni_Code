@@ -23,6 +23,7 @@ import { rematerializeReclaimedWorktree, restoreCleanedBranch } from '../../runs
 import { AgentTempDirError } from '../../runs/agent-tmpdir.ts';
 import { stripTaskMarkers } from '../../runs/task-markers.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
+import { wrappedHeavyAllowlist } from '../../dispatch/heavy-permission.ts';
 import { isUnattended } from '../unattended.ts';
 import { drainSkillDeliveries } from './messages.ts';
 import { revisionCheckout } from './revise.ts';
@@ -905,7 +906,7 @@ export async function runContinuation(ctx: ContinuationContext,
           ...(opened.openingImages.length ? { images: opened.openingImages } : {}),
           cwd: state.cwd,
           allowedTools: state.readOnly ? READ_ONLY_TOOLS : toolsStep?.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
-          bashAllowlist: state.readOnly ? undefined : toolsStep?.bashAllowlist,
+          bashAllowlist: state.readOnly ? undefined : wrappedHeavyAllowlist(toolsStep?.bashAllowlist),
           ...(isUnattended(ctx.store.getRun(runId)) ? { deniedTools: [...UNATTENDED_DENIED_TOOLS] } : {}),
           ...permissionSpec,
           additionalDirectories: agentDirectories(

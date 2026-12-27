@@ -205,6 +205,7 @@ const WORKSPACE_CONFIG: WorkspaceConfigResponse = {
     monitoringWakeIntervalMinutes: null,
     autoResumeOnUsageLimit: true,
     memoryLimitMb: null,
+    heavyParallel: null,
     worktreeRetentionDefault: 10,
   },
 }

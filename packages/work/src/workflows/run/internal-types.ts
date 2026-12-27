@@ -24,6 +24,7 @@ import type {
 import type { QueuedMessage, RunRecord, RunStore } from '../../runs/store.ts';
 import type { SkillToolsSettings } from '@onni/contract';
 import type { AccountHolds, WorkspaceSemaphore } from '../../workspace/semaphore.ts';
+import type { HeavySlotLimiter } from '../../workspace/heavy-slots.ts';
 import type { SecretStore } from '../../workspace/secrets.ts';
 import type { WorkflowDef } from '../types.ts';
 import type { StartRunInput } from '../run.ts';
@@ -188,6 +189,8 @@ export interface VerifyContext {
   verifying: Map<string, AbortController>;
   baselineTrees: Set<string>;
   verifyDeps: VerifyDependencies;
+  /** Shared heavy-slot limiter; one verify holds one slot for its whole serial run. */
+  heavy?: HeavySlotLimiter;
   isActive(runId: string): boolean;
   currentStepId(runId: string): string | undefined;
   updateDispatch(runId: string, patch: (dispatch: RunDispatch) => RunDispatch): void;
@@ -960,6 +963,8 @@ export interface CheckContext {
   repoRoot: string;
   dataDir: string;
   checkOutputCap: number;
+  /** Shared heavy-slot limiter; each check step takes a slot before it spawns. */
+  heavy?: HeavySlotLimiter;
 }
 
 /** Active-run fields read or updated by nudges, monitoring bounds, and periodic autosave. */
@@ -1114,6 +1119,8 @@ export interface SettlementContext {
   lastNamerKey: Pick<Map<string, string>, 'get' | 'set'>;
   queuedImageSeq: Pick<Map<string, number>, 'get' | 'set'>;
   repoRootBusy(): number;
+  /** Shared heavy-slot limiter; landing checks hold one slot for their serial run. */
+  heavy?: HeavySlotLimiter;
 
   applyTurnMarkers(runId: string, run: RunRecord, turnText: string): void;
   agentEnv(runId: string): NodeJS.ProcessEnv;

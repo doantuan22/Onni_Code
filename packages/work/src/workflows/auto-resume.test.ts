@@ -239,7 +239,8 @@ describe('a run stopped by a usage limit resumes itself', () => {
     expect(sessions.map(({ backend }) => backend)).toEqual(['claude', 'claude', 'claude', 'codex']);
     const resumeSpec = sessions.find(({ spec }) => spec.resume)?.spec;
     expect(resumeSpec).toMatchObject({
-      sessionId: planSession, resume: true, allowedTools: ['Read'], bashAllowlist: ['git status'],
+      sessionId: planSession, resume: true, allowedTools: ['Read'],
+      bashAllowlist: ['git status', 'onni task heavy -- git status', 'node "$ONNI_BIN" task heavy -- git status'],
       cwd: worktree ? originalWorktree : repoRoot,
     });
   }, 40_000);

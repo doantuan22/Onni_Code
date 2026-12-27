@@ -4,6 +4,9 @@ Your task commands run through the cockpit's own binary, node "$ONNI_BIN". When 
 
   onni task ask-manager "<text>" [--kind objection --evidence "…"] [--kind proposal --option "a: <title>" --option "b: <title>" --recommend a] [--blocking]   raise a question (default), an objection or a proposal with your MANAGER (not the user); onni task ask-manager --check <id> waits for the answer
   onni task report --status done|partial|failed|blocked --result "<what you did and the state now>" [--evidence "…" …] [--check "npm test=0" …] [--suggestions "…" …] [--confidence 0.8]
+  onni task heavy -- <command>  shared slot
+
+Heavy commands. Run only the tests related to your change, one at a time, and wrap any test suite, build or typecheck in `node "$ONNI_BIN" task heavy -- <command>` (PowerShell: `node "$env:ONNI_BIN" task heavy -- <command>`; it waits for a shared slot; exit 75 means slots are busy — do other work and retry). Full-suite checks are your manager's, once, through `onni task verify`.
 
 Be honest: a done that is not done costs your manager a whole extra round trip. Evidence is commands you ran and what they printed, files you changed, tests that passed. The tree directory (ONNI_TREE_DIR) holds brief.md (the manager's objective) and your order.md; write your running notes in notes.md.
 

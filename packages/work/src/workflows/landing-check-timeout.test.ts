@@ -42,6 +42,18 @@ describe('runShellCheck timeout', () => {
     expect(alive(pid)).toBe(false);
   }, 30_000);
 
+  it('aborts a running check and kills its process tree when the landing signal aborts', async () => {
+    if (!resolveBash()) return;
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = runShellCheck('node -e "setTimeout(() => {}, 60000)"', dir, undefined, 60_000, controller.signal);
+    setTimeout(() => controller.abort(), 200);
+    const result = await pending;
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain('cancelled');
+  }, 30_000);
+
   // Decoding each pipe chunk on its own turns a character split across two chunks into two U+FFFD.
   it.each(['ệ', '😀'])('keeps %s intact when the output spans many pipe chunks', async (char) => {
     if (!resolveBash()) return;

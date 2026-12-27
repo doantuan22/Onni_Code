@@ -1030,6 +1030,148 @@ describe('the dispatch engine (spec 2026-09-10-dispatch)', () => {
       expect((manager as unknown as { verifying: Map<string, unknown> }).verifying.size).toBe(0);
     }, 60_000);
 
+    it('holds one shared heavy slot for its whole serial run, waiting for it before the timeout starts', async () => {
+      writeChecks(['npm test', 'npm run build']);
+      const parent = await managerRoot();
+      const worker = settledWorker(parent.id);
+      const heavy = manager.semaphore.heavy;
+      heavy.setLimit(1);
+      const blocker = (await heavy.acquire({ kind: 'cli', runId: 'other', command: 'npm test' }))!;
+      const seen: string[] = [];
+      const engineHolders: number[] = [];
+      useVerifyDeps({
+        resolveBash: FAKE_BASH,
+        runCommand: async (opts) => {
+          seen.push(opts.command);
+          engineHolders.push(heavy.snapshot().holders.filter((slot) => slot.kind === 'engine' && slot.runId === parent.id).length);
+          return { ...okRun };
+        },
+      });
+      const pending = verify(parent.id, { target: worker.id.slice(0, 8) });
+      await until(() => heavy.snapshot().queue.length === 1);
+      expect(heavy.snapshot().queue[0]).toMatchObject({ kind: 'engine', runId: parent.id });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(seen).toEqual([]);
+      blocker.release();
+      const outcome = await pending;
+      expect(outcome).toMatchObject({ state: 'passed' });
+      expect(seen).toEqual(['npm test', 'npm run build']);
+      expect(engineHolders).toEqual([1, 1]);
+      expect(heavy.snapshot()).toMatchObject({ holders: [], queue: [] });
+    }, 60_000);
+
+    it('queue wait for a heavy slot never consumes the verify total timeout', async () => {
+      writeChecks(['npm test']);
+      const parent = await managerRoot();
+      const worker = settledWorker(parent.id);
+      const heavy = manager.semaphore.heavy;
+      heavy.setLimit(1);
+      const blocker = (await heavy.acquire({ kind: 'cli', runId: 'other', command: 'x' }))!;
+      let now = 1_000_000;
+      useVerifyDeps({ resolveBash: FAKE_BASH, runCommand: fakeRunner, now: () => now });
+      const pending = verify(parent.id, { target: worker.id.slice(0, 8) });
+      await until(() => heavy.snapshot().queue.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      // An hour passes while queued; the verify's own deadline only starts once the slot is held.
+      now += 3_600_000;
+      blocker.release();
+      const outcome = await pending;
+      expect(outcome).toMatchObject({ state: 'passed' });
+      expect(calls).toEqual(['npm test']);
+    }, 60_000);
+
+    it('aborts while waiting when the request is aborted or the tree is cancelled, running nothing', async () => {
+      writeChecks(['npm test']);
+      const parent = await managerRoot();
+      const worker = settledWorker(parent.id);
+      const heavy = manager.semaphore.heavy;
+      heavy.setLimit(1);
+      const blocker = (await heavy.acquire({ kind: 'cli', runId: 'other', command: 'x' }))!;
+      const controller = new AbortController();
+      const pending = verify(parent.id, { target: worker.id.slice(0, 8) }, controller.signal);
+      await until(() => heavy.snapshot().queue.length === 1);
+      controller.abort();
+      const aborted = await pending;
+      expect(aborted).toMatchObject({ state: 'unavailable', reasonCode: 'incomplete', runsUsed: 0 });
+      expect(heavy.snapshot().queue).toEqual([]);
+      expect(calls).toEqual([]);
+
+      const second = verify(parent.id, { target: worker.id.slice(0, 8) });
+      await until(() => heavy.snapshot().queue.length === 1);
+      manager.cancel(parent.id);
+      const cancelled = await second;
+      expect(cancelled).toMatchObject({ state: 'unavailable', reasonCode: 'incomplete' });
+      expect(calls).toEqual([]);
+      expect((manager as unknown as { verifying: Map<string, unknown> }).verifying.size).toBe(0);
+      blocker.release();
+    }, 60_000);
+
+    it('a client disconnect while checks run does not cancel them, and a terminal run keeps the engine lease', async () => {
+      writeChecks(['npm test', 'npm run build']);
+      const heavy = manager.semaphore.heavy;
+      heavy.setLimit(1);
+      const parent = await managerRoot();
+      const worker = settledWorker(parent.id);
+      let release: (() => void) | undefined;
+      let sawAbort = false;
+      const seen: string[] = [];
+      useVerifyDeps({
+        resolveBash: FAKE_BASH,
+        runCommand: (opts) => {
+          seen.push(opts.command);
+          return new Promise((resolve) => {
+            opts.signal?.addEventListener('abort', () => {
+              sawAbort = true;
+              resolve({ ...okRun, exitCode: null, aborted: true });
+            });
+            release = () => resolve({ ...okRun });
+          });
+        },
+      });
+      const controller = new AbortController();
+      const pending = verify(parent.id, { target: worker.id.slice(0, 8) }, controller.signal);
+      await until(() => seen.length === 1 && release !== undefined);
+      // The client goes away (HTTP request aborted): only the slot WAIT may be cancelled; the
+      // running check continues under the held engine slot.
+      controller.abort();
+      const other = heavy.acquire({ kind: 'cli', runId: 'other', command: 'npm test' });
+      await until(() => heavy.snapshot().queue.length === 1);
+      // The caller run reaching a terminal status must NOT free the running engine lease — landing
+      // checks run around settlement and the engine releases the slot in finally.
+      store.updateRun(parent.id, { status: 'cancelled' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(heavy.snapshot().holders.map((slot) => `${slot.kind}:${slot.runId}`)).toEqual([`engine:${parent.id}`]);
+      expect(heavy.snapshot().queue.map((slot) => slot.runId)).toEqual(['other']);
+      release?.();
+      await until(() => seen.length === 2 && release !== undefined);
+      release?.();
+      const outcome = await pending;
+      expect(sawAbort).toBe(false);
+      expect(outcome).toMatchObject({ state: 'passed' });
+      expect(seen).toEqual(['npm test', 'npm run build']);
+      const otherLease = await other;
+      expect(otherLease?.runId).toBe('other');
+      otherLease?.release();
+      expect(heavy.snapshot()).toMatchObject({ holders: [], queue: [] });
+    }, 60_000);
+
+    it('a run that ends or is cancelled frees its heavy leases and queue place, waking the next waiter', async () => {
+      const heavy = manager.semaphore.heavy;
+      heavy.setLimit(1);
+      const run = store.createRun({ title: 'holder', workflow: 'quick-task', task: 't', steps: [] });
+      store.updateRun(run.id, { status: 'running' });
+      const lease = (await heavy.acquire({ kind: 'cli', runId: run.id, command: 'npm test' }))!;
+      const next = heavy.acquire({ kind: 'cli', runId: 'another', command: 'npm run build' });
+      await until(() => heavy.snapshot().queue.length === 1);
+      store.updateRun(run.id, { status: 'cancelled' });
+      const nextLease = await next;
+      expect(nextLease?.runId).toBe('another');
+      expect(lease.heartbeat()).toBe(false);
+      expect(heavy.snapshot().holders.map((slot) => slot.runId)).toEqual(['another']);
+      nextLease!.release();
+      expect(heavy.snapshot()).toMatchObject({ holders: [], queue: [] });
+    }, 60_000);
+
     it('answers “cannot run” as a value and spends nothing', async () => {
       writeChecks(['npm test']);
       const parent = await managerRoot();

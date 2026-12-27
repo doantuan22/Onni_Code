@@ -103,6 +103,8 @@ export const VERIFY_MAX_COMMANDS = 10;
 export const VERIFY_MAX_RUNS_PER_WORKER = 3;
 export const VERIFY_COMMAND_TIMEOUT_MS = 120_000;
 export const VERIFY_TOTAL_TIMEOUT_MS = 280_000;
+/** Extra client deadline for a verify to wait for a heavy slot before its total timer starts. */
+export const VERIFY_QUEUE_WAIT_ALLOWANCE_MS = VERIFY_TOTAL_TIMEOUT_MS;
 export const VERIFY_TAIL_MAX_LINES = 40;
 export const VERIFY_TAIL_MAX_CHARS_PER_LINE = 200;
 export const VERIFY_TAIL_TOTAL_MAX_CHARS = 8_000;
@@ -319,6 +321,20 @@ export const dispatchVerifyResultSchema = z.object({
   warnings: z.array(z.string().max(300)).max(VERIFY_WARNINGS_MAX),
 });
 export type DispatchVerifyResult = z.infer<typeof dispatchVerifyResultSchema>;
+
+/** How long one `POST /runs/:id/verify/poll` request waits before answering `{ state: 'running' }`. */
+export const VERIFY_POLL_WAIT_MS = 20_000;
+
+/** A fresh verify and a poll are disjoint: a late poll can never charge another attempt. */
+export const dispatchVerifyPollInputSchema = z.union([
+  dispatchVerifyInputSchema,
+  z.object({ jobId: z.string().min(1).max(120) }).strict(),
+]);
+export const dispatchVerifyPollResponseSchema = z.union([
+  dispatchVerifyResultSchema.extend({ jobId: z.string() }),
+  z.object({ state: z.literal('running'), jobId: z.string() }),
+]);
+export type DispatchVerifyPollResponse = z.infer<typeof dispatchVerifyPollResponseSchema>;
 
 export const CONFLICT_FILES_STATES = ['ok', 'timeout', 'unavailable'] as const;
 export const CONFLICT_SCOPE_STATES = ['none', 'free-text', 'checked'] as const;
@@ -937,3 +953,76 @@ export const dispatchResponseSchema = z.object({
   pair: pairDispatchResultSchema.optional(),
 });
 export type DispatchResponse = z.infer<typeof dispatchResponseSchema>;
+
+// ---- heavy slots (`onni task heavy -- <command>`, `--status`, `--first`) ---------------------
+
+export const HEAVY_COMMAND_MAX_CHARS = 2_000;
+
+/** `POST /runs/:id/heavy/acquire` — asks the engine for one heavy slot for this run's command. */
+export const heavyAcquireInputSchema = z
+  .object({
+    command: z.string().trim().min(1).max(HEAVY_COMMAND_MAX_CHARS),
+    /** One CLI invocation's random id: a live waiter is adopted only by the same id. */
+    waiterId: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+export type HeavyAcquireInput = z.infer<typeof heavyAcquireInputSchema>;
+
+/** `granted: false` is the long-poll ending because the caller left or the run ended. */
+export const heavyAcquireResponseSchema = z.object({
+  granted: z.boolean(),
+  leaseId: z.string().optional(),
+  limit: z.number().int().positive().optional(),
+});
+export type HeavyAcquireResponse = z.infer<typeof heavyAcquireResponseSchema>;
+
+export const heavyLeaseIdInputSchema = z.object({ leaseId: z.string().min(1).max(120) }).strict();
+export type HeavyLeaseIdInput = z.infer<typeof heavyLeaseIdInputSchema>;
+
+/** Heartbeat carries the command so an expired/restarted lease can be re-registered for a live run. */
+export const heavyHeartbeatInputSchema = z.object({
+  leaseId: z.string().min(1).max(120),
+  command: z.string().trim().min(1).max(HEAVY_COMMAND_MAX_CHARS).optional(),
+}).strict();
+export type HeavyHeartbeatInput = z.infer<typeof heavyHeartbeatInputSchema>;
+
+export const heavyLeaseResponseSchema = z.object({
+  ok: z.boolean(),
+  /** Heartbeat only: the run ended, so the CLI must stop its child tree. */
+  ended: z.boolean().optional(),
+  /** Heartbeat only: the lease was lost (expired or engine restarted) and re-registered as a holder. */
+  reattached: z.boolean().optional(),
+});
+export type HeavyLeaseResponse = z.infer<typeof heavyLeaseResponseSchema>;
+
+/** `POST /runs/:id/heavy/first` — the root manager moves a waiting worker to the front. */
+export const heavyFirstInputSchema = z.object({ target: z.string().trim().min(1).max(200) }).strict();
+export type HeavyFirstInput = z.infer<typeof heavyFirstInputSchema>;
+
+export const heavyFirstResponseSchema = z.object({
+  targetId: z.string(),
+  /** How many queued commands of that run moved; 0 when it was not waiting. */
+  moved: z.number().int().nonnegative(),
+});
+export type HeavyFirstResponse = z.infer<typeof heavyFirstResponseSchema>;
+
+const heavySlotEntrySchema = z.object({
+  id: z.string(),
+  runId: z.string().optional(),
+  title: z.string(),
+  command: z.string(),
+  /** Epoch ms the lease was granted or the waiter joined the queue. */
+  since: z.number(),
+  kind: z.enum(['cli', 'engine']),
+  /** Queue only: the CLI left the wait and the entry is only holding its place. */
+  retained: z.boolean().optional(),
+});
+
+/** `GET /runs/:id/heavy/status` — limit, current holders and the FIFO queue (with worker titles). */
+export const heavyStatusSchema = z.object({
+  limit: z.number().int().positive(),
+  holders: z.array(heavySlotEntrySchema),
+  queue: z.array(heavySlotEntrySchema),
+});
+export type HeavyStatus = z.infer<typeof heavyStatusSchema>;
+export type HeavySlotEntry = z.infer<typeof heavySlotEntrySchema>;

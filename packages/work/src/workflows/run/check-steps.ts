@@ -16,6 +16,7 @@ import type { RunStore } from '../../runs/store.ts';
 import type { Skill } from '../../skills.ts';
 import type { WorkflowStepDef } from '../types.ts';
 import type { CheckActiveRun, CheckContext } from './internal-types.ts';
+import type { HeavySlotLease } from '../../workspace/heavy-slots.ts';
 
 /**
  * The environment a check step runs with: the server's own, plus the secrets the step may
@@ -66,7 +67,7 @@ export async function checkStepEnv(
     if (name === 'ONNI_PROJECT_ID' && !context.projectId) continue;
     delete base[name];
   }
-  return { ...base, ...resolved.values, ...(await checkContextEnv(context, runId, state, step.id)) };
+  return { ...base, ...resolved.values, ...(await checkContextEnv(context, runId, state, step.id)), ONNI_HEAVY_ACTIVE: '1' };
 }
 
 /**
@@ -139,42 +140,69 @@ export async function runCheckStep(
     emit({ type: 'check-output', stepId: step.id, command, text: BASH_MISSING_MESSAGE, exitCode: -1 });
     return { ok: false, output: BASH_MISSING_MESSAGE, exitCode: -1 };
   }
-  return new Promise((resolve) => {
-    // Check steps run in the same cwd as the agent steps — the worktree.
-    const child = spawnTaskProcess(bash.path, ['-lc', command], { cwd: state.cwd, env: withBashPath(env, bash) });
-    state.interrupt = () => child.kill('SIGTERM');
+  // A shared heavy slot is taken BEFORE the command spawns (the check's own deadline starts at the
+  // spawn) and released in finally; cancelling the run aborts the wait through `state.interrupt`.
+  const controller = new AbortController();
+  let child: ReturnType<typeof spawnTaskProcess> | undefined;
+  state.interrupt = () => {
+    controller.abort();
+    child?.kill('SIGTERM');
+  };
+  let lease: HeavySlotLease | undefined;
+  if (context.heavy) {
+    lease = (await context.heavy.acquire({ kind: 'engine', runId, command, signal: controller.signal })) ?? undefined;
+    if (!lease || state.cancelled || controller.signal.aborted) {
+      lease?.release();
+      state.interrupt = () => undefined;
+      return { ok: false, output: 'cancelled', exitCode: -1 };
+    }
+  }
+  try {
+    return await new Promise((resolve) => {
+      // Check steps run in the same cwd as the agent steps — the worktree.
+      const proc = spawnTaskProcess(bash.path, ['-lc', command], { cwd: state.cwd, env: withBashPath(env, bash) });
+      child = proc;
+      state.interrupt = () => {
+        controller.abort();
+        proc.kill('SIGTERM');
+      };
+      if (state.cancelled || controller.signal.aborted) proc.kill('SIGTERM');
 
-    let output = '';
-    const append = (text: string) => {
-      if (output.length < context.checkOutputCap) {
-        output += text;
-        if (output.length >= context.checkOutputCap) output += '\n… (output truncated)';
-      }
-    };
-    // One decoder per stream: a character split across two chunks must not become two U+FFFD.
-    const stdout = utf8Collector(append);
-    const stderr = utf8Collector(append);
-    child.stdout.on('data', stdout.write);
-    child.stderr.on('data', stderr.write);
-    child.on('error', (err) => {
-      state.interrupt = () => undefined;
-      const message = `failed to spawn: ${err.message}`;
-      emit({ type: 'check-output', stepId: step.id, command, text: message, exitCode: -1 });
-      resolve({ ok: false, output: message, exitCode: -1 });
+      let output = '';
+      const append = (text: string) => {
+        if (output.length < context.checkOutputCap) {
+          output += text;
+          if (output.length >= context.checkOutputCap) output += '\n… (output truncated)';
+        }
+      };
+      // One decoder per stream: a character split across two chunks must not become two U+FFFD.
+      const stdout = utf8Collector(append);
+      const stderr = utf8Collector(append);
+      proc.stdout.on('data', stdout.write);
+      proc.stderr.on('data', stderr.write);
+      proc.on('error', (err) => {
+        state.interrupt = () => undefined;
+        const message = `failed to spawn: ${err.message}`;
+        emit({ type: 'check-output', stepId: step.id, command, text: message, exitCode: -1 });
+        resolve({ ok: false, output: message, exitCode: -1 });
+      });
+      proc.on('close', (code) => {
+        state.interrupt = () => undefined;
+        stdout.end();
+        stderr.end();
+        const trimmed = output.trim() || '(no output)';
+        // `code` is null when a signal killed the child; -1 then, the same value an
+        // unspawnable command reports, and one no `retryOn` list can name — neither
+        // is a verdict on the diff, so neither buys the agent another attempt.
+        const exitCode = code ?? -1;
+        emit({ type: 'check-output', stepId: step.id, command, text: trimmed, exitCode });
+        resolve({ ok: code === 0, output: trimmed, exitCode });
+      });
     });
-    child.on('close', (code) => {
-      state.interrupt = () => undefined;
-      stdout.end();
-      stderr.end();
-      const trimmed = output.trim() || '(no output)';
-      // `code` is null when a signal killed the child; -1 then, the same value an
-      // unspawnable command reports, and one no `retryOn` list can name — neither
-      // is a verdict on the diff, so neither buys the agent another attempt.
-      const exitCode = code ?? -1;
-      emit({ type: 'check-output', stepId: step.id, command, text: trimmed, exitCode });
-      resolve({ ok: code === 0, output: trimmed, exitCode });
-    });
-  });
+  } finally {
+    state.interrupt = () => undefined;
+    lease?.release();
+  }
 }
 
 export function finishStep(

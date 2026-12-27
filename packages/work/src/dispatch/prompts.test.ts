@@ -138,7 +138,29 @@ describe('the MCP worker prompt', () => {
       expect(prompt).toContain(MCP_WORKER_ASK);
       expect(prompt).toContain('If dispatch_report is not in your tool list');
       expect(prompt).not.toContain('Your task commands run through the cockpit');
+      expect(prompt).toContain('node "$ONNI_BIN" task heavy -- <command>');
+      expect(prompt).toContain('node "$env:ONNI_BIN" task heavy -- <command>');
     }
+  });
+
+  it('teaches the full node "$ONNI_BIN" heavy form to workers, reviewers and MCP seats', () => {
+    const full = 'node "$ONNI_BIN" task heavy -- <command>';
+    const ps = 'node "$env:ONNI_BIN" task heavy -- <command>';
+    for (const prompt of [
+      DISPATCH_PROMPT,
+      composeDispatchPrompt('implement'),
+      composeDispatchPrompt('review'),
+      composeDispatchPrompt('investigate'),
+      composeDispatchPrompt('implement', undefined, true),
+      workerPrompt('implement', 'claude'),
+      workerPrompt('review', 'codex'),
+      workerPrompt('review', 'claude', true),
+    ]) {
+      expect(prompt).toContain(full);
+      expect(prompt).toContain(ps);
+    }
+    expect(workerPrompt('review', 'antigravity')).not.toContain('task heavy');
+    expect(workerPrompt('implement', 'antigravity')).not.toContain('task heavy');
   });
 });
 

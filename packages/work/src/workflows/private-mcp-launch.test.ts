@@ -156,6 +156,8 @@ describe('private MCP servers at launch', { timeout: 20_000 }, () => {
       const prompt = renderWorkerBrief({ runner: 'claude', kind: 'implement', mcp: true }, { ...process.env, ONNI_COMPACT_BRIEF: compact });
       expect(prompt).not.toMatch(/dispatch_ask_manager|ask-manager/);
       expect(prompt).toContain('dispatch_report');
+      expect(prompt).toContain('node "$ONNI_BIN" task heavy -- <command>');
+      expect(prompt).toContain('node "$env:ONNI_BIN" task heavy -- <command>');
     }
   });
 

@@ -108,7 +108,7 @@ describe('workspace config', () => {
     expect(config.schemaVersion).toBe(0);
     expect(config.browseRoot).toBe('~/');
     expect(config.projectsDir).toBe('~/onni/projects');
-    expect(config.resources).toEqual({ maxParallel: 2, maxParallelUnlimited: false, maxMonitoringSessions: 2, idleTimeoutMinutes: 15, monitoringWakeIntervalMinutes: 5, autoResumeOnUsageLimit: true, memoryLimitMb: null, worktreeRetentionDefault: 3 });
+    expect(config.resources).toEqual({ maxParallel: 2, maxParallelUnlimited: false, maxMonitoringSessions: 2, idleTimeoutMinutes: 15, monitoringWakeIntervalMinutes: 5, autoResumeOnUsageLimit: true, memoryLimitMb: null, heavyParallel: null, worktreeRetentionDefault: 3 });
     expect(config.composerDefaults).toEqual({});
     expect(config.projects).toEqual([]);
     expect(warn).not.toHaveBeenCalled();
@@ -364,15 +364,30 @@ describe('workspace config', () => {
       schemaVersion: 'two',
       browseRoot: 42,
       projectsDir: 42,
-      resources: { maxParallel: 99, maxMonitoringSessions: 99, idleTimeoutMinutes: 9999, monitoringWakeIntervalMinutes: 0, memoryLimitMb: 'lots', worktreeRetentionDefault: -1 },
+      resources: { maxParallel: 99, maxMonitoringSessions: 99, idleTimeoutMinutes: 9999, monitoringWakeIntervalMinutes: 0, memoryLimitMb: 'lots', heavyParallel: 99, worktreeRetentionDefault: -1 },
       projects: [project('good')],
     });
     const config = await loadWorkspaceConfig();
     expect(config.schemaVersion).toBe(0);
     expect(config.browseRoot).toBe('~/');
     expect(config.projectsDir).toBe('~/onni/projects');
-    expect(config.resources).toEqual({ maxParallel: 2, maxParallelUnlimited: false, maxMonitoringSessions: 2, idleTimeoutMinutes: 15, monitoringWakeIntervalMinutes: 5, autoResumeOnUsageLimit: true, memoryLimitMb: null, worktreeRetentionDefault: 3 });
+    expect(config.resources).toEqual({ maxParallel: 2, maxParallelUnlimited: false, maxMonitoringSessions: 2, idleTimeoutMinutes: 15, monitoringWakeIntervalMinutes: 5, autoResumeOnUsageLimit: true, memoryLimitMb: null, heavyParallel: null, worktreeRetentionDefault: 3 });
     expect(config.projects).toEqual([project('good')]);
+  });
+
+  it('stores resources.heavyParallel within 1-16 and falls back to null (auto) on bad values', async () => {
+    write({ resources: { heavyParallel: 3 } });
+    expect((await loadWorkspaceConfig()).resources.heavyParallel).toBe(3);
+    write({ resources: { heavyParallel: 16 } });
+    expect((await loadWorkspaceConfig()).resources.heavyParallel).toBe(16);
+    write({ resources: { heavyParallel: 0 } });
+    expect((await loadWorkspaceConfig()).resources.heavyParallel).toBeNull();
+    write({ resources: { heavyParallel: 17 } });
+    expect((await loadWorkspaceConfig()).resources.heavyParallel).toBeNull();
+    write({ resources: { heavyParallel: 'three' } });
+    expect((await loadWorkspaceConfig()).resources.heavyParallel).toBeNull();
+    write({ resources: { heavyParallel: null } });
+    expect((await loadWorkspaceConfig()).resources.heavyParallel).toBeNull();
   });
 
   /**

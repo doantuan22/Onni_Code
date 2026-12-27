@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import {
   ASSIST_WAIT_MAX_SECONDS,
+  VERIFY_POLL_WAIT_MS,
   assistAnswerInputSchema,
   assistExtendInputSchema,
   assistCreateInputSchema,
@@ -11,6 +13,7 @@ import {
   dispatchPeekQuerySchema,
   dispatchReportSchema,
   dispatchVerifyInputSchema,
+  dispatchVerifyPollInputSchema,
   workerReviseInputSchema,
   managerAskInputSchema,
   managerRosterUpdateInputSchema,
@@ -22,6 +25,7 @@ import {
   treePlanPatchSchema,
   treePlanPutSchema,
   workerDecisionInputSchema,
+  type DispatchVerifyResult,
   type MergeResult,
 } from '@onni/contract';
 import type { ProjectContext } from '../project-context.ts';
@@ -41,6 +45,23 @@ export function createDispatchRoutes(deps: {
   requireDispatch: MiddlewareHandler<ProjectApiEnv>;
   providerActionError: (required: readonly ProviderId[], scope?: ProviderAccountScope) => Promise<string | null>;
 }) {
+  type VerifyOutcome = DispatchVerifyResult | { denied: string; status: 400 | 403 | 404 | 409 };
+  interface VerifyJob { callerId: string; promise: Promise<VerifyOutcome> }
+  // Unlike MCP's target/revision cache, each CLI invocation explicitly starts fresh.
+  const verifyJobs = new WeakMap<object, Map<string, VerifyJob>>();
+  const waitOutcome = (promise: Promise<VerifyOutcome>, ms: number): Promise<VerifyOutcome | null> =>
+    new Promise((resolve) => {
+      let settled = false;
+      const finish = (value: VerifyOutcome | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), ms);
+      timer.unref?.();
+      void promise.then((value) => finish(value));
+    });
   return new Hono<ProjectApiEnv>()
     .use('/runs/:id/dispatch', deps.requireDispatch)
     .use('/runs/:id/report', deps.requireDispatch)
@@ -48,6 +69,7 @@ export function createDispatchRoutes(deps: {
     .use('/runs/:id/budget', deps.requireDispatch)
     .use('/runs/:id/peek', deps.requireDispatch)
     .use('/runs/:id/verify', deps.requireDispatch)
+    .use('/runs/:id/verify/poll', deps.requireDispatch)
     .use('/runs/:id/worker-decision', deps.requireDispatch)
     .use('/runs/:id/worker-revise', deps.requireDispatch)
     .use('/runs/:id/conflicts', deps.requireDispatch)
@@ -282,9 +304,45 @@ export function createDispatchRoutes(deps: {
      *  400 unknown `only` entry. A check that cannot run is a 200 with state 'unavailable'. */
     .post('/runs/:id/verify', jsonZodValidator(dispatchVerifyInputSchema), async (c) => {
       const { manager } = c.get('project');
-      const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'));
+      const outcome = await manager.verifyFor(c.req.param('id'), c.req.valid('json'), c.req.raw.signal);
       if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
       return c.json(outcome);
+    })
+
+    /** `onni task verify` with start + poll: each request waits at most VERIFY_POLL_WAIT_MS and
+     *  answers `{ state: 'running' }` while the job continues server-side; polling again joins it. */
+    .post('/runs/:id/verify/poll', jsonZodValidator(dispatchVerifyPollInputSchema), async (c) => {
+      const { manager } = c.get('project');
+      const callerId = c.req.param('id');
+      const input = c.req.valid('json');
+      const jobId = 'jobId' in input ? input.jobId : randomUUID();
+      let jobs = verifyJobs.get(manager);
+      if (!jobs) {
+        jobs = new Map();
+        verifyJobs.set(manager, jobs);
+      }
+      let job = jobs.get(jobId);
+      if ('jobId' in input) {
+        if (!job || job.callerId !== callerId) return c.json({ error: 'unknown or expired verify job' }, 410);
+      } else {
+        const promise = Promise.resolve()
+          .then(() => manager.verifyFor(callerId, input))
+          .catch((error: unknown): VerifyOutcome => ({
+            denied: `verify failed — ${error instanceof Error ? error.message : String(error)}`,
+            status: 409,
+          }));
+        job = { callerId, promise };
+        jobs.set(jobId, job);
+        void promise.then((outcome) => {
+          // Start retention at actual completion, independent of client disconnects.
+          if ('denied' in outcome) jobs.delete(jobId);
+          else setTimeout(() => jobs.delete(jobId), 120_000).unref();
+        });
+      }
+      const outcome = await waitOutcome(job.promise, VERIFY_POLL_WAIT_MS);
+      if (!outcome) return c.json({ state: 'running' as const, jobId });
+      if ('denied' in outcome) return c.json({ error: outcome.denied }, outcome.status);
+      return c.json({ ...outcome, jobId });
     })
 
     .post('/runs/:id/worker-revise', jsonZodValidator(workerReviseInputSchema), async (c) => {

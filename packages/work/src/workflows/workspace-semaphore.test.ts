@@ -108,6 +108,28 @@ describe('workspace semaphore across RunManagers (step 2.5)', () => {
     expect(semaphore.busy()).toBe(1);
   });
 
+  it('shares one heavy-slot limiter across projects: a command in project A waits for project B', async () => {
+    const semaphore = new WorkspaceSemaphore({ initial: { heavyParallel: 1 } });
+    const a = project('onni-heavy-wsem-a-', semaphore);
+    const b = project('onni-heavy-wsem-b-', semaphore);
+    expect(a.manager.semaphore.heavy).toBe(b.manager.semaphore.heavy);
+    const held = (await semaphore.heavy.acquire({ kind: 'cli', runId: 'a-run', command: 'npm test' }))!;
+    let granted = false;
+    const waiting = semaphore.heavy.acquire({ kind: 'cli', runId: 'b-run', command: 'npm run build' }).then((lease) => {
+      granted = true;
+      return lease;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(granted).toBe(false);
+    expect(semaphore.heavy.snapshot().queue.map((slot) => slot.runId)).toEqual(['b-run']);
+    held.release();
+    const lease = await waiting;
+    expect(lease?.runId).toBe('b-run');
+    lease!.release();
+    expect(semaphore.heavy.snapshot()).toMatchObject({ holders: [], queue: [] });
+    semaphore.heavy.dispose();
+  });
+
   afterEach(async () => {
     // Settle everything before tearing the fixtures down: cancel whatever is
     // still live and wait for terminal statuses, so no check-step child or

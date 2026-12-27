@@ -146,7 +146,22 @@ export function antigravitySettings(level: AgentPermissionLevel, input: Antigrav
     'read_url(*)',
   ];
   if (level === 'allow-rules') {
-    allow.unshift(...commandGrants([...ANTIGRAVITY_WORKER_COMMANDS, ...(input.bashAllowlist ?? [])]));
+    const worker = commandGrants(ANTIGRAVITY_WORKER_COMMANDS);
+    // Each allowed check command is also granted in its wrapped heavy form — both the bare and
+    // the taught `node "$ONNI_BIN" task heavy` spellings — so an allowlisted seat can still route
+    // it through a heavy slot (the engine re-validates the inner command against the same
+    // exact-line allowlist).
+    const checks = (input.bashAllowlist ?? []).flatMap((raw) => {
+      const grants = commandGrants([raw]);
+      if (grants.length === 0) return [];
+      const line = raw.trim();
+      return [
+        ...grants,
+        `command(onni task heavy -- ${line})`,
+        `command(node "$ONNI_BIN" task heavy -- ${line})`,
+      ];
+    });
+    allow.unshift(...new Set([...worker, ...checks]));
   }
   return allow.length ? JSON.stringify({ permissions: { allow } }) : undefined;
 }

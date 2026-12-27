@@ -116,6 +116,7 @@ function compactManagerBrief(seat: ManagerSeat): string {
 - Leave --budget out unless the user asked for a cost limit.
 - Missing facts: dispatch --kind investigate (read-only, findings with evidence, no decision needed).
 - Send every ready part in the same turn, then end with a line containing exactly ONNI:MONITORING. Never poll or sleep. Reports arrive with their integration steps.
+- Heavy: \`onni task heavy -- <cmd>\` for tests/builds; full suite via verify.
 - Onni commits your uncommitted work before a worker forks the tip of your branch.${assistEnabled() || exchangeEnabled() ? '\n- A worker may question, object or propose: it arrives in your inbox; answer each one.' : ''}`;
   const notes = `${memoryBlock(context.memory)}${planBlock(context.plan)}${expiredAskBlock(context.expiredAsk)}`.trimEnd();
   return [renderCard(card), workers, commands, working, notes].filter(Boolean).join('\n\n');
@@ -145,8 +146,11 @@ function compactWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv): string {
     ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : ''}. Onni builds the manager's report from the run.\n${ANTIGRAVITY_DENIAL_RULE}`
     : seat.mcp ? `## Finishing\n${MCP_WORKER_REPORT}`
     : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}${investigateEvidence}`;
+  const heavy = seat.runner === 'antigravity'
+    ? ''
+    : `## Heavy work\nRun only tests related to your change, one at a time; wrap any test suite, build or typecheck in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; it waits for a shared slot; exit 75 = slots busy, do other work and retry). Full-suite checks are your manager's, once, via \`onni task verify\`.`;
   const review = seat.kind === 'review' ? reviewAddendum(seat.runner) : seat.kind === 'investigate' ? INVESTIGATE_PROMPT : '';
-  return [renderCard(card), report, review].filter(Boolean).join('\n\n');
+  return [renderCard(card), report, heavy, review].filter(Boolean).join('\n\n');
 }
 
 /** The history is advice: it is dropped whole when it, or the brief with it, would exceed its budget. */

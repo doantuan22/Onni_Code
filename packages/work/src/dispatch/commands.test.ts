@@ -12,7 +12,7 @@ import { MANAGER_ASSIST_COMMANDS_EXTRA_CHARS, MANAGER_COMMANDS_MAX_CHARS, MANAGE
 
 /** The subcommands `runTaskCommand` actually answers; a command missing from the table is invisible
  *  to both help and the briefs (plan v2 §5 H5). */
-const CLI_COMMANDS = ['create', 'ask', 'solo', 'ask-manager', 'requests', 'answer', 'approve', 'report', 'pair', 'merge', 'list', 'budget', 'roster', 'peek', 'message', 'cancel', 'redirect', 'revise', 'verify', 'decide', 'conflicts', 'memory', 'plan', 'tree'];
+const CLI_COMMANDS = ['create', 'ask', 'solo', 'ask-manager', 'requests', 'answer', 'approve', 'report', 'pair', 'merge', 'list', 'budget', 'roster', 'peek', 'message', 'cancel', 'redirect', 'revise', 'verify', 'heavy', 'decide', 'conflicts', 'memory', 'plan', 'tree'];
 
 describe('the command table is the one source of help and briefs', () => {
   it('holds every command the CLI answers, with a usage line and a one-line description', () => {
@@ -57,6 +57,11 @@ describe('the command table is the one source of help and briefs', () => {
     for (const command of TASK_COMMANDS.filter((c) => c.role === 'manager' && c.brief && !c.optIn)) {
       expect(managerCommandsBlock()).toContain(command.brief!);
     }
+  });
+
+  it('advertises --wait before -- in the heavy usage text', () => {
+    expect(taskUsage()).toContain('onni task heavy [--wait <seconds>] -- <command> [args…]');
+    expect(taskUsage()).not.toContain('onni task heavy -- <command> [args…] [--wait');
   });
 
   it('looks a command up by name', () => {

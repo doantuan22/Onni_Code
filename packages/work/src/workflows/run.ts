@@ -328,6 +328,7 @@ import type {
 import { readManagerMemory, type MemoryWriteResult } from '../dispatch/memory.ts';
 import { runVerifyCommand } from '../dispatch/verify-exec.ts';
 import {
+  isTerminalStatus,
   usd,
 } from '../dispatch/engine.ts';
 import { NAMER_TIMEOUT_MS } from '../runs/auto-name.ts';
@@ -340,6 +341,7 @@ import {
 import { raiseLimits } from './limits.ts';
 import type { LimitHit, Roster, RunLimits, RunLimitsRequest } from '@onni/contract';
 import { WorkspaceSemaphore, type AccountHolds } from '../workspace/semaphore.ts';
+import type { HeavySlotLimiter } from '../workspace/heavy-slots.ts';
 import { SecretStore } from '../workspace/secrets.ts';
 import { UiEventSink } from '../runs/ui-event-sink.ts';
 import type { UiEvent } from '../core/ui-events.ts';
@@ -1113,6 +1115,7 @@ export class RunManager {
     });
     this.store.on('run', this.onRunHoldInputs);
     this.store.on('run', this.onManagerRootDone);
+    this.store.on('run', this.onRunHeavyEnd);
     this.store.on('deleted', this.onRunDeletedHolds);
     this.onQueueHoldChange();
     // Memory guard (#memory-guard): the shared process-tree sampler already ticks ~every 2 s for
@@ -1141,6 +1144,7 @@ export class RunManager {
     ++this.queueReasonRevision;
     this.store.off('run', this.onRunHoldInputs);
     this.store.off('run', this.onManagerRootDone);
+    this.store.off('run', this.onRunHeavyEnd);
     this.store.off('deleted', this.onRunDeletedHolds);
     this.lifecycle.dispose();
     this.offUsage();
@@ -1808,6 +1812,7 @@ export class RunManager {
       verifying: this.verifying,
       baselineTrees: this.baselineTrees,
       verifyDeps: this.verifyDeps,
+      heavy: this.heavyLimiter(),
       isActive: (runId) => this.isActive(runId),
       currentStepId: (runId) => this.active.get(runId)?.currentStepId,
       updateDispatch: (runId, patch) => this.updateDispatch(runId, patch),
@@ -1825,8 +1830,9 @@ export class RunManager {
   verifyFor(
     callerId: string,
     input: DispatchVerifyInput,
+    signal?: AbortSignal,
   ): Promise<DispatchVerifyResult | { denied: string; status: 400 | 403 | 404 | 409 }> {
-    return verifyWorkerFor(this.verifyContext(), callerId, input)
+    return verifyWorkerFor(this.verifyContext(), callerId, input, signal)
       .finally(() => { this.triggerWorkerCleanup(callerId); });
   }
 
@@ -2333,6 +2339,14 @@ export class RunManager {
   private readonly onRunDeletedHolds = (id: string) => {
     this.holdInputs.delete(id);
     this.onQueueHoldChange();
+  };
+  /** The shared heavy-slot limiter, when the semaphore carries one (older test stubs may not). */
+  private heavyLimiter(): HeavySlotLimiter | undefined {
+    return (this.semaphore as { heavy?: HeavySlotLimiter } | undefined)?.heavy;
+  }
+  /** A run that ended or was cancelled frees every heavy-command lease and queue entry it holds. */
+  private readonly onRunHeavyEnd = (run: RunRecord) => {
+    if (isTerminalStatus(run.status)) this.heavyLimiter()?.releaseRun(run.id);
   };
 
   private queueReasonRevision = 0;
@@ -3095,6 +3109,7 @@ export class RunManager {
       lastNamerKey: this.lastNamerKey,
       queuedImageSeq: this.queuedImageSeq,
       repoRootBusy: () => this.repoRootBusy,
+      heavy: this.heavyLimiter(),
       applyTurnMarkers: (runId, run, turnText) => this.applyTurnMarkers(runId, run, turnText),
       agentEnv: runId => this.agentEnv(runId),
       armIdleTimer: (runId, state) => this.armIdleTimer(runId, state as ActiveRun),
@@ -3360,6 +3375,7 @@ export class RunManager {
       repoRoot: this.repoRoot,
       dataDir: this.dataDir,
       checkOutputCap: CHECK_OUTPUT_CAP,
+      heavy: this.heavyLimiter(),
     };
   }
 

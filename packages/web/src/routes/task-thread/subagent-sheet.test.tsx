@@ -121,12 +121,10 @@ describe('SubagentSheet — the child stream', () => {
     )
     const text = stream()!.textContent!
     expect(text).toContain('Scanning the auth middleware.')
-    expect(text).toContain('1 command')
-    expect(text.indexOf('Scanning')).toBeLessThan(text.indexOf('1 command'))
+    expect(text).toContain('npm test')
+    expect(text.indexOf('Scanning')).toBeLessThan(text.indexOf('npm test'))
     fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
-    // ToolCard renders the title as a bold verb + a mono detail, so textContent reads
-    // "Rannpm test" — the detail is the identifying half, so assert on that.
-    expect(stream()!.textContent).toContain('npm test')
+    expect(stream()!.querySelector('[data-slot="tool-card"]')?.textContent).toContain('npm test')
   })
 
   it('shows the empty state for an agent with no attributed output (a codex review row)', () => {
@@ -141,7 +139,7 @@ describe('SubagentSheet — the child stream', () => {
     const { rerender } = render(
       <SubagentSheet runId="r1" agent={agent()} entries={[toolChild('c1', 'Ran npm test')]} onClose={() => {}} />,
     )
-    expect(stream()!.textContent).toContain('1 command')
+    expect(stream()!.textContent).toContain('npm test')
     rerender(
       <SubagentSheet
         runId="r1"
@@ -150,9 +148,10 @@ describe('SubagentSheet — the child stream', () => {
         onClose={() => {}}
       />,
     )
-    expect(stream()!.textContent).toContain('2 commands')
-    fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
     expect(stream()!.textContent).toContain('npm run build')
+    expect(stream()!.querySelector('[data-slot="activity-count"]')?.textContent).toBe('2')
+    fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
+    expect(stream()!.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(2)
   })
 
   it('an agent completing while inspected flips the status pill and keeps the sheet open', () => {

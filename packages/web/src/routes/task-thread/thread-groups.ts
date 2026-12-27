@@ -157,7 +157,14 @@ function currentActivity(
   if (lastTop?.kind === 'reasoning') {
     return { live: true, current: { kind: 'reasoning', text: lastTop.text } }
   }
-  return { live: false }
+  const latest = items.at(-1)!
+  return {
+    live: true,
+    current:
+      latest.kind === 'tool-card'
+        ? { kind: 'tool', title: latest.item.title }
+        : { kind: 'reasoning', text: latest.entry.text },
+  }
 }
 
 function foldDiagnostics(blocks: ThreadBlock[]): ThreadBlock[] {

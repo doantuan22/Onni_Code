@@ -569,8 +569,8 @@ describe('sub-agent nesting (golden subagent-task fixture, end to end through th
     )
 
     fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
-    const button = screen.getByRole('button', { name: /Task/ })
-    expect((button as HTMLButtonElement).disabled).toBe(false) // nested children ARE detail — the card is not locked
+    const button = document.querySelector('[data-slot="tool-card"] button') as HTMLButtonElement
+    expect(button.disabled).toBe(false) // nested children ARE detail — the card is not locked
     fireEvent.click(button)
     const nested = document.querySelector('[data-slot="tool-nested"]')!
     expect(nested.querySelector('[data-slot="assistant-message"]')?.textContent).toContain('Scanning the auth middleware')

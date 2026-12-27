@@ -131,12 +131,12 @@ describe('groupThreadItems — single activity block', () => {
     expect(liveThinking.live).toBe(true)
     expect(liveThinking.current).toEqual({ kind: 'reasoning', text: 'Weighing options' })
 
-    // If an assistant message follows reasoning/completed tools, no tool or thought is actively running.
-    const writingProse = onlyActivity(
+    // Between commands or while commentary text streams, an unsettled turn stays live with the latest activity item.
+    const betweenTools = onlyActivity(
       groupThreadItems([tool('t1', 'read', 'completed'), reasoning('r1', 'Weighing options'), msg('m1', 'Answer')]),
     )
-    expect(writingProse.live).toBe(false)
-    expect(writingProse.current).toBeUndefined()
+    expect(betweenTools.live).toBe(true)
+    expect(betweenTools.current).toEqual({ kind: 'reasoning', text: 'Weighing options' })
 
     // Even if a tool remained `running` in an interrupted turn, `settled: true` stops the spinner.
     const interruptedSettled = onlyActivity(
@@ -144,6 +144,19 @@ describe('groupThreadItems — single activity block', () => {
     )
     expect(interruptedSettled.live).toBe(false)
     expect(interruptedSettled.current).toBeUndefined()
+  })
+
+  it('completed tool followed by streaming text in an unsettled turn stays live and names the last tool', () => {
+    const activity = onlyActivity(
+      groupThreadItems([
+        tool('t1', 'read', 'completed', { title: 'Read src/app.ts' }),
+        tool('t2', 'execute', 'completed', { title: 'Ran npm test' }),
+        msg('m1', 'Tests passed, now checking the build…'),
+      ]),
+    )
+    expect(activity.live).toBe(true)
+    expect(activity.current).toEqual({ kind: 'tool', title: 'Ran npm test' })
+    expect(activity.counts.total).toBe(2)
   })
 
   it('counts tool kinds, failed tools and declined tools inside the activity block', () => {

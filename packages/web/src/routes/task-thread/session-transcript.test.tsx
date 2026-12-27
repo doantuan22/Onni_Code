@@ -86,6 +86,27 @@ describe('transcript adapters and row building', () => {
     expect(rows[1]?.content).toMatchObject({ kind: 'block', block: { kind: 'activity', id: 'activity:a', live: false } })
   })
 
+  it('keeps an unsettled turn live with the last completed tool while commentary text streams', () => {
+    const sections: TranscriptSection[] = [{
+      id: 'turn-1',
+      settled: false,
+      entries: [
+        tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'completed', output: 'ok' }),
+        { kind: 'message', id: 'm1', role: 'assistant', text: 'Tests passed, continuing…' },
+      ],
+    }]
+    const rows = buildTranscriptRows(sections, 'r1')
+    expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'entry', id: 'm1' }, streaming: true })
+    expect(rows[1]?.content).toMatchObject({
+      kind: 'block',
+      block: { kind: 'activity', id: 'activity:t1', live: true, current: { kind: 'tool', title: 'Ran npm test' } },
+    })
+
+    render(<SessionTranscript runId="r1" viewId="main" mode="document" renderMode="flat" sections={sections} />)
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-live')).toBe('true')
+    expect(document.querySelector('[data-slot="activity-current"]')?.textContent).toContain('npm test')
+  })
+
   it('orders interleaved text continuously before one trailing activity box and keeps asks outside', () => {
     const sections: TranscriptSection[] = [{
       id: 'turn-1',

@@ -3,6 +3,13 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
+## 2026-12-28 — Terminal that keeps up, calmer chat
+
+- **Terminal.** Typed text and output now appear without leaving the tab and coming back. The
+  screen no longer depends only on the live socket: it reads right after each input, checks on its
+  own while open, and recovers from a failed or stuck read. Fast typing is sent in order. If input
+  may not have reached the shell, the terminal says so instead of sending it twice.
+
 ## 2026-12-27 — Lighter machine load, tidier worker graph
 
 - **Activity graph.** With more than 12 workers, one expandable card now groups completed, failed,

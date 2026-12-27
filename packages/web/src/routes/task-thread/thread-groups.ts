@@ -1,21 +1,19 @@
-import type { UiToolItem } from '@onni/api-client'
+import type { UiReasoningItem, UiToolItem } from '@onni/api-client'
 
 import type { ThreadEntry, ThreadNote } from './thread-state'
 
 /**
- * Pure display grouping over one turn's reduced entries (spec §"Task thread"; the opencode
- * `groupParts()` consensus). A pre-filter (plan-kind tools are the plan dock's, never the
- * thread's — #382), then three passes, in this order:
+ * Pure display grouping over one turn's reduced entries. A pre-filter drops plan-kind tools
+ * (owned by the plan dock — #382) and blank reasoning items (#528), then three passes run:
  *
  *  1. **Sub-agent nesting** — entries whose `parentItemId` names a tool item in the same turn
  *     move under that tool's card (one level; an orphaned parent id renders at top level).
- *  2. **Context groups** — ≥2 CONSECUTIVE completed read/search tools collapse into one
- *     "Explored N files · M searches" row. Commands and edits stay individual until streak folding.
- *  3. **Tool streaks** (the legacy web/app.js behavior, kept) — within a consecutive run of
- *     folded-eligible blocks (completed tool cards and context groups), everything beyond the
- *     last `STREAK_TAIL` folds under "▸ N earlier tool calls"; a settled turn folds the whole streak.
- *     Running/failed/declined cards
- *     are never hidden — they break the run, exactly like any non-tool entry.
+ *  2. **Activity consolidation** — all top-level tool calls (any status) and reasoning entries
+ *     gather into at most ONE `activity` block per turn, always placed LAST in the turn's content
+ *     (after continuous assistant prose and any asks, errors, images, or notes) with a stable
+ *     id derived from its first item.
+ *  3. **Diagnostics folding** — when `collapseDiagnostics` is enabled, consecutive `note` entries
+ *     outside the activity block collapse into a quiet `diagnostics` disclosure.
  *
  * Pure and total: components render the blocks, they never re-derive the rules.
  */
@@ -34,22 +32,39 @@ export interface ToolCardBlock {
   children: ThreadEntry[]
 }
 
-export interface ContextGroupBlock {
-  kind: 'context-group'
+export interface ReasoningBlock {
+  kind: 'reasoning'
   id: string
-  tools: UiToolItem[]
-  files: number
-  searches: number
-  label: string
+  entry: UiReasoningItem
 }
 
-export interface StreakBlock {
-  kind: 'streak'
+export type ActivityItem = ToolCardBlock | ReasoningBlock
+
+export interface ActivityCounts {
+  total: number
+  commands: number
+  files: number
+  edits: number
+  searches: number
+  agents: number
+  other: number
+  thoughts: number
+  failed: number
+  declined: number
+}
+
+export type ActivityCurrent =
+  | { kind: 'tool'; title: string }
+  | { kind: 'reasoning'; text: string }
+
+export interface ActivityBlock {
+  kind: 'activity'
+  /** Stable id derived from the first activity item (`activity:${items[0]!.id}`). */
   id: string
-  /** Individual tool calls folded away (context groups count their members). */
-  count: number
-  settled?: true
-  blocks: Array<ToolCardBlock | ContextGroupBlock>
+  items: ActivityItem[]
+  live: boolean
+  current?: ActivityCurrent
+  counts: ActivityCounts
 }
 
 export interface DiagnosticsBlock {
@@ -58,31 +73,9 @@ export interface DiagnosticsBlock {
   notes: ThreadNote[]
 }
 
-export type ThreadBlock = EntryBlock | ToolCardBlock | ContextGroupBlock | StreakBlock | DiagnosticsBlock
-
-/** How many trailing tool blocks stay visible before older ones fold (legacy STREAK_TAIL). */
-export const STREAK_TAIL = 3
+export type ThreadBlock = EntryBlock | ToolCardBlock | ActivityBlock | DiagnosticsBlock
 
 const isTool = (entry: ThreadEntry): entry is UiToolItem => entry.kind === 'tool'
-
-/** Context-group membership: exploration tools only, and only once they finished. */
-const isGroupable = (item: UiToolItem): boolean =>
-  (item.toolKind === 'read' || item.toolKind === 'search') && item.status === 'completed'
-
-const plural = (n: number, noun: string, nouns: string): string => `${n} ${n === 1 ? noun : nouns}`
-
-/** "Explored 2 files · 1 search" — the mockup's ctx-group line. */
-export function contextGroupLabel(files: number, searches: number): string {
-  const parts: string[] = []
-  if (files > 0) parts.push(plural(files, 'file', 'files'))
-  if (searches > 0) parts.push(plural(searches, 'search', 'searches'))
-  return `Explored ${parts.join(' · ')}`
-}
-
-/** "3 earlier tool calls" — the legacy streak toggle line (chevron is the component's). */
-export function streakLabel(count: number): string {
-  return `${count} earlier tool call${count === 1 ? '' : 's'}`
-}
 
 /**
  * Split a protocol-computed tool title ("Ran npm test") into the bold verb and the mono
@@ -102,7 +95,90 @@ export function splitToolTitle(title: string): { verb: string; detail?: string }
   return { verb: title }
 }
 
-export function groupThreadItems(allEntries: ThreadEntry[], options: { settled?: boolean; collapseDiagnostics?: boolean } = {}): ThreadBlock[] {
+function countActivity(items: readonly ActivityItem[]): ActivityCounts {
+  const counts: ActivityCounts = {
+    total: items.length,
+    commands: 0,
+    files: 0,
+    edits: 0,
+    searches: 0,
+    agents: 0,
+    other: 0,
+    thoughts: 0,
+    failed: 0,
+    declined: 0,
+  }
+  for (const entry of items) {
+    if (entry.kind === 'reasoning') {
+      counts.thoughts += 1
+      continue
+    }
+    const { item } = entry
+    if (item.status === 'failed') counts.failed += 1
+    else if (item.status === 'declined') counts.declined += 1
+    switch (item.toolKind) {
+      case 'execute':
+        counts.commands += 1
+        break
+      case 'read':
+        counts.files += 1
+        break
+      case 'edit':
+      case 'delete':
+      case 'move':
+        counts.edits += 1
+        break
+      case 'search':
+        counts.searches += 1
+        break
+      case 'task':
+        counts.agents += 1
+        break
+      default:
+        counts.other += 1
+        break
+    }
+  }
+  return counts
+}
+
+function currentActivity(
+  items: readonly ActivityItem[],
+  lastTop: ThreadEntry | undefined,
+  settled: boolean,
+): { live: boolean; current?: ActivityCurrent } {
+  if (settled) return { live: false }
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i]!
+    if (item.kind === 'tool-card' && (item.item.status === 'running' || item.item.status === 'pending')) {
+      return { live: true, current: { kind: 'tool', title: item.item.title } }
+    }
+  }
+  if (lastTop?.kind === 'reasoning') {
+    return { live: true, current: { kind: 'reasoning', text: lastTop.text } }
+  }
+  return { live: false }
+}
+
+function foldDiagnostics(blocks: ThreadBlock[]): ThreadBlock[] {
+  // Keep every event available for inspection; the run footer owns the actionable failure message.
+  const quiet: ThreadBlock[] = []
+  for (const block of blocks) {
+    if (block.kind === 'entry' && block.entry.kind === 'note') {
+      const previous = quiet.at(-1)
+      if (previous?.kind === 'diagnostics') previous.notes.push(block.entry)
+      else quiet.push({ kind: 'diagnostics', id: `diagnostics:${block.id}`, notes: [block.entry] })
+    } else {
+      quiet.push(block)
+    }
+  }
+  return quiet
+}
+
+export function groupThreadItems(
+  allEntries: ThreadEntry[],
+  options: { settled?: boolean; collapseDiagnostics?: boolean; groupActivity?: boolean } = {},
+): ThreadBlock[] {
   // Pass 0 — plan-kind tools (TodoWrite / todoList / todowrite) never render in the thread:
   // the plan dock is their surface (#382); a card here would only duplicate the checklist as
   // raw input JSON. Filtering the flat list drops them from children lists too.
@@ -137,86 +213,42 @@ export function groupThreadItems(allEntries: ThreadEntry[], options: { settled?:
     }
   }
 
-  // Pass 2 — context groups over the top level.
-  const blocks: ThreadBlock[] = []
-  let run: UiToolItem[] = []
-  const flushRun = () => {
-    if (run.length >= 2) {
-      const files = run.filter((item) => item.toolKind === 'read').length
-      blocks.push({
-        kind: 'context-group',
-        id: `group:${run[0]!.id}`,
-        tools: run,
-        files,
-        searches: run.length - files,
-        label: contextGroupLabel(files, run.length - files),
-      })
-    } else {
-      for (const item of run) {
-        blocks.push({ kind: 'tool-card', id: item.id, item, children: childrenOf.get(item.id) ?? [] })
-      }
-    }
-    run = []
+  // Nested sub-agent children inside a Task card render flat in stream order — never box-in-box.
+  if (options.groupActivity === false) {
+    const flat: ThreadBlock[] = top.map((entry) =>
+      isTool(entry)
+        ? { kind: 'tool-card', id: entry.id, item: entry, children: childrenOf.get(entry.id) ?? [] }
+        : { kind: 'entry', id: entry.id, entry },
+    )
+    return options.collapseDiagnostics ? foldDiagnostics(flat) : flat
   }
+
+  // Pass 2 — gather every tool call and reasoning entry into one trailing activity block,
+  // keeping assistant messages, user messages, asks, auth/update cards, images and notes
+  // in stream order outside it.
+  const outside: ThreadBlock[] = []
+  const activityItems: ActivityItem[] = []
   for (const entry of top) {
-    // A tool that adopted children is a container (a Task card) — never groupable away.
-    if (isTool(entry) && isGroupable(entry) && !childrenOf.has(entry.id)) {
-      run.push(entry)
+    if (isTool(entry)) {
+      activityItems.push({ kind: 'tool-card', id: entry.id, item: entry, children: childrenOf.get(entry.id) ?? [] })
+    } else if (entry.kind === 'reasoning') {
+      activityItems.push({ kind: 'reasoning', id: entry.id, entry })
     } else {
-      flushRun()
-      if (isTool(entry)) {
-        blocks.push({ kind: 'tool-card', id: entry.id, item: entry, children: childrenOf.get(entry.id) ?? [] })
-      } else {
-        blocks.push({ kind: 'entry', id: entry.id, entry })
-      }
+      outside.push({ kind: 'entry', id: entry.id, entry })
     }
   }
-  flushRun()
 
-  // Pass 3 — streak folding.
-  const foldable = (block: ThreadBlock): block is ToolCardBlock | ContextGroupBlock =>
-    block.kind === 'context-group' || (block.kind === 'tool-card' && block.item.status === 'completed')
-  const calls = (block: ToolCardBlock | ContextGroupBlock): number =>
-    block.kind === 'context-group' ? block.tools.length : 1
-
-  const folded: ThreadBlock[] = []
-  let streak: Array<ToolCardBlock | ContextGroupBlock> = []
-  const flushStreak = () => {
-    const tail = options.settled ? 0 : STREAK_TAIL
-    if (streak.length > (options.settled ? 1 : tail)) {
-      const hidden = streak.slice(0, streak.length - tail)
-      folded.push({
-        kind: 'streak',
-        id: `streak:${hidden[0]!.id}`,
-        count: hidden.reduce((sum, block) => sum + calls(block), 0),
-        blocks: hidden,
-        ...(options.settled ? { settled: true as const } : {}),
-      })
-      folded.push(...streak.slice(streak.length - tail))
-    } else {
-      folded.push(...streak)
-    }
-    streak = []
+  const result = options.collapseDiagnostics ? foldDiagnostics(outside) : outside
+  if (activityItems.length > 0) {
+    const { live, current } = currentActivity(activityItems, top.at(-1), options.settled === true)
+    result.push({
+      kind: 'activity',
+      id: `activity:${activityItems[0]!.id}`,
+      items: activityItems,
+      live,
+      ...(current !== undefined ? { current } : {}),
+      counts: countActivity(activityItems),
+    })
   }
-  for (const block of blocks) {
-    if (foldable(block)) {
-      streak.push(block)
-    } else {
-      flushStreak()
-      folded.push(block)
-    }
-  }
-  flushStreak()
-
-  if (!options.collapseDiagnostics) return folded
-  // Keep every event available for inspection; the run footer owns the actionable failure message.
-  const quiet: ThreadBlock[] = []
-  for (const block of folded) {
-    if (block.kind === 'entry' && block.entry.kind === 'note') {
-      const previous = quiet.at(-1)
-      if (previous?.kind === 'diagnostics') previous.notes.push(block.entry)
-      else quiet.push({ kind: 'diagnostics', id: `diagnostics:${block.id}`, notes: [block.entry] })
-    } else quiet.push(block)
-  }
-  return quiet
+  return result
 }

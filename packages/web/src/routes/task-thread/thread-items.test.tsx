@@ -14,22 +14,25 @@ import failedAndDenied from '../../../../work/src/core/__fixtures__/claude/faile
 import subagentTask from '../../../../work/src/core/__fixtures__/claude/subagent-task.expected.json'
 import thinkingEditWriteTodo from '../../../../work/src/core/__fixtures__/claude/thinking-edit-write-todo.expected.json'
 import codexCommandLifecycle from '../../../../work/src/core/__fixtures__/codex/command-lifecycle.expected.json'
-import { groupThreadItems } from './thread-groups'
+import { groupThreadItems, type ActivityBlock } from './thread-groups'
 import {
+  ActivityBox,
   AgentUpdateRequiredCard,
   AssistantMessage,
-  ContextGroup,
   isNearBottom,
   OUTPUT_CLAMP_LINES,
   ProviderAuthRequiredCard,
   ReasoningItem,
   ToolCard,
-  ToolStreak,
   UserBubble,
   WorkingIndicator,
 } from './thread-items'
+import { ThreadCardCache, clearOpenCardCache } from './thread-open-cards'
 import { reduceThread } from './thread-state'
 import { SessionTranscript } from './session-transcript'
+import { I18nProvider } from '@/lib/i18n'
+import { setViMessages } from '@/lib/i18n/messages'
+import { viMessages } from '@/lib/i18n/vi-messages'
 
 afterEach(cleanup)
 
@@ -460,38 +463,102 @@ describe('ReasoningItem', () => {
   )
 })
 
-describe('ContextGroup + ToolStreak', () => {
-  it('the group row expands to the individual tool cards', () => {
-    const read = goldenItem(subagentTask, 'toolu_sub_01', 'completed') // the golden Grep
-    const blocks = groupThreadItems([read, { ...read, id: 'toolu_sub_02' }])
-    const group = blocks[0]!
-    if (group.kind !== 'context-group') throw new Error('expected a context group')
-    render(<ContextGroup group={group} />)
-    const button = screen.getByRole('button', { name: 'Explored 2 searches' })
-    expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(0)
-    fireEvent.click(button)
-    expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(2)
+describe('ActivityBox', () => {
+  afterEach(() => {
+    clearOpenCardCache()
+    localStorage.clear()
   })
 
-  it('the streak fold hides its children until toggled', () => {
-    render(
-      <ToolStreak count={4}>
-        <div data-testid="older-card" />
-      </ToolStreak>,
-    )
-    const button = screen.getByRole('button', { name: '4 earlier tool calls' })
-    expect(screen.queryByTestId('older-card')).toBeNull()
+  it('starts collapsed with a single-line summary button and opens to a bounded scroll area', () => {
+    const read = goldenItem(subagentTask, 'toolu_sub_01', 'completed')
+    const exec = goldenItem(bashAndScreenshot, 'toolu_mock_1', 'completed')
+    const blocks = groupThreadItems([exec, read, { ...read, id: 'toolu_sub_02' }], { settled: true })
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+    render(<ActivityBox block={activity} scope="turn-1" cacheKey="turn-1:activity:toolu_mock_1" />)
+
+    const button = screen.getByRole('button', { name: /1 command · 2 searches/ })
+    expect(button.tagName).toBe('BUTTON')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(button.className).toContain('h-9')
+    expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(0)
+
     fireEvent.click(button)
-    expect(screen.getByTestId('older-card')).toBeTruthy()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    const list = document.querySelector('[data-slot="activity-list"]')!
+    expect(list.className).toContain('max-h-[420px]')
+    expect(list.className).toContain('overflow-y-auto')
+    expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(3)
+  })
+
+  it('shows live action, running indicator, count and failures while running', () => {
+    const failed = goldenItem(failedAndDenied, 'toolu_fail_01', 'failed')
+    const running = goldenItem(bashAndScreenshot, 'toolu_mock_1', 'running')
+    const blocks = groupThreadItems([failed, running])
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+
+    render(<ActivityBox block={activity} scope="turn-1" />)
+    expect(screen.getByRole('status', { name: 'Running' })).toBeTruthy()
+    expect(document.querySelector('[data-slot="activity-current"]')?.textContent).toContain('git status --short')
+    expect(document.querySelector('[data-slot="activity-failed"]')?.textContent).toBe('1 failed')
+    expect(document.querySelector('[data-slot="activity-count"]')?.textContent).toBe('2')
+  })
+
+  it('shows failed count in the settled summary when a call failed', () => {
+    const failed = goldenItem(failedAndDenied, 'toolu_fail_01', 'failed')
+    const ok = goldenItem(bashAndScreenshot, 'toolu_mock_1', 'completed')
+    const blocks = groupThreadItems([ok, failed], { settled: true })
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+
+    render(<ActivityBox block={activity} scope="turn-1" />)
+    expect(screen.queryByRole('status', { name: 'Running' })).toBeNull()
+    expect(document.querySelector('[data-slot="activity-summary"]')?.textContent).toBe('2 commands')
+    expect(document.querySelector('[data-slot="activity-failed"]')?.textContent).toBe('1 failed')
+  })
+
+  it('persists open state of both the box and inner tool cards across remounts via ThreadCardCache', () => {
+    const ok = goldenItem(bashAndScreenshot, 'toolu_mock_1', 'completed')
+    const blocks = groupThreadItems([ok], { settled: true })
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+
+    const first = render(
+      <ThreadCardCache runId="r1">
+        <ActivityBox block={activity} scope="turn-1" cacheKey={`turn-1:${activity.id}`} />
+      </ThreadCardCache>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /1 command/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Ran.*git status/ }))
+    expect(document.querySelector('[data-slot="tool-output"]')).toBeTruthy()
+    first.unmount()
+
+    render(
+      <ThreadCardCache runId="r1">
+        <ActivityBox block={activity} scope="turn-1" cacheKey={`turn-1:${activity.id}`} />
+      </ThreadCardCache>,
+    )
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-state')).toBe('open')
+    expect(document.querySelector('[data-slot="tool-output"]')).toBeTruthy()
+  })
+
+  it('translates summary labels in Vietnamese locale', () => {
+    setViMessages(viMessages)
+    localStorage.setItem('onni-language', 'vi')
+    const failed = goldenItem(failedAndDenied, 'toolu_fail_01', 'failed')
+    const blocks = groupThreadItems([failed], { settled: true })
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+
+    render(
+      <I18nProvider>
+        <ActivityBox block={activity} scope="turn-1" />
+      </I18nProvider>,
+    )
+    expect(document.querySelector('[data-slot="activity-summary"]')?.textContent).toBe('1 lệnh')
+    expect(document.querySelector('[data-slot="activity-failed"]')?.textContent).toBe('1 thất bại')
   })
 })
 
 describe('sub-agent nesting (golden subagent-task fixture, end to end through the reducer)', () => {
-  it("the Task card's body lists the nested items, indented one level", () => {
+  it("the Task card's body lists the nested items flat inside the expanded activity box", () => {
     const { turns } = reduceThread(asRunEvents(subagentTask))
-    const blocks = groupThreadItems(turns[0]!.items)
-    const task = blocks.find((b) => b.kind === 'tool-card')
-    if (task?.kind !== 'tool-card') throw new Error('expected the Task card')
     render(
       <SessionTranscript
         runId="r1"
@@ -501,12 +568,14 @@ describe('sub-agent nesting (golden subagent-task fixture, end to end through th
       />,
     )
 
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     const button = screen.getByRole('button', { name: /Task/ })
     expect((button as HTMLButtonElement).disabled).toBe(false) // nested children ARE detail — the card is not locked
     fireEvent.click(button)
     const nested = document.querySelector('[data-slot="tool-nested"]')!
     expect(nested.querySelector('[data-slot="assistant-message"]')?.textContent).toContain('Scanning the auth middleware')
     expect(nested.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(1)
+    expect(nested.querySelector('[data-slot="activity-box"]')).toBeNull()
   })
 })
 

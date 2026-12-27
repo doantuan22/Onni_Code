@@ -258,11 +258,16 @@ describe('ThreadView', () => {
     expect(bubble?.textContent).not.toContain('**')
   })
 
-  it('dims lifecycle lines and shows the tool card + folded reasoning', () => {
+  it('dims lifecycle lines and gathers the tool card + reasoning inside the activity box', () => {
     renderView(<ThreadView run={run('waiting')} thread={reduceThread(EVENTS)} />)
     const notes = [...document.querySelectorAll('[data-slot="note-line"]')]
     expect(notes.map((n) => n.getAttribute('data-tone'))).toEqual(['dim', 'dim'])
     expect(notes[1]!.textContent).toContain('worktree ready')
+
+    const activity = document.querySelector('[data-slot="activity-box"]')
+    expect(activity).not.toBeNull()
+    expect(document.querySelector('[data-slot="tool-card"]')).toBeNull()
+    fireEvent.click(activity!.querySelector('button')!)
 
     const toolCard = document.querySelector('[data-slot="tool-card"]')
     expect(toolCard?.textContent).toContain('Ran')

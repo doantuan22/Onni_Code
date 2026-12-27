@@ -1,7 +1,5 @@
 /** Vietnamese for the task list, task detail, inbox and dashboard. Keys are exact English source strings. */
 export const viTasks: Record<string, string> = {
-  '{count} completed action': 'Đã hoàn tất {count} thao tác',
-  '{count} completed actions': 'Đã hoàn tất {count} thao tác',
   'Copy response': 'Sao chép câu trả lời',
   'Response copied': 'Đã sao chép câu trả lời',
   'Copy failed — select the response to copy it.': 'Không sao chép được — hãy chọn câu trả lời để sao chép.',
@@ -73,12 +71,17 @@ export const viTasks: Record<string, string> = {
   '{column} · {action} column': '{column} · cột {action}',
   '{count} action denied': '{count} hành động bị từ chối',
   '{count} actions denied': '{count} hành động bị từ chối',
+  '{count} agent': '{count} agent',
+  '{count} agents': '{count} agent',
   '{count} columns is the limit': 'giới hạn là {count} cột',
+  '{count} command': '{count} lệnh',
+  '{count} commands': '{count} lệnh',
   '{count} comment on the diff': '{count} bình luận trên diff',
   '{count} comments on the changes have not been sent yet.': '{count} bình luận về các thay đổi chưa được gửi đi.',
   '{count} comments on the diff': '{count} bình luận trên diff',
-  '{count} earlier tool call': '{count} lệnh gọi công cụ trước đó',
-  '{count} earlier tool calls': '{count} lệnh gọi công cụ trước đó',
+  '{count} declined': '{count} bị từ chối',
+  '{count} edit': '{count} lần sửa',
+  '{count} edits': '{count} lần sửa',
   '{count} enabled': '{count} đang bật',
   '{count} enabled · partial': '{count} đang bật · một phần',
   '{count} file': '{count} tệp',
@@ -94,6 +97,8 @@ export const viTasks: Record<string, string> = {
   '{count} subtasks': '{count} nhiệm vụ con',
   '{count} tasks need you in the available data. Complete coverage: {available} of {total} projects.':
     '{count} nhiệm vụ cần bạn trong dữ liệu hiện có. Dữ liệu đầy đủ: {available} trên {total} dự án.',
+  '{count} thought': '{count} suy nghĩ',
+  '{count} thoughts': '{count} suy nghĩ',
   '{count} tool': '{count} công cụ',
   '{count} tool call': '{count} lệnh gọi công cụ',
   '{count} tool calls': '{count} lệnh gọi công cụ',
@@ -252,7 +257,6 @@ export const viTasks: Record<string, string> = {
   'Exit full view (Esc)': 'Thoát chế độ xem đầy đủ (Esc)',
   Expand: 'Mở rộng',
   'Expand header': 'Mở rộng thanh tiêu đề',
-  'Explored {parts}': 'Đã khám phá {parts}',
   Export: 'Xuất',
   'Export current dashboard': 'Xuất bảng điều khiển hiện tại',
   Failed: 'Thất bại',
@@ -593,6 +597,7 @@ export const viTasks: Record<string, string> = {
     'Terminal đang tắt trên cockpit này — nó bị tắt ở chế độ hosted trừ khi ONNI_TERMINAL=1.',
   'The workflow is asking': 'Quy trình đang hỏi',
   'Thinking —': 'Đang suy nghĩ —',
+  'Thinking…': 'Đang suy nghĩ…',
   'This host cannot tell whether something is still running in this shell. Closing the tab stops the shell and everything it started.':
     'Máy này không xác định được còn gì đang chạy trong shell hay không. Đóng tab sẽ dừng shell và mọi thứ nó đã khởi động.',
   'This is a local filesystem path and cannot be opened here.':

@@ -5,9 +5,13 @@ import type { UiToolItem } from '@onni/api-client'
 
 import { SubagentSheet } from './subagent-sheet'
 import type { SubagentSummary } from './subagent-dock'
+import { clearOpenCardCache } from './thread-open-cards'
 import type { ThreadEntry } from './thread-state'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  clearOpenCardCache()
+})
 
 const agent = (over: Partial<SubagentSummary> = {}): SubagentSummary => ({
   id: 'agent-1',
@@ -117,10 +121,12 @@ describe('SubagentSheet — the child stream', () => {
     )
     const text = stream()!.textContent!
     expect(text).toContain('Scanning the auth middleware.')
+    expect(text).toContain('1 command')
+    expect(text.indexOf('Scanning')).toBeLessThan(text.indexOf('1 command'))
+    fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
     // ToolCard renders the title as a bold verb + a mono detail, so textContent reads
     // "Rannpm test" — the detail is the identifying half, so assert on that.
-    expect(text).toContain('npm test')
-    expect(text.indexOf('Scanning')).toBeLessThan(text.indexOf('npm test'))
+    expect(stream()!.textContent).toContain('npm test')
   })
 
   it('shows the empty state for an agent with no attributed output (a codex review row)', () => {
@@ -135,7 +141,7 @@ describe('SubagentSheet — the child stream', () => {
     const { rerender } = render(
       <SubagentSheet runId="r1" agent={agent()} entries={[toolChild('c1', 'Ran npm test')]} onClose={() => {}} />,
     )
-    expect(stream()!.textContent).not.toContain('npm run build')
+    expect(stream()!.textContent).toContain('1 command')
     rerender(
       <SubagentSheet
         runId="r1"
@@ -144,6 +150,8 @@ describe('SubagentSheet — the child stream', () => {
         onClose={() => {}}
       />,
     )
+    expect(stream()!.textContent).toContain('2 commands')
+    fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
     expect(stream()!.textContent).toContain('npm run build')
   })
 
@@ -153,6 +161,7 @@ describe('SubagentSheet — the child stream', () => {
       <SubagentSheet runId="r1" agent={agent({ status: 'running' })} entries={entries} onClose={() => {}} />,
     )
     expect(document.querySelector('[data-slot="subagent-status"]')!.textContent).toBe('Running')
+    fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
     rerender(<SubagentSheet runId="r1" agent={agent({ status: 'completed' })} entries={entries} onClose={() => {}} />)
     expect(sheet()).not.toBeNull()
     expect(document.querySelector('[data-slot="subagent-status"]')!.textContent).toBe('Completed')

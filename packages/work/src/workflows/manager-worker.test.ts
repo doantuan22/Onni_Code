@@ -1,15 +1,17 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rosterSchema, type Roster } from '@onni/contract';
+import { createWorktree } from '../git-worktree.ts';
 import { protectedByLiveTree, reclaimWorktrees, selectReclaimableWorktrees } from '../runs/retention.ts';
 import { RunStore, type RunRecord } from '../runs/store.ts';
 import { WorkspaceSemaphore, type WorkspaceResourceLimits } from '../workspace/semaphore.ts';
 import { COMPLEXITY, managerDoingComplexAlone, managerPrompt, resolveWorker } from './manager-worker.ts';
 import { RunManager } from './run.ts';
+import type { VerifyDependencies } from './run/internal-types.ts';
 import type { WorkflowDef } from './types.ts';
 import { seedRepo } from '../git-seed.testkit.ts';
 import { writeReportFull } from '../dispatch/tree-fs.ts';
@@ -55,10 +57,10 @@ describe('manager–worker engine (dry-run)', () => {
   const started: string[] = [];
   const saved: Record<string, string | undefined> = {};
 
-  const boot = (limits: Partial<WorkspaceResourceLimits> = {}) => {
+  const boot = (limits: Partial<WorkspaceResourceLimits> = {}, verifyDeps?: Partial<VerifyDependencies>) => {
     manager?.dispose();
     semaphore = new WorkspaceSemaphore({ initial: { maxParallel: 4, maxMonitoringSessions: 0, ...limits } });
-    manager = new RunManager(store, repoRoot, { semaphore });
+    manager = new RunManager(store, repoRoot, { semaphore, ...(verifyDeps ? { verifyDeps } : {}) });
   };
 
   beforeEach(async () => {
@@ -356,6 +358,50 @@ describe('manager–worker engine (dry-run)', () => {
       const notes = store.readEvents(m.id).map((e) => String((e as { message?: string }).message ?? ''));
       expect(notes.filter((n) => n.startsWith('merge (')).length).toBe(2);
     }, 120_000);
+
+    it('deletes an accepted worker after decide then merge, while the manager still runs', async () => {
+      writeFileSync(join(repoRoot, '.git', 'info', 'exclude'), '.ai/\n', { flag: 'a' });
+      const m = startManager('mock:monitoring manage', ROSTER, { managerFullAccess: true });
+      await waitFor(m.id, (x) => x?.activity === 'monitoring');
+      const w = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'w' });
+      await commitInWorker(w.id, 'from-worker.txt');
+      expect(manager.sendMessage(w.id, [{ type: 'text', text: 'mock:done finished' }])).toBe(true);
+      await waitFor(w.id, (x) => x?.status === 'done' && !manager.isActive(w.id));
+      const branch = store.getRun(w.id)!.branch!;
+      const wt = store.getRun(w.id)!.worktreePath!;
+
+      expect(await manager.decideWorkerFor(m.id, { target: w.id, decision: 'accept', note: 'read the diff by hand', manual: true, criteria: [{ n: 1, state: 'met', how: 'checked' }] }))
+        .toMatchObject({ decision: 'accept' });
+      expect(await manager.cleanupWorkerBranches(m.id)).toEqual([]); // unmerged stays
+      expect(store.getRun(w.id)!.branchCleanup).toBeUndefined();
+      expect(await manager.mergeFromAgent(m.id, { into: 'task', source: w.id.slice(0, 8) })).toMatchObject({ outcome: 'merged' });
+
+      await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+      expect(existsSync(wt)).toBe(false);
+      expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
+      expect(['running', 'waiting']).toContain(store.getRun(m.id)!.status);
+    }, 120_000);
+
+    it('deletes a worker when merge implies accept (merge then decide), while the manager still runs', async () => {
+      writeFileSync(join(repoRoot, '.git', 'info', 'exclude'), '.ai/\n', { flag: 'a' });
+      const m = startManager('mock:monitoring manage', ROSTER, { managerFullAccess: true });
+      await waitFor(m.id, (x) => x?.activity === 'monitoring');
+      const w = await ok(m.id, 'mock:monitoring work', { backend: 'claude', model: 'haiku', title: 'w' });
+      await commitInWorker(w.id, 'from-worker.txt');
+      expect(manager.sendMessage(w.id, [{ type: 'text', text: 'mock:done finished' }])).toBe(true);
+      await waitFor(w.id, (x) => x?.status === 'done' && !manager.isActive(w.id));
+      const wt = store.getRun(w.id)!.worktreePath!;
+      const head = (await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: wt })).stdout.trim();
+      store.updateRun(w.id, { dispatch: { ...store.getRun(w.id)!.dispatch!, verify: { runs: 1, last: { at: 'now', headCommit: head, state: 'passed', source: 'discovered', results: [] } } } });
+      const branch = store.getRun(w.id)!.branch!;
+
+      expect(await manager.mergeFromAgent(m.id, { into: 'task', source: w.id.slice(0, 8) })).toMatchObject({ outcome: 'merged' });
+      await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+      expect(store.getRun(w.id)!.dispatch?.decision).toMatchObject({ decision: 'accept' });
+      expect(existsSync(wt)).toBe(false);
+      expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
+      expect(['running', 'waiting']).toContain(store.getRun(m.id)!.status);
+    }, 120_000);
   });
 
   it('a finished manager tree deletes the accepted, merged worker branch', async () => {
@@ -376,15 +422,64 @@ describe('manager–worker engine (dry-run)', () => {
     await run('git', [...GIT_ID, 'merge', '--no-ff', '--no-edit', branch], { cwd: store.getRun(m.id)!.worktreePath! });
 
     expect(manager.sendMessage(m.id, [{ type: 'text', text: 'mock:done all integrated' }])).toBe(true);
-    // An interactive manager parks after its last turn; nothing is deleted until the task finishes.
+    // The raw git merge is caught at the manager's turn end: the worker is deleted while the manager waits.
     await waitFor(m.id, (x) => x?.status === 'waiting');
-    expect(store.getRun(w.id)!.branchCleanup).toBeUndefined();
-    expect(manager.finish(m.id)).toBe(true);
-    await waitFor(m.id, (x) => x?.status === 'done');
     await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
+    expect(store.getRun(m.id)!.status).toBe('waiting');
     expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
     expect(existsSync(wt)).toBe(false);
+
+    // Continue brings the branch and worktree back while the root is still live.
+    expect(manager.continueRun(w.id, { text: 'mock:monitoring resume work' })).toEqual({ ok: true });
+    await waitFor(w.id, (x) => x?.status === 'running' && x?.activity === 'monitoring');
+    expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toContain(branch);
+    expect(existsSync(wt)).toBe(true);
   }, 120_000);
+
+  it('the verify cleanup trigger waits for verify to really end and fires once verifying releases the root', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    boot({}, {
+      runCommand: async () => {
+        started();
+        await gate;
+        return { exitCode: 0, timedOut: false, aborted: false, output: '', durationMs: 1 };
+      },
+      resolveBash: () => ({ path: 'bash', pathDirs: [] }),
+      env: () => ({ ...process.env, ONNI_DRY_RUN: '' }),
+    });
+    mkdirSync(join(repoRoot, '.ai/onni'), { recursive: true });
+    writeFileSync(join(repoRoot, '.ai/onni/config.json'), JSON.stringify({ requiredChecks: ['check one'] }));
+    const m = await parked();
+    const workerDirId = 'aaaaaaaa-0000-4000-8000-000000000001';
+    const wt = await createWorktree(repoRoot, workerDirId, 'HEAD');
+    const w = store.createRun({ title: 'verify me', workflow: 'quick-task', task: 't', steps: [] });
+    store.updateRun(w.id, {
+      status: 'done', worktreePath: wt.path, branch: wt.branch, baseBranch: 'HEAD',
+      dispatch: { rootRunId: m.id, parentRunId: m.id },
+    });
+    const verifying = (manager as unknown as { verifying: Map<string, AbortController> }).verifying;
+    const observed: Array<{ rootId: string | undefined; holds: boolean }> = [];
+    const spy = vi.spyOn(manager, 'cleanupWorkerBranches').mockImplementation(async (rootId?: string) => {
+      observed.push({ rootId, holds: verifying.has(m.id) });
+      return [];
+    });
+    try {
+      const pending = manager.verifyFor(m.id, { target: w.id });
+      await running;
+      expect(verifying.has(m.id)).toBe(true);
+      expect(observed).toEqual([]);
+      release();
+      const result = await pending;
+      expect(result).toMatchObject({ state: 'passed' });
+      expect(spy).toHaveBeenCalledWith(m.id);
+      expect(observed).toEqual([{ rootId: m.id, holds: false }]);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
 
   describe('integration gate: decide, and ONNI:DONE waits for a decision per worker', () => {
     const fakeState = () => {

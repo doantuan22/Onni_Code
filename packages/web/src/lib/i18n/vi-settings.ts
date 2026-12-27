@@ -502,7 +502,7 @@ export const viSettings: Record<string, string> = {
   'Show subtasks': 'Hiện task con',
   'Hand complex work to workers': 'Giao việc phức tạp cho worker',
   'Delete merged worker branches': 'Xóa nhánh worker đã merge',
-  'When a manager task finishes, Onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.': 'Khi nhiệm vụ quản lý hoàn thành, Onni xoá nhánh và worktree của từng worker đã được chấp nhận có toàn bộ commit trong nhánh của quản lý. Phần chưa hợp nhất luôn được giữ lại, và tiếp tục một worker sẽ khôi phục nhánh của nó.',
+  'When a worker is accepted and its commits are all in the manager branch, Onni deletes its branch and worktree right away, even while the manager is still running. Unmerged work is always kept, and continuing a worker restores its branch.': 'Khi một worker đã được chấp nhận và toàn bộ commit của nó nằm trong nhánh của manager, Onni xoá nhánh và worktree của nó ngay, kể cả khi manager vẫn đang chạy. Phần chưa hợp nhất luôn được giữ lại, và tiếp tục một worker sẽ khôi phục nhánh của nó.',
   'Search…': 'Tìm kiếm…',
   'Nothing found': 'Không tìm thấy',
   'Give the manager full access?': 'Cấp full quyền cho manager?',

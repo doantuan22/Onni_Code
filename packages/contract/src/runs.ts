@@ -404,6 +404,7 @@ export const runRecordSchema = z.object({
       status: z.enum(['deleted', 'kept']),
       at: z.string(),
       tip: z.string().optional(),
+      baseSha: z.string().optional(),
       mergedInto: z.string().optional(),
       reason: z.string().optional(),
     })

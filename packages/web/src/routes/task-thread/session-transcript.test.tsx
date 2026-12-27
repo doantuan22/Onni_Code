@@ -72,18 +72,103 @@ const asRunEvents = (events: object[]): RunEvent[] =>
   })) as RunEvent[]
 
 describe('transcript adapters and row building', () => {
-  it.each(['waiting', 'done'] as const)('folds a legacy turn using the run %s state without inventing a completion timestamp', status => {
+  it.each(['waiting', 'done'] as const)('settles a legacy turn using the run %s state without inventing a completion timestamp', status => {
     const sections = mainTranscriptSections(run({ status }), { turns: [{ id: 'legacy', items: [tool('a'), tool('b', { toolKind: 'execute' })] }] })
     expect(sections.at(-1)?.settled).toBe(true)
     expect(sections.at(-1)?.completedAt).toBeUndefined()
-    expect(buildTranscriptRows(sections, 'r1').some(row => row.content.kind === 'block' && row.content.block.kind === 'streak')).toBe(true)
+    expect(buildTranscriptRows(sections, 'r1').some(row => row.content.kind === 'block' && row.content.block.kind === 'activity' && !row.content.block.live)).toBe(true)
   })
 
-  it('folds work when the final answer starts streaming and keeps the answer live', () => {
+  it('places the activity box last and keeps streaming and response flags right on the final answer', () => {
     const rows = buildTranscriptRows([{ id: 'live', entries: [tool('a', { toolKind: 'execute' }), tool('b', { toolKind: 'execute' }),
       { kind: 'message', id: 'answer', role: 'assistant', text: 'The fix', phase: 'final' }] }], 'r1')
-    expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'streak', settled: true } })
-    expect(rows[1]?.content).toMatchObject({ streaming: true, response: true })
+    expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'entry', id: 'answer' }, streaming: true, response: true })
+    expect(rows[1]?.content).toMatchObject({ kind: 'block', block: { kind: 'activity', id: 'activity:a', live: false } })
+  })
+
+  it('keeps an unsettled turn live with the last completed tool while commentary text streams', () => {
+    const sections: TranscriptSection[] = [{
+      id: 'turn-1',
+      settled: false,
+      entries: [
+        tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'completed', output: 'ok' }),
+        { kind: 'message', id: 'm1', role: 'assistant', text: 'Tests passed, continuing…' },
+      ],
+    }]
+    const rows = buildTranscriptRows(sections, 'r1')
+    expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'entry', id: 'm1' }, streaming: true })
+    expect(rows[1]?.content).toMatchObject({
+      kind: 'block',
+      block: { kind: 'activity', id: 'activity:t1', live: true, current: { kind: 'tool', title: 'Ran npm test' } },
+    })
+
+    render(<SessionTranscript runId="r1" viewId="main" mode="document" renderMode="flat" sections={sections} />)
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-live')).toBe('true')
+    expect(document.querySelector('[data-slot="activity-current"]')?.textContent).toContain('npm test')
+  })
+
+  it('orders interleaved text continuously before one trailing activity box and keeps asks outside', () => {
+    const sections: TranscriptSection[] = [{
+      id: 'turn-1',
+      settled: false,
+      completedAt: undefined,
+      entries: [
+        { kind: 'message', id: 'm1', role: 'assistant', text: 'First I check.' },
+        tool('t1', { toolKind: 'read', title: 'Read a.ts' }),
+        { kind: 'message', id: 'm2', role: 'assistant', text: 'Now I ask.' },
+        {
+          kind: 'ask',
+          id: 'ask-1',
+          resolved: false,
+          questions: [{ id: 'q1', header: 'Choice', question: 'Proceed?', options: [{ label: 'Yes' }] }],
+        },
+        tool('t2', { toolKind: 'execute', title: 'Ran npm test', status: 'running' }),
+        { kind: 'message', id: 'm3', role: 'assistant', text: 'Waiting on tests…' },
+      ],
+    }]
+    const rows = buildTranscriptRows(sections, 'r1')
+    expect(rows.map((r) => r.key)).toEqual([
+      'turn-1:m1',
+      'turn-1:m2',
+      'turn-1:ask-1',
+      'turn-1:m3',
+      'turn-1:activity:t1',
+    ])
+    // Only the trailing message being written carries `streaming: true` (even though activity sits after it).
+    expect(rows[0]?.content).not.toMatchObject({ streaming: true })
+    expect(rows[3]?.content).toMatchObject({ streaming: true })
+    expect(rows[4]?.content).toMatchObject({ kind: 'block', block: { kind: 'activity', live: true } })
+  })
+
+  it('keeps the activity row key stable from first tool through later messages and completion', () => {
+    const liveRows = buildTranscriptRows([{
+      id: 'turn-1',
+      settled: false,
+      entries: [tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'running' })],
+    }], 'r1')
+    const midRows = buildTranscriptRows([{
+      id: 'turn-1',
+      settled: false,
+      entries: [
+        tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'completed' }),
+        { kind: 'message', id: 'm1', role: 'assistant', text: 'Checking more.' },
+        tool('t2', { toolKind: 'read', title: 'Read x.ts', status: 'running' }),
+      ],
+    }], 'r1')
+    const settledRows = buildTranscriptRows([{
+      id: 'turn-1',
+      settled: true,
+      completedAt: '2026-07-31T00:01:00.000Z',
+      entries: [
+        tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'completed' }),
+        { kind: 'message', id: 'm1', role: 'assistant', text: 'Checking more.' },
+        tool('t2', { toolKind: 'read', title: 'Read x.ts', status: 'completed' }),
+      ],
+    }], 'r1')
+
+    expect(liveRows.map((r) => r.key)).toEqual(['turn-1:activity:t1'])
+    expect(midRows.map((r) => r.key)).toEqual(['turn-1:m1', 'turn-1:activity:t1'])
+    expect(settledRows.map((r) => r.key)).toEqual(['turn-1:m1', 'turn-1:activity:t1', 'turn-1:turn-time'])
   })
 
   it('preserves initial images, queued messages, turn messages, and established row keys', () => {
@@ -352,8 +437,8 @@ describe('transcript adapters and row building', () => {
     const entries = [tool('read-1'), tool('read-2')]
     const rows = buildTranscriptRows(agentTranscriptSections('agent-1', entries), 'r1')
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.key).toBe('agent:agent-1:group:read-1')
-    expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'context-group' } })
+    expect(rows[0]?.key).toBe('agent:agent-1:activity:read-1')
+    expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'activity' } })
   })
 })
 
@@ -385,11 +470,11 @@ describe('SessionTranscript', () => {
     expect(reply.closest('[aria-live], [role="log"], [role="status"], [role="alert"]')).toBeNull()
   })
 
-  it('keeps an explicitly reopened summary on revisit, without leaking it to another task', () => {
+  it('keeps an explicitly reopened activity box on revisit, without leaking it to another task', () => {
     const sections: TranscriptSection[] = [{ id: 'turn', settled: true, entries: [tool('a'), tool('b', { toolKind: 'execute' })] }]
     const show = (id: string) => <SessionTranscript runId={id} viewId="main" mode="document" renderMode="flat" sections={sections} />
     const { rerender, getByRole } = render(show('task-a'))
-    fireEvent.click(getByRole('button', { name: /2 completed actions/ }))
+    fireEvent.click(getByRole('button', { name: /1 command · 1 file/ }))
     expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(2)
     rerender(show('task-b'))
     expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(0)
@@ -397,7 +482,7 @@ describe('SessionTranscript', () => {
     expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(2)
   })
 
-  it.each(['document', 'panel'] as const)('collapses completed work before the answer in %s and lets readers inspect it again', mode => {
+  it.each(['document', 'panel'] as const)('keeps activity collapsed before the answer in %s both live and settled, and lets readers inspect it', mode => {
     const sections = (settled: boolean): TranscriptSection[] => [{
       id: 'turn', settled,
       entries: [tool('a', { toolKind: 'execute', title: 'Ran npm test', output: 'green' }),
@@ -405,11 +490,11 @@ describe('SessionTranscript', () => {
         { kind: 'message', id: 'answer', role: 'assistant', text: 'The fix is ready.' }],
     }]
     const { rerender, getByRole } = render(<SessionTranscript runId="auto-fold" viewId={mode} sections={sections(false)} mode={mode} />)
-    expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(0)
     rerender(<SessionTranscript runId="auto-fold" viewId={mode} sections={sections(true)} mode={mode} />)
     expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(0)
     expect(document.querySelector('[data-slot="assistant-message"]')?.textContent).toContain('The fix is ready.')
-    fireEvent.click(getByRole('button', { name: /2 completed actions/ }))
+    fireEvent.click(getByRole('button', { name: /2 commands/ }))
     expect(document.querySelectorAll('[data-slot="tool-card"]')).toHaveLength(2)
   })
 
@@ -435,10 +520,11 @@ describe('SessionTranscript', () => {
         <SessionTranscript runId="r1" viewId={mode} sections={sections} mode={mode} />,
       )
       expect(document.querySelector('[data-slot="assistant-message"]')?.textContent).toContain('Shared prose')
-      expect(document.querySelector('[data-slot="reasoning"]')?.textContent).toContain('Shared reasoning')
-      expect(document.querySelector('[data-slot="tool-card"]')?.textContent).toContain('npm test')
       expect(document.querySelector('[data-slot="note-line"]')?.textContent).toContain('Lifecycle note')
       expect(document.querySelector('img[alt="agent screenshot"]')).not.toBeNull()
+      fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
+      expect(document.querySelector('[data-slot="reasoning"]')?.textContent).toContain('Shared reasoning')
+      expect(document.querySelector('[data-slot="tool-card"]')?.textContent).toContain('npm test')
     },
   )
 
@@ -511,6 +597,7 @@ describe('SessionTranscript', () => {
       />,
     )
 
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     expect(document.querySelector('[data-slot="tool-card"]')?.getAttribute('data-status')).toBe('running')
     expect(document.querySelector('[data-slot="tool-output"]')?.textContent).toContain('partial output')
     rerender(
@@ -599,8 +686,10 @@ describe('SessionTranscript', () => {
         mode="panel"
       />,
     )
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     fireEvent.click(document.querySelector('[data-slot="tool-card"] button')!)
     expect(document.querySelector('[data-slot="tool-nested"]')?.textContent).toContain('npm test')
+    expect(document.querySelector('[data-slot="tool-nested"] [data-slot="activity-box"]')).toBeNull()
   })
 
   it('keeps canonical output, errors, diffs, and exit codes in the agent panel', () => {
@@ -623,6 +712,7 @@ describe('SessionTranscript', () => {
         mode="panel"
       />,
     )
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     const trigger = document.querySelector('[data-slot="tool-card"] button')!
     expect(trigger.textContent).toContain('1')
     fireEvent.click(trigger)

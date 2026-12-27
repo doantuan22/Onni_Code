@@ -4,18 +4,17 @@ import type { ApiRun, PairSnapshot, UiMessageItem, UiReasoningItem, UiToolItem }
 import { useI18n } from '@/lib/i18n'
 import { sameData } from '@/lib/same-data'
 
-import { groupThreadItems, type ThreadBlock } from './thread-groups'
+import { groupThreadItems, type ActivityBlock, type ActivityItem, type ThreadBlock } from './thread-groups'
 import { PairCard } from './pair-card'
 import {
+  ActivityBox,
   AssistantMessage,
-  ContextGroup,
   ImageItem,
   NoteLine,
   AgentUpdateRequiredCard,
   ProviderAuthRequiredCard,
   ReasoningItem,
   ToolCard,
-  ToolStreak,
   UserBubble,
 } from './thread-items'
 import { ThreadCardCache } from './thread-open-cards'
@@ -238,16 +237,45 @@ export function buildTranscriptRows(
       })
     }
     const settled = section.settled ?? section.completedAt !== undefined
-    const lastMessage = section.entries.filter(entry => entry.kind === 'message' && entry.role === 'assistant').at(-1)
+    const toolIds = new Set(
+      section.entries
+        .filter((entry): entry is UiToolItem => entry.kind === 'tool' && entry.toolKind !== 'plan')
+        .map((entry) => entry.id),
+    )
+    const hasLiveTool = section.entries.some(
+      (entry) =>
+        entry.kind === 'tool' &&
+        entry.toolKind !== 'plan' &&
+        (entry.status === 'running' || entry.status === 'pending'),
+    )
+    const lastMessage = section.entries
+      .filter(
+        (entry): entry is UiMessageItem =>
+          entry.kind === 'message' &&
+          entry.role === 'assistant' &&
+          (entry.parentItemId === undefined || entry.parentItemId === entry.id || !toolIds.has(entry.parentItemId)),
+      )
+      .at(-1)
     const answering = lastMessage?.kind === 'message' && lastMessage.phase === 'final'
-    for (const block of groupThreadItems([...section.entries], { settled: settled || answering, collapseDiagnostics: true })) {
+    const lastEntryId = section.entries.at(-1)?.id
+    for (const block of groupThreadItems([...section.entries], {
+      settled: settled || (answering && !hasLiveTool),
+      collapseDiagnostics: true,
+    })) {
       rows.push({
         key: `${section.id}:${block.id}`,
         scope: section.id,
-        content: { kind: 'block', block,
+        content: {
+          kind: 'block',
+          block,
           ...(block.id === lastMessage?.id && (settled || answering) ? { response: true } : {}),
-          ...(block.kind === 'entry' && block.entry.kind === 'message' && block.entry.role === 'assistant'
-            && block.id === section.entries.at(-1)?.id && !settled ? { streaming: true } : {}),
+          ...(block.kind === 'entry' &&
+          block.entry.kind === 'message' &&
+          block.entry.role === 'assistant' &&
+          block.id === lastEntryId &&
+          !settled
+            ? { streaming: true }
+            : {}),
         },
       })
     }
@@ -448,18 +476,19 @@ const ThreadBlockRenderer = memo(function ThreadBlockRenderer({
           )}
         />
       )
-    case 'context-group':
-      return <ContextGroup group={block} scope={scope} />
+    case 'activity':
+      return (
+        <ActivityBox
+          block={block}
+          scope={scope}
+          cacheKey={`${scope}:${block.id}`}
+          renderNested={(entries, nestedScope) => (
+            <GroupedEntries entries={entries} scope={nestedScope} renderAsk={renderAsk} />
+          )}
+        />
+      )
     case 'diagnostics':
       return <ExecutionDetails notes={block.notes} />
-    case 'streak':
-      return (
-        <ToolStreak count={block.count} settled={block.settled} cacheKey={`${scope}:${block.id}`}>
-          {block.blocks.map((inner) => (
-            <ThreadBlockRenderer key={inner.id} block={inner} scope={scope} renderAsk={renderAsk} />
-          ))}
-        </ToolStreak>
-      )
     default:
       return assertNever(block)
   }
@@ -488,7 +517,7 @@ function GroupedEntries({
   scope: string
   renderAsk?: (ask: ThreadAsk) => ReactNode
 }) {
-  return groupThreadItems([...entries]).map((block) => (
+  return groupThreadItems([...entries], { groupActivity: false }).map((block) => (
     <ThreadBlockRenderer key={block.id} block={block} scope={scope} renderAsk={renderAsk} />
   ))
 }
@@ -565,8 +594,10 @@ function sameThreadBlockProps(
 function containsAsk(block: ThreadBlock): boolean {
   if (block.kind === 'entry') return block.entry.kind === 'ask'
   if (block.kind === 'tool-card') return block.children.some((entry) => entry.kind === 'ask')
-  if (block.kind === 'context-group' || block.kind === 'diagnostics') return false
-  return block.blocks.some(containsAsk)
+  if (block.kind === 'activity') {
+    return block.items.some((item) => item.kind === 'tool-card' && item.children.some((entry) => entry.kind === 'ask'))
+  }
+  return false
 }
 
 function sameThreadBlock(previous: ThreadBlock, next: ThreadBlock): boolean {
@@ -582,26 +613,53 @@ function sameThreadBlock(previous: ThreadBlock, next: ThreadBlock): boolean {
         sameToolItem(previous.item, next.item) &&
         sameThreadEntries(previous.children, next.children)
       )
-    case 'context-group':
+    case 'activity':
       return (
-        previous.kind === 'context-group' &&
-        previous.files === next.files &&
-        previous.searches === next.searches &&
-        previous.label === next.label &&
-        previous.tools.length === next.tools.length &&
-        previous.tools.every((item, index) => sameToolItem(item, next.tools[index]!))
-      )
-    case 'streak':
-      return (
-        previous.kind === 'streak' &&
-        previous.settled === next.settled &&
-        previous.count === next.count &&
-        previous.blocks.length === next.blocks.length &&
-        previous.blocks.every((block, index) => sameThreadBlock(block, next.blocks[index]!))
+        previous.kind === 'activity' &&
+        previous.live === next.live &&
+        sameActivityCurrent(previous.current, next.current) &&
+        sameActivityCounts(previous.counts, next.counts) &&
+        previous.items.length === next.items.length &&
+        previous.items.every((item, index) => sameActivityItem(item, next.items[index]!))
       )
     default:
       return false
   }
+}
+
+function sameActivityCurrent(previous: ActivityBlock['current'], next: ActivityBlock['current']): boolean {
+  if (previous === next) return true
+  if (previous === undefined || next === undefined || previous.kind !== next.kind) return false
+  return previous.kind === 'tool' && next.kind === 'tool'
+    ? previous.title === next.title
+    : previous.kind === 'reasoning' && next.kind === 'reasoning' && previous.text === next.text
+}
+
+function sameActivityCounts(previous: ActivityBlock['counts'], next: ActivityBlock['counts']): boolean {
+  return (
+    previous.total === next.total &&
+    previous.commands === next.commands &&
+    previous.files === next.files &&
+    previous.edits === next.edits &&
+    previous.searches === next.searches &&
+    previous.agents === next.agents &&
+    previous.other === next.other &&
+    previous.thoughts === next.thoughts &&
+    previous.failed === next.failed &&
+    previous.declined === next.declined
+  )
+}
+
+function sameActivityItem(previous: ActivityItem, next: ActivityItem): boolean {
+  if (previous.kind !== next.kind || previous.id !== next.id) return false
+  if (next.kind === 'reasoning') {
+    return previous.kind === 'reasoning' && sameThreadEntry(previous.entry, next.entry)
+  }
+  return (
+    previous.kind === 'tool-card' &&
+    sameToolItem(previous.item, next.item) &&
+    sameThreadEntries(previous.children, next.children)
+  )
 }
 
 function sameThreadEntries(previous: readonly ThreadEntry[], next: readonly ThreadEntry[]): boolean {

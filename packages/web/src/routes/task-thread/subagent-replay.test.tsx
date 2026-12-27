@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { RunEvent } from '@onni/api-client'
@@ -59,6 +59,8 @@ describe('replayed run — the sheet', () => {
       )
       const stream = document.querySelector('[data-slot="subagent-stream"]')!
       expect(stream.textContent).toContain('Scanning the auth middleware.')
+      expect(stream.textContent).toContain('1 search')
+      fireEvent.click(stream.querySelector('[data-slot="activity-box"] button')!)
       expect(stream.textContent).toContain('session') // "Search session", split verb/detail
       // The sheet shows the settled state, not a perpetually-running one.
       expect(document.querySelector('[data-slot="subagent-status"]')!.textContent).toBe('Completed')

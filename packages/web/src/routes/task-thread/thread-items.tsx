@@ -3,6 +3,7 @@ import {
   BrainIcon,
   CheckIcon,
   ChevronRightIcon,
+  CircleAlertIcon,
   CopyIcon,
   FileTextIcon,
   FolderInputIcon,
@@ -37,7 +38,7 @@ import { parseReviewMessage } from './diff-comments'
 import { Markdown } from './markdown'
 import { ReviewCommentsBlock } from './review-comments-block'
 import { useDraft } from './thread-draft'
-import { splitToolTitle, type ContextGroupBlock } from './thread-groups'
+import { splitToolTitle, type ActivityBlock } from './thread-groups'
 import { useThreadCardCache } from './thread-open-cards'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { isNearBottom } from './thread-scroll'
@@ -949,61 +950,149 @@ export function ToolCard({
   )
 }
 
-/** "Explored N files · M searches" — consecutive finished read/search tools, one row,
- *  expandable to the individual cards (mockup `.ctx-group`). */
-export function ContextGroup({ group, scope }: { group: ContextGroupBlock; scope?: string }) {
-  const { t, tn } = useI18n()
-  const parts = [
-    group.files > 0 ? tn(group.files, '{count} file', '{count} files') : null,
-    group.searches > 0 ? tn(group.searches, '{count} search', '{count} searches') : null,
-  ].filter((part): part is string => part !== null)
-  return (
-    <Collapsible data-slot="ctx-group" className="thread-tool min-w-0 self-start">
-      <CollapsibleTrigger className="group flex min-h-8 max-w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 shrink-0 text-soft-foreground transition-transform group-data-[state=open]:rotate-90"
-        />
-        {t('Explored {parts}', { parts: parts.join(' · ') })}
-      </CollapsibleTrigger>
-      <CollapsibleContent className="thread-disclosure">
-        <div className="flex flex-col gap-1.5 pt-1.5 pl-4">
-          {group.tools.map((tool) => (
-            <ToolCard key={tool.id} item={tool} cacheKey={scope !== undefined ? `${scope}:${tool.id}` : undefined} />
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  )
+function activityReasoningPreview(text: string): string {
+  const firstLine = text.split('\n').find((line) => line.trim() !== '') ?? ''
+  return firstLine.replace(/\s+/g, ' ').trim()
 }
 
-/** The legacy tool-streak fold, kept: older finished tool cards collapse under
- *  "▸ N earlier tool calls". The caller renders the folded blocks as children. */
-export function ToolStreak({ count, children, settled = false, cacheKey }: { count: number; children: ReactNode; settled?: boolean; cacheKey?: string }) {
-  const { tn } = useI18n()
+/**
+ * Single collapsible activity box per turn (Claude Code / Codex / OpenCode style):
+ * gathers every tool call and reasoning entry in stream order so continuous assistant
+ * prose stays uninterrupted above it.
+ */
+export function ActivityBox({
+  block,
+  scope,
+  cacheKey,
+  renderNested,
+}: {
+  block: ActivityBlock
+  scope: string
+  cacheKey?: string
+  renderNested?: (entries: readonly ThreadEntry[], nestedScope: string) => ReactNode
+}) {
+  const { t, tn } = useI18n()
   const cache = useThreadCardCache()
-  const [open, setOpen] = useState(() => cacheKey !== undefined ? cache?.get(cacheKey) ?? false : false)
-  const wasSettled = useRef(settled)
+  const [renderedCacheKey, setRenderedCacheKey] = useState(cacheKey)
+  const [open, setOpen] = useState(() => (cacheKey !== undefined ? (cache?.get(cacheKey) ?? false) : false))
+  if (renderedCacheKey !== cacheKey) {
+    setRenderedCacheKey(cacheKey)
+    setOpen(cacheKey !== undefined ? (cache?.get(cacheKey) ?? false) : false)
+  }
+
   const changeOpen = (next: boolean) => {
     setOpen(next)
     if (cacheKey !== undefined) cache?.set(cacheKey, next)
   }
-  useEffect(() => {
-    if (!wasSettled.current && settled) changeOpen(false)
-    wasSettled.current = settled
-  }, [settled, cache, cacheKey])
+
+  const { counts, current, live } = block
+  const summaryParts = [
+    counts.commands > 0 ? tn(counts.commands, '{count} command', '{count} commands') : null,
+    counts.files > 0 ? tn(counts.files, '{count} file', '{count} files') : null,
+    counts.edits > 0 ? tn(counts.edits, '{count} edit', '{count} edits') : null,
+    counts.searches > 0 ? tn(counts.searches, '{count} search', '{count} searches') : null,
+    counts.agents > 0 ? tn(counts.agents, '{count} agent', '{count} agents') : null,
+    counts.other > 0 ? tn(counts.other, '{count} tool', '{count} tools') : null,
+    counts.thoughts > 0 ? tn(counts.thoughts, '{count} thought', '{count} thoughts') : null,
+  ].filter((part): part is string => part !== null)
+
+  const summaryText = summaryParts.join(' · ')
+  const currentTool = live && current?.kind === 'tool' ? splitToolTitle(current.title.replace(/[\r\n]+/g, ' ')) : undefined
+  const currentThought = live && current?.kind === 'reasoning' ? activityReasoningPreview(current.text) : undefined
+
   return (
-    <Collapsible data-slot="tool-streak" data-settled={settled ? 'true' : undefined} className="thread-tool min-w-0 self-start" open={open} onOpenChange={changeOpen}>
-      <CollapsibleTrigger className="group flex min-h-8 max-w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+    <Collapsible
+      data-slot="activity-box"
+      data-live={live ? 'true' : 'false'}
+      data-failed={counts.failed > 0 ? 'true' : undefined}
+      open={open}
+      onOpenChange={changeOpen}
+      className={cn(
+        'w-full min-w-0 overflow-hidden rounded-xl border border-border/60 bg-card/40',
+        counts.failed > 0 && 'bg-danger/[0.03]',
+      )}
+    >
+      <CollapsibleTrigger className="group flex h-9 w-full min-w-0 items-center gap-2 px-3 text-left text-[12.5px] transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50">
         <ChevronRightIcon
           aria-hidden
-          className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+          className="size-3.5 shrink-0 text-soft-foreground transition-transform group-data-[state=open]:rotate-90"
         />
-        {settled ? <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" /> : null}
-        {settled ? tn(count, '{count} completed action', '{count} completed actions') : tn(count, '{count} earlier tool call', '{count} earlier tool calls')}
+        {live ? (
+          <LoaderCircleIcon
+            role="status"
+            aria-label={t('Running')}
+            className="size-3.5 shrink-0 text-soft-foreground motion-safe:animate-spin"
+          />
+        ) : counts.failed > 0 ? (
+          <CircleAlertIcon aria-hidden className="size-3.5 shrink-0 text-danger" />
+        ) : (
+          <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
+        )}
+
+        {live ? (
+          <span data-slot="activity-current" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            {currentTool !== undefined ? (
+              <>
+                <span className="shimmer shrink-0 font-medium">{t(currentTool.verb)}</span>
+                {currentTool.detail !== undefined ? (
+                  <code className="min-w-0 truncate font-mono text-xs text-muted-foreground">{currentTool.detail}</code>
+                ) : null}
+              </>
+            ) : currentThought !== undefined && currentThought !== '' ? (
+              <>
+                <span className="shimmer shrink-0 font-medium">{t('Thinking —')}</span>
+                <span className="min-w-0 truncate text-muted-foreground">{currentThought}</span>
+              </>
+            ) : (
+              <span className="shimmer truncate font-medium">{t('Thinking…')}</span>
+            )}
+          </span>
+        ) : (
+          <span data-slot="activity-summary" className="min-w-0 flex-1 truncate font-medium text-muted-foreground">
+            {summaryText}
+          </span>
+        )}
+
+        <span className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-xs tabular-nums">
+          {counts.failed > 0 ? (
+            <span data-slot="activity-failed" className="font-medium text-danger">
+              {t('{count} failed', { count: counts.failed })}
+            </span>
+          ) : null}
+          {counts.declined > 0 ? (
+            <span data-slot="activity-declined" className="text-soft-foreground">
+              {t('{count} declined', { count: counts.declined })}
+            </span>
+          ) : null}
+          {live ? (
+            <span data-slot="activity-count" className="text-soft-foreground">
+              {counts.total}
+            </span>
+          ) : null}
+        </span>
       </CollapsibleTrigger>
+
       <CollapsibleContent className="thread-disclosure">
-        <div className="flex flex-col gap-2 pt-2">{children}</div>
+        <div
+          data-slot="activity-list"
+          className="max-h-[420px] overflow-y-auto border-t border-border/60 bg-card-2/40 p-2"
+        >
+          <div className="flex flex-col gap-1.5">
+            {block.items.map((item) =>
+              item.kind === 'reasoning' ? (
+                <ReasoningItem key={item.id} text={item.entry.text} />
+              ) : (
+                <ToolCard
+                  key={item.id}
+                  item={item.item}
+                  nested={item.children}
+                  cacheKey={`${scope}:${item.id}`}
+                  renderNested={renderNested}
+                />
+              ),
+            )}
+          </div>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   )

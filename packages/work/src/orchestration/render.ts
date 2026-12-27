@@ -148,7 +148,7 @@ function compactWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv): string {
     : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}${investigateEvidence}`;
   const heavy = seat.runner === 'antigravity'
     ? ''
-    : `## Heavy work\nRun only tests related to your change, one at a time; wrap any test suite, build or typecheck in \`onni task heavy -- <command>\` (it waits for a shared slot; exit 75 = slots busy, do other work and retry). Full-suite checks are your manager's, once, via \`onni task verify\`.`;
+    : `## Heavy work\nRun only tests related to your change, one at a time; wrap any test suite, build or typecheck in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; it waits for a shared slot; exit 75 = slots busy, do other work and retry). Full-suite checks are your manager's, once, via \`onni task verify\`.`;
   const review = seat.kind === 'review' ? reviewAddendum(seat.runner) : seat.kind === 'investigate' ? INVESTIGATE_PROMPT : '';
   return [renderCard(card), report, heavy, review].filter(Boolean).join('\n\n');
 }

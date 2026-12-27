@@ -391,7 +391,7 @@ function workerDelivery(handoff: WorkerHandoff): { commit: string; report: strin
 function composeWorkerBrief(handoff: WorkerHandoff, mcp = false): string {
   const delivery = workerDelivery(handoff);
   const heavy = handoff.startsWith('cli')
-    ? `\n\nHeavy commands. Run only the tests related to your change, one at a time, and wrap any test suite, build or typecheck in \`onni task heavy -- <command>\` (it waits for a shared slot; exit 75 means slots are busy — do other work and retry). Full-suite checks are your manager's, once, through \`onni task verify\`.`
+    ? `\n\nHeavy commands. Run only the tests related to your change, one at a time, and wrap any test suite, build or typecheck in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; it waits for a shared slot; exit 75 means slots are busy — do other work and retry). Full-suite checks are your manager's, once, through \`onni task verify\`.`
     : '';
   return `Worker mode. A manager task dispatched you. Do the assignment in your task order, inside the scope it names, on your own branch (onni/<id8>); ${delivery.commit} You cannot dispatch further tasks, so do not look for a way to: do the work yourself or report that it is blocked.
 

@@ -62,6 +62,20 @@ describe('compact briefs', () => {
     expect(longBrief).not.toContain('x'.repeat(405));
   });
 
+  it('teaches the full node "$ONNI_BIN" heavy form in worker and MCP worker briefs', () => {
+    const full = 'node "$ONNI_BIN" task heavy -- <command>';
+    const ps = 'node "$env:ONNI_BIN" task heavy -- <command>';
+    for (const env of [{}, legacy]) {
+      for (const seat of [worker, { ...worker, runner: 'claude', kind: 'implement' as const }, { ...worker, runner: 'claude', kind: 'review' as const }]) {
+        expect(renderWorkerBrief(seat, env)).toContain(full);
+        expect(renderWorkerBrief(seat, env)).toContain(ps);
+      }
+      // The MCP worker brief (compact and legacy) teaches the same full form.
+      expect(renderWorkerBrief({ ...worker, runner: 'claude', kind: 'implement', mcp: true }, env)).toContain(full);
+      expect(renderWorkerBrief({ ...worker, runner: 'claude', kind: 'implement', mcp: true }, env)).toContain(ps);
+    }
+  });
+
   it('never tells an Antigravity worker to run a CLI or commit, and enforces --evidence only on CLI investigate', () => {
     const review = renderWorkerBrief({ ...worker, runner: 'antigravity', kind: 'review' }, {});
     expect(review).not.toContain('onni task');

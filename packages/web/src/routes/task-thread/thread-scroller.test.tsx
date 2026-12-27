@@ -1,7 +1,8 @@
+import { Activity } from 'react'
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { clearThreadScrollCaches, saveThreadScroll } from './thread-scroll'
+import { clearThreadScrollCaches, readThreadScroll, saveThreadScroll } from './thread-scroll'
 import { ThreadRows, useThreadScroll, type ThreadRow } from './thread-scroller'
 
 beforeEach(() => {
@@ -25,6 +26,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(document, 'elementsFromPoint')
+  Reflect.deleteProperty(document, 'visibilityState')
   clearThreadScrollCaches()
 })
 
@@ -332,55 +334,6 @@ describe('useThreadScroll — growth must not scroll under a finger', () => {
     expect(scroller.scrollTop).toBe(1_500)
   })
 
-  function LiveHarness({ live }: { live: boolean }) {
-    const controls = useThreadScroll('run-floor:main', { live })
-    return (
-      <main
-        ref={(element) => {
-          if (element) {
-            Object.defineProperties(element, {
-              scrollTop: { value: element.scrollTop, writable: true, configurable: true },
-              clientHeight: { value: 500, configurable: true },
-              scrollHeight: { value: 2_000, configurable: true },
-            })
-          }
-        }}
-        data-slot="main"
-      >
-        <div data-testid="content" ref={controls.attachContent} />
-      </main>
-    )
-  }
-
-  it('keeps a live thread from shrinking, and gives the blank back when the turn settles', () => {
-    const resize = stubGrowthObserver()
-    const { getByTestId, rerender } = render(<LiveHarness live />)
-    const content = getByTestId('content')
-    const measure = (height: number, width = 800) => {
-      content.getBoundingClientRect = () => ({ height, width }) as DOMRect
-      resize()
-    }
-
-    measure(1_000)
-    measure(946) // two cards merged into a group
-    expect(content.style.marginBottom).toBe('54px')
-    measure(980) // new output fills the blank first
-    expect(content.style.marginBottom).toBe('20px')
-    measure(1_040)
-    expect(content.style.marginBottom).toBe('')
-    measure(200) // a huge collapse keeps at most half a viewport
-    expect(content.style.marginBottom).toBe('250px')
-    measure(180, 1_200) // a wider pane reflows the rows: nothing to hold
-    expect(content.style.marginBottom).toBe('')
-    measure(150, 1_200)
-    expect(content.style.marginBottom).toBe('30px')
-
-    rerender(<LiveHarness live={false} />)
-    expect(content.style.marginBottom).toBe('')
-    measure(100)
-    expect(content.style.marginBottom).toBe('')
-  })
-
   /**
    * The anchoring polyfill. Rows above the reader change height while an agent works — a
    * streaming tool box grows toward its cap, a finished one gains "Show all N lines", an image
@@ -588,5 +541,302 @@ describe('useThreadScroll — route arrival (#761)', () => {
     view.rerender(<ArrivalHarness viewKey="run-b:main" />)
 
     expect((document.querySelector('[data-slot="main"]') as HTMLElement).scrollTop).toBe(920)
+  })
+})
+
+describe('useThreadScroll — tab switching without blank gaps or lost positions', () => {
+  function stubResizeObserver(): () => void {
+    const callbacks: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          callbacks.push(callback)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    return () => act(() => {
+      for (const callback of callbacks) callback([], {} as ResizeObserver)
+    })
+  }
+
+  it('leaves no blank margin when a live thread shrinks or is hidden and re-shown', () => {
+    const resize = stubResizeObserver()
+    function LiveThread() {
+      const controls = useThreadScroll('run-no-margin:main', { live: true })
+      return (
+        <main
+          ref={(element) => {
+            if (element) {
+              Object.defineProperties(element, {
+                scrollTop: { value: element.scrollTop, writable: true, configurable: true },
+                clientHeight: { value: 500, configurable: true },
+                scrollHeight: { value: 2_000, configurable: true },
+              })
+            }
+          }}
+          data-slot="main"
+        >
+          <div data-testid="content" ref={controls.attachContent} />
+        </main>
+      )
+    }
+
+    const { getByTestId } = render(<LiveThread />)
+    const content = getByTestId('content')
+    const measure = (height: number, width = 800) => {
+      content.getBoundingClientRect = () => ({ height, width }) as DOMRect
+      resize()
+    }
+
+    measure(1_000)
+    measure(0) // hidden (e.g. background tab or collapsed layout)
+    measure(700) // re-shown with smaller estimate/content
+    expect(content.style.marginBottom).toBe('')
+
+    measure(550) // shrinks while live
+    expect(content.style.marginBottom).toBe('')
+  })
+
+  it('restores a parked mid-thread reader after an Activity hide and show resets scrollTop', () => {
+    stubResizeObserver()
+    let visible = true
+    let scrollHeight = 2_000
+    let top = 0
+    function ActivityThread({ active }: { active: boolean }) {
+      const controls = useThreadScroll('run-activity-parked:main', { live: true })
+      return (
+        <Activity mode={active ? 'visible' : 'hidden'}>
+          <main
+            ref={(element) => {
+              if (element) {
+                Object.defineProperties(element, {
+                  scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+                  clientHeight: { configurable: true, get: () => (visible ? 500 : 0) },
+                  scrollHeight: { configurable: true, get: () => (visible ? scrollHeight : 0) },
+                })
+              }
+            }}
+            data-slot="main"
+          >
+            <div data-testid="content" ref={controls.attachContent} />
+          </main>
+        </Activity>
+      )
+    }
+
+    const { rerender, getByTestId } = render(<ActivityThread active />)
+    const scroller = document.querySelector<HTMLElement>('[data-slot="main"]')!
+    expect(scroller.scrollTop).toBe(1_500)
+
+    // User scrolls up mid-thread and parks there.
+    fireEvent.wheel(scroller, { deltaY: -120 })
+    scroller.scrollTop = 640
+    fireEvent.scroll(scroller)
+    expect(readThreadScroll('run-activity-parked:main')).toEqual({ top: 640, atBottom: false })
+
+    // Hidden via CSS display:none before effects clean up: scrollTop resets to 0 and a stray scroll event fires.
+    visible = false
+    top = 0
+    fireEvent.scroll(scroller)
+    rerender(<ActivityThread active={false} />)
+    expect(readThreadScroll('run-activity-parked:main')).toEqual({ top: 640, atBottom: false })
+
+    // Switching back to the Chat tab makes the panel visible again.
+    visible = true
+    scrollHeight = 2_400
+    rerender(<ActivityThread active />)
+
+    expect(scroller.scrollTop).toBe(640)
+    expect(getByTestId('content').style.marginBottom).toBe('')
+  })
+
+  it('returns a pinned reader to the latest tail after an Activity hide and show', () => {
+    stubResizeObserver()
+    let visible = true
+    let scrollHeight = 2_000
+    let top = 0
+    function ActivityPinnedThread({ active }: { active: boolean }) {
+      const controls = useThreadScroll('run-activity-pinned:main', { live: true })
+      return (
+        <Activity mode={active ? 'visible' : 'hidden'}>
+          <main
+            ref={(element) => {
+              if (element) {
+                Object.defineProperties(element, {
+                  scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+                  clientHeight: { configurable: true, get: () => (visible ? 500 : 0) },
+                  scrollHeight: { configurable: true, get: () => (visible ? scrollHeight : 0) },
+                })
+              }
+            }}
+            data-slot="main"
+          >
+            <div data-testid="content" ref={controls.attachContent} />
+          </main>
+        </Activity>
+      )
+    }
+
+    const { rerender, getByTestId } = render(<ActivityPinnedThread active />)
+    const scroller = document.querySelector<HTMLElement>('[data-slot="main"]')!
+    expect(scroller.scrollTop).toBe(1_500)
+
+    visible = false
+    top = 0
+    rerender(<ActivityPinnedThread active={false} />)
+
+    // Stream grows while on another tab, then user switches back.
+    visible = true
+    scrollHeight = 2_600
+    rerender(<ActivityPinnedThread active />)
+
+    expect(scroller.scrollTop).toBe(2_100)
+    expect(getByTestId('content').style.marginBottom).toBe('')
+  })
+
+  it('syncs Virtualizer via handle.scrollTo for a parked reader after an Activity hide and show', async () => {
+    const resize = stubResizeObserver()
+    saveThreadScroll('run-activity-virtual:main', { top: 640, atBottom: false })
+    let visible = true
+    let top = 0
+    let latestControls: ReturnType<typeof useThreadScroll> | undefined
+    const attachScroller = (element: HTMLElement | null) => {
+      if (!element) return
+      Object.defineProperties(element, {
+        scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+        clientHeight: { configurable: true, get: () => (visible ? 500 : 0) },
+        scrollHeight: { configurable: true, get: () => (visible ? 20_000 : 0) },
+      })
+    }
+    function ActivityVirtualThread({ active }: { active: boolean }) {
+      const controls = useThreadScroll('run-activity-virtual:main')
+      latestControls = controls
+      return (
+        <Activity mode={active ? 'visible' : 'hidden'}>
+          <main ref={attachScroller} data-slot="main">
+            <ThreadRows runId="run-activity-virtual" rows={rows(400)} mode="virtual" controls={controls} />
+          </main>
+        </Activity>
+      )
+    }
+
+    const { rerender } = render(<ActivityVirtualThread active />)
+    await act(async () => { await Promise.resolve() })
+    const scroller = document.querySelector<HTMLElement>('[data-slot="main"]')!
+    expect(scroller.scrollTop).toBe(640)
+    resize() // completes initial restore so pendingRestoreRef is cleared
+
+    visible = false
+    top = 0
+    rerender(<ActivityVirtualThread active={false} />)
+
+    visible = true
+    rerender(<ActivityVirtualThread active />)
+    // Virtualizer.scrollTo awaits its scrollRef microtask, so top is still 0 right after
+    // commit (attachContent did not write scrollTop directly before VirtualizerHandle existed),
+    // then settles at 640 via handle.scrollTo once the microtask flushes.
+    expect(scroller.scrollTop).toBe(0)
+    await act(async () => { await Promise.resolve() })
+    expect(scroller.scrollTop).toBe(640)
+  })
+
+  it('keeps VirtualRows startMargin intact when window resizes while hidden', async () => {
+    stubResizeObserver()
+    let visible = true
+    let top = 0
+    let latestControls: ReturnType<typeof useThreadScroll> | undefined
+    const attachScroller = (element: HTMLElement | null) => {
+      if (!element) return
+      element.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
+      Object.defineProperties(element, {
+        scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+        clientHeight: { configurable: true, get: () => (visible ? 500 : 0) },
+        scrollHeight: { configurable: true, get: () => (visible ? 20_000 : 0) },
+      })
+    }
+    function VirtualRowsMarginHarness() {
+      const controls = useThreadScroll('run-virtual-margin:main')
+      latestControls = controls
+      return (
+        <main ref={attachScroller} data-slot="main">
+          <ThreadRows runId="run-virtual-margin" rows={rows(400)} mode="virtual" controls={controls} />
+        </main>
+      )
+    }
+    render(<VirtualRowsMarginHarness />)
+    const container = document.querySelector<HTMLElement>('[data-slot="thread-rows"]')!
+    container.getBoundingClientRect = () => ({ top: visible ? 120 : 0 }) as DOMRect
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(latestControls!.virtualizerRef.current!.findItemIndex(120)).toBe(0)
+
+    // Hide the scroller and fire resize: startMargin must remain 120 rather than resetting to 0.
+    visible = false
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(latestControls!.virtualizerRef.current!.findItemIndex(120)).toBe(0)
+  })
+
+  it('re-pins a pinned reader on browser visibilitychange while keeping a parked reader parked', () => {
+    stubResizeObserver()
+    let visibilityState: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibilityState,
+    })
+
+    let scrollHeight = 2_000
+    let top = 0
+    function TabThread({ viewKey }: { viewKey: string }) {
+      const controls = useThreadScroll(viewKey, { live: true })
+      return (
+        <main
+          ref={(element) => {
+            if (element) {
+              Object.defineProperties(element, {
+                scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+                clientHeight: { value: 500, configurable: true },
+                scrollHeight: { configurable: true, get: () => scrollHeight },
+              })
+            }
+          }}
+          data-slot="main"
+        >
+          <div ref={controls.attachContent} />
+        </main>
+      )
+    }
+
+    const { rerender } = render(<TabThread viewKey="tab-pinned:main" />)
+    const scroller = document.querySelector<HTMLElement>('[data-slot="main"]')!
+    expect(scroller.scrollTop).toBe(1_500)
+
+    // Browser tab backgrounded; content grows without ResizeObserver firing while hidden.
+    visibilityState = 'hidden'
+    scrollHeight = 2_400
+    visibilityState = 'visible'
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(scroller.scrollTop).toBe(1_900)
+
+    // Now switch to a parked view: visibilitychange must not jump it to the tail.
+    saveThreadScroll('tab-parked:main', { top: 640, atBottom: false })
+    rerender(<TabThread viewKey="tab-parked:main" />)
+    expect(scroller.scrollTop).toBe(640)
+
+    visibilityState = 'hidden'
+    scrollHeight = 2_800
+    visibilityState = 'visible'
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(scroller.scrollTop).toBe(640)
   })
 })

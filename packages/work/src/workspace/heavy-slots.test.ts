@@ -270,6 +270,9 @@ describe('HeavySlotLimiter', () => {
     expect(lease.id).toBeTruthy();
     // The machine slept past the lease TTL; the CLI's next heartbeat carries the command.
     now += 120_000;
+    expect(limiter.snapshot().holders).toHaveLength(0);
+    expect(limiter.heartbeatLease(lease.id, { runId: 'other', command: 'npm test' })).toBe('mismatch');
+    expect(limiter.heartbeatLease(lease.id, { runId: 'live', command: 'npm build' })).toBe('mismatch');
     expect(limiter.heartbeatLease(lease.id, { runId: 'live', command: 'npm test' })).toBe('reattached');
     expect(limiter.snapshot().holders).toEqual([
       expect.objectContaining({ id: lease.id, runId: 'live', command: 'npm test', kind: 'cli' }),
@@ -289,14 +292,11 @@ describe('HeavySlotLimiter', () => {
     nextLease!.release();
   });
 
-  it('re-registers a leadless lease after an engine restart, and never renews/releases engine leases over the CLI path', async () => {
-    const restarted = make({ limit: 1 });
-    expect(restarted.heartbeatLease('unknown-lease', { runId: 'live' })).toBe('missing');
-    expect(restarted.heartbeatLease('lost-lease', { runId: 'live', command: 'npm run build' })).toBe('reattached');
-    expect(restarted.snapshot().holders).toEqual([
-      expect.objectContaining({ id: 'lost-lease', runId: 'live', command: 'npm run build', kind: 'cli' }),
-    ]);
-    restarted.releaseCli('lost-lease', 'live');
+  it('rejects unknown ids after grace and never renews/releases engine leases over the CLI path', async () => {
+    let now = 0;
+    const restarted = make({ now: () => now });
+    now += 120_001;
+    expect(restarted.heartbeatLease(crypto.randomUUID(), { runId: 'live', command: 'npm run build', restartAllowed: true })).toBe('missing');
 
     const limiter = make({ limit: 1 });
     const engine = (await limiter.acquire({ kind: 'engine', runId: 'm', command: 'verify w' }))!;

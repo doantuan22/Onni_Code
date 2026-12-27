@@ -72,7 +72,7 @@ export function createHeavyRoutes(deps: HeavyRouteDeps) {
       return c.json({ granted: true, leaseId: lease.id, limit: heavy.limit() });
     })
 
-    .post('/runs/:id/heavy/heartbeat', jsonZodValidator(heavyHeartbeatInputSchema), (c) => {
+    .post('/runs/:id/heavy/heartbeat', jsonZodValidator(heavyHeartbeatInputSchema), async (c) => {
       const project = c.get('project');
       const heavy = heavyOf(project);
       if (!heavy) return c.json({ ok: false });
@@ -87,7 +87,14 @@ export function createHeavyRoutes(deps: HeavyRouteDeps) {
         heavy.releaseCli(leaseId, runId);
         return c.json({ ok: false, ended: true });
       }
-      const outcome = heavy.heartbeatLease(leaseId, { runId, ...(command !== undefined ? { command } : {}) });
+      let restartAllowed = false;
+      if (command && heavy.canRecover(leaseId, runId)) {
+        const decision = await resolveHeavyCommandDecision(run, command, { cwd: project.root });
+        const current = project.store.getRun(runId);
+        if (!current || isTerminalStatus(current.status)) return c.json({ ok: false, ended: true });
+        restartAllowed = decision.allowed;
+      }
+      const outcome = heavy.heartbeatLease(leaseId, { runId, restartAllowed, ...(command !== undefined ? { command } : {}) });
       if (outcome === 'engine') return c.json({ error: 'engine leases are not renewed over HTTP' }, 403);
       if (outcome === 'mismatch') return c.json({ ok: false });
       if (outcome === 'reattached') return c.json({ ok: true, reattached: true });

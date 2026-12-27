@@ -325,14 +325,14 @@ export type DispatchVerifyResult = z.infer<typeof dispatchVerifyResultSchema>;
 /** How long one `POST /runs/:id/verify/poll` request waits before answering `{ state: 'running' }`. */
 export const VERIFY_POLL_WAIT_MS = 20_000;
 
-/**
- * `POST /runs/:id/verify/poll` — starts a verify job (or joins the one already running for this
- * caller + target) and answers its result, or `{ state: 'running' }` after a short wait. The CLI
- * polls so a long queue wait plus the checks never hits Node's response-header timeout.
- */
+/** A fresh verify and a poll are disjoint: a late poll can never charge another attempt. */
+export const dispatchVerifyPollInputSchema = z.union([
+  dispatchVerifyInputSchema,
+  z.object({ jobId: z.string().min(1).max(120) }).strict(),
+]);
 export const dispatchVerifyPollResponseSchema = z.union([
-  dispatchVerifyResultSchema,
-  z.object({ state: z.literal('running') }),
+  dispatchVerifyResultSchema.extend({ jobId: z.string() }),
+  z.object({ state: z.literal('running'), jobId: z.string() }),
 ]);
 export type DispatchVerifyPollResponse = z.infer<typeof dispatchVerifyPollResponseSchema>;
 

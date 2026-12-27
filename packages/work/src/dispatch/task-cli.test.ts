@@ -605,15 +605,15 @@ describe('onni task', () => {
       runsUsed: 2, runsMax: 3, warnings: [],
     };
     const h = sequence([
-      { status: 200, body: { state: 'running' } },
-      { status: 200, body: { state: 'running' } },
+      { status: 200, body: { state: 'running', jobId: 'job-1' } },
+      { status: 200, body: { state: 'running', jobId: 'job-1' } },
       { status: 200, body: result },
     ]);
     expect(await runTaskCommand(['verify', 'abcd1234'], env, h.io)).toBe(0);
     expect(h.calls).toHaveLength(3);
     for (const call of h.calls) {
       expect(call.url).toBe('http://127.0.0.1:4321/api/v1/p/proj/runs/run-1/verify/poll');
-      expect(JSON.parse(String(call.init?.body))).toEqual({ target: 'abcd1234' });
+      expect(JSON.parse(String(call.init?.body))).toEqual(call === h.calls[0] ? { target: 'abcd1234' } : { jobId: 'job-1' });
       expect(call.init?.signal).toBeTruthy();
     }
     expect(h.out).toHaveLength(1);

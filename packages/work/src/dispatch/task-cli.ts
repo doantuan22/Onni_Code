@@ -811,7 +811,7 @@ export async function runTaskCommand(
         if (!env.ONNI_TASK_ID) throw new Error('ONNI_TASK_ID is not set — only a running task can verify a worker');
         const target = positionals[0];
         if (!target || positionals.length !== 1) throw new Error('a worker id is required: onni task verify <worker id>');
-        const body = JSON.stringify({
+        let body = JSON.stringify({
           target,
           ...(values.only?.length ? { only: values.only } : {}),
           ...(values.baseline ? { baseline: true } : {}),
@@ -830,7 +830,11 @@ export async function runTaskCommand(
             body,
             signal: AbortSignal.timeout(VERIFY_POLL_WAIT_MS + 40_000),
           }, 'verify refused —')) as DispatchVerifyPollResponse;
-          if (polled.state === 'running') continue;
+          if (polled.state === 'running') {
+            if (!polled.jobId) throw new Error('verify did not return a job id — restart Onni');
+            body = JSON.stringify({ jobId: polled.jobId });
+            continue;
+          }
           result = polled;
           break;
         }

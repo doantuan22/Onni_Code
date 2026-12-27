@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatchManagerRedirectFailureSchema } from '@onni/contract';
 import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
@@ -395,32 +395,37 @@ describe('the dispatch routes', () => {
     expect(calls).toHaveLength(before);
   });
 
-  it('starts one verify job for /verify/poll, shares its result with a joined poll, and passes denials through', async () => {
-    verify = { state: 'passed' };
+  it('binds staggered polls to a caller and job; a new verify never takes an abandoned pass', async () => {
+    verify = { state: 'passed', headCommit: 'old' };
     let release!: () => void;
     verifyGate = new Promise<void>((resolve) => { release = resolve; });
     const body = { target: 'abcd1234', only: ['npm test'] };
-    const first = apiRequest(app, '/api/v1/runs/root/verify/poll', json(body));
-    const deadline = Date.now() + 2_000;
-    while (!calls.some((call) => call.kind === 'verify')) {
-      if (Date.now() > deadline) throw new Error('verify job did not start');
-      await new Promise((resolve) => setTimeout(resolve, 5));
+    const post = (input: unknown, caller = 'root') => apiRequest(app, `/api/v1/runs/${caller}/verify/poll`, json(input));
+    vi.useFakeTimers();
+    try {
+      const first = post(body);
+      await vi.advanceTimersByTimeAsync(21_000);
+      const running = await (await first).json() as { jobId: string };
+      expect(running).toEqual({ state: 'running', jobId: expect.any(String) });
+      const poll = { jobId: running.jobId };
+      const pending = post(poll);
+      await vi.advanceTimersByTimeAsync(1);
+      release();
+      await vi.advanceTimersByTimeAsync(1);
+      const old = { state: 'passed', headCommit: 'old', ...poll };
+      verify = { denied: 'worker is now busy', status: 409 };
+      expect((await post(body)).status).toBe(409);
+      expect(await (await pending).json()).toEqual(old);
+      expect(await (await post(poll)).json()).toEqual(old);
+      expect((await post(poll, 'other')).status).toBe(410);
+      await vi.advanceTimersByTimeAsync(121_000);
+      expect((await post(poll)).status).toBe(410);
+      expect(calls.filter((call) => call.kind === 'verify')).toHaveLength(2);
+    } finally {
+      release();
+      verifyGate = undefined;
+      vi.useRealTimers();
     }
-    const second = apiRequest(app, '/api/v1/runs/root/verify/poll', json(body));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    release();
-    const [r1, r2] = await Promise.all([first, second]);
-    expect(r1.status).toBe(200);
-    expect(await r1.json()).toEqual({ state: 'passed' });
-    expect(r2.status).toBe(200);
-    expect(await r2.json()).toEqual({ state: 'passed' });
-    expect(calls.filter((call) => call.kind === 'verify')).toHaveLength(1);
-
-    verifyGate = undefined;
-    verify = { denied: 'worker abcd1234 is still running', status: 409 };
-    const denied = await apiRequest(app, '/api/v1/runs/root/verify/poll', json({ target: 'abcd1234' }));
-    expect(denied.status).toBe(409);
-    expect(await denied.json()).toEqual({ error: 'worker abcd1234 is still running' });
   });
 
   it('passes the conflicts query through validated and maps manager denials unchanged', async () => {

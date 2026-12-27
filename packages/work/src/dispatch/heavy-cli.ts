@@ -1,5 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { extname, resolve } from 'node:path';
+import { spawnableCommand, withWindowsNpmBin } from '../core/windows-shim.ts';
 import type { HeavySlotEntry, HeavyStatus } from '@onni/contract';
 import { killProcessTree } from '../core/antigravity-runner.ts';
 
@@ -48,7 +51,7 @@ export interface HeavyCliApi {
 const HEAVY_USAGE = `usage: onni task heavy [--wait <seconds>] -- <command> [args…]
        onni task heavy --status
        onni task heavy --first <worker id>
-  Windows: a literal %NAME% argument reaches the command unchanged; mixing % with quotes may still be expanded by cmd.exe`;
+  Windows: native tools receive literal arguments; batch files reject unsafe quoting and shell characters`;
 
 interface ParsedHeavyArgs {
   status: boolean;
@@ -135,15 +138,13 @@ export const HEAVY_RETRY_5XX_MS = 500;
 
 const POSIX_BARE = /^[A-Za-z0-9_./:=+@%-]+$/;
 const WIN_BARE = /^[A-Za-z0-9_./:=+-]+$/;
-/** Chunks joined to a literal `^%` must stay unquoted; anything needing quotes goes inside them. */
-const WIN_PERCENT_CHUNK_BARE = /^[A-Za-z0-9_./:=+@-]+$/;
 
 function posixQuote(arg: string): string {
   if (arg === '') return "''";
   return POSIX_BARE.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
 }
 
-/** One Windows argv token as a double-quoted cmd.exe/CommandLineToArgvW segment. */
+/** One Windows argv token as a double-quoted CommandLineToArgvW segment. */
 function windowsQuote(arg: string): string {
   let out = '"';
   let backslashes = 0;
@@ -164,32 +165,28 @@ function windowsQuote(arg: string): string {
   return out;
 }
 
-/**
- * A cmd.exe command line that reaches the child with the argv we were given. cmd.exe expands
- * `%NAME%` even inside quotes; outside quotes `^%` reaches the child as a literal `%`, and adjacent
- * quoted/unquoted segments concatenate into one argv token, so a literal `%NAME%` stays literal.
- */
-function windowsCommandLine(argv: readonly string[]): string {
-  return argv
-    .map((arg) => {
-      if (!arg.includes('%')) return WIN_BARE.test(arg) ? arg : windowsQuote(arg);
-      return arg
-        .split('%')
-        .map((chunk, index) => {
-          const text = chunk === '' ? '' : WIN_PERCENT_CHUNK_BARE.test(chunk) ? chunk : windowsQuote(chunk);
-          return index === 0 ? text : `^%${text}`;
-        })
-        .join('');
-    })
-    .join(' ');
-}
-
-/** The faithful quoted form of argv: sent to the engine for approval and executed verbatim. */
+/** Approval text describes the original argv; direct launches never parse this as shell input. */
 export function buildCommandLine(argv: readonly string[], platform: NodeJS.Platform = process.platform): string {
-  return platform === 'win32' ? windowsCommandLine(argv) : argv.map(posixQuote).join(' ');
+  return argv.map(platform === 'win32' ? (arg) => WIN_BARE.test(arg) ? arg : windowsQuote(arg) : posixQuote).join(' ');
 }
 
-function spawnCommand(argv: string[], commandLine: string, io: HeavyCliIo, stop?: AbortSignal): Promise<number> {
+// spawnableCommand returns the original name for an opaque shim (including npm.cmd).
+// Only invoke cmd for a concrete batch path, never for an unknown command or builtin.
+function unresolvedBatch(program: string): string | undefined {
+  const ext = extname(program);
+  if (ext && !/^\.(cmd|bat)$/i.test(ext)) return;
+  const env = withWindowsNpmBin(process.env, program);
+  const dirs = /[\\/]/.test(program) ? ['.'] : (env.PATH ?? env.Path ?? '').split(';').filter(Boolean);
+  const extensions = ext ? [''] : (env.PATHEXT ?? '.BAT;.CMD').split(';').filter((e) => /^\.(cmd|bat)$/i.test(e));
+  for (const dir of dirs) {
+    for (const suffix of extensions) {
+      const path = resolve(dir.trim().replace(/^"|"$/g, ''), program + suffix);
+      if (existsSync(path)) return path;
+    }
+  }
+}
+
+function spawnCommand(argv: string[], io: HeavyCliIo, stop?: AbortSignal): Promise<number> {
   return new Promise((resolve) => {
     const [file] = argv;
     if (!file) {
@@ -199,23 +196,22 @@ function spawnCommand(argv: string[], commandLine: string, io: HeavyCliIo, stop?
     }
     let child: ChildProcess;
     try {
-      // POSIX: own process group so the kill sweeps the tree, args passed verbatim. Windows: the
-      // same quoted command line the engine approved, handed to cmd.exe (npm resolves through
-      // npm.cmd; taskkill /T sweeps).
-      child = process.platform === 'win32'
-        ? spawn(commandLine, {
-            cwd: process.cwd(),
-            stdio: 'inherit',
-            env: { ...process.env, [HEAVY_ACTIVE_ENV]: '1' },
-            shell: true,
-            windowsHide: false,
-          })
-        : spawn(file, argv.slice(1), {
-            cwd: process.cwd(),
-            stdio: 'inherit',
-            env: { ...process.env, [HEAVY_ACTIVE_ENV]: '1' },
-            detached: true,
-          });
+      const [program, args] = spawnableCommand(file, argv.slice(1));
+      const batch = process.platform === 'win32' && program === file ? unresolvedBatch(file) : undefined;
+      const env = { ...process.env, [HEAVY_ACTIVE_ENV]: '1' };
+      if (batch) {
+        if ([batch, ...args].some((arg) => /["%!\r\n^&|<>]/.test(arg))) {
+          io.error('heavy: cannot safely pass quotes or shell characters to a Windows batch file; invoke the underlying executable directly');
+          resolve(2);
+          return;
+        }
+        const line = buildCommandLine([batch, ...args]);
+        child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c', `"${line}"`], {
+          stdio: 'inherit', env, windowsVerbatimArguments: true,
+        });
+      } else {
+        child = spawn(program, args, { stdio: 'inherit', env, detached: process.platform !== 'win32' });
+      }
     } catch (error) {
       io.error(`heavy: could not start "${file}" — ${error instanceof Error ? error.message : String(error)}`);
       resolve(127);
@@ -254,10 +250,6 @@ function spawnCommand(argv: string[], commandLine: string, io: HeavyCliIo, stop?
       resolve(code ?? (signalled === 'SIGTERM' ? 143 : 130));
     });
   });
-}
-
-function runWithoutSlot(commandArgs: string[], commandLine: string, io: HeavyCliIo): Promise<number> {
-  return spawnCommand(commandArgs, commandLine, io);
 }
 
 function taskUrl(api: HeavyCliApi, env: HeavyCliEnv, suffix: string): string | null {
@@ -342,19 +334,18 @@ export async function runHeavyCommand(
     io.error(HEAVY_USAGE);
     return 2;
   }
-  // The same faithful quoted form is approved by the engine and executed by us.
-  const commandLine = buildCommandLine(parsed.commandArgs);
+  const runWithoutSlot = () => spawnCommand(parsed.commandArgs, io);
   // Nested heavy (a heavy command spawning another): run directly, never queue against ourselves.
-  if (env[HEAVY_ACTIVE_ENV] === '1') return runWithoutSlot(parsed.commandArgs, commandLine, io);
+  if (env[HEAVY_ACTIVE_ENV] === '1') return runWithoutSlot();
   if (!api || !env.ONNI_TASK_ID) {
     io.error('heavy: cockpit unreachable — running without a slot');
-    return runWithoutSlot(parsed.commandArgs, commandLine, io);
+    return runWithoutSlot();
   }
-  const label = commandLine;
+  const label = buildCommandLine(parsed.commandArgs);
   const acquireUrl = taskUrl(api, env, '/acquire');
   if (!acquireUrl) {
     io.error('heavy: cockpit unreachable — running without a slot');
-    return runWithoutSlot(parsed.commandArgs, commandLine, io);
+    return runWithoutSlot();
   }
   const waiterId = randomUUID();
   const startedAt = Date.now();
@@ -402,14 +393,14 @@ export async function runHeavyCommand(
           return HEAVY_BUSY_EXIT_CODE;
         }
         io.error(`heavy: cockpit unreachable (${error instanceof Error ? error.message : String(error)}) — running without a slot`);
-        return runWithoutSlot(parsed.commandArgs, commandLine, io);
+        return runWithoutSlot();
       }
       clearTimeout(chunkTimer);
       if (!response.ok) {
         const message = await readError(response);
         if (response.status === 404 && message === null) {
           io.error('heavy: cockpit does not support heavy slots yet — running without a slot');
-          return runWithoutSlot(parsed.commandArgs, commandLine, io);
+          return runWithoutSlot();
         }
         // 5xx means the engine could not decide or grant: never run uncounted. Retry within
         // --wait, then report busy so the agent can do other work and retry.
@@ -463,7 +454,7 @@ export async function runHeavyCommand(
       try {
         const answer = (await response.json()) as { ok?: boolean; ended?: boolean };
         // The engine answered that this lease no longer stands (run ended): stop the child tree.
-        if (answer.ok === false) stopChild.abort();
+        if (answer.ok === false && answer.ended === true) stopChild.abort();
       } catch {
         // unreadable body: leave the child running
       }
@@ -471,7 +462,7 @@ export async function runHeavyCommand(
   }, HEAVY_HEARTBEAT_MS);
   heartbeat.unref?.();
   try {
-    return await spawnCommand(parsed.commandArgs, commandLine, io, stopChild.signal);
+    return await spawnCommand(parsed.commandArgs, io, stopChild.signal);
   } finally {
     clearInterval(heartbeat);
     if (releaseUrl) {

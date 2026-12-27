@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { HeavyStatus } from '@onni/contract';
 import { buildCommandLine, formatHeavyStatus, HEAVY_ACQUIRE_CHUNK_MS, HEAVY_RETRY_5XX_MS } from './heavy-cli.ts';
@@ -152,23 +155,43 @@ describe('onni task heavy -- <command>', () => {
     expect(buildCommandLine(['node', '-e', 'a "b"'], 'win32')).toBe('node -e "a \\"b\\""');
   }, 30_000);
 
-  it.skipIf(process.platform !== 'win32')('passes a literal %NAME% unchanged to the child on Windows', async () => {
+  it.skipIf(process.platform !== 'win32')('preserves Windows argv through real node and npm launches', async () => {
     vi.stubEnv('REVIEW_SAMPLE', 'blue');
+    const values = ['--match="foo|bar"', '%REVIEW_SAMPLE%', 'a"b^c"d', 'two words', ''];
+    vi.stubEnv('EXPECTED_ARGS', JSON.stringify(values));
     try {
       const h = harness(() => jsonResponse({}));
       const args = [
-        process.execPath,
+        'node',
         '-e',
-        `process.exit(process.argv.at(-1) === String.fromCharCode(37) + 'REVIEW_SAMPLE' + String.fromCharCode(37) ? 0 : 9)`,
-        '%REVIEW_SAMPLE%',
+        `const a = JSON.stringify(process.argv.slice(1)); console.log(a); process.exit(a === process.env.EXPECTED_ARGS ? 0 : 9)`,
+        '--', ...values,
       ];
-      expect(buildCommandLine(args, 'win32')).toContain('^%REVIEW_SAMPLE^%');
       const code = await runTaskCommand(['heavy', '--', ...args], { ...env, ONNI_HEAVY_ACTIVE: '1' }, h.io);
       expect(code).toBe(0);
+      expect(buildCommandLine(args, 'win32')).toContain('"%REVIEW_SAMPLE%"');
+      for (const program of ['npm', 'npx']) {
+        expect(await runTaskCommand(['heavy', '--', program, '--version'], { ...env, ONNI_HEAVY_ACTIVE: '1' }, h.io)).toBe(0);
+      }
     } finally {
       vi.unstubAllEnvs();
     }
   }, 30_000);
+
+  it.skipIf(process.platform !== 'win32')('refuses unsafe arguments for unresolved Windows batch files', async () => {
+    const h = harness(() => jsonResponse({}));
+    const dir = mkdtempSync(join(tmpdir(), 'heavy batch-'));
+    try {
+      const batch = join(dir, 'opaque.cmd');
+      writeFileSync(batch, '@exit /b 7\r\n');
+      const run = (arg: string) => runTaskCommand(['heavy', '--', batch, arg], { ...env, ONNI_HEAVY_ACTIVE: '1' }, h.io);
+      expect(await run('two words')).toBe(7);
+      expect(await run('--match="foo|bar"')).toBe(2);
+      expect(h.err.join(' ')).toContain('Windows batch file');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it('heartbeats with the command and stops the child tree when the engine answers that the run ended', async () => {
     vi.useFakeTimers();
@@ -192,7 +215,7 @@ describe('onni task heavy -- <command>', () => {
     }
   }, 30_000);
 
-  it('keeps the child running when a heartbeat request itself fails', async () => {
+  it('keeps the child running on a failed heartbeat and on an unknown lease', async () => {
     vi.useFakeTimers();
     try {
       let beats = 0;
@@ -200,16 +223,17 @@ describe('onni task heavy -- <command>', () => {
         if (url.endsWith('/heavy/acquire')) return jsonResponse({ granted: true, leaseId: 'lease-net', limit: 1 });
         if (url.endsWith('/heavy/heartbeat')) {
           beats += 1;
+          if (beats > 1) return jsonResponse({ ok: false });
           return Promise.reject(new TypeError('fetch failed'));
         }
         return jsonResponse({ ok: true });
       });
       const pending = runTaskCommand(['heavy', '--', process.execPath, '-e', 'setTimeout(() => process.exit(4), 1000)'], env, h.io);
       await vi.advanceTimersByTimeAsync(1);
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(20_000);
       vi.useRealTimers();
       expect(await pending).toBe(4);
-      expect(beats).toBeGreaterThanOrEqual(1);
+      expect(beats).toBeGreaterThanOrEqual(2);
     } finally {
       vi.useRealTimers();
     }

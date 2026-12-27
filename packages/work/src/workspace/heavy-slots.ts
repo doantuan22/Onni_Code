@@ -23,6 +23,9 @@ export const HEAVY_PARALLEL_MIN = 1;
 export const HEAVY_PARALLEL_MAX = 16;
 /** A CLI lease with no heartbeat for this long is expired. */
 export const HEAVY_LEASE_TTL_MS = 30_000;
+const RESTART_GRACE_MS = 120_000;
+const MAX_TOMBSTONES = 4096;
+const LEASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** How long a CLI waiter that left keeps its queue place. */
 export const HEAVY_QUEUE_RETAIN_MS = 3 * 60_000;
 
@@ -120,6 +123,12 @@ interface Waiter {
 export class HeavySlotLimiter {
   private limitValue: number;
   private readonly leases = new Map<string, LeaseRecord>();
+  private readonly expired = new Map<string, LeaseRecord>();
+  // While restart recovery is possible, exclude every locally allocated id (including
+  // waiters and engine leases) and any release that beat its first recovery request.
+  private readonly localIds = new Set<string>();
+  private readonly recoveries = new Map<string, number>();
+  private readonly recoveryUntil: number;
   private waiters: Waiter[] = [];
   private timer: NodeJS.Timeout | undefined;
   private readonly ttlMs: number;
@@ -133,6 +142,7 @@ export class HeavySlotLimiter {
     this.ttlMs = options.ttlMs ?? HEAVY_LEASE_TTL_MS;
     this.retainMs = options.retainMs ?? HEAVY_QUEUE_RETAIN_MS;
     this.now = options.now ?? Date.now;
+    this.recoveryUntil = this.now() + RESTART_GRACE_MS;
   }
 
   limit(): number {
@@ -185,6 +195,7 @@ export class HeavySlotLimiter {
         live: false,
       };
     }
+    if (!existing) this.excludeRecovery(waiter.id);
     waiter.live = true;
     waiter.retainedUntil = undefined;
     const promise = new Promise<HeavySlotLease | null>((resolve) => {
@@ -240,46 +251,46 @@ export class HeavySlotLimiter {
     return true;
   }
 
-  /**
-   * CLI heartbeat: renews its lease, and if the lease was lost (machine slept past the TTL, or the
-   * engine restarted) re-registers it as a holder for a still-live run. Re-registering may exceed
-   * the limit briefly, but the holder is counted and no new grant happens until it drains. Engine
-   * leases are never renewed through this path.
-   */
-  heartbeatLease(leaseId: string, opts: { runId?: string; command?: string } = {}): HeavyHeartbeatOutcome {
-    const lease = this.leases.get(leaseId);
-    if (lease) {
-      if (lease.kind !== 'cli') return 'engine';
-      if (opts.runId !== undefined && lease.runId !== opts.runId) return 'mismatch';
-      const now = this.now();
-      if (now - lease.heartbeatAt <= this.ttlMs) {
-        lease.heartbeatAt = now;
+  private excludeRecovery(id: string): void {
+    if (this.now() < this.recoveryUntil && this.localIds.size < MAX_TOMBSTONES) this.localIds.add(id);
+  }
+
+  canRecover(id: string, runId: string): boolean {
+    // Fail closed on overflow rather than evicting a released id during grace.
+    return this.now() < this.recoveryUntil && this.localIds.size < MAX_TOMBSTONES &&
+      LEASE_UUID.test(id) && !this.localIds.has(id) && (this.recoveries.get(runId) ?? 0) < 2;
+  }
+
+  /** Only the HTTP route after a fresh permission check may recover an unknown pre-restart id. */
+  heartbeatLease(leaseId: string, opts: { runId: string; command?: string; restartAllowed?: boolean }): HeavyHeartbeatOutcome {
+    const { runId, command } = opts;
+    const active = this.leases.get(leaseId);
+    const known = active ?? this.expired.get(leaseId);
+    const now = this.now();
+    if (known) {
+      if (known.kind !== 'cli') return 'engine';
+      if (known.runId !== runId || known.command !== command) return 'mismatch';
+      if (active && now - active.heartbeatAt <= this.ttlMs) {
+        active.heartbeatAt = now;
         return 'renewed';
       }
-      // Expired: drop it, then re-register below when the heartbeat carries the command.
-      this.leases.delete(leaseId);
+      this.expired.delete(leaseId);
+    } else {
+      if (!command || !opts.restartAllowed || !this.canRecover(leaseId, runId)) return 'missing';
+      this.excludeRecovery(leaseId);
+      this.recoveries.set(runId, (this.recoveries.get(runId) ?? 0) + 1);
+      console.info('[heavy] recovered after restart', JSON.stringify({ runId, command }));
     }
-    if (opts.runId !== undefined && opts.command) {
-      const now = this.now();
-      this.leases.set(leaseId, {
-        id: leaseId,
-        runId: opts.runId,
-        command: opts.command,
-        since: now,
-        kind: 'cli',
-        heartbeatAt: now,
-      });
-      this.armSweep();
-      return 'reattached';
-    }
-    this.pump();
-    return 'missing';
+    this.leases.set(leaseId, { id: leaseId, runId, command, since: now, kind: 'cli', heartbeatAt: now });
+    this.armSweep();
+    return 'reattached';
   }
 
   /** The command finished (or the waiter/lease was released). `runId` (when given) must match. */
   release(leaseId: string, runId?: string): boolean {
-    const lease = this.leases.get(leaseId);
+    const lease = this.leases.get(leaseId) ?? this.expired.get(leaseId);
     if (!lease || (runId !== undefined && lease.runId !== runId)) return false;
+    this.expired.delete(leaseId);
     this.leases.delete(leaseId);
     this.pump();
     return true;
@@ -287,11 +298,9 @@ export class HeavySlotLimiter {
 
   /** HTTP release: acts on CLI leases only; an engine lease is released by its own `finally`. */
   releaseCli(leaseId: string, runId?: string): boolean {
-    const lease = this.leases.get(leaseId);
-    if (!lease || lease.kind !== 'cli' || (runId !== undefined && lease.runId !== runId)) return false;
-    this.leases.delete(leaseId);
-    this.pump();
-    return true;
+    if (this.kindOf(leaseId) === 'engine') return false;
+    if (LEASE_UUID.test(leaseId)) this.excludeRecovery(leaseId);
+    return this.release(leaseId, runId);
   }
 
   /** A run ended or was cancelled: its CLI leases and every waiter it holds are freed.
@@ -299,6 +308,9 @@ export class HeavySlotLimiter {
    *  would let a landing check or verify that is still running over-admit a second engine check. */
   releaseRun(runId: string): void {
     let changed = false;
+    for (const [id, lease] of this.expired) {
+      if (lease.runId === runId) this.expired.delete(id);
+    }
     for (const [id, lease] of this.leases) {
       if (lease.runId !== runId || lease.kind !== 'cli') continue;
       this.leases.delete(id);
@@ -370,7 +382,11 @@ export class HeavySlotLimiter {
     for (const [id, lease] of this.leases) {
       // Only CLI leases are heartbeat-backed; engine leases belong to this process and are
       // released in finally, however long the check runs.
-      if (lease.kind === 'cli' && now - lease.heartbeatAt > this.ttlMs) this.leases.delete(id);
+      if (lease.kind === 'cli' && now - lease.heartbeatAt > this.ttlMs) {
+        this.leases.delete(id);
+        if (this.expired.size >= MAX_TOMBSTONES) this.expired.delete(this.expired.keys().next().value!);
+        this.expired.set(id, lease);
+      }
     }
     this.waiters = this.waiters.filter((w) => w.live || w.retainedUntil === undefined || w.retainedUntil > now);
   }

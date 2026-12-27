@@ -69,8 +69,8 @@ describe('the heavy-slot routes', () => {
   };
   const acquire = (runId: string, command: string, init: RequestInit = {}) =>
     apiRequest(app, `/api/v1/runs/${runId}/heavy/acquire`, { ...json({ command }), ...init });
-  const heartbeat = (runId: string, leaseId: string) =>
-    apiRequest(app, `/api/v1/runs/${runId}/heavy/heartbeat`, json({ leaseId }));
+  const heartbeat = (runId: string, leaseId: string, command = 'npm test') =>
+    apiRequest(app, `/api/v1/runs/${runId}/heavy/heartbeat`, json({ leaseId, command }));
   const release = (runId: string, leaseId: string) =>
     apiRequest(app, `/api/v1/runs/${runId}/heavy/release`, json({ leaseId }));
   const status = (runId: string) => apiRequest(app, `/api/v1/runs/${runId}/heavy/status`);
@@ -113,6 +113,7 @@ describe('the heavy-slot routes', () => {
       expect.objectContaining({ runId: other.id, title: 'Write docs', command: 'npm run build', kind: 'cli', retained: false }),
     ]);
 
+    expect(await (await heartbeat(other.id, queued.queue[0]!.id, 'npm run build')).json()).toEqual({ ok: false });
     expect((await (await heartbeat(worker.id, lease.leaseId)).json())).toEqual({ ok: true });
     expect((await (await heartbeat(other.id, lease.leaseId)).json())).toEqual({ ok: false });
     expect((await (await release(worker.id, lease.leaseId)).json())).toEqual({ ok: true });
@@ -171,11 +172,30 @@ describe('the heavy-slot routes', () => {
     await release(agy.id, agyLease.leaseId);
   });
 
+  it('rejects invented, unauthorized, mismatched and released heartbeats even during restart grace', async () => {
+    const worker = mkRun('Worker');
+    const readOnly = mkRun('Read only', { readOnly: true });
+    const beat = async (id: string, leaseId: string, command = 'npm test') =>
+      (await apiRequest(app, `/api/v1/runs/${id}/heavy/heartbeat`, json({ leaseId, command }))).json();
+    expect(await beat(readOnly.id, crypto.randomUUID())).toEqual({ ok: false });
+    expect(await beat(worker.id, 'never-issued')).toEqual({ ok: false });
+    const { leaseId } = await (await acquire(worker.id, 'npm test')).json() as { leaseId: string };
+    expect(await beat(worker.id, leaseId, 'npm run build')).toEqual({ ok: false });
+    await release(worker.id, leaseId);
+    expect(await beat(worker.id, leaseId)).toEqual({ ok: false });
+    expect(semaphore.heavy.snapshot().holders).toHaveLength(0);
+    for (let i = 0; i < 2; i++) {
+      const id = crypto.randomUUID();
+      expect(await beat(worker.id, id)).toEqual({ ok: true, reattached: true });
+      await release(worker.id, id);
+      expect(await beat(worker.id, id)).toEqual({ ok: false });
+    }
+    expect(await beat(worker.id, crypto.randomUUID())).toEqual({ ok: false });
+  });
+
   it('heartbeat re-registers a lost lease for a live run (counted) and answers ended for a terminal run, freeing it', async () => {
     const worker = mkRun('Worker');
-    const granted = (await (await acquire(worker.id, 'npm test')).json()) as { leaseId: string };
-    // The lease was lost (machine slept past the TTL, or the engine restarted): no holder remains.
-    semaphore.heavy.release(granted.leaseId);
+    const granted = { leaseId: crypto.randomUUID() }; // Granted before restart.
     expect(heavyStatusSchema.parse(await (await status(worker.id)).json()).holders).toEqual([]);
     const reattached = await apiRequest(app, `/api/v1/runs/${worker.id}/heavy/heartbeat`, json({ leaseId: granted.leaseId, command: 'npm test' }));
     expect(reattached.status).toBe(200);

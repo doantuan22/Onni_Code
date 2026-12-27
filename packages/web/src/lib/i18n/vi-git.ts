@@ -56,6 +56,7 @@ export const viGit: Record<string, string> = {
   'New task worktrees branch from this.': 'Worktree của nhiệm vụ mới tạo nhánh từ đây.',
   'No branches match “{query}”.': 'Không có nhánh nào khớp “{query}”.',
   'No changes to show': 'Không có thay đổi để hiển thị',
+  'The worktree was removed after merging. Choose Continue to restore it.': 'Worktree đã được xóa sau khi gộp. Chọn Tiếp tục để khôi phục.',
   'No commits yet': 'Chưa có commit nào',
   'No file changes': 'Không có thay đổi tệp',
   'No file matches': 'Không có tệp nào khớp',

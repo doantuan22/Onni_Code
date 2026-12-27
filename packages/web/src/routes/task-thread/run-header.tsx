@@ -342,7 +342,7 @@ function RunHeaderView({
                   <TabLink to={`/tasks/${run.id}/preview`} active={tab === 'preview'}>
                     {t('Preview')}
                   </TabLink>
-                  {health.data?.capabilities?.terminal ? (
+                  {health.data?.capabilities?.terminal && run.branchCleanup?.status !== 'deleted' ? (
                     <TabLink to={`/tasks/${run.id}/terminal`} active={tab === 'terminal'}>
                       {t('Terminal')}
                     </TabLink>

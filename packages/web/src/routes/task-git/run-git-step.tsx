@@ -105,7 +105,8 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   // its chip already links to it. The policy reads the forge's word directly.
   const prEntry = useReferenceStatus('PR', prNumber)
   const prStatus = prEntry.status
-  const finished = prStatus === 'merged' || prStatus === 'closed'
+  const removed = run.branchCleanup?.status === 'deleted'
+  const finished = removed || prStatus === 'merged' || prStatus === 'closed'
   // Like `repo` below, the forge must be the run's PROJECT's, not the boot folder's (#1410).
   const forge = useActiveForge()
   // The remote that decides whether Push is offered comes from the PROJECT-scoped `/repo`, not
@@ -345,7 +346,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   }
 
   return {
-    action: trunk ? trunkAction : run.worktreePath ? action : null,
+    action: removed ? null : trunk ? trunkAction : run.worktreePath ? action : null,
     pending,
     byAgent: !agent.blockedBy,
     onAction,

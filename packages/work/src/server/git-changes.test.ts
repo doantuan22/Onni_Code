@@ -723,6 +723,60 @@ describe('session git API routes', () => {
       body: JSON.stringify(body),
     });
 
+  it('reads a deleted worker from its merge parents, never the manager or its dirty checkout', async () => {
+    rmSync(worktree, { recursive: true });
+    g(repoRoot, 'worktree', 'add', '-b', 'task', worktree);
+    writeFileSync(join(worktree, 'notes.md'), 'worker\n');
+    writeFileSync(join(worktree, 'pic.png'), Buffer.from([0, 1, 2]));
+    g(worktree, 'add', '.');
+    g(worktree, 'commit', '-m', 'worker edits');
+    const tip = g(worktree, 'rev-parse', 'HEAD').trim();
+    writeFileSync(join(repoRoot, 'manager.txt'), 'manager\n');
+    g(repoRoot, 'add', 'manager.txt');
+    g(repoRoot, 'commit', '-m', 'manager edits');
+    g(repoRoot, 'merge', '--no-ff', 'task', '-m', 'merge task');
+    g(repoRoot, 'worktree', 'remove', worktree);
+    g(repoRoot, 'branch', '-d', 'task');
+    writeFileSync(join(repoRoot, 'notes.md'), 'private\n');
+    writeFileSync(join(repoRoot, 'pic.png'), 'private\n');
+    const at = new Date().toISOString();
+    store.updateRun(run.id, { worktreeReclaimedAt: at, branchCleanup: { status: 'deleted', at, tip, mergedInto: 'main' } });
+    const read = (path: string) => apiRequest(app, `/api/v1/runs/${run.id}/${path}`);
+    const changes = await (await read('changes')).json() as ChangesPayload;
+    expect(changes.baseSha).toBe(repoBaseSha);
+    expect(changes.files.map((file) => file.path)).toEqual(['notes.md', 'pic.png']);
+    expect(changes.files[0]?.patch).toContain('+worker');
+    expect(await (await read('commits')).json()).toMatchObject({ commits: [{ sha: tip, subject: 'worker edits' }] });
+    expect(await (await read(`commit/${tip}`)).json()).toMatchObject({ sha: tip, stat: { files: 2 } });
+    expect(await (await read('files?path=notes.md')).json()).toMatchObject({ content: 'worker\n' });
+    expect(Buffer.from(await (await read('files?path=pic.png&raw=1')).arrayBuffer())).toEqual(Buffer.from([0, 1, 2]));
+    for (const path of ['tree', 'files', 'files?path=root-base.txt', 'files?path=manager.txt', `commit/${repoBaseSha}`, 'git/status']) {
+      expect((await read(path)).status, path).toBe(409);
+    }
+    expect((await commit(run.id, { message: 'no' })).status).toBe(409);
+    for (const action of ['git/push', 'open-in-cli', 'open-in']) {
+      const res = await apiRequest(app, `/api/v1/runs/${run.id}/${action}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target: 'vscode' }),
+      });
+      expect(res.status, action).toBe(409);
+    }
+  });
+
+  it('requires a recorded fork for fast-forward merges and refuses missing tips', async () => {
+    g(repoRoot, 'commit', '--allow-empty', '-m', 'worker');
+    const tip = g(repoRoot, 'rev-parse', 'HEAD').trim();
+    const cleanup = { status: 'deleted' as const, at: new Date().toISOString(), tip, mergedInto: 'main' };
+    store.updateRun(run.id, { worktreePath: undefined, branchCleanup: cleanup });
+    const read = (path: string) => apiRequest(app, `/api/v1/runs/${run.id}/${path}`);
+    expect((await read('changes')).status).toBe(409);
+    store.updateRun(run.id, { baseBranch: repoBaseSha });
+    expect(await (await read('commits')).json()).toMatchObject({ commits: [{ sha: tip }] });
+    store.updateRun(run.id, { baseBranch: 'main', branchCleanup: { ...cleanup, baseSha: repoBaseSha } });
+    expect(await (await read('changes')).json()).toMatchObject({ baseSha: repoBaseSha, files: [] });
+    store.updateRun(run.id, { branchCleanup: { ...cleanup, baseSha: repoBaseSha, tip: 'f'.repeat(40) } });
+    for (const path of ['changes', 'commits', `commit/${tip}`]) expect((await read(path)).status).toBe(409);
+  });
+
   it('GET /changes answers the structured shape; 404 for unknown ids', async () => {
     writeFileSync(join(worktree, 'new.txt'), 'hi\n');
     const res = await apiRequest(app, `/api/v1/runs/${run.id}/changes`);

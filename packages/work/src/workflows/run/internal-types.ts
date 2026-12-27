@@ -584,6 +584,8 @@ export interface SchedulingContext {
   /** Providers whose default login is currently connected — the failover candidate pool. A
    *  manager with no provider-auth observer returns an empty set, disabling failover. */
   usableProviders: () => ReadonlySet<RunnerId>;
+  /** A verify or merge running in this tree: worker cleanup deletes nothing meanwhile. */
+  rootBusy?: (rootId: string) => boolean;
   policy: SchedulingPolicy;
 
   pump(): Promise<void>;

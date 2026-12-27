@@ -192,7 +192,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Delete merged worker branches')}
-        hint={t('When a manager task finishes, Onni deletes the branch and worktree of each accepted worker whose commits are all in the manager branch. Unmerged work is always kept, and continuing a worker restores its branch.')}
+        hint={t('When a worker is accepted and its commits are all in the manager branch, Onni deletes its branch and worktree right away, even while the manager is still running. Unmerged work is always kept, and continuing a worker restores its branch.')}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch

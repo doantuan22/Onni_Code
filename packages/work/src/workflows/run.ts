@@ -1832,7 +1832,8 @@ export class RunManager {
     input: DispatchVerifyInput,
     signal?: AbortSignal,
   ): Promise<DispatchVerifyResult | { denied: string; status: 400 | 403 | 404 | 409 }> {
-    return verifyWorkerFor(this.verifyContext(), callerId, input, signal);
+    return verifyWorkerFor(this.verifyContext(), callerId, input, signal)
+      .finally(() => { this.triggerWorkerCleanup(callerId); });
   }
 
   reviseFor(callerId: string, input: WorkerReviseInput) {
@@ -1844,7 +1845,10 @@ export class RunManager {
 
   /** `POST /runs/:id/worker-decision` (`onni task decide`): the root manager's accept / leave-out on one settled worker. */
   decideWorkerFor(callerId: string, input: WorkerDecisionInput): Promise<WorkerDecisionResult | { denied: string; status: 403 | 404 | 409 }> {
-    return decideWorkerFor(this.verifyContext(), callerId, input);
+    return decideWorkerFor(this.verifyContext(), callerId, input).then((result) => {
+      if (!('denied' in result)) this.triggerWorkerCleanup(callerId);
+      return result;
+    });
   }
 
   private retryBaselineCleanup(path: string): void {
@@ -1996,7 +2000,11 @@ export class RunManager {
   }
 
   private handleDispatchTurn(runId: string, turnText: string, ctx: { state: ActiveRun; stepId: string; done: boolean }): DispatchTurnResult {
-    return handleManagerDispatchTurn(this.managerStateContext(), runId, turnText, ctx);
+    const result = handleManagerDispatchTurn(this.managerStateContext(), runId, turnText, ctx);
+    // End of every manager turn: catches a raw `git merge` the manager ran from its shell.
+    const run = this.store.getRun(runId);
+    if (run?.roster && run.dispatch?.rootRunId === run.id) this.triggerWorkerCleanup(runId);
+    return result;
   }
 
   private handlePairWorkerTurn(runId: string, turnText: string, excludedPaths: readonly string[]): Promise<PairWorkerTurnResult> {
@@ -2019,6 +2027,9 @@ export class RunManager {
       const left = (this.merging.get(runId) ?? 1) - 1;
       if (left) this.merging.set(runId, left);
       else this.merging.delete(runId);
+    }).then((result) => {
+      if (!('denied' in result) && (result.outcome === 'merged' || result.outcome === 'up-to-date')) this.triggerWorkerCleanup(runId);
+      return result;
     });
   }
 
@@ -2154,6 +2165,7 @@ export class RunManager {
         set value(value: number) { manager.queueReasonRevision = value; },
       },
       usableProviders: () => this.usableProviders(),
+      rootBusy: (id) => this.verifying.has(id) || this.merging.has(id),
       policy: {
         accountHeldFor, runAccountKey, resumeInFlight, autoResumeReasonFor, autoResumeCap, formatWakeInstant,
         autoResumeGraceMs: AUTO_RESUME_GRACE_MS, maxAutoResumes: MAX_AUTO_RESUMES,
@@ -2369,9 +2381,14 @@ export class RunManager {
     return schedulingClearAutoResume(this.schedulingContext(), runId);
   }
 
-  /** Delete merged worker branches of finished manager trees (boot and every terminal transition). */
-  cleanupWorkerBranches(): Promise<string[]> {
-    return schedulingCleanupWorkerBranches(this.schedulingContext());
+  /** Delete merged worker branches of manager trees (boot, terminal transitions and live triggers). */
+  cleanupWorkerBranches(rootId?: string): Promise<string[]> {
+    return schedulingCleanupWorkerBranches(this.schedulingContext(), rootId);
+  }
+
+  /** Fire-and-forget around acting on a live manager: cleanup never fails the caller. */
+  private triggerWorkerCleanup(rootId: string): void {
+    void this.cleanupWorkerBranches(rootId).catch(() => []);
   }
 
   private readonly doneManagerRoots = new Set<string>();

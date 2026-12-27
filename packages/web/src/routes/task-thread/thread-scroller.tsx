@@ -15,7 +15,6 @@ import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 import {
   NEAR_BOTTOM_SLACK_PX,
-  holdHeight,
   isNearHistoryStart,
   isNearBottom,
   firstVisibleThreadAnchor,
@@ -95,7 +94,7 @@ export function useThreadScroll(
     onLoadOlder?: () => Promise<void>
     onJumpToLatest?: () => Promise<void>
     rowKeys?: readonly string[]
-    /** A turn is streaming into this view: its height may grow but not shrink (holdHeight). */
+    /** A turn is streaming into this view: pinned tails follow growth directly. */
     live?: boolean
   } = {},
 ): ThreadScrollControls {
@@ -124,15 +123,19 @@ export function useThreadScroll(
   const setOffset = useCallback((top: number) => {
     const scroller = scrollElRef.current
     if (!scroller) return
-    if (Math.abs(scroller.scrollTop - top) < 1) return
     const handle = virtualizerRef.current
-    if (handle) handle.scrollTo(top)
-    else scroller.scrollTop = top
+    if (handle) {
+      if (Math.abs(scroller.scrollTop - top) < 1 && Math.abs(handle.scrollOffset - top) < 1) return
+      handle.scrollTo(top)
+    } else {
+      if (Math.abs(scroller.scrollTop - top) < 1) return
+      scroller.scrollTop = top
+    }
   }, [])
 
   const toBottom = useCallback(() => {
     const scroller = scrollElRef.current
-    if (!scroller) return
+    if (!scroller || scroller.clientHeight <= 0) return
     const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
     if (Math.abs(scroller.scrollTop - target) < 1) return
     // During live streaming in virtual mode, virtua's handle.scrollTo() starts a 150ms
@@ -144,7 +147,7 @@ export function useThreadScroll(
 
   const applyArrival = useCallback(() => {
     const scroller = scrollElRef.current
-    if (!scroller) return
+    if (!scroller || scroller.clientHeight <= 0) return
     if (arrivedForRef.current !== viewKey) {
       arrivedForRef.current = viewKey
       const memory = readThreadScroll(viewKey)
@@ -156,8 +159,12 @@ export function useThreadScroll(
         pendingRestoreRef.current = null
       }
     }
-    if (pendingRestoreRef.current !== null) setOffset(pendingRestoreRef.current)
-    else if (stuckRef.current) toBottom()
+    if (pendingRestoreRef.current !== null) {
+      const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      setOffset(Math.min(pendingRestoreRef.current, maxTop))
+    } else if (stuckRef.current) {
+      toBottom()
+    }
   }, [viewKey, setOffset, toBottom])
 
   // The callback ref runs in the destination commit itself. Applying arrival here closes the
@@ -169,7 +176,9 @@ export function useThreadScroll(
       scrollElRef.current = el.closest<HTMLElement>(
         surface === 'panel' ? '[data-slot="transcript-viewport"]' : '[data-slot="main"]',
       )
-      applyArrival()
+      // VirtualRows attaches its VirtualizerHandle in a child layout effect; applying arrival
+      // before that handle exists would write scrollTop without syncing virtua.
+      if (el.dataset.virtualized !== 'true') applyArrival()
     }
   }, [surface, applyArrival])
 
@@ -190,33 +199,7 @@ export function useThreadScroll(
   const rowKeysRef = useRef(rowKeys)
   rowKeysRef.current = rowKeys
 
-  const heightFloorRef = useRef(0)
-  const heldWidthRef = useRef(0)
-  // The blank is a bottom margin: it adds no node, and the observed content box stays natural.
-  const holdContentHeight = useCallback((content: HTMLElement) => {
-    const scroller = scrollElRef.current
-    if (!scroller || !liveRef.current) return
-    const { height: natural, width } = content.getBoundingClientRect()
-    // A reflow (window or panel resize) makes the old height meaningless.
-    if (width !== heldWidthRef.current) heightFloorRef.current = 0
-    heldWidthRef.current = width
-    // The window bounds the cap too: a narrow layout leaves this scroller as tall as its content.
-    const cap = Math.min(scroller.clientHeight, window.innerHeight) / 2
-    const { floor, slack } = holdHeight(heightFloorRef.current, natural, cap)
-    heightFloorRef.current = floor
-    content.style.marginBottom = slack > 0 ? `${slack}px` : ''
-  }, [])
-
-  // A new view or container starts without a floor; a settled turn gives the blank back.
-  useLayoutEffect(() => {
-    if (!contentEl || !live) return
-    holdContentHeight(contentEl)
-    return () => {
-      heightFloorRef.current = 0
-      contentEl.style.marginBottom = ''
-      if (stuckRef.current) toBottom()
-    }
-  }, [viewKey, contentEl, live, holdContentHeight, toBottom])
+  const detachedRef = useRef(false)
 
   const measuredRows = useCallback((scroller: HTMLElement): ThreadRowPosition[] =>
     [...scroller.querySelectorAll<HTMLElement>('[data-slot="thread-row"][data-row-key]')].map((row) => {
@@ -278,12 +261,24 @@ export function useThreadScroll(
   // routes, so a destination thread never exposes an intermediate top-of-transcript frame.
   // Keep this separate from the long-lived event/observer effect below: route arrival has a
   // stricter timing contract, while subscriptions only need to exist after paint.
+  // When an <Activity> tab hides and re-shows, display:none resets scrollTop to 0 while refs
+  // stay alive; re-seed pendingRestoreRef from the saved scroll memory before paint.
   useLayoutEffect(() => {
     const scroller = scrollElRef.current
     const content = contentEl
     if (!scroller || !content) return
+    if (detachedRef.current) {
+      detachedRef.current = false
+      if (arrivedForRef.current === viewKey && !stuckRef.current && pendingRestoreRef.current === null) {
+        const memory = readThreadScroll(viewKey)
+        if (memory && !memory.atBottom) pendingRestoreRef.current = memory.top
+      }
+    }
     applyArrival()
-  }, [contentEl, applyArrival])
+    return () => {
+      detachedRef.current = true
+    }
+  }, [viewKey, contentEl, applyArrival])
 
   useEffect(() => {
     const scroller = scrollElRef.current
@@ -442,6 +437,9 @@ export function useThreadScroll(
       lastTouchY = y
     }
     const onScroll = () => {
+      // A hidden layout (display: none under <Activity>) collapses clientHeight/scrollHeight
+      // to 0, making isNearBottom() evaluate true at scrollTop 0 and clobbering saved state.
+      if (scroller.clientHeight <= 0) return
       if (
         pointerScrolling &&
         !pointerHistoryConsumedRef.current &&
@@ -469,6 +467,12 @@ export function useThreadScroll(
       // only thing that changes which row the reader is on.
       trackReadingAnchor()
     }
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' || scroller.clientHeight <= 0) return
+      if (stuckRef.current && pendingRestoreRef.current === null && !touchActiveRef.current) {
+        toBottom()
+      }
+    }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     scroller.addEventListener('wheel', onWheel, { passive: true })
     scroller.addEventListener('touchstart', onTouchStart, { passive: true })
@@ -480,6 +484,7 @@ export function useThreadScroll(
     scroller.addEventListener('pointerdown', onPointerDown, { passive: true })
     window.addEventListener('pointerup', onPointerUp, { passive: true })
     scroller.addEventListener('keydown', onKey)
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     // Content growth (streamed items, replay, virtua's total-size updates) re-applies the
     // stick or the pending restore. jsdom has no ResizeObserver; the hook degrades to
@@ -487,8 +492,7 @@ export function useThreadScroll(
     let observer: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
-        // Before any pin or anchor math: they must see the held height.
-        holdContentHeight(content)
+        if (scroller.clientHeight <= 0) return
         const pending = pendingRestoreRef.current
         if (pending !== null) {
           const maxTop = scroller.scrollHeight - scroller.clientHeight
@@ -530,9 +534,10 @@ export function useThreadScroll(
       scroller.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
       scroller.removeEventListener('keydown', onKey)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       observer?.disconnect()
     }
-  }, [viewKey, contentEl, loadOlder, setOffset, toBottom, holdContentHeight])
+  }, [viewKey, contentEl, loadOlder, setOffset, toBottom])
 
   return { attachContent, scrollElRef, virtualizerRef, pillVisible, jumpToLatest, loadOlder, restickIfStuck }
 }
@@ -615,7 +620,7 @@ function VirtualRows({
     const measure = () => {
       const container = containerRef.current
       const scroller = controls.scrollElRef.current
-      if (!container || !scroller) return
+      if (!container || !scroller || scroller.clientHeight <= 0) return
       setStartMargin(
         Math.max(
           0,

@@ -17,6 +17,7 @@ using System.Text;
 
 public static class OnniTaskJobLauncher {
     const uint CREATE_SUSPENDED = 0x00000004;
+    const uint BELOW_NORMAL_PRIORITY_CLASS = 0x00004000;
     const uint CREATE_NO_WINDOW = 0x08000000;
     const uint STARTF_USESHOWWINDOW = 0x00000001;
     const uint STARTF_USESTDHANDLES = 0x00000100;
@@ -133,7 +134,12 @@ public static class OnniTaskJobLauncher {
             startup.hStdInput = GetStdHandle(-10);
             startup.hStdOutput = GetStdHandle(-11);
             startup.hStdError = GetStdHandle(-12);
-            if (!CreateProcessW(file, commandLine, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW, IntPtr.Zero, currentDirectory, ref startup, out process)) {
+            const uint flags = CREATE_SUSPENDED | CREATE_NO_WINDOW;
+            // A failed CreateProcessW returns no child or handles. Give it a private mutable
+            // command line so a single retry without the priority hint sees the original argv.
+            bool lowered = Environment.GetEnvironmentVariable("ONNI_CPU_LIMITS") != "0" &&
+                CreateProcessW(file, new StringBuilder(commandLine.ToString()), IntPtr.Zero, IntPtr.Zero, true, flags | BELOW_NORMAL_PRIORITY_CLASS, IntPtr.Zero, currentDirectory, ref startup, out process);
+            if (!lowered && !CreateProcessW(file, commandLine, IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, currentDirectory, ref startup, out process)) {
                 int error = Marshal.GetLastWin32Error();
                 throw new Win32Exception(error, "CreateProcessW failed (win32=" + error + ": " + new Win32Exception(error).Message + ")");
             }

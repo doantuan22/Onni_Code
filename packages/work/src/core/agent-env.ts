@@ -16,6 +16,7 @@
  *   - `ONNI_AGENT_ENV_FULL=1` restores the legacy full-`process.env` behavior.
  */
 
+import { availableParallelism } from 'node:os';
 import type { AgentBackend } from './agent-runner.ts';
 import { SECRET_NAME_RE } from './secret-redaction.ts';
 
@@ -31,8 +32,12 @@ function upperSet(names: readonly string[]): ReadonlySet<string> {
   return new Set(names.map((n) => n.toUpperCase()));
 }
 
+// Vitest 4 applies VITEST_MAX_WORKERS *after* project config, which could raise a tighter cap.
+const TOOL_PARALLELISM = ['CARGO_BUILD_JOBS', 'GOMAXPROCS', 'CMAKE_BUILD_PARALLEL_LEVEL'];
+
 /** Exact var names always forwarded — non-secret, needed by shells/tools. */
 const BASE_ALLOW_NAMES: ReadonlySet<string> = upperSet([
+  ...TOOL_PARALLELISM,
   // Core shell / process identity
   'PATH',
   'HOME',
@@ -296,6 +301,15 @@ function readVar(source: NodeJS.ProcessEnv, name: string): string | undefined {
   return undefined;
 }
 
+function withToolDefaults(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (readVar(env, 'ONNI_CPU_LIMITS') === '0') return env;
+  const jobs = String(Math.max(2, Math.floor(availableParallelism() / 4)));
+  for (const name of TOOL_PARALLELISM) {
+    if (readVar(env, name) === undefined) env[name] = jobs;
+  }
+  return env;
+}
+
 /** An opt-in toggle is on unless it is absent/empty/`0`/`false`. */
 function isTruthy(value: string | undefined): boolean {
   if (value === undefined) return false;
@@ -342,7 +356,7 @@ export function buildChildEnv(opts: BuildChildEnvOptions): NodeJS.ProcessEnv {
     for (const [name, value] of Object.entries(source)) {
       if (!overridden.has(name.toUpperCase())) full[name] = value;
     }
-    return { ...full, ...extra };
+    return withToolDefaults({ ...full, ...extra });
   }
 
   const backendPrefixes = BACKEND_ALLOW_PREFIXES[opts.backend] ?? BACKEND_ALLOW_PREFIXES.claude;
@@ -376,7 +390,7 @@ export function buildChildEnv(opts: BuildChildEnvOptions): NodeJS.ProcessEnv {
   }
   // Per-run env last — it is onni's own, never a host secret, and must win.
   for (const [name, value] of Object.entries(extra)) out[name] = value;
-  return out;
+  return withToolDefaults(out);
 
   /** `name` is matched normalized; the caller keeps the original spelling. */
   function allow(name: string): boolean {

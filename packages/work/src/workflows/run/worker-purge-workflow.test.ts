@@ -3,8 +3,23 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SAFETY_SETTINGS, rosterSchema, type Roster } from '@onni/contract';
+import { writeReportFull } from '../../dispatch/tree-fs.ts';
+
+const gitProbeHook = vi.hoisted(() => ({
+  onProbe: undefined as (() => Promise<void> | void) | undefined,
+}));
+vi.mock('../../git-worktree.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../git-worktree.ts')>();
+  return {
+    ...actual,
+    worktreeChangedFilesReadOnly: async (...args: Parameters<typeof actual.worktreeChangedFilesReadOnly>) => {
+      if (gitProbeHook.onProbe) await gitProbeHook.onProbe();
+      return actual.worktreeChangedFilesReadOnly(...args);
+    },
+  };
+});
 import { seedRepo } from '../../git-seed.testkit.ts';
 import { writeRunDraftSurface } from '../../runs/drafts.ts';
 import { writeRunLayouts } from '../../runs/layouts.ts';
@@ -71,6 +86,7 @@ describe('worker-purge workflow integration (Criteria 1, 2, 4)', () => {
   });
 
   afterEach(async () => {
+    gitProbeHook.onProbe = undefined;
     for (const id of started) manager.cancel(id);
     const deadline = Date.now() + 10_000;
     while (store.listRuns().some(({ id }) => manager.isActive(id)) && Date.now() < deadline) {
@@ -191,5 +207,50 @@ describe('worker-purge workflow integration (Criteria 1, 2, 4)', () => {
     expect(await manager.purgeMergedWorkers()).toEqual([]);
     expect(existsSync(join(dataDir, 'runs', `${worker.id}.ndjson`))).toBe(true);
     expect(store.getRun(worker.id)!.purge).toBeUndefined();
+  });
+
+  it('Point 2: late recordReport and post-probe settle refuse a purged worker and recreate no unit/inbox files', async () => {
+    const root = store.createRun({ title: 'Root', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(root.id, { status: 'done', roster: ROSTER, dispatch: { rootRunId: root.id } });
+    const worker = store.createRun({ title: 'Late', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(worker.id, {
+      status: 'done',
+      branchCleanup: { status: 'deleted', at: 'now' },
+      dispatch: { rootRunId: root.id, parentRunId: root.id },
+    });
+    const id8 = worker.id.slice(0, 8);
+    expect(await manager.purgeMergedWorkers()).toEqual([worker.id]);
+    expect(store.getRun(worker.id)!.purge?.status).toBe('done');
+
+    const persistDetails = vi.fn(() => {
+      writeReportFull(dataDir, root.id, worker.id, 'late full report');
+    });
+    const recorded = manager.recordReport(
+      worker.id,
+      { status: 'done', result: 'late summary', evidence: ['a.ts:1'], side_effects: [], errors: [], checks: [], suggestions: [] },
+      persistDetails,
+    );
+    expect(recorded).toMatchObject({ denied: expect.stringMatching(/purged/i) });
+    expect(persistDetails).not.toHaveBeenCalled();
+    expect(existsSync(join(dataDir, 'dispatch', root.id, 'units', id8, 'report-full.md'))).toBe(false);
+
+    // Also test settle path racing with purge during the awaited git probe
+    const racer = store.createRun({ title: 'Racer', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(racer.id, {
+      status: 'done',
+      worktreePath: repoRoot,
+      branchCleanup: { status: 'deleted', at: 'now' },
+      dispatch: { rootRunId: root.id, parentRunId: root.id },
+    });
+    const racerId8 = racer.id.slice(0, 8);
+    gitProbeHook.onProbe = async () => {
+      await manager.purgeMergedWorkers();
+    };
+    const internals = manager as unknown as { reportSettledChildToParent(id: string): Promise<void> };
+    await internals.reportSettledChildToParent(racer.id);
+
+    expect(store.getRun(racer.id)!.purge?.status).toBe('done');
+    expect(existsSync(join(dataDir, 'dispatch', root.id, 'units', racerId8))).toBe(false);
+    expect(existsSync(join(dataDir, 'dispatch', root.id, 'inbox', racerId8))).toBe(false);
   });
 });

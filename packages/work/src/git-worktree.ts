@@ -751,7 +751,8 @@ export async function removeDisposableLeftoverDir(repoRoot: string, dir: string)
   }
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return false;
   try {
-    if (!await removeDirNoFollow(dir)) return false;
+    // Check everything first: a directory that also holds a real file keeps all of its content.
+    if (!await isDisposableLeftoverDir(dir) || !await removeDirNoFollow(dir)) return false;
     await rmdir(dir);
     return !existsSync(dir);
   } catch {

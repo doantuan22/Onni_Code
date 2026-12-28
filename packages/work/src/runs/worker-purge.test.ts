@@ -872,7 +872,7 @@ describe('worker-purge (Criteria 1–5)', () => {
       isActive: () => false,
       fsOps: {
         unlink: (p) => {
-          if (p === tmpJunction) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+          if (process.platform === 'win32' && p === tmpJunction) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
           unlinkSync(p);
         },
         rmdir: rmdirSync,

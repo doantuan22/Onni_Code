@@ -182,17 +182,23 @@ export class LifecycleStore {
     }
     return { records, errors };
   }
-  async listOperations(worktreeId?: string): Promise<LifecycleOperation[]> {
+  async listOperationsWithErrors(worktreeId?: string): Promise<{ operations: LifecycleOperation[]; errors: { id: string; error: string }[] }> {
     if (worktreeId !== undefined) lifecycleIdSchema.parse(worktreeId);
     const directory = join(this.directory, 'operations');
     await assertLifecyclePath(directory, this.projectRoot);
     const names = await fs.readdir(directory).catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; });
-    const result: LifecycleOperation[] = [];
+    const operations: LifecycleOperation[] = [];
+    const errors: { id: string; error: string }[] = [];
     for (const name of names.filter(name => name.endsWith('.json')).sort()) {
-      try { const operation = await this.readOperation(name.slice(0, -5)); if (operation && (!worktreeId || operation.worktreeId === worktreeId)) result.push(operation); }
-      catch { /* Independent records survive corruption; active record lookup still fails closed. */ }
+      const id = name.slice(0, -5);
+      try { const operation = await this.readOperation(id); if (operation && (!worktreeId || operation.worktreeId === worktreeId)) operations.push(operation); }
+      catch (error) { errors.push({ id, error: error instanceof Error ? error.message : 'Lifecycle operation is invalid or unreadable' }); }
     }
-    return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { operations: operations.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), errors };
+  }
+  async listOperations(worktreeId?: string): Promise<LifecycleOperation[]> {
+    const { operations } = await this.listOperationsWithErrors(worktreeId);
+    return operations;
   }
   /** Frames MUST already have passed the shared stream redactor. */
   async appendOutput(operationId: string, frame: Omit<LifecycleOutputFrame, 'seq'> & { seq?: number }): Promise<LifecycleOutputFrame> {

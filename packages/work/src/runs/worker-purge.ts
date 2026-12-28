@@ -79,9 +79,77 @@ function isAbsent(path: string): boolean {
   }
 }
 
+function removeLinkEntry(linkPath: string, ops: FsRemovalOps): boolean {
+  try {
+    ops.unlink(linkPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      // Windows junctions may reject unlink on older runtimes; fall back to rmdir on the link itself.
+      try {
+        ops.rmdir(linkPath);
+      } catch (rmdirErr) {
+        if ((rmdirErr as NodeJS.ErrnoException).code !== 'ENOENT') return false;
+      }
+    }
+  }
+  return isAbsent(linkPath);
+}
+
+function removeDirectorySafely(dirPath: string, ops: FsRemovalOps): boolean {
+  let entries;
+  try {
+    entries = readdirSync(dirPath, { withFileTypes: true });
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+
+  let allChildrenOk = true;
+  for (const entry of entries) {
+    const childPath = join(dirPath, entry.name);
+    if (entry.isSymbolicLink()) {
+      if (!removeLinkEntry(childPath, ops)) allChildrenOk = false;
+      continue;
+    }
+
+    let childStat;
+    try {
+      childStat = lstatSync(childPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') allChildrenOk = false;
+      continue;
+    }
+    if (childStat.isSymbolicLink()) {
+      if (!removeLinkEntry(childPath, ops)) allChildrenOk = false;
+      continue;
+    }
+    if (childStat.isDirectory()) {
+      if (!removeDirectorySafely(childPath, ops)) allChildrenOk = false;
+      continue;
+    }
+    try {
+      ops.unlink(childPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        allChildrenOk = false;
+        continue;
+      }
+    }
+    if (!isAbsent(childPath)) allChildrenOk = false;
+  }
+  if (!allChildrenOk) return false;
+
+  try {
+    ops.rmdir(dirPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return false;
+  }
+  return isAbsent(dirPath);
+}
+
 /**
  * Remove one file or directory tree without following symlinks or junctions, continuing across
  * siblings when an individual path fails (e.g. a Windows file lock), and confirming absence.
+ * Links inside a directory target are unlinked themselves without stat on or entry into their target.
  */
 export function removeEntrySafely(
   targetPath: string,
@@ -112,32 +180,7 @@ export function removeEntrySafely(
     return isAbsent(targetPath);
   }
 
-  let entries;
-  try {
-    entries = readdirSync(targetPath, { withFileTypes: true });
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'ENOENT';
-  }
-
-  let allChildrenOk = true;
-  for (const entry of entries) {
-    const childPath = join(targetPath, entry.name);
-    if (entry.isSymbolicLink()) {
-      allChildrenOk = false;
-      continue;
-    }
-    if (!removeEntrySafely(childPath, targetPath, resolvedAnchor, ops)) {
-      allChildrenOk = false;
-    }
-  }
-  if (!allChildrenOk) return false;
-
-  try {
-    ops.rmdir(targetPath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return false;
-  }
-  return isAbsent(targetPath);
+  return removeDirectorySafely(targetPath, ops);
 }
 
 /**
@@ -366,18 +409,33 @@ function removeClosedAssistForWorker(
     const assistId = name.slice(0, -'.json'.length);
     if (!isAssistId(assistId)) continue;
     const path = join(assistDir, name);
+    let stat;
     try {
-      const stat = lstatSync(path);
-      if (stat.isSymbolicLink() || !stat.isFile()) continue;
-      const parsed = assistRequestSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
-      if (!parsed.success) continue;
-      if (parsed.data.workerId !== workerId || parsed.data.state === 'open') continue;
-      if (!removeEntrySafely(path, assistDir, dataDir, ops)) allClean = false;
+      stat = lstatSync(path);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        // Corrupt/unreadable assist file stays untouched without blocking other cleanups.
-      }
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') allClean = false;
+      continue;
     }
+    if (stat.isSymbolicLink() || !stat.isFile()) continue;
+
+    let raw: string;
+    try {
+      raw = readFileSync(path, 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') allClean = false;
+      continue;
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    const parsed = assistRequestSchema.safeParse(parsedJson);
+    if (!parsed.success) continue;
+    if (parsed.data.workerId !== workerId || parsed.data.state === 'open') continue;
+    if (!removeEntrySafely(path, assistDir, dataDir, ops)) allClean = false;
   }
   return allClean;
 }
@@ -407,20 +465,24 @@ async function removeTerminalLifecycleHistory(
       if (records.some((other) => other.runId !== workerId && other.worktreeId === record.worktreeId)) {
         return false;
       }
-      const operations = await lifecycleStore.listOperations(record.worktreeId);
+      const { operations, errors } = await lifecycleStore.listOperationsWithErrors(record.worktreeId);
+      if (errors.length > 0) return false;
       if (!operations.every((op) => TERMINAL_LIFECYCLE_STATES.has(op.state))) return false;
 
       let allClean = true;
       const opsDir = join(lifecycleDir, 'operations');
       const outputDir = join(lifecycleDir, 'output');
       for (const op of operations) {
-        if (!removeEntrySafely(join(opsDir, `${op.id}.json`), opsDir, dataDir, ops)) allClean = false;
-        if (!removeEntrySafely(join(outputDir, `${op.id}.ndjson`), outputDir, dataDir, ops)) allClean = false;
+        if (!removeEntrySafely(join(outputDir, `${op.id}.ndjson`), outputDir, dataDir, ops)) {
+          allClean = false;
+          continue;
+        }
+        if (!removeEntrySafely(join(opsDir, `${op.id}.json`), opsDir, dataDir, ops)) {
+          allClean = false;
+        }
       }
-      if (!removeEntrySafely(worktreeRecordPath, join(lifecycleDir, 'worktrees'), dataDir, ops)) {
-        allClean = false;
-      }
-      return allClean;
+      if (!allClean) return false;
+      return removeEntrySafely(worktreeRecordPath, join(lifecycleDir, 'worktrees'), dataDir, ops);
     });
   } catch (err) {
     if (err instanceof LifecycleStoreError) return false;
@@ -554,6 +616,8 @@ export function purgeMergedWorkers(
 export interface OrphanSweepStore {
   listRuns(): RunRecord[];
   getIndexReadHealth(): { state: 'complete' | 'unavailable'; omittedRuns: number; reason?: string };
+  mayOwnWorktree(id: string): boolean;
+  hasLoadedIndex(): boolean;
 }
 
 export interface OrphanSweepOptions {
@@ -610,6 +674,7 @@ export function sweepOrphanRunData(
   options: OrphanSweepOptions = {},
 ): string[] {
   if (store.getIndexReadHealth().state !== 'complete') return [];
+  if (!store.hasLoadedIndex() || !existsSync(join(dataDir, 'runs.json'))) return [];
   const nowMs = options.nowMs ?? Date.now();
   const minAgeMs = options.minAgeMs ?? DEFAULT_ORPHAN_MIN_AGE_MS;
   const ops = options.fsOps ?? DEFAULT_FS_OPS;
@@ -621,13 +686,22 @@ export function sweepOrphanRunData(
     if (run.dispatch?.parentRunId) referenced.add(run.dispatch.parentRunId);
   }
 
+  const canSweepId = (id: string): boolean => {
+    if (referenced.has(id)) return false;
+    try {
+      return !store.mayOwnWorktree(id);
+    } catch {
+      return false;
+    }
+  };
+
   const removed: string[] = [];
   const dispatchDir = join(dataDir, 'dispatch');
   if (!hasSymlinkSegment(dispatchDir, dataDir) && existsSync(dispatchDir)) {
     try {
       for (const entry of readdirSync(dispatchDir, { withFileTypes: true })) {
         if (entry.isSymbolicLink() || !FULL_UUID_RE.test(entry.name)) continue;
-        if (referenced.has(entry.name)) continue;
+        if (!canSweepId(entry.name)) continue;
         const target = join(dispatchDir, entry.name);
         if (!isOlderThanAge(target, minAgeMs, nowMs)) continue;
         if (removeEntrySafely(target, dispatchDir, dataDir, ops)) {
@@ -647,7 +721,7 @@ export function sweepOrphanRunData(
         const match = ORPHAN_RUN_FILE_RE.exec(entry.name);
         if (!match) continue;
         const id = match[1]!;
-        if (referenced.has(id)) continue;
+        if (!canSweepId(id)) continue;
         const target = join(runsDir, entry.name);
         if (!isOlderThanAge(target, minAgeMs, nowMs)) continue;
         if (removeEntrySafely(target, runsDir, dataDir, ops)) {

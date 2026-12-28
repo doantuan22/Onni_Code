@@ -552,6 +552,8 @@ export function dispatch(
  * working, and its parent hears from it once, with the branch and the cost attached.
  */
 export function recordReport(context: DispatchContext, runId: string, report: DispatchReport, persistDetails?: () => void): boolean | { denied: string } {
+  const run = context.store.getRun(runId);
+  if (run?.purge) return { denied: 'worker was purged after its changes were merged and cannot record a report' };
   const dispatch = context.dispatchOf(runId);
   if (!dispatch) return false;
   if (dispatch.investigate && report.status === 'done' && report.evidence.length === 0) {
@@ -744,7 +746,7 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
   try {
     const child = context.store.getRun(runId);
     const parentId = child?.dispatch?.parentRunId;
-    if (!child || !parentId) return;
+    if (!child || !parentId || child.purge) return;
     if (child.dispatch?.pairMember) return;
     if (!context.dispatchEnabled()) return;
     if (!isTerminalStatus(child.status)) return;
@@ -840,7 +842,8 @@ export async function reportSettledChildToParent(context: DispatchContext, runId
           worktreeHeadShort(child.worktreePath, { timeoutMs: REPORT_GIT_PROBE_TIMEOUT_MS }),
         ])
       : [undefined, undefined];
-    if (context.store.getRun(runId)?.dispatch?.revision?.count !== reportRevision) return;
+    const currentChild = context.store.getRun(runId);
+    if (!currentChild || currentChild.purge || context.store.getRun(parentId)?.purge || currentChild.dispatch?.revision?.count !== reportRevision) return;
     const capturedFiles = managerCancelled && files
       ? {
           ...files,

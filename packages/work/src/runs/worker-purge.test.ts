@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -15,6 +16,20 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const fsFail = vi.hoisted(() => ({ readPath: '', readCode: '' }));
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...fs,
+    readFileSync: (...args: Parameters<typeof fs.readFileSync>) => {
+      if (fsFail.readCode && String(args[0]) === fsFail.readPath) {
+        throw Object.assign(new Error(fsFail.readCode), { code: fsFail.readCode });
+      }
+      return fs.readFileSync(...args);
+    },
+  };
+});
 import { assistRequestSchema, lifecycleOperationSchema, rosterSchema, type WorktreeLifecycleRecord } from '@onni/contract';
 import { saveAssist } from '../dispatch/assist.ts';
 import { buildWorkerScorecard } from '../dispatch/scorecard.ts';
@@ -157,6 +172,8 @@ function seedWorkerArtifacts(
 }
 
 afterEach(() => {
+  fsFail.readPath = '';
+  fsFail.readCode = '';
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -645,18 +662,23 @@ describe('worker-purge (Criteria 1–5)', () => {
 
     writeFileSync(join(dataDir, 'runs', `${oldOrphanId}.ndjson`), '{}');
     utimesSync(join(dataDir, 'runs', `${oldOrphanId}.ndjson`), oldTime, oldTime);
+    writeFileSync(join(dataDir, 'runs', '.index-tombstones.json'), JSON.stringify([oldOrphanId]));
     writeFileSync(join(dataDir, 'runs', `${keeper.id}.ndjson`), '{}');
     utimesSync(join(dataDir, 'runs', `${keeper.id}.ndjson`), oldTime, oldTime);
 
+    const loadedStore = RunStore.open(dataDir);
+
     // Invalid index refuses orphan sweep completely
     expect(sweepOrphanRunData(dataDir, {
-      listRuns: () => store.listRuns(),
+      listRuns: () => loadedStore.listRuns(),
       getIndexReadHealth: () => ({ state: 'unavailable', omittedRuns: 1, reason: 'corrupt' }),
+      mayOwnWorktree: (id) => loadedStore.mayOwnWorktree(id),
+      hasLoadedIndex: () => loadedStore.hasLoadedIndex(),
     }, { nowMs })).toEqual([]);
     expect(existsSync(join(dataDir, 'dispatch', oldOrphanId))).toBe(true);
 
-    // Valid index sweeps ONLY old unreferenced full-UUID orphan entries
-    const swept = sweepOrphanRunData(dataDir, store, { nowMs });
+    // Valid index sweeps ONLY old unreferenced, non-owner full-UUID orphan entries
+    const swept = sweepOrphanRunData(dataDir, loadedStore, { nowMs });
     expect(swept.sort()).toEqual([`dispatch/${oldOrphanId}`, `runs/${oldOrphanId}.ndjson`].sort());
     expect(existsSync(join(dataDir, 'dispatch', oldOrphanId))).toBe(false);
     expect(existsSync(join(dataDir, 'runs', `${oldOrphanId}.ndjson`))).toBe(false);
@@ -665,5 +687,201 @@ describe('worker-purge (Criteria 1–5)', () => {
     expect(existsSync(join(dataDir, 'dispatch', 'not-a-uuid'))).toBe(true);
     expect(existsSync(join(dataDir, 'dispatch', referencedParentId))).toBe(true);
     expect(existsSync(join(dataDir, 'runs', `${keeper.id}.ndjson`))).toBe(true);
+  });
+
+  it('Point 1: sweepOrphanRunData stops when runs.json was missing/lost and protects untombstoned histories behind a new runs.json', () => {
+    const { dataDir } = makeTempProject();
+    const nowMs = Date.UTC(2026, 5, 10, 0, 0, 0);
+    const oldTime = new Date(nowMs - 25 * 60 * 60 * 1000);
+    const freshTime = new Date(nowMs - 2 * 60 * 60 * 1000);
+
+    const oldHistoryId = randomUUID();
+    const noNdjsonOrphanId = randomUUID();
+    const tombstonedId = randomUUID();
+    const referencedRootId = randomUUID();
+    const freshOrphanId = randomUUID();
+
+    mkdirSync(join(dataDir, 'runs'), { recursive: true });
+    for (const id of [oldHistoryId, noNdjsonOrphanId, tombstonedId, referencedRootId]) {
+      mkdirSync(join(dataDir, 'dispatch', id), { recursive: true });
+      writeFileSync(join(dataDir, 'dispatch', id, 'brief.md'), 'keep');
+      utimesSync(join(dataDir, 'dispatch', id, 'brief.md'), oldTime, oldTime);
+      utimesSync(join(dataDir, 'dispatch', id), oldTime, oldTime);
+    }
+    mkdirSync(join(dataDir, 'dispatch', freshOrphanId), { recursive: true });
+    utimesSync(join(dataDir, 'dispatch', freshOrphanId), freshTime, freshTime);
+
+    writeFileSync(join(dataDir, 'runs', `${oldHistoryId}.ndjson`), '{"seq":1}\n');
+    utimesSync(join(dataDir, 'runs', `${oldHistoryId}.ndjson`), oldTime, oldTime);
+    writeFileSync(join(dataDir, 'runs', `${oldHistoryId}.handoff.md`), '# Old handoff\n');
+    utimesSync(join(dataDir, 'runs', `${oldHistoryId}.handoff.md`), oldTime, oldTime);
+
+    writeFileSync(join(dataDir, 'runs', `${tombstonedId}.ndjson`), '{"seq":1}\n');
+    utimesSync(join(dataDir, 'runs', `${tombstonedId}.ndjson`), oldTime, oldTime);
+    writeFileSync(join(dataDir, 'runs', '.index-tombstones.json'), JSON.stringify([tombstonedId]));
+
+    // 1a. Missing runs.json: RunStore.open reports health 'complete', yet sweep MUST do nothing.
+    const missingIndexStore = RunStore.open(dataDir);
+    expect(missingIndexStore.getIndexReadHealth().state).toBe('complete');
+    expect(sweepOrphanRunData(dataDir, missingIndexStore, { nowMs })).toEqual([]);
+    expect(existsSync(join(dataDir, 'dispatch', oldHistoryId))).toBe(true);
+    expect(existsSync(join(dataDir, 'dispatch', noNdjsonOrphanId))).toBe(true);
+    expect(existsSync(join(dataDir, 'runs', `${oldHistoryId}.ndjson`))).toBe(true);
+
+    // 1b. Writing a NEW runs.json from that store after loss must still not sweep in the same boot,
+    // nor make untombstoned histories sweepable after reopen.
+    const keeper = missingIndexStore.createRun({ title: 'New', workflow: 'implement', task: 't', steps: [] });
+    missingIndexStore.updateRun(keeper.id, { dispatch: { rootRunId: referencedRootId, parentRunId: referencedRootId } });
+    missingIndexStore.flush();
+    expect(sweepOrphanRunData(dataDir, missingIndexStore, { nowMs })).toEqual([]);
+    expect(existsSync(join(dataDir, 'dispatch', noNdjsonOrphanId))).toBe(true);
+
+    const reopened = RunStore.open(dataDir);
+    const swept = sweepOrphanRunData(dataDir, reopened, { nowMs });
+    expect(swept.sort()).toEqual([
+      `dispatch/${noNdjsonOrphanId}`,
+      `dispatch/${tombstonedId}`,
+      `runs/${tombstonedId}.ndjson`,
+    ].sort());
+    // Untombstoned old history behind the new runs.json survives!
+    expect(existsSync(join(dataDir, 'dispatch', oldHistoryId))).toBe(true);
+    expect(existsSync(join(dataDir, 'runs', `${oldHistoryId}.ndjson`))).toBe(true);
+    expect(existsSync(join(dataDir, 'runs', `${oldHistoryId}.handoff.md`))).toBe(true);
+    // Referenced parent/root and <24h fresh orphan survive!
+    expect(existsSync(join(dataDir, 'dispatch', referencedRootId))).toBe(true);
+    expect(existsSync(join(dataDir, 'dispatch', freshOrphanId))).toBe(true);
+  });
+
+  it('Point 3: removeTerminalLifecycleHistory preserves retry map on output EBUSY and keeps purge pending on unreadable operation files', async () => {
+    const { repoRoot, dataDir } = makeTempProject();
+    const store = RunStore.open(dataDir);
+    const root = store.createRun({ title: 'Root', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(root.id, { status: 'done', roster: ROSTER, dispatch: { rootRunId: root.id } });
+
+    const w1 = store.createRun({ title: 'W1', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(w1.id, {
+      status: 'done',
+      branchCleanup: { status: 'deleted', at: 'now' },
+      dispatch: { rootRunId: root.id, parentRunId: root.id },
+    });
+    seedWorkerArtifacts(repoRoot, dataDir, store, root.id, w1, { withLifecycle: true });
+    const lcDir = join(dataDir, 'lifecycle');
+    const [opFile] = readdirSync(join(lcDir, 'operations')).filter((n) => n.endsWith('.json'));
+    const [outFile] = readdirSync(join(lcDir, 'output')).filter((n) => n.endsWith('.ndjson'));
+    const opPath = join(lcDir, 'operations', opFile!);
+    const outPath = join(lcDir, 'output', outFile!);
+    const wtPath = join(lcDir, 'worktrees', `${w1.id}.json`);
+
+    const purgedLocked = await purgeMergedWorkers(repoRoot, store, {
+      dataDir,
+      isActive: () => false,
+      fsOps: {
+        unlink: (p) => {
+          if (p === outPath) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+          unlinkSync(p);
+        },
+        rmdir: (p) => rmSync(p, { recursive: true, force: false }),
+      },
+    });
+    expect(purgedLocked).toEqual([]);
+    expect(store.getRun(w1.id)!.purge?.status).toBe('pending');
+    expect(existsSync(outPath)).toBe(true);
+    expect(existsSync(opPath)).toBe(true);
+    expect(existsSync(wtPath)).toBe(true);
+
+    // Retry without lock removes output, operation, and worktree record and finishes purge
+    expect(await purgeMergedWorkers(repoRoot, store, { dataDir, isActive: () => false })).toEqual([w1.id]);
+    expect(existsSync(outPath)).toBe(false);
+    expect(existsSync(opPath)).toBe(false);
+    expect(existsSync(wtPath)).toBe(false);
+    expect(store.getRun(w1.id)!.purge?.status).toBe('done');
+
+    // Unreadable/corrupt operation file keeps purge pending instead of falsely marking done
+    const w2 = store.createRun({ title: 'W2', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(w2.id, {
+      status: 'done',
+      branchCleanup: { status: 'deleted', at: 'now' },
+      dispatch: { rootRunId: root.id, parentRunId: root.id },
+    });
+    seedWorkerArtifacts(repoRoot, dataDir, store, root.id, w2, { withLifecycle: true });
+    writeFileSync(join(lcDir, 'operations', `${randomUUID()}.json`), '{unreadable');
+
+    expect(await purgeMergedWorkers(repoRoot, store, { dataDir, isActive: () => false })).toEqual([]);
+    expect(store.getRun(w2.id)!.purge?.status).toBe('pending');
+    expect(existsSync(join(lcDir, 'worktrees', `${w2.id}.json`))).toBe(true);
+  });
+
+  it('Point 4: removeClosedAssistForWorker keeps purge pending on EBUSY read error while still skipping corrupt JSON', async () => {
+    const { repoRoot, dataDir } = makeTempProject();
+    const store = RunStore.open(dataDir);
+    const root = store.createRun({ title: 'Root', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(root.id, { status: 'done', roster: ROSTER, dispatch: { rootRunId: root.id } });
+    const worker = store.createRun({ title: 'W', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(worker.id, {
+      status: 'done',
+      branchCleanup: { status: 'deleted', at: 'now' },
+      dispatch: { rootRunId: root.id, parentRunId: root.id },
+    });
+    seedWorkerArtifacts(repoRoot, dataDir, store, root.id, worker, { withClosedAssist: true });
+    const assistDir = join(dataDir, 'dispatch', root.id, 'assist');
+    const assistPath = join(assistDir, 'aaaa1111.json');
+    writeFileSync(join(assistDir, 'cccc3333.json'), '{not valid json');
+
+    fsFail.readPath = assistPath;
+    fsFail.readCode = 'EBUSY';
+    expect(await purgeMergedWorkers(repoRoot, store, { dataDir, isActive: () => false })).toEqual([]);
+    expect(store.getRun(worker.id)!.purge?.status).toBe('pending');
+    expect(existsSync(assistPath)).toBe(true);
+
+    // Clear EBUSY: corrupt JSON is still skipped and purge finishes
+    fsFail.readPath = '';
+    fsFail.readCode = '';
+    expect(await purgeMergedWorkers(repoRoot, store, { dataDir, isActive: () => false })).toEqual([worker.id]);
+    expect(store.getRun(worker.id)!.purge?.status).toBe('done');
+    expect(existsSync(assistPath)).toBe(false);
+    expect(existsSync(join(assistDir, 'cccc3333.json'))).toBe(true);
+  });
+
+  it('Point 5: removeEntrySafely unlinks symlinks and junctions inside tmp/<id> and images dir without touching target contents', async () => {
+    const { repoRoot, dataDir } = makeTempProject();
+    const outsideDir = realpathSync(mkdtempSync(join(tmpdir(), 'onni-link-target-')));
+    tempDirs.push(outsideDir);
+    writeFileSync(join(outsideDir, 'sacred.txt'), 'keep-me');
+
+    const store = RunStore.open(dataDir);
+    const root = store.createRun({ title: 'Root', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(root.id, { status: 'done', roster: ROSTER, dispatch: { rootRunId: root.id } });
+    const worker = store.createRun({ title: 'LinkInside', workflow: 'implement', task: 't', steps: [] });
+    store.updateRun(worker.id, {
+      status: 'done',
+      branchCleanup: { status: 'deleted', at: 'now' },
+      dispatch: { rootRunId: root.id, parentRunId: root.id },
+    });
+    seedWorkerArtifacts(repoRoot, dataDir, store, root.id, worker);
+
+    const tmpJunction = join(dataDir, 'tmp', worker.id, 'nested', 'junc');
+    symlinkSync(outsideDir, tmpJunction, 'junction');
+    const tmpFileLink = join(dataDir, 'tmp', worker.id, 'sacred-link.txt');
+    symlinkSync(join(outsideDir, 'sacred.txt'), tmpFileLink, 'file');
+    const imgJunction = join(dataDir, 'runs', `${worker.id}-images`, 'img-junc');
+    symlinkSync(outsideDir, imgJunction, 'junction');
+
+    // Simulate a Windows junction where unlink throws EPERM and rmdir removes the junction itself
+    const purged = await purgeMergedWorkers(repoRoot, store, {
+      dataDir,
+      isActive: () => false,
+      fsOps: {
+        unlink: (p) => {
+          if (p === tmpJunction) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+          unlinkSync(p);
+        },
+        rmdir: rmdirSync,
+      },
+    });
+    expect(purged).toEqual([worker.id]);
+    expect(store.getRun(worker.id)!.purge?.status).toBe('done');
+    expect(existsSync(join(dataDir, 'tmp', worker.id))).toBe(false);
+    expect(existsSync(join(dataDir, 'runs', `${worker.id}-images`))).toBe(false);
+    expect(readFileSync(join(outsideDir, 'sacred.txt'), 'utf8')).toBe('keep-me');
   });
 });

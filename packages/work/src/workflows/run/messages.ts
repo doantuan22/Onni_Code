@@ -393,8 +393,7 @@ export function sendMessage(
 ): boolean {
   const delivered = ctx.deliverMessage(runId, content, !managerDeliveryId, undefined, replyTo, managerDeliveryId);
   if (delivered && !managerDeliveryId) {
-    if (ctx.store.getRun(runId)?.purge) return false;
-  const state = ctx.active.get(runId);
+    const state = ctx.active.get(runId);
     if (state) state.monitoringWakeups = 0;
     ctx.store.updateRun(runId, { monitoringWakeCapReached: undefined });
   }

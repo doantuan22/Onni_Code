@@ -1271,8 +1271,11 @@ export class RunStore extends EventEmitter {
   // Preserve failed-load evidence even after a later save rewrites the index. A workspace
   // summary must not call an owner that silently dropped records a complete empty project.
   private indexReadHealth: { state: 'complete' | 'unavailable'; omittedRuns: number; reason?: string } = { state: 'complete', omittedRuns: 0 };
+  /** True only when `runs.json` existed on disk at `open()` and every record loaded cleanly. */
+  private indexLoaded = false;
 
   getIndexReadHealth() { return { ...this.indexReadHealth }; }
+  hasLoadedIndex(): boolean { return this.indexLoaded; }
 
   /**
    * Whether a worktree named after this id may still belong to a task. The boot sweeps delete a
@@ -1337,6 +1340,7 @@ export class RunStore extends EventEmitter {
               reason: `${omitted} task record${omitted === 1 ? '' : 's'} could not be loaded by this server`,
             };
           } else {
+            store.indexLoaded = true;
             // Only behind an index that loaded completely — an unreadable record could own a layout.
             pruneOrphanLayouts(dataDir, new Set(store.runs.keys()), ORPHAN_LAYOUT_GRACE_MS);
           }

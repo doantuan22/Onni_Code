@@ -166,4 +166,53 @@ describe('SubagentSheet — the child stream', () => {
     expect(document.querySelector('[data-slot="subagent-status"]')!.textContent).toBe('Completed')
     expect(stream()!.textContent).toContain('npm test')
   })
+
+  it('folds notes inside the agent panel activity box without standalone rows or box-in-box', () => {
+    const nestedTask: UiToolItem = {
+      kind: 'tool',
+      id: 'sub-task',
+      name: 'Task',
+      toolKind: 'task',
+      title: 'Task: inspect module',
+      status: 'completed',
+      parentItemId: 'agent-1',
+    }
+    const subChild: UiToolItem = {
+      kind: 'tool',
+      id: 'sub-cmd',
+      name: 'Bash',
+      toolKind: 'execute',
+      title: 'Ran ls',
+      status: 'completed',
+      parentItemId: 'sub-task',
+    }
+    const entries: ThreadEntry[] = [
+      { kind: 'note', id: 'n1', text: 'agent started', tone: 'dim' },
+      textChild('m1', 'Checking files.'),
+      nestedTask,
+      subChild,
+      { kind: 'note', id: 'n2', text: 'agent finished', tone: 'dim' },
+    ]
+    render(
+      <SubagentSheet
+        runId="r1"
+        agent={agent({ status: 'completed', toolCalls: 2 })}
+        entries={entries}
+        onClose={() => {}}
+      />,
+    )
+
+    expect(stream()!.querySelectorAll('[data-slot="activity-box"]')).toHaveLength(1)
+    expect(stream()!.querySelector('[data-slot="execution-details"]')).toBeNull()
+
+    fireEvent.click(stream()!.querySelector('[data-slot="activity-box"] button')!)
+    const details = stream()!.querySelector('[data-slot="execution-details"]') as HTMLDetailsElement
+    expect(details).not.toBeNull()
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')?.textContent).toContain('Execution details (2)')
+
+    fireEvent.click(stream()!.querySelector('[data-slot="tool-card"] button')!)
+    expect(stream()!.querySelector('[data-slot="tool-nested"] [data-slot="activity-box"]')).toBeNull()
+    expect(stream()!.querySelector('[data-slot="tool-nested"]')?.textContent).toContain('ls')
+  })
 })

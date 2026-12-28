@@ -21,12 +21,14 @@ import type {
 
 import { TaskThreadRoute, ThreadView, liveTurnStart } from './task-thread'
 import { buildTranscriptRows, mainTranscriptSections } from './session-transcript'
+import { clearOpenCardCache } from './thread-open-cards'
 import { pairSnapshot } from './__fixtures__/pair'
 import { reduceThread, type ThreadTurn } from './thread-state'
 
 afterEach(() => {
   act(() => resetToasts())
   cleanup()
+  clearOpenCardCache()
   localStorage.clear()
   document.documentElement.lang = 'en'
   vi.unstubAllGlobals()
@@ -258,11 +260,9 @@ describe('ThreadView', () => {
     expect(bubble?.textContent).not.toContain('**')
   })
 
-  it('dims lifecycle lines and gathers the tool card + reasoning inside the activity box', () => {
+  it('gathers lifecycle notes, tool cards, and reasoning inside the single activity box', () => {
     renderView(<ThreadView run={run('waiting')} thread={reduceThread(EVENTS)} />)
-    const notes = [...document.querySelectorAll('[data-slot="note-line"]')]
-    expect(notes.map((n) => n.getAttribute('data-tone'))).toEqual(['dim', 'dim'])
-    expect(notes[1]!.textContent).toContain('worktree ready')
+    expect(document.querySelector('[data-slot="execution-details"]')).toBeNull()
 
     const activity = document.querySelector('[data-slot="activity-box"]')
     expect(activity).not.toBeNull()
@@ -275,6 +275,14 @@ describe('ThreadView', () => {
     expect(toolCard?.getAttribute('data-status')).toBe('completed')
 
     expect(document.querySelector('[data-slot="reasoning"]')?.textContent).toContain('Thinking — Considering the layout…')
+
+    const details = document.querySelector('[data-slot="activity-list"] [data-slot="execution-details"]') as HTMLDetailsElement
+    expect(details).not.toBeNull()
+    expect(details.open).toBe(false)
+    fireEvent.click(details.querySelector('summary')!)
+    const notes = [...details.querySelectorAll('[data-slot="note-line"]')]
+    expect(notes.map((n) => n.getAttribute('data-tone'))).toEqual(['dim', 'dim'])
+    expect(notes[1]!.textContent).toContain('worktree ready')
   })
 
   it('shows the header title (auto-summary, never the raw title) and the status pill', () => {
@@ -1670,6 +1678,7 @@ describe('ThreadView', () => {
   it('the first real event replaces the queued placeholder', () => {
     renderView(<ThreadView run={run('queued')} thread={reduceThread([line(1, 'lifecycle', { message: 'onni restarted — task re-queued' })])} />)
     expect(document.querySelector('[data-slot="queued-state"]')).toBeNull()
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     expect(document.querySelector('[data-slot="note-line"]')?.textContent).toContain('re-queued')
   })
 

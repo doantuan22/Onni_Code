@@ -955,10 +955,26 @@ function activityReasoningPreview(text: string): string {
   return firstLine.replace(/\s+/g, ' ').trim()
 }
 
+/** Collapsed disclosure for quiet lifecycle/error notes. Lives inside the expanded ActivityBox
+ *  when tools or reasoning are present, or renders directly in flat sub-agent streams. */
+export function ExecutionDetails({ notes }: { notes: readonly ThreadNote[] }) {
+  const { t } = useI18n()
+  return (
+    <details data-slot="execution-details" className="px-1 text-xs text-soft-foreground">
+      <summary className="min-h-8 cursor-pointer py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+        {t('Execution details')} <span className="tabular-nums">({notes.length})</span>
+      </summary>
+      <div className="space-y-1 border-l border-border py-2 pl-3">
+        {notes.map((note) => <NoteLine key={note.id} note={note} />)}
+      </div>
+    </details>
+  )
+}
+
 /**
  * Single collapsible activity box per turn (Claude Code / Codex / OpenCode style):
- * gathers every tool call and reasoning entry in stream order so continuous assistant
- * prose stays uninterrupted above it.
+ * gathers every tool call, reasoning entry, and (when collapsed) quiet note in stream order
+ * so continuous assistant prose stays uninterrupted above it.
  */
 export function ActivityBox({
   block,
@@ -985,7 +1001,8 @@ export function ActivityBox({
     if (cacheKey !== undefined) cache?.set(cacheKey, next)
   }
 
-  const { counts, current, live } = block
+  const { counts, current, live, notes } = block
+  const hasActivity = block.items.length > 0
   const summaryParts = [
     counts.commands > 0 ? tn(counts.commands, '{count} command', '{count} commands') : null,
     counts.files > 0 ? tn(counts.files, '{count} file', '{count} files') : null,
@@ -1043,13 +1060,21 @@ export function ActivityBox({
                 <span className="shimmer shrink-0 font-medium">{t('Thinking —')}</span>
                 <span className="min-w-0 truncate text-muted-foreground">{currentThought}</span>
               </>
+            ) : !hasActivity && notes.length > 0 ? (
+              <span className="shimmer truncate font-medium">{t('Execution details')}</span>
             ) : (
               <span className="shimmer truncate font-medium">{t('Thinking…')}</span>
             )}
           </span>
         ) : (
           <span data-slot="activity-summary" className="min-w-0 flex-1 truncate font-medium text-muted-foreground">
-            {summaryText}
+            {hasActivity ? (
+              summaryText
+            ) : (
+              <>
+                {t('Execution details')} <span className="tabular-nums">({notes.length})</span>
+              </>
+            )}
           </span>
         )}
 
@@ -1066,7 +1091,7 @@ export function ActivityBox({
           ) : null}
           {live ? (
             <span data-slot="activity-count" className="text-soft-foreground">
-              {counts.total}
+              {counts.total > 0 ? counts.total : notes.length}
             </span>
           ) : null}
         </span>
@@ -1091,6 +1116,15 @@ export function ActivityBox({
                 />
               ),
             )}
+            {notes.length > 0 ? (
+              hasActivity ? (
+                <ExecutionDetails notes={notes} />
+              ) : (
+                <div className="space-y-1 border-l border-border py-1 pl-3">
+                  {notes.map((note) => <NoteLine key={note.id} note={note} />)}
+                </div>
+              )
+            ) : null}
           </div>
         </div>
       </CollapsibleContent>

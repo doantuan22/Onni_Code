@@ -554,6 +554,86 @@ describe('ActivityBox', () => {
     expect(document.querySelector('[data-slot="activity-summary"]')?.textContent).toBe('1 lệnh')
     expect(document.querySelector('[data-slot="activity-failed"]')?.textContent).toBe('1 thất bại')
   })
+
+  it('renders folded notes in one collapsed Execution details (n) group at the end of the expanded box without marking failure', () => {
+    const ok = goldenItem(bashAndScreenshot, 'toolu_mock_1', 'completed')
+    const blocks = groupThreadItems(
+      [
+        { kind: 'note', id: 'n1', text: 'worktree ready', tone: 'dim' },
+        ok,
+        { kind: 'note', id: 'n2', text: 'session warning', tone: 'danger' },
+      ],
+      { settled: true, collapseDiagnostics: true },
+    )
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+
+    render(<ActivityBox block={activity} scope="turn-1" />)
+    const box = document.querySelector('[data-slot="activity-box"]')!
+    expect(box.getAttribute('data-failed')).toBeNull()
+    expect(document.querySelector('[data-slot="activity-failed"]')).toBeNull()
+    expect(document.querySelector('[data-slot="activity-summary"]')?.textContent).toBe('1 command')
+    expect(document.querySelector('[data-slot="execution-details"]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /1 command/ }))
+    const list = document.querySelector('[data-slot="activity-list"]')!
+    const details = list.querySelector('[data-slot="execution-details"]') as HTMLDetailsElement
+    expect(details).not.toBeNull()
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')?.textContent).toContain('Execution details (2)')
+    expect(list.lastElementChild?.lastElementChild).toBe(details)
+
+    fireEvent.click(details.querySelector('summary')!)
+    expect(details.open).toBe(true)
+    expect(details.textContent).toContain('worktree ready')
+    expect(details.textContent).toContain('session warning')
+  })
+
+  it('renders a notes-only box with a fixed-height non-failing header in EN and VI and readable notes on open', () => {
+    const blocks = groupThreadItems(
+      [
+        { kind: 'note', id: 'n1', text: 'Backend exited', tone: 'dim' },
+        { kind: 'note', id: 'n2', text: 'Run failed', tone: 'danger' },
+      ],
+      { settled: true, collapseDiagnostics: true },
+    )
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+
+    const { unmount } = render(<ActivityBox block={activity} scope="turn-1" />)
+    const button = screen.getByRole('button', { name: /Execution details \(2\)/ })
+    expect(button.className).toContain('h-9')
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-failed')).toBeNull()
+    expect(document.querySelector('[data-slot="activity-failed"]')).toBeNull()
+    expect(document.querySelector('[data-slot="note-line"]')).toBeNull()
+
+    fireEvent.click(button)
+    expect(document.querySelectorAll('[data-slot="note-line"]')).toHaveLength(2)
+    expect(document.querySelector('[data-slot="activity-list"]')?.textContent).toContain('Backend exited')
+    expect(document.querySelector('[data-slot="activity-list"]')?.textContent).toContain('Run failed')
+    unmount()
+
+    setViMessages(viMessages)
+    localStorage.setItem('onni-language', 'vi')
+    render(
+      <I18nProvider>
+        <ActivityBox block={activity} scope="turn-1" />
+      </I18nProvider>,
+    )
+    expect(document.querySelector('[data-slot="activity-summary"]')?.textContent).toBe('Chi tiết thực thi (2)')
+  })
+
+  it('shows Execution details and the note count while a notes-only box is live', () => {
+    const blocks = groupThreadItems(
+      [
+        { kind: 'note', id: 'n1', text: 'starting', tone: 'dim' },
+        { kind: 'note', id: 'n2', text: 'preparing', tone: 'dim' },
+      ],
+      { settled: false, collapseDiagnostics: true },
+    )
+    const activity = blocks.find((b): b is ActivityBlock => b.kind === 'activity')!
+    render(<ActivityBox block={activity} scope="turn-1" />)
+    expect(document.querySelector('[data-slot="activity-current"]')?.textContent).toBe('Execution details')
+    expect(document.querySelector('[data-slot="activity-count"]')?.textContent).toBe('2')
+  })
 })
 
 describe('sub-agent nesting (golden subagent-task fixture, end to end through the reducer)', () => {

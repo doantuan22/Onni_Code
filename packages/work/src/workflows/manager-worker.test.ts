@@ -768,15 +768,28 @@ describe('worker retention while the tree is live', () => {
   });
 
   it('the enforcer removes nothing under a live root, and the branch is never touched', async () => {
-    const removed: string[] = [];
-    const runs = [root('r', 'running'), finishedWorker('w1', 'r', '2026-01-02T00:00:00Z'), finishedWorker('w0', 'r', '2026-01-01T00:00:00Z')];
-    const fake = { listRuns: () => runs, updateRun: () => undefined };
-    const remove = async (_root: string, path: string) => { removed.push(path); };
-    expect(await reclaimWorktrees('/repo', fake, 1, { remove })).toEqual([]);
-    expect(removed).toEqual([]);
-    runs[0] = root('r', 'done');
-    await reclaimWorktrees('/repo', fake, 1, { remove });
-    expect(removed).toEqual(['/wt/w0']);
+    const repo = mkdtempSync(join(tmpdir(), 'onni-retention-live-'));
+    try {
+      seedRepo(repo, { 'a.txt': 'one\n' });
+      const wt0 = await createWorktree(repo, 'w0', 'HEAD');
+      const wt1 = await createWorktree(repo, 'w1', 'HEAD');
+      const removed: string[] = [];
+      const runs = [
+        root('r', 'running'),
+        { ...finishedWorker('w1', 'r', '2026-01-02T00:00:00Z'), worktreePath: wt1.path, branch: wt1.branch },
+        { ...finishedWorker('w0', 'r', '2026-01-01T00:00:00Z'), worktreePath: wt0.path, branch: wt0.branch },
+      ];
+      const fake = { listRuns: () => runs, updateRun: () => undefined };
+      const remove = async (_root: string, path: string) => { removed.push(path); };
+      expect(await reclaimWorktrees(repo, fake, 1, { remove })).toEqual([]);
+      expect(removed).toEqual([]);
+      runs[0] = root('r', 'done');
+      await reclaimWorktrees(repo, fake, 1, { remove });
+      expect(removed).toEqual([wt0.path]);
+      expect((await run('git', ['show-ref', '--verify', '--quiet', `refs/heads/${wt0.branch}`], { cwd: repo }).then(() => true, () => false))).toBe(true);
+    } finally {
+      rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 });
 

@@ -9,7 +9,14 @@ import { isOneAndOneRoster } from '@onni/contract';
 import { reapTaskProcesses, taskProcessReapEnabled } from '../core/task-processes.ts';
 import { appendLedger } from '../dispatch/tree-fs.ts';
 import { isSafeGitRef } from '../git-refs.ts';
-import { isEmptyAgentScratch, removeWorktree } from '../git-worktree.ts';
+import {
+  inspectWorktreeStatus,
+  isDisposableLeftoverDir,
+  isPythonCachePath,
+  removeCleanWorktree,
+  removeDisposableLeftoverDir,
+  removeWorktree,
+} from '../git-worktree.ts';
 import { isPairRun } from './pair-mutation.ts';
 import { withRemovalClaim } from './retention.ts';
 import type { RunRecord, RunStatus } from './store.ts';
@@ -55,15 +62,83 @@ const tipOf = async (repoRoot: string, branch: string): Promise<string | undefin
   return res.ok ? res.stdout.trim() : undefined;
 };
 
+const headOf = async (cwd: string): Promise<string | undefined> => {
+  const res = await git(cwd, ['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
+  return res.ok ? res.stdout.trim() : undefined;
+};
+
 const contains = async (cwd: string, commit: string, ref: string): Promise<boolean> =>
   (await git(cwd, ['merge-base', '--is-ancestor', commit, ref])).ok;
+
+async function isDisposableBlob(cwd: string, mode: string, blobSha: string): Promise<boolean> {
+  if (mode !== '100644' && mode !== '100755') return false;
+  const size = await git(cwd, ['cat-file', '-s', blobSha]);
+  return size.ok && size.stdout.trim() === '0';
+}
+
+async function isDisposableCommitPath(cwd: string, filePath: string, mode: string, blobSha: string): Promise<boolean> {
+  if (mode !== '100644' && mode !== '100755') return false;
+  if (isPythonCachePath(filePath)) return true;
+  if (filePath.replace(/\\/g, '/').startsWith('.commandcode/taste/')) {
+    return isDisposableBlob(cwd, mode, blobSha);
+  }
+  return false;
+}
+
+async function isDisposableCommit(cwd: string, sha: string): Promise<boolean> {
+  const diff = await git(cwd, ['diff-tree', '--no-commit-id', '--raw', '-r', '--root', '-z', sha]);
+  if (!diff.ok) return false;
+  const tokens = diff.stdout.split('\0');
+  for (let i = 0; i < tokens.length; i += 1) {
+    const meta = tokens[i];
+    if (!meta) continue;
+    if (!meta.startsWith(':')) return false;
+    const parts = meta.slice(1).split(' ');
+    if (parts.length < 5) return false;
+    const [oldMode, newMode, oldSha, newSha, status] = parts as [string, string, string, string, string];
+    const path1 = tokens[++i];
+    if (!path1) return false;
+    if (status.startsWith('R') || status.startsWith('C')) {
+      const path2 = tokens[++i];
+      if (!path2) return false;
+      if (!await isDisposableCommitPath(cwd, path1, oldMode, oldSha)) return false;
+      if (!await isDisposableCommitPath(cwd, path2, newMode, newSha)) return false;
+    } else if (status === 'D') {
+      if (!await isDisposableCommitPath(cwd, path1, oldMode, oldSha)) return false;
+    } else {
+      if (!await isDisposableCommitPath(cwd, path1, newMode, newSha)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * True when every commit in `baseRef..commitRef` holds nothing of unique value: either
+ * patch-equivalent (`git cherry` says `-`) or changing only Python cache / empty agent scratch.
+ */
+async function commitsHoldNoValue(cwd: string, commitRef: string, baseRef: string): Promise<boolean> {
+  if (!(await git(cwd, ['merge-base', baseRef, commitRef])).ok) return false;
+  const merges = await git(cwd, ['rev-list', '--merges', '-n', '1', `${baseRef}..${commitRef}`]);
+  if (!merges.ok || merges.stdout.trim()) return false;
+  const cherry = await git(cwd, ['cherry', baseRef, commitRef]);
+  if (!cherry.ok) return false;
+  for (const line of cherry.stdout.split(/\r?\n/)) {
+    if (!line) continue;
+    if (line.startsWith('- ')) continue;
+    if (!line.startsWith('+ ')) return false;
+    const sha = line.slice(2).trim();
+    if (!/^[0-9a-f]{40,64}$/i.test(sha)) return false;
+    if (!await isDisposableCommit(cwd, sha)) return false;
+  }
+  return true;
+}
 
 function isManagerRoot(run: RunRecord): boolean {
   return !!run.roster && !isOneAndOneRoster(run.roster) && run.dispatch?.rootRunId === run.id && !isPairRun(run);
 }
 
 const rootSettled = (root: RunRecord | undefined, isActive: (id: string) => boolean): root is RunRecord =>
-  !!root && root.status === 'done' && !!root.branch && !isActive(root.id);
+  !!root && FINISHED.has(root.status) && !!root.branch && !isActive(root.id);
 
 /** A live manager still integrating its workers: its accepted, merged workers can go right away. */
 const rootLive = (root: RunRecord | undefined): root is RunRecord =>
@@ -131,6 +206,8 @@ interface KeepVerdict {
   reason: string;
   /** Waiting on the manager or on another live task: a live root retries silently instead of noting it. */
   temporary?: boolean;
+  /** Finished root whose branch must stay, while its own clean/disposable worktree dir may go. */
+  reclaimDir?: boolean;
 }
 
 /** Why this branch must stay, or `undefined` when nothing of it would be lost. */
@@ -142,6 +219,7 @@ async function reasonToKeep(
   worker: RunRecord,
   tip: string,
   rootTip: string,
+  live: boolean,
 ): Promise<KeepVerdict | undefined> {
   if (options.rootBusy?.(root.id)) return { reason: 'a verify or merge is running in this tree', temporary: true };
   // `git rev-parse` resolves MERGE_HEAD through the manager worktree's `.git` file.
@@ -149,13 +227,16 @@ async function reasonToKeep(
     && (await git(root.worktreePath, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).ok) {
     return { reason: 'a merge is in progress in the manager worktree', temporary: true };
   }
-  const decision = worker.dispatch?.decision?.decision;
-  if (decision !== 'accept' && worker.diffStat?.files !== 0 && !await neverCommitted(repoRoot, worker.branch!)) {
-    return decision === 'leave-out'
-      ? { reason: 'the manager left it out' }
-      : { reason: 'the manager did not accept it', temporary: true };
+  if (live) {
+    const decision = worker.dispatch?.decision?.decision;
+    if (decision !== 'accept' && worker.diffStat?.files !== 0 && !await neverCommitted(repoRoot, worker.branch!)) {
+      return decision === 'leave-out'
+        ? { reason: 'the manager left it out' }
+        : { reason: 'the manager did not accept it', temporary: true };
+    }
   }
-  if (!await contains(repoRoot, tip, rootTip)) return { reason: "not all of its commits are in the manager's branch", temporary: true };
+  const commitsMerged = await contains(repoRoot, tip, rootTip) || await commitsHoldNoValue(repoRoot, tip, rootTip);
+  if (live && !commitsMerged) return { reason: "not all of its commits are in the manager's branch", temporary: true };
   const runs = store.listRuns();
   const reviewer = runs.find((run) => run.id !== worker.id && !FINISHED.has(run.status)
     && reviewRefs(run).some((ref) => namesWorker(worker, ref)));
@@ -166,21 +247,37 @@ async function reasonToKeep(
   const path = worker.worktreePath && existsSync(worker.worktreePath) ? worker.worktreePath : undefined;
   const listed = await git(repoRoot, ['worktree', 'list', '--porcelain']);
   if (!listed.ok) return { reason: 'git could not list the worktrees', temporary: true };
+  let listedAtOwnPath = false;
   for (const block of listed.stdout.split(/\r?\n\r?\n/)) {
     const lines = block.split(/\r?\n/);
-    if (!lines.includes(`branch refs/heads/${worker.branch}`)) continue;
+    if (lines.some((line) => line === 'prunable' || line.startsWith('prunable '))) continue;
     const at = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
+    if (at && path && resolve(at).split(/[\\/]/).pop() === worker.id) listedAtOwnPath = true;
+    if (!lines.includes(`branch refs/heads/${worker.branch}`)) continue;
     // `<runId>` names the task's own directory whichever way git spells the path.
     if (!at || !path || resolve(at).split(/[\\/]/).pop() !== worker.id) return { reason: 'it is checked out somewhere else' };
   }
   if (path) {
-    // Without its own `.git`, git would answer for the main checkout instead of this directory.
-    if (!existsSync(join(path, '.git'))) return { reason: 'its directory is no longer a git worktree' };
-    const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
-    const dirty = status.stdout.split(/\r?\n/).filter((line) => line && !(line.startsWith('?? ') && isEmptyAgentScratch(path, line.slice(3))));
-    if (!status.ok || dirty.length) return { reason: 'its worktree has uncommitted changes' };
-    // A detached or switched HEAD can hold commits the branch never saw.
-    if (!await contains(path, 'HEAD', rootTip)) return { reason: "its worktree HEAD has commits that are not in the manager's branch" };
+    if (!existsSync(join(path, '.git'))) {
+      // Without its own `.git`, git would answer for the main checkout instead of this directory.
+      if (listedAtOwnPath || !await isDisposableLeftoverDir(path)) {
+        return { reason: 'its directory is no longer a git worktree' };
+      }
+    } else {
+      const status = await inspectWorktreeStatus(path);
+      if (!status.ok || status.dirty.length > 0) return { reason: 'its worktree has uncommitted changes' };
+      const headTip = await headOf(path);
+      const headSafe = !!headTip && (
+        await contains(path, headTip, rootTip)
+        || await commitsHoldNoValue(path, headTip, rootTip)
+        || (!commitsMerged && (await contains(path, headTip, tip) || await commitsHoldNoValue(path, headTip, tip)))
+      );
+      // A detached or switched HEAD can hold commits the branch never saw.
+      if (!headSafe) return { reason: "its worktree HEAD has commits that are not in the manager's branch" };
+    }
+  }
+  if (!commitsMerged) {
+    return { reason: "not all of its commits are in the manager's branch", temporary: true, reclaimDir: true };
   }
   return undefined;
 }
@@ -205,6 +302,40 @@ const delay = (ms: number): Promise<void> =>
     timer.unref?.();
   });
 
+async function removeWorkerDirectory(
+  repoRoot: string,
+  options: BranchCleanupOptions,
+  workerId: string,
+  worktreePath: string,
+  keepBranch: boolean,
+): Promise<boolean> {
+  if (options.lifecycle && await options.lifecycle.requiresGate(workerId)) {
+    await options.lifecycle.reclaim(workerId); // the branch goes on the pass after teardown
+    return false;
+  }
+  const remove = async () => {
+    if (!existsSync(join(worktreePath, '.git'))) {
+      if (options.remove) await options.remove(repoRoot, worktreePath);
+      else await removeDisposableLeftoverDir(repoRoot, worktreePath);
+      return;
+    }
+    const fn = options.remove ?? (keepBranch ? removeCleanWorktree : removeWorktree);
+    await fn(repoRoot, worktreePath);
+  };
+  await remove();
+  if (existsSync(worktreePath)) {
+    // Windows can hold the directory open through a leftover process: stop it, retry a few times.
+    await (options.stopProcesses ?? stopWorkerProcesses)(workerId);
+    const retries = Math.max(0, options.maxRemovalRetries ?? REMOVAL_RETRIES);
+    const delayMs = options.retryDelayMs ?? REMOVAL_RETRY_DELAY_MS;
+    for (let attempt = 0; attempt < retries && existsSync(worktreePath); attempt += 1) {
+      if (delayMs > 0) await delay(delayMs);
+      await remove();
+    }
+  }
+  return !existsSync(worktreePath);
+}
+
 async function cleanOne(
   repoRoot: string,
   store: BranchCleanupStore,
@@ -222,30 +353,23 @@ async function cleanOne(
   const tip = await tipOf(repoRoot, branch);
   const rootTip = await tipOf(repoRoot, root.branch!);
   if (!tip || !rootTip) return false;
-  const verdict = await reasonToKeep(repoRoot, store, options, root, worker, tip, rootTip);
+  const verdict = await reasonToKeep(repoRoot, store, options, root, worker, tip, rootTip, live);
   if (verdict) {
+    if (!live && verdict.reclaimDir && worker.worktreePath && existsSync(worker.worktreePath)) {
+      const removed = await removeWorkerDirectory(repoRoot, options, worker.id, worker.worktreePath, true);
+      if (removed) {
+        await git(repoRoot, ['worktree', 'prune']);
+        store.updateRun(worker.id, { worktreeReclaimedAt: new Date().toISOString() });
+      }
+    }
     if (!(live && verdict.temporary)) noteKept(store, options, root, worker, verdict.reason);
     return false;
   }
   if (worker.worktreePath && existsSync(worker.worktreePath)) {
-    if (options.lifecycle && await options.lifecycle.requiresGate(worker.id)) {
-      await options.lifecycle.reclaim(worker.id); // the branch goes on the pass after teardown
-      return false;
-    }
-    const remove = options.remove ?? removeWorktree;
-    await remove(repoRoot, worker.worktreePath);
-    if (existsSync(worker.worktreePath)) {
-      // Windows can hold the directory open through a leftover process: stop it, retry a few times.
-      await (options.stopProcesses ?? stopWorkerProcesses)(worker.id);
-      const retries = Math.max(0, options.maxRemovalRetries ?? REMOVAL_RETRIES);
-      const delayMs = options.retryDelayMs ?? REMOVAL_RETRY_DELAY_MS;
-      for (let attempt = 0; attempt < retries && existsSync(worker.worktreePath); attempt += 1) {
-        if (delayMs > 0) await delay(delayMs);
-        await remove(repoRoot, worker.worktreePath);
-      }
-    }
+    const removed = await removeWorkerDirectory(repoRoot, options, worker.id, worker.worktreePath, false);
     // Never delete the branch while its directory remains: leave a state the next trigger can finish.
-    if (existsSync(worker.worktreePath)) return false;
+    if (!removed) return false;
+    await git(repoRoot, ['worktree', 'prune']);
     store.updateRun(worker.id, { worktreeReclaimedAt: new Date().toISOString() });
   } else {
     await git(repoRoot, ['worktree', 'prune']);

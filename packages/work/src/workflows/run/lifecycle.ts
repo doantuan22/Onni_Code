@@ -499,6 +499,7 @@ export function setDeferred(
 ): void {
   const marker = join(context.dataDir, 'runs', `${runId}${DEFERRED_MARKER_SUFFIX}`);
   if (pending?.length) {
+    if (context.store.getRun(runId)?.purge) return;
     context.deferredMessages.set(runId, pending);
     if (deliveryIds !== undefined) context.deferredManagerDeliveryIds.set(runId, deliveryIds);
     else if (!context.deferredManagerDeliveryIds.has(runId)) context.deferredManagerDeliveryIds.set(runId, pending.map(() => undefined));

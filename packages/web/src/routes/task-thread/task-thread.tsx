@@ -46,6 +46,7 @@ import { SubagentSheet } from './subagent-sheet'
 import { AcceptCelebration, ReviewPanel } from './review-panel'
 import { queuePosition, isParkedPairManager } from './run-actions'
 import { RunHeader } from './run-header'
+import { Markdown } from './markdown'
 import { AskCard } from './ask-card'
 import { useRunRecordReconcile } from './run-reconcile'
 import { ThreadLoading } from './thread-loading'
@@ -83,7 +84,8 @@ export function TaskThreadRoute() {
   const { t } = useI18n()
   const { id } = useParams<{ id: string }>()
   const run = useRun(id)
-  const history = useRunHistory(id)
+  const purged = run.data?.purge !== undefined
+  const history = useRunHistory(id, { enabled: !purged })
   const runStatus = run.data?.status
   const visibleThreadRef = useRef<{ runId: string | undefined; events: readonly RunEvent[]; options: ThreadReduceOptions; state: ThreadState } | undefined>(undefined)
   const currentThreadRef = useRef<{ runId: string | undefined; events: readonly RunEvent[]; options: ThreadReduceOptions; state: ThreadState } | undefined>(undefined)
@@ -162,7 +164,7 @@ export function TaskThreadRoute() {
     )
   }
 
-  if (history.isPending) return <ThreadLoading />
+  if (!purged && history.isPending) return <ThreadLoading />
 
   return (
     <ThreadView
@@ -197,6 +199,7 @@ export function ThreadView({
   embedded?: boolean
 }) {
   const { t } = useI18n()
+  const purged = run.purge !== undefined
   const footer = threadFooter(run.status, run.error, isAwaitingAnswer(run))
   const markedUnread = useCallback(() => onMarkedUnread?.(run.id), [onMarkedUnread, run.id])
   // The dock's data: the latest plan snapshot across turns (full replacement — an emptied
@@ -365,7 +368,7 @@ export function ThreadView({
         className="mx-auto flex w-full max-w-[var(--chat-measure)] min-w-0 flex-1 flex-col gap-2 px-3 py-3 md:gap-3 md:px-6 md:py-4"
       >
         {run.worktreeLifecycle ? <TaskLifecycleCard worktreeId={run.worktreeLifecycle.worktreeId} operationId={run.worktreeLifecycle.activeOperationId} worktreePath={run.worktreePath} taskTitle={run.title ?? run.task} /> : null}
-        {history ? (
+        {history && !purged ? (
           <HistoryBoundary
             hasOlder={history.hasOlder}
             loading={history.isFetchingOlder}
@@ -387,7 +390,9 @@ export function ThreadView({
           rowModels={rows}
         />
 
-        {thread.turns.length === 0 ? (
+        {purged ? (
+          <PurgedWorkerSummary run={run} />
+        ) : thread.turns.length === 0 ? (
           run.status === 'queued' ? (
             <QueuedPlaceholder run={run} />
           ) : (
@@ -496,8 +501,8 @@ export function ThreadView({
 
       {/* The dock region (mockup `.dock`): plan dock, paused hint, then the composer.
           `bottom: var(--kb)` is the iOS keyboard lift — 0 until the visualViewport watcher
-          publishes an inset. */}
-      <TaskDock
+          publishes an inset. Hidden for purged workers, whose history was cleaned and cannot be continued. */}
+      {!purged ? <TaskDock
         // The jump pill floats over the thread, just above the dock, centered.
         overlay={
           scroll.pillVisible ? (
@@ -583,7 +588,33 @@ export function ThreadView({
           continueAction={continueAction}
           getMentionCandidates={() => threadFilePaths(thread)}
         /> : <p className="px-1 text-xs text-muted-foreground">{t('Resolve the worktree operation above before continuing this task.')}</p>}
-      </TaskDock>
+      </TaskDock> : null}
+    </div>
+  )
+}
+
+function PurgedWorkerSummary({ run }: { run: ApiRun }) {
+  const { t } = useI18n()
+  const summary = run.dispatch?.report?.result?.trim() || run.titleSummary?.trim() || run.title
+  return (
+    <div
+      data-slot="purged-summary"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card/50 p-4"
+    >
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+        <span>{t('Summary')}</span>
+        {run.dispatch?.decision?.decision ? (
+          <span className="font-mono text-[11px]">{run.dispatch.decision.decision}</span>
+        ) : null}
+      </div>
+      {summary ? (
+        <div data-slot="purged-summary-body" className="text-sm text-foreground">
+          <Markdown>{summary}</Markdown>
+        </div>
+      ) : null}
+      <p data-slot="purged-history-notice" className="text-xs text-soft-foreground">
+        {t('This worker’s session history was cleaned after the merge.')}
+      </p>
     </div>
   )
 }

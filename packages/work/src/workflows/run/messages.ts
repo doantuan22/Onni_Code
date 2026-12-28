@@ -212,7 +212,7 @@ export function enqueueMessage(
 ): QueuedMessage | null {
   if (!isQueued(ctx, runId)) return null;
   const run = ctx.store.getRun(runId);
-  if (!run) return null;
+  if (!run || run.purge) return null;
   const message = toQueuedMessage(ctx, runId, content, managerDeliveryId);
   ctx.store.updateRun(runId, { queuedMessages: [...(run.queuedMessages ?? []), message] });
   return message;
@@ -342,6 +342,7 @@ export function deferMessage(
   // spawned. `execute()` deletes the run from `starting` as soon as it builds
   // the state — seconds before the session opens — so checking `starting`
   // alone would reopen exactly the drop this rung exists to close.
+  if (ctx.store.getRun(runId)?.purge) return false;
   const state = ctx.active.get(runId);
   const startingUp = (ctx.starting.has(runId) && !ctx.cancelledStarting.has(runId)) || (state !== undefined && !state.sessionEverOpened && !state.cancelled);
   // A session gap on a live owner — between workflow steps, or settling after the last turn
@@ -392,7 +393,8 @@ export function sendMessage(
 ): boolean {
   const delivered = ctx.deliverMessage(runId, content, !managerDeliveryId, undefined, replyTo, managerDeliveryId);
   if (delivered && !managerDeliveryId) {
-    const state = ctx.active.get(runId);
+    if (ctx.store.getRun(runId)?.purge) return false;
+  const state = ctx.active.get(runId);
     if (state) state.monitoringWakeups = 0;
     ctx.store.updateRun(runId, { monitoringWakeCapReached: undefined });
   }
@@ -425,6 +427,7 @@ export function deliverMessage(
   // Plan v2 §9: only the answer that names the OPEN manager question retires it. A free message
   // — the ordinary way a Guard ask is answered — leaves it alone, so the card keeps its question.
   const answering = userAuthored ? ctx.softAskFor(runId, replyTo) : undefined;
+  if (ctx.store.getRun(runId)?.purge) return false;
   const state = ctx.active.get(runId);
   if (!state?.session?.open || state.cancelled) return false;
   // Acceptance and execution are separate when an in-place task has yielded the repository

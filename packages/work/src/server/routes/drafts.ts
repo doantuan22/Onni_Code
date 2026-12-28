@@ -29,6 +29,7 @@ export function createDraftsRoutes() {
       const { dataDir, store } = c.get('project');
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
+      if (run.purge) return c.json({ surfaces: {} });
       return c.json(readRunDrafts(dataDir, run.id));
     })
 
@@ -41,6 +42,7 @@ export function createDraftsRoutes() {
         const { id, surface } = c.req.valid('param');
         const run = store.getRun(id);
         if (!run) return c.json({ error: 'not found' }, 404);
+        if (run.purge) return c.json({ error: 'this worker was purged and cannot save drafts' }, 409);
         // An empty write deletes, so non-cockpit clients obey the same cleared-when-emptied policy.
         const result = writeRunDraftSurface(dataDir, run.id, surface, c.req.valid('json'));
         if (!result.ok) return c.json({ error: result.error }, 400);
@@ -69,6 +71,7 @@ export function createDraftsRoutes() {
         const { id, surface } = c.req.valid('param');
         const run = store.getRun(id);
         if (!run) return c.json({ error: 'not found' }, 404);
+        if (run.purge) return c.json({ error: 'this worker was purged and cannot save drafts' }, 409);
         const held = countRunDraftImages(dataDir, run.id, surface);
         if (held >= DRAFT_MAX_IMAGES) {
           return c.json({ error: `at most ${DRAFT_MAX_IMAGES} images per draft` }, 400);

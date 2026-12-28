@@ -295,7 +295,7 @@ export async function runAgentStep(
         // of parking at `waiting` — the run completes and frees its slot.
         const close = () => {
           emit({ type: 'lifecycle', message: 'goal achieved — session closed' });
-          appendHandoffHeartbeat(ctx.dataDir, runId, 'turn complete — goal achieved, session closed');
+          if (!ctx.store.getRun(runId)?.purge) appendHandoffHeartbeat(ctx.dataDir, runId, 'turn complete — goal achieved, session closed');
           state.session?.end();
         };
         if (!ctx.landOnDone(runId, state, step.id, close)) close();
@@ -413,21 +413,23 @@ export async function runAgentStep(
       // agent forgets to write (spec 007).
       // A nudged turn did NOT park — see the twin in `runContinuation` for why the handoff
       // file must not claim otherwise.
-      appendHandoffHeartbeat(
-        ctx.dataDir,
-        runId,
-        `turn complete — status=${
-          compactionContinued
-            ? 'running (context compacted, continuing)'
-            : autoContinued
-              ? 'running (autonomous nudge)'
-              : monitoring
-                ? 'monitoring'
-                : waiting
-                  ? 'waiting'
-                  : 'running'
-        }`,
-      );
+      if (!ctx.store.getRun(runId)?.purge) {
+        appendHandoffHeartbeat(
+          ctx.dataDir,
+          runId,
+          `turn complete — status=${
+            compactionContinued
+              ? 'running (context compacted, continuing)'
+              : autoContinued
+                ? 'running (autonomous nudge)'
+                : monitoring
+                  ? 'monitoring'
+                  : waiting
+                    ? 'waiting'
+                    : 'running'
+          }`,
+        );
+      }
     }
   };
 

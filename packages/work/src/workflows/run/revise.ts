@@ -65,7 +65,13 @@ export async function reviseFor(
       || root.dispatch?.rootRunId !== callerId || root.dispatch.parentRunId || isOneAndOneRoster(root.roster)) {
     return refuse('only the live roster root can revise a worker');
   }
-  if (!target || !d?.order || d.parentRunId !== callerId || d.rootRunId !== callerId || d.pairMember || d.redirectedTo) {
+  if (!target || !d || d.parentRunId !== callerId || d.rootRunId !== callerId || d.pairMember || d.redirectedTo) {
+    return refuse('worker has no current direct order');
+  }
+  if (target.purge) {
+    return refuse('worker was purged after its changes were merged and cannot be revised');
+  }
+  if (!d.order) {
     return refuse('worker has no current direct order');
   }
   const entry = root.roster.workers.find((w) => rosterWorkerKey(w) === d.workerKey);

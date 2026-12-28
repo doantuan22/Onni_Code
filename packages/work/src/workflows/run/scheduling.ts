@@ -6,6 +6,7 @@ import { diskFullAgentErrorText } from '../../disk-space.ts';
 import { isTerminalStatus } from '../../dispatch/engine.ts';
 import { reclaimWorktrees } from '../../runs/retention.ts';
 import { cleanupWorkerBranches as sweepWorkerBranches } from '../../runs/worker-branch-cleanup.ts';
+import { purgeMergedWorkers as sweepPurgedWorkers } from '../../runs/worker-purge.ts';
 import type { RunRecord, StepState } from '../../runs/store.ts';
 import { parseUsageLimit } from '../../core/usage-limit.ts';
 import { chooseFallbackTarget, fallbacksEnabled } from './fallback.ts';
@@ -20,7 +21,7 @@ import type { AccountHolds } from '../../workspace/semaphore.ts';
 export function scheduleAutoResumeIfLimited(context: SchedulingContext, runId: string): void {
   if (context.autoResumeTimers.has(runId)) return; // already promised
   const run = context.store.getRun(runId);
-  if (!run || run.status !== 'failed') return;
+  if (!run || run.status !== 'failed' || run.purge) return;
   const failure = classifyAgentFailure(run.error);
   // The cause, on the record, so the cockpit can say "needs a sign-in" without re-reading prose.
   if (failure !== 'other' && run.failureClass !== failure) context.store.updateRun(runId, { failureClass: failure });
@@ -45,7 +46,7 @@ export function failedBackend(run: RunRecord): string | undefined {
 
 export function scheduleTransientRetry(context: SchedulingContext, run: RunRecord): void {
   // Same refusals as a usage-limit resume: an archived task, the switch off, no session.
-  if (run.archived || !context.semaphore.autoResumeOnUsageLimit() || !run.steps.some((step) => step.sessionId)) {
+  if (run.archived || run.purge || !context.semaphore.autoResumeOnUsageLimit() || !run.steps.some((step) => step.sessionId)) {
     return;
   }
   const attempts = run.autoResumeAttempts ?? 0;
@@ -66,7 +67,7 @@ export function scheduleTransientRetry(context: SchedulingContext, run: RunRecor
 
 export function armContextCompaction(context: SchedulingContext, run: RunRecord): boolean {
   const runId = run.id;
-  if (run.archived) return false;
+  if (run.archived || run.purge) return false;
   if (!compactionEnabled()) return false;
   if (!context.semaphore.autoResumeOnUsageLimit()) return false;
   // No session = nothing to compact; `continueRun` would refuse anyway.
@@ -91,7 +92,7 @@ export function armUsageLimitResume(context: SchedulingContext, run: RunRecord):
   const runId = run.id;
   // Archiving IS resigning from a task. Reviving one because a window happened to reopen would
   // be the feature working against the clearest signal the user can give it.
-  if (run.archived) return;
+  if (run.archived || run.purge) return;
   const limit = parseUsageLimit(run.error);
   if (!limit) return;
   if (!context.semaphore.autoResumeOnUsageLimit()) return;
@@ -143,7 +144,7 @@ export function armAutoResume(context: SchedulingContext, runId: string, deadlin
 export function fireAutoResume(context: SchedulingContext, runId: string): void {
   context.autoResumeTimers.delete(runId);
   const run = context.store.getRun(runId);
-  if (!run || run.status !== 'failed' || !run.autoResumeAt) return;
+  if (!run || run.status !== 'failed' || !run.autoResumeAt || run.purge) return;
   // Belt and braces against the one gap `reconcileAutoResumes` cannot close: the setting going
   // off in the window between the last pump and this tick.
   if (!context.semaphore.autoResumeOnUsageLimit()) {
@@ -266,7 +267,7 @@ export function reconcileAutoResumes(context: SchedulingContext): void {
     return;
   }
   for (const run of context.store.listRuns()) {
-    if (run.status !== 'failed' || !run.autoResumeAt) continue;
+    if (run.status !== 'failed' || !run.autoResumeAt || run.purge) continue;
     if (context.autoResumeTimers.has(run.id)) continue;
     const deadline = Date.parse(run.autoResumeAt);
     // A deadline that is unreadable, belongs to a run that has spent its cap, or belongs to a
@@ -347,7 +348,7 @@ export async function rescueStalledQueue(context: SchedulingContext, now = Date.
   if (context.semaphore.busy() > 0) return;
   // A future deadline is a real reason to sit still: that timer will fire and pump.
   for (const run of context.store.listRuns()) {
-    if (run.status !== 'failed' || !run.autoResumeAt) continue;
+    if (run.status !== 'failed' || !run.autoResumeAt || run.purge) continue;
     const deadline = Date.parse(run.autoResumeAt);
     if (Number.isFinite(deadline) && deadline > now) return;
   }
@@ -454,10 +455,22 @@ export async function cleanupWorkerBranches(context: SchedulingContext, rootId?:
   });
 }
 
+/** Purge on-disk artifacts of accepted+merged workers once their manager root is `done`. */
+export async function purgeMergedWorkers(context: SchedulingContext, rootId?: string): Promise<string[]> {
+  if (context.semaphore.safety().managerBranchCleanup === false) return [];
+  return sweepPurgedWorkers(context.repoRoot, context.store, {
+    dataDir: join(context.repoRoot, '.ai/onni'),
+    isActive: (id) => context.active.has(id) || context.starting.has(id) || context.queue.includes(id),
+    ...(rootId ? { rootId } : {}),
+    rootBusy: (id) => context.rootBusy?.(id) ?? false,
+  });
+}
+
 export async function enforceRetention(context: SchedulingContext): Promise<void> {
   try {
     // First: a merged worker's directory goes with its branch instead of taking a retention slot.
     await cleanupWorkerBranches(context);
+    await purgeMergedWorkers(context);
     const keep = await resolveWorktreeRetention(context.repoRoot);
     await reclaimWorktrees(context.repoRoot, context.store, keep, {lifecycle: context.lifecycle});
   } catch {

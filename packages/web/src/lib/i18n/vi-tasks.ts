@@ -872,4 +872,6 @@ export const viTasks: Record<string, string> = {
   'What the agent did and what is left': 'Những gì agent đã làm và phần còn lại',
   'The One & One pair: orders, messages, decisions': 'Cặp One & One: yêu cầu, tin nhắn, quyết định',
   'A shell in the task worktree': 'Shell trong worktree của nhiệm vụ',
+  'Summary': 'Tóm tắt',
+  'This worker’s session history was cleaned after the merge.': 'Lịch sử phiên của worker này đã được dọn dẹp sau khi gộp nhánh.',
 }

@@ -533,7 +533,17 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       async (c) => {
         const { store, dataDir } = c.get('project');
         const { id } = c.req.valid('param');
-        if (!store.getRun(id)) return c.json({ error: 'not found' }, 404);
+        const run = store.getRun(id);
+        if (!run) return c.json({ error: 'not found' }, 404);
+        if (run.purge) {
+          return c.json({
+            events: [],
+            itemCount: 0,
+            liveCursor: Buffer.from(JSON.stringify({ v: 1, kind: 'live', offset: 0, boundarySeq: 0 })).toString('base64url'),
+            asOfSeq: 0,
+            hasOlder: false,
+          });
+        }
         try {
           return c.json(
             await readRunHistoryPage(
@@ -553,7 +563,11 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       async (c) => {
         const { store, dataDir } = c.get('project');
         const { id } = c.req.valid('param');
-        if (!store.getRun(id)) return c.json({ error: 'not found' }, 404);
+        const run = store.getRun(id);
+        if (!run) return c.json({ error: 'not found' }, 404);
+        if (run.purge) {
+          return c.json({ contextEvents: [], asOfSeq: 0 });
+        }
         return c.json(await deriveRunContextEvents(join(dataDir, 'runs', `${id}.ndjson`)));
       },
     )
@@ -799,6 +813,9 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const id = c.req.param('id');
       const run = store.getRun(id);
       if (!run) return c.json({ error: 'not found' }, 404);
+      if (run.purge) {
+        return c.json({ error: 'this worker was purged after its changes were merged and cannot be continued' }, 409);
+      }
       // Bounded resume text (#429); an empty/absent body still just re-runs on the
       // run's current backend, and a runner/model override reopens on that engine (#401).
       const parsed = { data: c.req.valid('json') };
@@ -856,7 +873,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const id = c.req.param('id');
       const run = store.getRun(id);
       if (!run) return c.json({ error: 'not found' }, 404);
-      if (run.branchCleanup?.status === 'deleted') return c.json({ error: NO_WORKTREE }, 409);
+      if (run.purge || run.branchCleanup?.status === 'deleted') return c.json({ error: NO_WORKTREE }, 409);
       if (c.get('project').manager.lifecycle?.isBlocked(id)) return c.json({ error: 'Resolve the pending worktree lifecycle operation before opening its environment' }, 409);
       // Hosted mode: there is no "my machine" to open a terminal on. The UI
       // hides the button when localHandoff is false — this is defense in depth.
@@ -904,7 +921,7 @@ export function createRunsRoutes(deps: RunsRouteDeps) {
       const id = c.req.param('id');
       const run = store.getRun(id);
       if (!run) return c.json({ error: 'not found' }, 404);
-      if (run.branchCleanup?.status === 'deleted') return c.json({ error: NO_WORKTREE }, 409);
+      if (run.purge || run.branchCleanup?.status === 'deleted') return c.json({ error: NO_WORKTREE }, 409);
       if (c.get('project').manager.lifecycle?.isBlocked(id)) return c.json({ error: 'Resolve the pending worktree lifecycle operation before opening its environment' }, 409);
       if (!capabilities().localHandoff) {
         return c.json(

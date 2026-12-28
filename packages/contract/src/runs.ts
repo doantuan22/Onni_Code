@@ -179,6 +179,12 @@ export type AttentionRequest = z.infer<typeof attentionRequestSchema>;
  * key is always present in what the server hands out. Everything else optional here is optional
  * there — these are additive fields, and an absent one means "this run predates it".
  */
+export const runPurgeSchema = z.object({
+  status: z.enum(['pending', 'done']),
+  at: z.string(),
+});
+export type RunPurgeState = z.infer<typeof runPurgeSchema>;
+
 export const runRecordSchema = z.object({
   id: z.string(),
   /** Last event append was live-only; a recovered writer does not replay missing events. */
@@ -437,6 +443,9 @@ export const runRecordSchema = z.object({
   lastSeq: z.number().int().nonnegative().optional(),
   /** Highest event sequence number viewed by the user in this run thread. Absent on older runs or unviewed runs. */
   lastViewedSeq: z.number().int().nonnegative().optional(),
+  /** Set when a merged manager-tree worker's on-disk artifacts are being purged (`pending`) or
+   *  verified absent (`done`) after its tree settled. Optional: absent on unpurged runs. */
+  purge: runPurgeSchema.optional(),
   currentStepId: z.string().optional(),
   error: z.string().optional(),
   steps: z.array(stepStateSchema),

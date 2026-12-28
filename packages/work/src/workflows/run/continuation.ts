@@ -144,6 +144,9 @@ export function continueRun(ctx: ContinuationContext,
       return { ok: true };
     }
     if (!run) return { ok: false, error: 'not found' };
+    if (run.purge) {
+      return { ok: false, error: 'this worker was purged after its changes were merged and cannot be continued' };
+    }
     if (run.limitHit) {
       if (!opts.raiseLimits) {
         return { ok: false, error: `${describeHit(run.limitHit)}. Continue with the ceiling raised (one more allowance) to proceed.` };
@@ -668,7 +671,7 @@ export async function runContinuation(ctx: ContinuationContext,
           // Goal achieved (agent contract, #347) — same as in runAgentStep.
           const close = () => {
             ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'goal achieved — session closed' });
-            appendHandoffHeartbeat(ctx.dataDir, runId, 'turn complete — goal achieved, session closed');
+            if (!ctx.store.getRun(runId)?.purge) appendHandoffHeartbeat(ctx.dataDir, runId, 'turn complete — goal achieved, session closed');
             state.session?.end();
           };
           if (!ctx.landOnDone(runId, state, stepId, close)) close();
@@ -734,21 +737,23 @@ export async function runContinuation(ctx: ContinuationContext,
         // the rolling context the agent reads back on resume (spec 007), not a log, and an
         // autonomous run writing up to ctx.helpers.maxAutoContinues "status=waiting" lines would tell it
         // the exact opposite of what happened.
-        appendHandoffHeartbeat(
-          ctx.dataDir,
-          runId,
-          `turn complete — status=${
-            compactionContinued
-              ? 'running (context compacted, continuing)'
-              : autoContinued
-                ? 'running (autonomous nudge)'
-                : monitoring
-                  ? 'monitoring'
-                  : sessionOpen
-                    ? 'waiting'
-                    : 'running'
-          }`,
-        );
+        if (!ctx.store.getRun(runId)?.purge) {
+          appendHandoffHeartbeat(
+            ctx.dataDir,
+            runId,
+            `turn complete — status=${
+              compactionContinued
+                ? 'running (context compacted, continuing)'
+                : autoContinued
+                  ? 'running (autonomous nudge)'
+                  : monitoring
+                    ? 'monitoring'
+                    : sessionOpen
+                      ? 'waiting'
+                      : 'running'
+            }`,
+          );
+        }
       }
     };
 
@@ -1015,11 +1020,11 @@ export async function runContinuation(ctx: ContinuationContext,
         ctx.store.updateStep(runId, stepId, { status: 'cancelled', finishedAt: finishedAt() });
         ctx.store.updateRun(runId, { status: 'cancelled', finishedAt: finishedAt(), currentStepId: undefined });
         ctx.store.appendEvent(runId, { type: 'lifecycle', message: 'run cancelled' });
-        appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=cancelled`);
+        if (!ctx.store.getRun(runId)?.purge) appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=cancelled`);
       } else if (state.askPark === 'waiting' && ctx.active.get(runId) === state) {
         state.askPark = undefined;
         ctx.settleUnansweredPark(runId, finishedAt(), state.monitorHandoff === true);
-        appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=failed`);
+        if (!ctx.store.getRun(runId)?.purge) appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=failed`);
       } else if (ctx.active.get(runId) === state && (await ctx.idleClosedFails(runId, state))) {
         // Review Git can outlive cancellation and retirement of this continuation.
         if (state.cancelled || ctx.active.get(runId) !== state) return;
@@ -1037,7 +1042,7 @@ export async function runContinuation(ctx: ContinuationContext,
         ctx.store.updateStep(runId, stepId, { status: 'done', finishedAt: finishedAt() });
         ctx.store.appendEvent(runId, { type: 'step-end', stepId, status: 'done' });
         if (await ctx.settleSuccess(runId, state)) {
-          appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=done`);
+          if (!ctx.store.getRun(runId)?.purge) appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=done`);
         }
       }
     } catch (err) {
@@ -1046,7 +1051,7 @@ export async function runContinuation(ctx: ContinuationContext,
       sink.sessionEnded('error', message);
       if (!state.cancelled && ctx.active.get(runId) === state) {
         ctx.store.updateStep(runId, stepId, { status: 'failed', error: message, finishedAt: finishedAt() });
-        appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=failed`);
+        if (!ctx.store.getRun(runId)?.purge) appendHandoffHeartbeat(ctx.dataDir, runId, `step "${stepId}" complete — status=failed`);
         const failedAt = finishedAt();
         ctx.store.updateRun(runId, {
           status: 'failed',

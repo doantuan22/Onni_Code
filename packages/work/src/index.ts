@@ -15,6 +15,7 @@ import { pruneOrphans, sweepVerifyBaselines } from './git-worktree.ts';
 import { getRepoInfo, type RepoInfo } from './server/git.ts';
 import { DEFAULT_WORKTREE_RETENTION, loadConfig, resolveWorktreeRetention } from './config.ts';
 import { reclaimWorktrees } from './runs/retention.ts';
+import { sweepOrphanRunData } from './runs/worker-purge.ts';
 import { armRepoHandle } from './runs/arm-repo-handle.ts';
 import { RunStore } from './runs/store.ts';
 import { RunManager } from './workflows/run.ts';
@@ -307,6 +308,10 @@ async function serveCommand(
     if (merged.length > 0) {
       console.log(`  deleted ${merged.length} merged worker branch(es): ${merged.map((id) => id.slice(0, 8)).join(', ')}`);
     }
+    const purged = await manager.purgeMergedWorkers().catch(() => [] as string[]);
+    if (purged.length > 0) {
+      console.log(`  purged ${purged.length} merged worker artifact(s): ${purged.map((id) => id.slice(0, 8)).join(', ')}`);
+    }
     // Count-based worktree retention (#483): reclaim finished worktrees beyond
     // the keep-limit (directory only — `onni/<id8>` branch kept, so recoverable).
     // Best-effort; never blocks boot.
@@ -315,6 +320,10 @@ async function serveCommand(
     if (reclaimed.length > 0) {
       console.log(`  reclaimed ${reclaimed.length} old worktree(s), branch kept: ${reclaimed.map((id) => id.slice(0, 8)).join(', ')}`);
     }
+  }
+  const orphanData = sweepOrphanRunData(join(repoRoot, '.ai/onni'), store);
+  if (orphanData.length > 0) {
+    console.log(`  cleaned ${orphanData.length} orphaned run data item(s)`);
   }
 
   const recovered = store

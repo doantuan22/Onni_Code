@@ -3,6 +3,12 @@
 All notable changes to OnniCode are recorded here. This repository keeps the cezar engine's
 provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
+## 2026-12-29 — One box per turn
+
+- **Chat.** "Execution details" no longer appears again and again between messages. Lifecycle notes now
+  sit inside the reply's single activity box, and turns that only carried notes join the nearest box
+  instead of adding a row and a time of their own. Every note is still there when you open the box.
+
 ## 2026-12-28 — Terminal that keeps up, calmer chat
 
 - **Terminal.** Typed text and output now appear without leaving the tab and coming back. The

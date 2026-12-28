@@ -72,6 +72,9 @@ export async function verifyFor(
   if (target.id === caller.id || target.dispatch?.rootRunId !== caller.id) {
     return { denied: 'verify checks a worker of this task, not the manager itself', status: 409 };
   }
+  if (target.purge) {
+    return { denied: `worker ${id8} was purged after its changes were merged and cannot be verified`, status: 409 };
+  }
   if (!isTerminalStatus(target.status) || context.isActive(target.id)) {
     return { denied: `worker ${id8} is still ${target.status} — verify runs only on a settled worker`, status: 409 };
   }

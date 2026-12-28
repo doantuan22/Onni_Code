@@ -163,6 +163,7 @@ import {
   clearAutoResume as schedulingClearAutoResume,
   enforceRetention as schedulingEnforceRetention,
   cleanupWorkerBranches as schedulingCleanupWorkerBranches,
+  purgeMergedWorkers as schedulingPurgeMergedWorkers,
   parkRepoRoot as schedulingParkRepoRoot,
   claimFreeRepoRoot as schedulingClaimFreeRepoRoot,
   chainRepoRoot as schedulingChainRepoRoot,
@@ -1092,7 +1093,7 @@ export class RunManager {
         await this.sweepPrHeadRefs();
         // A scripted teardown just freed a worker's directory: its merged branch can go now.
         // Not awaited — the sweep may queue another teardown while this one is still committing.
-        void this.cleanupWorkerBranches();
+        void this.cleanupWorkerBranches().then(() => this.purgeMergedWorkers());
       },
       onTaskDeleted: id => deleteRunLayouts(this.dataDir, id),
       cancelPending: id => {
@@ -2384,6 +2385,11 @@ export class RunManager {
   /** Delete merged worker branches of manager trees (boot, terminal transitions and live triggers). */
   cleanupWorkerBranches(rootId?: string): Promise<string[]> {
     return schedulingCleanupWorkerBranches(this.schedulingContext(), rootId);
+  }
+
+  /** Purge on-disk artifacts of accepted+merged workers once their manager root is `done`. */
+  purgeMergedWorkers(rootId?: string): Promise<string[]> {
+    return schedulingPurgeMergedWorkers(this.schedulingContext(), rootId);
   }
 
   /** Fire-and-forget around acting on a live manager: cleanup never fails the caller. */

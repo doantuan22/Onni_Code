@@ -14,6 +14,7 @@ export function createLayoutsRoutes() {
       const { dataDir, store } = c.get('project');
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
+      if (run.purge) return c.json(workspaceLayoutsResponseSchema.parse({ layouts: null }));
       return c.json(workspaceLayoutsResponseSchema.parse({ layouts: readRunLayouts(dataDir, run.id) }));
     })
 
@@ -25,6 +26,7 @@ export function createLayoutsRoutes() {
         const { dataDir, store } = c.get('project');
         const run = store.getRun(c.req.param('id'));
         if (!run) return c.json({ error: 'not found' }, 404);
+        if (run.purge) return c.json({ error: 'this worker was purged and cannot save layouts' }, 409);
         const value = c.req.valid('json');
         if (!writeRunLayouts(dataDir, run.id, value)) {
           // A read-only home or a full disk keeps the layout in memory for the current visit.

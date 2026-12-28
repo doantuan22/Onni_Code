@@ -219,7 +219,9 @@ export function finishStep(
     finishedAt: new Date().toISOString(),
   });
   emit({ type: 'step-end', stepId, status, ...(error ? { error } : {}) });
-  appendHandoffHeartbeat(context.dataDir, runId, `step "${stepId}" complete — status=${status}`);
+  if (!context.store.getRun(runId)?.purge) {
+    appendHandoffHeartbeat(context.dataDir, runId, `step "${stepId}" complete — status=${status}`);
+  }
 }
 
 /**

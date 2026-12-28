@@ -356,3 +356,21 @@ describe('lifecycle action exclusion', () => {
     expect(cliTargetResumes(record, 'claude')).toBe(false)
   })
 })
+
+describe('purged worker action exclusion', () => {
+  it('hides continue, terminal, finish, cancel and keeps deleteRun for a purged worker', () => {
+    const record = run('done', {
+      steps: [step()],
+      purge: { status: 'done', at: '2026-07-14T12:10:00.000Z' },
+    } as Partial<RunRecord>)
+    expect(runActionFlags(record)).toMatchObject({
+      finish: false,
+      continueRun: false,
+      terminal: false,
+      cancel: false,
+      deleteRun: true,
+    })
+    expect(resumeHint(record)).toBeUndefined()
+    expect(cliTargetResumes(record, 'claude')).toBe(false)
+  })
+})

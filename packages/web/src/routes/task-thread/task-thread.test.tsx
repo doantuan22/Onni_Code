@@ -2102,3 +2102,60 @@ it('shows lifecycle recovery before agent activity and prevents misleading reply
   expect(screen.getByText('Resolve the worktree operation above before continuing this task.')).toBeTruthy()
   expect(screen.queryByRole('textbox')).toBeNull()
 })
+
+it('Criterion 6: purged worker thread shows its summary and cleaned-history line, hides Continue, and does not spin or error', async () => {
+  const purgedRun = run('done', {
+    title: 'Purged worker',
+    titleSummary: 'Merged worker summary',
+    task: '',
+    purge: { status: 'done', at: '2026-07-14T12:10:00.000Z' },
+    dispatch: {
+      rootRunId: 'root-1',
+      parentRunId: 'root-1',
+      decision: { decision: 'accept', note: 'good', at: '2026-07-14T12:08:00.000Z' },
+      report: {
+        status: 'done',
+        result: 'Implemented the merged change safely.',
+        evidence: [],
+        side_effects: [],
+        errors: [],
+        checks: [],
+        suggestions: [],
+      },
+    },
+  } as Partial<ApiRun>)
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => {
+      const path = String(input)
+      const body =
+        path === '/api/v1/runs/r1' ? purgedRun
+        : path === '/api/v1/providers/status' ? { providers: [{ provider: 'claude', status: 'connected', enabled: true }] }
+        : path === '/api/v1/health' ? {}
+        : []
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }))
+    }),
+  )
+
+  const queryClient = createQueryClient()
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/tasks/r1']}>
+        <Routes>
+          <Route path="/tasks/:id" element={<TaskThreadRoute />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  expect(await screen.findByText('Implemented the merged change safely.')).toBeTruthy()
+  expect(document.querySelector('[data-slot="purged-history-notice"]')?.textContent).toBe(
+    'This worker’s session history was cleaned after the merge.',
+  )
+  expect(document.querySelector('[data-slot="thread-loading"]')).toBeNull()
+  expect(document.querySelector('[data-slot="thread-empty"]')).toBeNull()
+  expect(document.querySelector('[data-slot="footer-continue"]')).toBeNull()
+  expect(document.querySelector('[data-slot="thread-dock"]')).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
+})

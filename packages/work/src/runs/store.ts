@@ -86,9 +86,8 @@ export function resolveRunEventsPath(dataDir: string, runId: string): string | n
 }
 import { StreamRedaction } from './stream-redaction.ts';
 import { collectSecretValues, redactDeep, redactSecrets } from '../core/secret-redaction.ts';
-// Sibling module, files only — a draft belongs to a run and is deleted with it (#939).
-import { deleteRunDrafts } from './drafts.ts';
-import { deleteRunLayouts, pruneOrphanLayouts } from './layouts.ts';
+import { pruneOrphanLayouts } from './layouts.ts';
+import { compactWorkerRunRecord, purgeRunArtifactsSync, type FsRemovalOps } from './worker-purge.ts';
 // Pure, dependency-free reference helpers — the same sanity bound the marker parser applies.
 import { MAX_REF } from './task-refs.ts';
 // Type-only module (zod + nothing else), so this cannot cycle back into the store.
@@ -120,6 +119,7 @@ export type StepStatus =
   | 'failed'
   | 'cancelled'
   | 'skipped';
+export type RunPurgeState = { status: 'pending' | 'done'; at: string };
 
 const usageCounterSchema = z.number().finite().nonnegative();
 
@@ -536,6 +536,13 @@ const storedRunSchema = z.object({
   lastSeq: z.number().int().nonnegative().optional(),
   /** Highest event sequence number viewed by the user in this run thread. Absent on older runs or unviewed runs. */
   lastViewedSeq: z.number().int().nonnegative().optional(),
+  purge: z
+    .object({
+      status: z.enum(['pending', 'done']),
+      at: z.string(),
+    })
+    .optional()
+    .catch(undefined),
   currentStepId: z.string().optional(),
   error: z.string().optional(),
   steps: z.array(stepStateSchema),
@@ -1601,7 +1608,7 @@ export class RunStore extends EventEmitter {
   /** Append a step to an existing run (used by "Continue" — spec 003). */
   addStep(runId: string, step: Pick<StepState, 'id' | 'name' | 'kind'>): void {
     const run = this.runs.get(runId);
-    if (!run || run.steps.some((s) => s.id === step.id)) return;
+    if (!run || run.purge || run.steps.some((s) => s.id === step.id)) return;
     run.steps.push({ ...step, status: 'pending', iterations: 0, tokensUsed: 0 });
     this.touch(run);
   }
@@ -1609,7 +1616,7 @@ export class RunStore extends EventEmitter {
   updateStep(runId: string, stepId: string, patch: Partial<Omit<StepState, 'id'>>): void {
     const run = this.runs.get(runId);
     const step = run?.steps.find((s) => s.id === stepId);
-    if (!run || !step) return;
+    if (!run || !step || run.purge) return;
     Object.assign(step, this.redactStepPatch(patch, runId));
     run.tokensUsed = run.steps.reduce((sum, s) => sum + s.tokensUsed, 0);
     const startedAgentSteps = run.steps.filter((candidate) => candidate.kind === 'agent' && candidate.iterations > 0);
@@ -1836,6 +1843,7 @@ export class RunStore extends EventEmitter {
   appendEvent(runId: string, event: { type: string; stepId?: string; [key: string]: unknown }): RunEvent {
     const run = this.runs.get(runId);
     if (!run) throw new Error(`unknown run: ${runId}`);
+    if (run.purge) return { ...event, seq: 0, ts: new Date().toISOString() } as RunEvent;
     this.drainStreamRedaction(runId, event);
     const seq = this.nextSeq(runId);
     // Scrub credentials before the event touches disk or the live wire (#427):
@@ -2047,6 +2055,7 @@ export class RunStore extends EventEmitter {
    * (gaps are fine — dedup compares with `>`).
    */
   emitEphemeral(runId: string, event: { type: string; stepId?: string; [key: string]: unknown }): RunEvent {
+    if (this.runs.get(runId)?.purge) return { ...event, seq: 0, ts: new Date().toISOString() } as RunEvent;
     this.drainStreamRedaction(runId, event);
     const full: RunEvent = this.redact({ ...event, seq: this.nextSeq(runId), ts: new Date().toISOString() }, runId);
     this.emit('event', { runId, event: full });
@@ -2299,21 +2308,50 @@ export class RunStore extends EventEmitter {
     return extractAssistantPreview(this.readEventsTail(runId, 50));
   }
 
-  deleteRun(id: string): boolean {
+  /**
+   * Compact a merged worker row and durably persist `purge: { status: 'pending', at }` BEFORE any
+   * on-disk artifact is unlinked. Rolls back in-memory state if persistence fails.
+   */
+  compactPurgedRun(id: string, purge: { status: 'pending' | 'done'; at: string }): RunRecord | undefined {
+    if (!isSafeRunId(id) || !resolveRunEventsPath(this.dataDir, id)) return undefined;
+    const previous = this.runs.get(id);
+    if (!previous) return undefined;
+    const compacted = compactWorkerRunRecord(previous, purge);
+    this.runs.set(id, compacted);
+    try {
+      this.flush({ throwOnError: true });
+    } catch {
+      this.runs.set(id, previous);
+      return undefined;
+    }
+    this.seqs.delete(id);
+    this.emit('run', compacted);
+    return compacted;
+  }
+
+  /** Mark a purged worker's cleanup as verified complete and persist immediately. */
+  markPurgeDone(id: string, at: string): RunRecord | undefined {
+    if (!isSafeRunId(id) || !resolveRunEventsPath(this.dataDir, id)) return undefined;
+    const run = this.runs.get(id);
+    if (!run) return undefined;
+    const next: RunRecord = { ...run, purge: { status: 'done', at } };
+    this.runs.set(id, next);
+    this.emit('run', next);
+    this.flush();
+    return next;
+  }
+
+  deleteRun(id: string, fsOps?: FsRemovalOps): boolean {
     if (!isSafeRunId(id) || !resolveRunEventsPath(this.dataDir, id)) return false;
+    const run = this.runs.get(id);
+    if (!run) return false;
+    const removeDispatchRoot =
+      (run.dispatch?.rootRunId === id && !run.dispatch?.parentRunId)
+      || (run.roster !== undefined && !run.dispatch?.parentRunId);
     const existed = this.forget(id);
     if (existed) {
       if (!this.saveNow()) this.scheduleSave();
-      try {
-        rmSync(this.eventsPath(id), { force: true });
-        rmSync(this.handoffPath(id), { force: true }); // spec 007: the journal goes with the task
-        rmSync(this.imagesDir(id), { recursive: true, force: true }); // agent screenshots
-        // Unsent drafts go with the task (#939): a draft for a run that no longer exists is
-        // unreachable by definition, and it may be holding megabytes of pasted screenshots.
-        deleteRunDrafts(this.dataDir, id);
-      } catch {
-        // best effort — the index is authoritative
-      }
+      purgeRunArtifactsSync(this.dataDir, id, { removeDispatchRoot, fsOps });
       this.seqs.delete(id);
       this.emit('deleted', id);
     }
@@ -2490,16 +2528,11 @@ export class RunStore extends EventEmitter {
     for (const stale of stalePool) {
       const peerId = peers.get(stale.id);
       if (peerId && !staleIds.has(peerId)) continue;
+      const removeDispatchRoot =
+        (stale.dispatch?.rootRunId === stale.id && !stale.dispatch?.parentRunId)
+        || (stale.roster !== undefined && !stale.dispatch?.parentRunId);
       this.forget(stale.id);
-      try {
-        rmSync(this.eventsPath(stale.id), { force: true });
-        rmSync(this.handoffPath(stale.id), { force: true });
-        rmSync(this.imagesDir(stale.id), { recursive: true, force: true });
-        deleteRunDrafts(this.dataDir, stale.id);
-        deleteRunLayouts(this.dataDir, stale.id); // spec 2026-10-07-task-workspace §5.3
-      } catch {
-        // best effort
-      }
+      purgeRunArtifactsSync(this.dataDir, stale.id, { removeDispatchRoot });
     }
   }
 

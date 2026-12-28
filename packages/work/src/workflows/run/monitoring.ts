@@ -483,7 +483,11 @@ export function parkMonitorAsWaiting(
   context.store.appendEvent(runId, { type: 'note', message });
   // Deferred past a turn-end handler that re-parked straight into the cap, so this line follows
   // its `turn complete — status=monitoring` heartbeat instead of preceding it.
-  queueMicrotask(() => appendHandoffHeartbeat(context.dataDir, runId, 'monitoring ended — status=waiting'));
+  queueMicrotask(() => {
+    if (!context.store.getRun(runId)?.purge) {
+      appendHandoffHeartbeat(context.dataDir, runId, 'monitoring ended — status=waiting');
+    }
+  });
   context.armIdleTimer(runId, state);
   context.releaseSlot();
 }

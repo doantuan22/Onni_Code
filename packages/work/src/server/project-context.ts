@@ -7,6 +7,7 @@ import { DEFAULT_WORKTREE_RETENTION, resolveWorktreeRetention } from '../config.
 import { pruneOrphans, sweepVerifyBaselines } from '../git-worktree.ts';
 import { armRepoHandle } from '../runs/arm-repo-handle.ts';
 import { reclaimWorktrees } from '../runs/retention.ts';
+import { sweepOrphanRunData } from '../runs/worker-purge.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { RunManager } from '../workflows/run.ts';
@@ -281,11 +282,13 @@ export class ProjectContexts {
           () => [] as string[],
         );
         await manager.cleanupWorkerBranches().catch(() => [] as string[]);
+        await manager.purgeMergedWorkers().catch(() => [] as string[]);
         const keep = await resolveWorktreeRetention(project.root).catch(
           () => DEFAULT_WORKTREE_RETENTION,
         );
         await reclaimWorktrees(project.root, store, keep, {lifecycle: manager.lifecycle}).catch(() => [] as string[]);
       }
+      sweepOrphanRunData(dataDir, store);
       await manager.recover();
       // Which repository this project IS (#945), so the referenced tier stops adopting another
       // repo's PR/issue as a task's subject. Fire-and-forget on purpose — it costs a `gh` spawn

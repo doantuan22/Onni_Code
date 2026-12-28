@@ -74,7 +74,7 @@ export function resumeCommand(runner: Runner | undefined, sessionId: string): st
  *  has its own worktree, because the resume only makes sense from in there. Absent for an id
  *  `resumeCommand` refuses (#431), exactly as for a run that never recorded a session. */
 export function resumeHint(run: RunRecord): string | undefined {
-  if (isRunActive(run.status) || run.worktreeLifecycle?.activeOperationId) return undefined
+  if (run.purge !== undefined || isRunActive(run.status) || run.worktreeLifecycle?.activeOperationId) return undefined
   const sessionId = lastSessionId(run)
   if (sessionId === undefined) return undefined
   const command = resumeCommand(run.runner, sessionId)
@@ -94,7 +94,7 @@ export function resumeHint(run: RunRecord): string | undefined {
 export function cliTargetResumes(run: RunRecord, targetId: string): boolean {
   const runner = cliTargetRunner(targetId)
   if (!runner) return false
-  if (isRunActive(run.status) || run.worktreeLifecycle?.activeOperationId) return false
+  if (run.purge !== undefined || isRunActive(run.status) || run.worktreeLifecycle?.activeOperationId) return false
   return runner === (run.runner ?? 'claude') && lastSessionId(run) !== undefined
 }
 
@@ -137,16 +137,17 @@ export function runActionFlags(run: RunRecord): RunActionFlags {
   const active = isRunActive(run.status) && !parkedPair
   const hasSession = lastSessionId(run) !== undefined
   const gated = !!run.worktreeLifecycle?.activeOperationId
+  const purged = run.purge !== undefined
   return {
-    finish: !gated && ((run.status === 'waiting' && !parkedPair) || run.status === 'review'),
-    continueRun: !gated && !active && hasSession,
-    terminal: !gated && !active && hasSession,
+    finish: !purged && !gated && ((run.status === 'waiting' && !parkedPair) || run.status === 'review'),
+    continueRun: !purged && !gated && !active && hasSession,
+    terminal: !purged && !gated && !active && hasSession,
     notes: true,
     archive: !active,
     pin: !run.archived,
     markUnread: canBeUnread(run) && !isUnread(run),
     markRead: canBeUnread(run) && isUnread(run),
-    cancel: !gated && active,
+    cancel: !purged && !gated && active,
     deleteRun: !gated && !active,
   }
 }

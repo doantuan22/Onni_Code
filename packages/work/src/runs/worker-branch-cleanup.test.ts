@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -136,19 +136,19 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(await sweep()).toEqual([WORKER]);
   });
 
-  // A worker that settled before its diff stat was written has none: git has to answer.
-  it('deletes an undecided worker that never committed, with no diff stat recorded', async () => {
+  // A finished root sweeps undecided workers whose work is already in the manager branch.
+  it('deletes an undecided worker that never committed and an undecided merged worker under a done root', async () => {
     await addWorker(WORKER, {}, null);
     await commit(await add(OTHER, branchFor(ROOT)), 'o.txt');
     await merge(branchFor(OTHER));
-    expect((await sweep()).sort()).toEqual([WORKER]);
-    expect(get(OTHER).branchCleanup?.reason).toContain('did not accept');
+    expect((await sweep()).sort()).toEqual([WORKER, OTHER].sort());
+    expect(await localBranchExists(repo, branchFor(OTHER))).toBe(false);
   });
 
-  const scratch = (run: RunRecord, body: string) => {
+  const scratch = (run: RunRecord, body: string, name = 'taste.md') => {
     const dir = join(run.worktreePath!, '.commandcode', 'taste');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'taste.md'), body);
+    writeFileSync(join(dir, name), body);
   };
 
   it('neither autosaves nor keeps a worker over an empty Command Code scratch file', async () => {
@@ -158,10 +158,129 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(await sweep()).toEqual([WORKER]);
   });
 
+  it('deletes a merged worker whose empty Command Code scratch file is intent-to-add (git add -N .)', async () => {
+    const worker = await addWorker(WORKER);
+    await commit(worker, 'w.txt');
+    await merge(worker.branch!);
+    scratch(worker, '');
+    await git(worker.worktreePath!, 'add', '-N', '.');
+
+    expect(await sweep()).toEqual([WORKER]);
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(false);
+    expect(existsSync(worker.worktreePath!)).toBe(false);
+  });
+
+  it('handles special/non-ASCII scratch filenames for untracked and intent-to-add entries via porcelain -z', async () => {
+    const worker = await addWorker(WORKER);
+    await commit(worker, 'w.txt');
+    await merge(worker.branch!);
+    scratch(worker, '', 'café taste file.md');
+    await git(worker.worktreePath!, 'add', '-N', '.');
+
+    expect(await sweep()).toEqual([WORKER]);
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(false);
+    expect(existsSync(worker.worktreePath!)).toBe(false);
+  });
+
+  it('keeps a worker whose intent-to-add Command Code scratch file is non-empty', async () => {
+    const worker = await addWorker(WORKER);
+    await commit(worker, 'w.txt');
+    await merge(worker.branch!);
+    scratch(worker, 'prefers tabs\n');
+    await git(worker.worktreePath!, 'add', '-N', '.');
+
+    expect(await sweep()).toEqual([]);
+    expect(get(WORKER).branchCleanup?.reason).toContain('uncommitted');
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(true);
+    expect(existsSync(worker.worktreePath!)).toBe(true);
+  });
+
   it('still autosaves a scratch file that has content', async () => {
     const worker = await addWorker(WORKER);
     scratch(worker, 'prefers tabs\n');
     expect(await autosaveCommit(worker.worktreePath!, 'run finalize')).toBe('committed');
+  });
+
+  it('deletes a worker whose unmerged commit is patch-equivalent (git cherry -) and records the true tip', async () => {
+    const id = '70000000-0000-4000-8000-000000000000';
+    const worker = await addWorker(id);
+    writeFileSync(join(worker.worktreePath!, 'feature.txt'), 'line 1\n');
+    await git(worker.worktreePath!, 'add', '-A');
+    await git(worker.worktreePath!, 'commit', '-q', '-m', 'worker feature');
+    const tip = await git(worker.worktreePath!, 'rev-parse', 'HEAD');
+
+    // Manager cherry-picks with a different commit message and edits afterwards.
+    await git(get(ROOT).worktreePath!, 'cherry-pick', tip);
+    writeFileSync(join(get(ROOT).worktreePath!, 'feature.txt'), 'line 1 refined\n');
+    await git(get(ROOT).worktreePath!, 'add', '-A');
+    await git(get(ROOT).worktreePath!, 'commit', '-q', '-m', 'refine feature');
+
+    expect(await sweep()).toEqual([id]);
+    expect(await localBranchExists(repo, branchFor(id))).toBe(false);
+    expect(existsSync(worker.worktreePath!)).toBe(false);
+    expect(get(id).branchCleanup).toMatchObject({ status: 'deleted', tip });
+    expect(await rematerializeReclaimedWorktree(repo, store, id)).toBe(true);
+    expect(await git(repo, 'rev-parse', branchFor(id))).toBe(tip);
+  });
+
+  it('deletes a worker whose unmerged commit only touches Python cache and empty scratch, recording the true tip', async () => {
+    const id = '80000000-0000-4000-8000-000000000000';
+    const worker = await addWorker(id);
+    await commit(worker, 'w.txt');
+    await merge(worker.branch!);
+
+    mkdirSync(join(worker.worktreePath!, 'src', '__pycache__'), { recursive: true });
+    writeFileSync(join(worker.worktreePath!, 'src', '__pycache__', 'mod.cpython-314.pyc'), 'pyc-bytes');
+    writeFileSync(join(worker.worktreePath!, 'root.pyc'), 'pyc');
+    scratch(worker, '');
+    await git(worker.worktreePath!, 'add', '-A');
+    await git(worker.worktreePath!, 'commit', '-q', '-m', 'onni autosave (run finalize)');
+    const tip = await git(worker.worktreePath!, 'rev-parse', 'HEAD');
+
+    expect(await sweep()).toEqual([id]);
+    expect(await localBranchExists(repo, branchFor(id))).toBe(false);
+    expect(get(id).branchCleanup).toMatchObject({ status: 'deleted', tip });
+    expect(await rematerializeReclaimedWorktree(repo, store, id)).toBe(true);
+    expect(await git(repo, 'rev-parse', branchFor(id))).toBe(tip);
+  });
+
+  it('ignores uncommitted Python cache (__pycache__/, *.pyc) while keeping real uncommitted source changes', async () => {
+    const cacheOnly = await addWorker(WORKER);
+    await commit(cacheOnly, 'w.txt');
+    await merge(cacheOnly.branch!);
+    mkdirSync(join(cacheOnly.worktreePath!, 'src', '__pycache__'), { recursive: true });
+    writeFileSync(join(cacheOnly.worktreePath!, 'src', '__pycache__', 'a.pyc'), 'pyc');
+    writeFileSync(join(cacheOnly.worktreePath!, 'top.pyc'), 'pyc');
+    await git(cacheOnly.worktreePath!, 'add', '-N', '.');
+
+    const realDirty = await addWorker(OTHER);
+    await commit(realDirty, 'o.txt');
+    await merge(realDirty.branch!);
+    mkdirSync(join(realDirty.worktreePath!, 'src', '__pycache__'), { recursive: true });
+    writeFileSync(join(realDirty.worktreePath!, 'src', '__pycache__', 'b.pyc'), 'pyc');
+    writeFileSync(join(realDirty.worktreePath!, 'src', 'real.py'), 'print(1)\n');
+
+    expect(await sweep()).toEqual([WORKER]);
+    expect(await localBranchExists(repo, branchFor(OTHER))).toBe(true);
+    expect(get(OTHER).branchCleanup?.reason).toContain('uncommitted');
+  });
+
+  it('keeps a worker whose unmerged commit touches a real source file or non-empty taste file alongside cache', async () => {
+    const realCommit = await addWorker(WORKER);
+    mkdirSync(join(realCommit.worktreePath!, 'src', '__pycache__'), { recursive: true });
+    writeFileSync(join(realCommit.worktreePath!, 'src', '__pycache__', 'a.pyc'), 'pyc');
+    writeFileSync(join(realCommit.worktreePath!, 'src', 'app.py'), 'x = 1\n');
+    await git(realCommit.worktreePath!, 'add', '-A');
+    await git(realCommit.worktreePath!, 'commit', '-q', '-m', 'real and cache');
+
+    const tasteCommit = await addWorker(OTHER);
+    scratch(tasteCommit, 'non-empty preference\n');
+    await git(tasteCommit.worktreePath!, 'add', '-A');
+    await git(tasteCommit.worktreePath!, 'commit', '-q', '-m', 'non-empty taste');
+
+    expect(await sweep()).toEqual([]);
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(true);
+    expect(await localBranchExists(repo, branchFor(OTHER))).toBe(true);
   });
 
   it('keeps accepted work the manager has not merged, and says why once', async () => {
@@ -173,14 +292,35 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(notes.filter((n) => n.startsWith('kept branch'))).toHaveLength(1);
   });
 
-  it('keeps work that was left out, never accepted, or left uncommitted', async () => {
-    await commit(await addWorker(WORKER, {}, null), 'w.txt');
-    const dirty = await addWorker(OTHER);
+  it('reclaims clean worktree dirs while keeping unmerged branches on a finished root, and preserves dirty ones', async () => {
+    const unmerged = await addWorker(WORKER, {}, null);
+    await commit(unmerged, 'w.txt');
+    const leftOutId = '90000000-0000-4000-8000-000000000000';
+    const leftOut = await add(leftOutId, branchFor(ROOT), {
+      dispatch: { rootRunId: ROOT, parentRunId: ROOT, decision: { decision: 'leave-out', note: 'skip', at: 'now' } },
+    });
+    await commit(leftOut, 'lo.txt');
+    const dirtyId = '50000000-0000-4000-8000-000000000000';
+    const dirty = await addWorker(dirtyId);
+    await commit(dirty, 'd.txt');
     writeFileSync(join(dirty.worktreePath!, 'unsaved.txt'), 'x\n');
+
     expect(await sweep()).toEqual([]);
-    expect(get(WORKER).branchCleanup?.reason).toContain('did not accept');
-    expect(get(OTHER).branchCleanup?.reason).toContain('uncommitted');
+    expect(get(WORKER).branchCleanup?.reason).toContain('not all of its commits');
+    expect(get(leftOutId).branchCleanup?.reason).toContain('not all of its commits');
+    expect(get(dirtyId).branchCleanup?.reason).toContain('uncommitted');
+
+    // Clean unmerged worktrees had their directory reclaimed while keeping branches; dirty stayed intact.
+    expect(existsSync(unmerged.worktreePath!)).toBe(false);
+    expect(existsSync(leftOut.worktreePath!)).toBe(false);
+    expect(get(WORKER).worktreeReclaimedAt).toBeDefined();
+    expect(get(leftOutId).worktreeReclaimedAt).toBeDefined();
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(true);
+    expect(await localBranchExists(repo, branchFor(leftOutId))).toBe(true);
     expect(existsSync(join(dirty.worktreePath!, 'unsaved.txt'))).toBe(true);
+    expect(get(dirtyId).worktreeReclaimedAt).toBeUndefined();
+    expect(await rematerializeReclaimedWorktree(repo, store, leftOutId)).toBe(true);
+    expect(existsSync(join(leftOut.worktreePath!, 'lo.txt'))).toBe(true);
   });
 
   it('keeps a directory that lost its .git file, with the files in it', async () => {
@@ -194,12 +334,110 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(existsSync(join(worker.worktreePath!, 'unsaved.txt'))).toBe(true);
   });
 
-  it.each(['review', 'failed', 'cancelled'] as const)('touches nothing while the manager is %s', async (status) => {
+  it('removes a leftover directory without .git when it holds only disposable content, and deletes its merged branch', async () => {
+    const worker = await addWorker(WORKER);
+    await commit(worker, 'w.txt');
+    await merge(worker.branch!);
+    const wt = worker.worktreePath!;
+    rmSync(wt, { recursive: true, force: true });
+    await git(repo, 'worktree', 'prune');
+    mkdirSync(join(wt, 'node_modules', '.pnpm'), { recursive: true });
+    writeFileSync(join(wt, 'node_modules', '.pnpm', 'pkg.js'), 'x');
+    mkdirSync(join(wt, '.tmp', 'desktop-builds'), { recursive: true });
+    writeFileSync(join(wt, '.tmp', 'desktop-builds', 'a.html'), 'html');
+    mkdirSync(join(wt, 'src', '__pycache__'), { recursive: true });
+    writeFileSync(join(wt, 'src', '__pycache__', 'm.pyc'), 'pyc');
+    mkdirSync(join(wt, 'empty-dir', 'nested'), { recursive: true });
+
+    expect(await sweep()).toEqual([WORKER]);
+    expect(existsSync(wt)).toBe(false);
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(false);
+  });
+
+  it('never follows symlinks or junctions out of a leftover directory without .git', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'onni-outside-target-'));
+    try {
+      writeFileSync(join(outside, 'secret.txt'), 'preserve\n');
+      const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+
+      // Case A: top-level symlink/junction -> entire leftover dir stays, external target untouched.
+      const w1 = await addWorker(WORKER);
+      await commit(w1, 'w1.txt');
+      await merge(w1.branch!);
+      rmSync(w1.worktreePath!, { recursive: true, force: true });
+      await git(repo, 'worktree', 'prune');
+      mkdirSync(w1.worktreePath!, { recursive: true });
+      symlinkSync(outside, join(w1.worktreePath!, 'external-link'), linkType);
+
+      // Case B: junction inside node_modules -> dir removed, link unlinked, external target untouched.
+      const w2 = await addWorker(OTHER);
+      await commit(w2, 'w2.txt');
+      await merge(w2.branch!);
+      rmSync(w2.worktreePath!, { recursive: true, force: true });
+      await git(repo, 'worktree', 'prune');
+      mkdirSync(join(w2.worktreePath!, 'node_modules'), { recursive: true });
+      symlinkSync(outside, join(w2.worktreePath!, 'node_modules', 'linked-pkg'), linkType);
+
+      expect(await sweep()).toEqual([OTHER]);
+      expect(existsSync(w1.worktreePath!)).toBe(true);
+      expect(existsSync(w2.worktreePath!)).toBe(false);
+      expect(existsSync(join(outside, 'secret.txt'))).toBe(true);
+    } finally {
+      rmSync(outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it('re-judges a previously kept worker on the next sweep so existing leftovers clear at boot', async () => {
+    const w1 = await addWorker(WORKER);
+    await commit(w1, 'w1.txt');
+    await merge(w1.branch!);
+    scratch(w1, '');
+    await git(w1.worktreePath!, 'add', '-N', '.');
+    w1.branchCleanup = { status: 'kept', at: '2026-01-01T00:00:00.000Z', reason: 'its worktree has uncommitted changes' };
+
+    const w2 = await addWorker(OTHER);
+    await commit(w2, 'w2.txt');
+    await merge(w2.branch!);
+    rmSync(w2.worktreePath!, { recursive: true, force: true });
+    await git(repo, 'worktree', 'prune');
+    mkdirSync(join(w2.worktreePath!, '.tmp'), { recursive: true });
+    writeFileSync(join(w2.worktreePath!, '.tmp', 'junk.txt'), 'junk');
+    w2.branchCleanup = { status: 'kept', at: '2026-01-01T00:00:00.000Z', reason: 'its directory is no longer a git worktree' };
+
+    expect((await sweep()).sort()).toEqual([WORKER, OTHER].sort());
+    expect(get(WORKER).branchCleanup?.status).toBe('deleted');
+    expect(get(OTHER).branchCleanup?.status).toBe('deleted');
+    expect(existsSync(w1.worktreePath!)).toBe(false);
+    expect(existsSync(w2.worktreePath!)).toBe(false);
+  });
+
+  it('touches nothing while the manager is review', async () => {
     await addWorker(WORKER);
-    get(ROOT).status = status;
+    get(ROOT).status = 'review';
     expect(await sweep()).toEqual([]);
     expect(await localBranchExists(repo, branchFor(WORKER))).toBe(true);
     expect(get(WORKER).branchCleanup).toBeUndefined();
+  });
+
+  it.each(['failed', 'cancelled'] as const)('sweeps a finished %s manager tree without losing unique work', async (status) => {
+    get(ROOT).status = status;
+    const cancelledNoCommit = await addWorker(WORKER, { status: 'cancelled' }, null);
+    const mergedLeftOut = await add(OTHER, branchFor(ROOT), {
+      status: 'done',
+      dispatch: { rootRunId: ROOT, parentRunId: ROOT, decision: { decision: 'leave-out', note: 'n', at: 'now' } },
+    });
+    await commit(mergedLeftOut, 'merged.txt');
+    await merge(mergedLeftOut.branch!);
+    const unmergedId = '60000000-0000-4000-8000-000000000000';
+    const unmerged = await addWorker(unmergedId);
+    await commit(unmerged, 'unique.txt');
+
+    expect((await sweep()).sort()).toEqual([cancelledNoCommit.id, mergedLeftOut.id].sort());
+    expect(await localBranchExists(repo, branchFor(WORKER))).toBe(false);
+    expect(await localBranchExists(repo, branchFor(OTHER))).toBe(false);
+    expect(await localBranchExists(repo, branchFor(unmergedId))).toBe(true);
+    expect(existsSync(unmerged.worktreePath!)).toBe(false);
+    expect(get(unmergedId).branchCleanup?.status).toBe('kept');
   });
 
   it.each(['running', 'waiting'] as const)('deletes an accepted, merged worker while the manager is %s', async (status) => {

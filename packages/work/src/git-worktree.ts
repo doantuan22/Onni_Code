@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, type Dirent } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { truncateUtf8Bytes } from './core/utf8-chunks.ts';
@@ -553,13 +553,201 @@ export async function checkpointForReclaim(repoRoot: string, path: string): Prom
   return saved === 'committed' || saved === 'nothing-to-do';
 }
 
+export interface PorcelainEntry {
+  xy: string;
+  path: string;
+  origPath?: string;
+}
+
+export interface WorktreeStatusSummary {
+  ok: boolean;
+  dirty: PorcelainEntry[];
+  disposable: PorcelainEntry[];
+}
+
+const DISPOSABLE_DIR_NAMES = new Set(['node_modules', '.tmp', '__pycache__']);
+const FULL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ORPHAN_BRANCH_RE = /^refs\/heads\/(onni\/([0-9a-f]{8}))$/i;
+
+/** Generated Python bytecode cache path (`__pycache__/`, `*.pyc`). */
+export function isPythonCachePath(filePath: string): boolean {
+  const norm = filePath.replace(/\\/g, '/');
+  return norm.endsWith('.pyc') || norm.startsWith('__pycache__/') || norm.includes('/__pycache__/');
+}
+
+/** Parse `git status --porcelain=v1 -z` records safely, preserving NUL-delimited names and renames. */
+export function parsePorcelainZ(stdout: string): PorcelainEntry[] {
+  const records = stdout.split('\0');
+  const entries: PorcelainEntry[] = [];
+  for (let i = 0; i < records.length; i += 1) {
+    const record = records[i];
+    if (!record || record.length < 4) continue;
+    const xy = record.slice(0, 2);
+    const path = record.slice(3);
+    let origPath: string | undefined;
+    if (xy.includes('R') || xy.includes('C')) {
+      const next = records[++i];
+      if (next) origPath = next;
+    }
+    entries.push({ xy, path, ...(origPath !== undefined ? { origPath } : {}) });
+  }
+  return entries;
+}
+
+function isRegularFile(dir: string, relPath: string): boolean {
+  try {
+    return lstatSync(join(dir, relPath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isDisposableStatusEntry(dir: string, entry: PorcelainEntry): boolean {
+  if (entry.xy.includes('U') || entry.xy === 'AA' || entry.xy === 'DD') return false;
+  if (entry.origPath !== undefined) {
+    return isPythonCachePath(entry.path) && isPythonCachePath(entry.origPath);
+  }
+  if ((entry.xy === '??' || entry.xy === ' A') && isEmptyAgentScratch(dir, entry.path)) return true;
+  if (!isPythonCachePath(entry.path)) return false;
+  // Never treat a symlink as disposable cache.
+  const st = lstatSync(join(dir, entry.path), { throwIfNoEntry: false });
+  return !st || st.isFile();
+}
+
+/**
+ * Shared cleanliness probe for a git worktree (`status --porcelain=v1 --untracked-files=all -z`).
+ * Distinguishes real uncommitted changes (`dirty`) from empty agent scratch (untracked or
+ * intent-to-add) and generated Python cache (`disposable`).
+ */
+export async function inspectWorktreeStatus(dir: string): Promise<WorktreeStatusSummary> {
+  const status = await git(dir, ['status', '--porcelain=v1', '--untracked-files=all', '-z']);
+  if (!status.ok) return { ok: false, dirty: [], disposable: [] };
+  const dirty: PorcelainEntry[] = [];
+  const disposable: PorcelainEntry[] = [];
+  for (const entry of parsePorcelainZ(status.stdout)) {
+    if (isDisposableStatusEntry(dir, entry)) disposable.push(entry);
+    else dirty.push(entry);
+  }
+  return { ok: true, dirty, disposable };
+}
+
+async function cleanDisposableWorktreeEntries(dir: string, entries: readonly PorcelainEntry[]): Promise<void> {
+  const resetPaths: string[] = [];
+  const checkoutPaths: string[] = [];
+  const unlinkPaths: string[] = [];
+  for (const entry of entries) {
+    if (entry.xy === '??') {
+      unlinkPaths.push(entry.path);
+    } else if (entry.xy === ' A' || entry.xy[0] === 'A') {
+      resetPaths.push(entry.path);
+      unlinkPaths.push(entry.path);
+    } else {
+      if (entry.xy[0] !== ' ') resetPaths.push(entry.path);
+      checkoutPaths.push(entry.path);
+      if (entry.origPath) {
+        if (entry.xy[0] !== ' ') resetPaths.push(entry.origPath);
+        checkoutPaths.push(entry.origPath);
+      }
+    }
+  }
+  if (resetPaths.length > 0) await git(dir, ['reset', '-q', '--', ...new Set(resetPaths)]);
+  if (checkoutPaths.length > 0) await git(dir, ['checkout', '-q', 'HEAD', '--', ...new Set(checkoutPaths)]);
+  for (const relPath of new Set(unlinkPaths)) {
+    if (isRegularFile(dir, relPath)) await unlink(join(dir, relPath)).catch(() => undefined);
+  }
+}
+
+async function inspectLeftoverSubtree(absDir: string, relDir: string, insideDisposable: boolean): Promise<boolean> {
+  let entries: Dirent[];
+  try {
+    entries = await readdir(absDir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    const childAbs = join(absDir, entry.name);
+    const childRel = relDir ? `${relDir}/${entry.name}` : entry.name;
+    let st;
+    try {
+      st = await lstat(childAbs);
+    } catch {
+      return false;
+    }
+    if (st.isSymbolicLink()) {
+      // Never follow symlinks or junctions out of the directory. Outside disposable subtrees,
+      // treat any link as non-disposable; inside them (e.g. pnpm node_modules), unlink without following.
+      if (!insideDisposable) return false;
+      continue;
+    }
+    if (st.isDirectory()) {
+      const childDisposable = insideDisposable || DISPOSABLE_DIR_NAMES.has(entry.name);
+      if (!await inspectLeftoverSubtree(childAbs, childRel, childDisposable)) return false;
+      continue;
+    }
+    if (insideDisposable) continue;
+    if (st.isFile()) {
+      if (entry.name.endsWith('.pyc')) continue;
+      if (childRel.startsWith('.commandcode/taste/') && st.size === 0) continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * True when `dir` is a real directory holding only disposable leftovers (`node_modules`, `.tmp`,
+ * `__pycache__`, empty directories, `*.pyc`, or empty `.commandcode/taste/*`), never following
+ * symlinks or junctions out of `dir`.
+ */
+export async function isDisposableLeftoverDir(dir: string): Promise<boolean> {
+  let rootStat;
+  try {
+    rootStat = await lstat(dir);
+  } catch {
+    return false;
+  }
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return false;
+  return inspectLeftoverSubtree(dir, '', false);
+}
+
+async function removeDirNoFollow(absDir: string): Promise<void> {
+  const entries = await readdir(absDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const child = join(absDir, entry.name);
+    const st = await lstat(child);
+    if (st.isSymbolicLink()) {
+      const target = await stat(child).catch(() => undefined);
+      if (process.platform === 'win32' && target?.isDirectory()) await rmdir(child);
+      else await unlink(child);
+    } else if (st.isDirectory()) {
+      await removeDirNoFollow(child);
+      await rmdir(child);
+    } else {
+      await unlink(child);
+    }
+  }
+}
+
+/** Safely remove a managed leftover directory without `.git` when it holds only disposable content. */
+export async function removeDisposableLeftoverDir(repoRoot: string, dir: string): Promise<boolean> {
+  if (!managedDirectory(repoRoot, dir) || existsSync(join(dir, '.git'))) return false;
+  if (!await isDisposableLeftoverDir(dir)) return false;
+  try {
+    await removeDirNoFollow(dir);
+    await rmdir(dir);
+    return !existsSync(dir);
+  } catch {
+    return false;
+  }
+}
+
 /** Automatic cleanup also leaves Git's own last-minute dirty check enabled. */
 export async function removeCleanWorktree(repoRoot: string, path: string): Promise<void> {
   if (!managedDirectory(repoRoot, path) || !existsSync(join(path, '.git'))) return;
-  const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
-  if (status.ok && !status.stdout && managedDirectory(repoRoot, path)) {
-    await git(repoRoot, ['worktree', 'remove', '--', resolve(path)]);
-  }
+  const status = await inspectWorktreeStatus(path);
+  if (!status.ok || status.dirty.length > 0 || !managedDirectory(repoRoot, path)) return;
+  if (status.disposable.length > 0) await cleanDisposableWorktreeEntries(path, status.disposable);
+  await git(repoRoot, ['worktree', 'remove', '--', resolve(path)]);
 }
 
 /**
@@ -569,11 +757,12 @@ export async function removeCleanWorktree(repoRoot: string, path: string): Promi
 export async function isDisposableWorktree(repoRoot: string, path: string, branch?: string): Promise<boolean> {
   if (!managedDirectory(repoRoot, path) || !existsSync(join(path, '.git'))) return false;
   if (branch && !isSafeGitRef(branch)) return false;
-  const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
-  if (!status.ok || status.stdout) return false;
+  const status = await inspectWorktreeStatus(path);
+  if (!status.ok || status.dirty.length > 0) return false;
+  const shortBranch = branch?.startsWith('refs/heads/') ? branch.slice('refs/heads/'.length) : branch;
   const only = await git(path, [
-    'rev-list', '-n', '1', 'HEAD', ...(branch ? [`refs/heads/${branch}`] : []),
-    '--not', ...(branch ? [`--exclude=${branch}`] : []), '--branches', '--tags', '--remotes',
+    'rev-list', '-n', '1', 'HEAD', ...(shortBranch ? [`refs/heads/${shortBranch}`] : []),
+    '--not', ...(shortBranch ? [`--exclude=${shortBranch}`] : []), '--branches', '--tags', '--remotes',
   ]);
   return only.ok && !only.stdout.trim();
 }
@@ -652,9 +841,11 @@ function hasConflictMarkers(text: string): boolean {
 
 /** Command Code leaves an empty `.commandcode/taste/*` file in every worktree: nobody's work. */
 export function isEmptyAgentScratch(dir: string, path: string): boolean {
-  if (!path.startsWith('.commandcode/taste/')) return false;
+  const norm = path.replace(/\\/g, '/');
+  if (!norm.startsWith('.commandcode/taste/')) return false;
   try {
-    return statSync(join(dir, path)).size === 0;
+    const st = lstatSync(join(dir, norm));
+    return st.isFile() && st.size === 0;
   } catch {
     return false;
   }
@@ -1555,9 +1746,10 @@ export async function worktreeShortstat(
 }
 
 /**
- * Startup reconcile: `git worktree prune` + remove clean checkouts under
- * `.ai/onni/worktrees/` whose run id is no longer in the store (and its
- * branch). Returns the removed run ids for the boot log. Never throws.
+ * Startup reconcile: `git worktree prune` + remove clean checkouts and disposable no-`.git`
+ * leftovers under `.ai/onni/worktrees/` whose run id is no longer in the store, plus orphan
+ * `onni/<8 hex>` branches whose commits are all reachable elsewhere. Returns the removed ids
+ * for the boot log. Never throws.
  */
 export async function pruneOrphans(
   repoRoot: string,
@@ -1565,26 +1757,68 @@ export async function pruneOrphans(
   canRemove?: (runId: string) => Promise<boolean>,
 ): Promise<string[]> {
   await git(repoRoot, ['worktree', 'prune']);
-  let entries: Dirent[];
+  const removed: string[] = [];
+  let entries: Dirent[] = [];
   try {
     entries = await readdir(join(repoRoot, WORKTREES_DIR), { withFileTypes: true });
   } catch {
-    return []; // no worktrees dir yet
+    // no worktrees dir yet — still sweep orphan branches below
   }
-  const removed: string[] = [];
   const registered = await registeredWorktrees(repoRoot);
+  const activeRegistered = registered.filter((item) => !item.prunable);
   for (const entry of entries) {
-    if (!entry.isDirectory() || validIds.has(entry.name)) continue;
-    if (canRemove && !await canRemove(entry.name).catch(() => false)) continue;
+    if (!entry.isDirectory() || entry.isSymbolicLink() || validIds.has(entry.name)) continue;
     const path = worktreePathFor(repoRoot, entry.name);
-    // An orphan has no record, so its branch is whatever the worktree has checked out — a
-    // named branch (spec 2026-10-11-branch-naming-instructions) is not derivable from the id.
-    const checkedOut = registered.find((item) => canonicalPath(item.path) === canonicalPath(path))?.branch;
-    const branch = checkedOut?.startsWith('refs/heads/') ? checkedOut.slice('refs/heads/'.length) : branchFor(entry.name);
-    await removeCleanWorktree(repoRoot, path);
-    if (existsSync(path)) continue;
-    if (isSafeGitRef(branch)) await git(repoRoot, ['branch', '-D', '--', branch]);
-    removed.push(entry.name);
+    if (!managedDirectory(repoRoot, path)) continue;
+    if (existsSync(join(path, '.git'))) {
+      if (canRemove && !await canRemove(entry.name).catch(() => false)) continue;
+      // An orphan has no record, so its branch is whatever the worktree has checked out — a
+      // named branch (spec 2026-10-11-branch-naming-instructions) is not derivable from the id.
+      const checkedOut = registered.find((item) => canonicalPath(item.path) === canonicalPath(path))?.branch;
+      const branch = checkedOut?.startsWith('refs/heads/') ? checkedOut.slice('refs/heads/'.length) : branchFor(entry.name);
+      await removeCleanWorktree(repoRoot, path);
+      if (existsSync(path)) continue;
+      if (isSafeGitRef(branch)) await git(repoRoot, ['branch', '-D', '--', branch]);
+      removed.push(entry.name);
+    } else if (FULL_UUID_RE.test(entry.name)) {
+      if (activeRegistered.some((item) => canonicalPath(item.path) === canonicalPath(path))) continue;
+      if (canRemove && !await canRemove(entry.name).catch(() => false)) continue;
+      if (await removeDisposableLeftoverDir(repoRoot, path)) {
+        await git(repoRoot, ['worktree', 'prune']);
+        removed.push(entry.name);
+      }
+    }
   }
+
+  const validPrefixes = new Set<string>();
+  for (const id of validIds) validPrefixes.add(id.slice(0, 8).toLowerCase());
+  const refs = await git(repoRoot, ['for-each-ref', '--format=%(refname)', 'refs/heads/onni']);
+  if (refs.ok) {
+    const liveWorktrees = (await registeredWorktrees(repoRoot)).filter((item) => !item.prunable);
+    const checkedOutRefs = new Set(liveWorktrees.map((item) => item.branch).filter(Boolean));
+    const candidates = refs.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).sort();
+    for (const ref of candidates) {
+      const match = ORPHAN_BRANCH_RE.exec(ref);
+      if (!match) continue;
+      const branch = match[1]!;
+      const hex8 = match[2]!.toLowerCase();
+      if (validPrefixes.has(hex8)) continue;
+      if (checkedOutRefs.has(ref)) continue;
+      if (canRemove && !await canRemove(hex8).catch(() => false)) continue;
+      const tipRes = await git(repoRoot, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
+      const tip = tipRes.ok ? tipRes.stdout.trim() : '';
+      if (!tip) continue;
+      // Evaluate one at a time so two orphans holding each other's commits never both vanish.
+      const unique = await git(repoRoot, [
+        'rev-list', '-n', '1', ref, '--not', `--exclude=${branch}`, '--branches', '--tags', '--remotes',
+      ]);
+      if (!unique.ok || unique.stdout.trim()) continue;
+      const deleted = await git(repoRoot, ['update-ref', '-d', ref, tip]);
+      if (deleted.ok && !removed.some((id) => id.slice(0, 8).toLowerCase() === hex8)) {
+        removed.push(hex8);
+      }
+    }
+  }
+
   return removed;
 }

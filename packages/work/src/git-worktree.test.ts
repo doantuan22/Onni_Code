@@ -11,12 +11,14 @@ import {
   chooseForkBase,
   createWorktree,
   dropOnniDataPaths,
+  isDisposableWorktree,
   localBranchAheadReadOnly,
   localBranchExists,
   normalizeDiffPath,
   parseGitVersion,
   parseShortstat,
   pruneOrphans,
+  removeCleanWorktree,
   removeDetachedWorktree,
   removeWorktree,
   resolveBaseRef,
@@ -311,6 +313,145 @@ describe('pruneOrphans (spec 2026-10-11-branch-naming-instructions, real git)', 
     await expect(run('git', ['show-ref', '--verify', '--quiet', 'refs/heads/feature/orphaned'], { cwd: repo })).rejects.toMatchObject({
       code: 1,
     });
+  });
+
+  it('removeCleanWorktree and isDisposableWorktree allow untracked/intent-to-add empty scratch and python cache via shared helper', async () => {
+    const repo = await fixtureRepo('onni-clean-shared-');
+    const id = '12121212-1212-4121-8121-121212121212';
+    const wt = await createWorktree(repo, id, 'main');
+    mkdirSync(join(wt.path, '.commandcode', 'taste'), { recursive: true });
+    writeFileSync(join(wt.path, '.commandcode', 'taste', 'taste.md'), '');
+    mkdirSync(join(wt.path, 'src', '__pycache__'), { recursive: true });
+    writeFileSync(join(wt.path, 'src', '__pycache__', 'm.pyc'), 'pyc');
+    await run('git', ['add', '-N', '.'], { cwd: wt.path });
+
+    expect(await isDisposableWorktree(repo, wt.path, wt.branch)).toBe(true);
+    await removeCleanWorktree(repo, wt.path);
+    expect(existsSync(wt.path)).toBe(false);
+
+    // Non-empty taste file is NOT disposable and NOT removed.
+    const id2 = '13131313-1313-4131-8131-131313131313';
+    const wt2 = await createWorktree(repo, id2, 'main');
+    mkdirSync(join(wt2.path, '.commandcode', 'taste'), { recursive: true });
+    writeFileSync(join(wt2.path, '.commandcode', 'taste', 'taste.md'), 'real note');
+    await run('git', ['add', '-N', '.'], { cwd: wt2.path });
+    expect(await isDisposableWorktree(repo, wt2.path, wt2.branch)).toBe(false);
+    await removeCleanWorktree(repo, wt2.path);
+    expect(existsSync(wt2.path)).toBe(true);
+  });
+
+  it('removes full-UUID leftover directories without .git holding only disposable content, and keeps real/non-UUID dirs', async () => {
+    const repo = await fixtureRepo('onni-prune-nogit-');
+    const disposableId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const disposableDir = join(repo, '.ai', 'onni', 'worktrees', disposableId);
+    mkdirSync(join(disposableDir, 'node_modules', '.pnpm'), { recursive: true });
+    writeFileSync(join(disposableDir, 'node_modules', '.pnpm', 'dep.js'), 'x');
+    mkdirSync(join(disposableDir, '.tmp'), { recursive: true });
+    writeFileSync(join(disposableDir, '.tmp', 'build.html'), 'html');
+    mkdirSync(join(disposableDir, 'pkg', '__pycache__'), { recursive: true });
+    writeFileSync(join(disposableDir, 'pkg', '__pycache__', 'a.pyc'), 'pyc');
+    mkdirSync(join(disposableDir, 'empty'), { recursive: true });
+
+    const realId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const realDir = join(repo, '.ai', 'onni', 'worktrees', realId);
+    mkdirSync(realDir, { recursive: true });
+    writeFileSync(join(realDir, 'notes.txt'), 'keep me\n');
+
+    const nonUuidDir = join(repo, '.ai', 'onni', 'worktrees', 'not-a-uuid-dir');
+    mkdirSync(join(nonUuidDir, '.tmp'), { recursive: true });
+
+    const outside = mkdtempSync(join(tmpdir(), 'onni-prune-outside-'));
+    worktreeRoots.push(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'keep\n');
+    const linkId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const linkDir = join(repo, '.ai', 'onni', 'worktrees', linkId);
+    mkdirSync(join(linkDir, 'node_modules'), { recursive: true });
+    symlinkSync(outside, join(linkDir, 'node_modules', 'junc'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    const removed = await pruneOrphans(repo, new Set());
+    expect(removed.sort()).toEqual([disposableId, linkId].sort());
+    expect(existsSync(disposableDir)).toBe(false);
+    expect(existsSync(linkDir)).toBe(false);
+    expect(existsSync(join(outside, 'secret.txt'))).toBe(true);
+    expect(existsSync(join(realDir, 'notes.txt'))).toBe(true);
+    expect(existsSync(nonUuidDir)).toBe(true);
+  });
+
+  it('deletes orphan onni/<8 hex> branches reachable from another branch, tag, or remote, even with no worktrees dir', async () => {
+    const repo = await fixtureRepo('onni-prune-branches-');
+    const baseSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
+    // Create orphan branches reachable from main, a tag, and a remote-tracking ref.
+    await run('git', ['branch', 'onni/aaaa1111', baseSha], { cwd: repo });
+
+    await run('git', ['checkout', '-q', '-b', 'temp-tag'], { cwd: repo });
+    writeFileSync(join(repo, 't.txt'), 'tag\n');
+    await run('git', ['add', '-A'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'tag commit'], { cwd: repo });
+    const tagSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
+    await run('git', ['tag', 'v1', tagSha], { cwd: repo });
+    await run('git', ['branch', 'onni/bbbb2222', tagSha], { cwd: repo });
+    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
+    await run('git', ['branch', '-D', 'temp-tag'], { cwd: repo });
+
+    await run('git', ['checkout', '-q', '-b', 'temp-rem'], { cwd: repo });
+    writeFileSync(join(repo, 'r.txt'), 'remote\n');
+    await run('git', ['add', '-A'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'remote commit'], { cwd: repo });
+    const remSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
+    await run('git', ['update-ref', 'refs/remotes/origin/feat', remSha], { cwd: repo });
+    await run('git', ['branch', 'onni/cccc3333', remSha], { cwd: repo });
+    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
+    await run('git', ['branch', '-D', 'temp-rem'], { cwd: repo });
+
+    // Non-matching names, valid run prefix, checked-out branch, and unique-commit orphan must stay.
+    await run('git', ['branch', 'onni/feature-keep', baseSha], { cwd: repo });
+    await run('git', ['branch', 'onni/1234567', baseSha], { cwd: repo });
+    await run('git', ['branch', 'onni/dddd4444', baseSha], { cwd: repo });
+    await run('git', ['branch', 'onni/eeee5555', baseSha], { cwd: repo });
+    const checkedOutWt = join(repo, '.ai', 'onni', 'worktrees', '00000000-0000-4000-8000-000000000000');
+    await run('git', ['worktree', 'add', '-q', checkedOutWt, 'onni/eeee5555'], { cwd: repo });
+    await run('git', ['checkout', '-q', '-b', 'onni/ffff6666'], { cwd: repo });
+    writeFileSync(join(repo, 'unique.txt'), 'unique\n');
+    await run('git', ['add', '-A'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'unique'], { cwd: repo });
+    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
+
+    const validIds = new Set(['dddd4444-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000000']);
+    const removed = await pruneOrphans(repo, validIds);
+    expect(removed.sort()).toEqual(['aaaa1111', 'bbbb2222', 'cccc3333']);
+    expect(await localBranchExists(repo, 'onni/aaaa1111')).toBe(false);
+    expect(await localBranchExists(repo, 'onni/bbbb2222')).toBe(false);
+    expect(await localBranchExists(repo, 'onni/cccc3333')).toBe(false);
+    expect(await localBranchExists(repo, 'onni/feature-keep')).toBe(true);
+    expect(await localBranchExists(repo, 'onni/1234567')).toBe(true);
+    expect(await localBranchExists(repo, 'onni/dddd4444')).toBe(true);
+    expect(await localBranchExists(repo, 'onni/eeee5555')).toBe(true);
+    expect(await localBranchExists(repo, 'onni/ffff6666')).toBe(true);
+
+    // Works with no worktrees directory and empty run list.
+    const repoNoDir = await fixtureRepo('onni-prune-nodir-');
+    await run('git', ['branch', 'onni/99998888'], { cwd: repoNoDir });
+    expect(await pruneOrphans(repoNoDir, new Set())).toEqual(['99998888']);
+    expect(await localBranchExists(repoNoDir, 'onni/99998888')).toBe(false);
+  });
+
+  it('evaluates mutual-containing orphan branches one at a time so unique commits are not both lost', async () => {
+    const repo = await fixtureRepo('onni-prune-mutual-');
+    await run('git', ['checkout', '-q', '-b', 'onni/1111aaaa'], { cwd: repo });
+    writeFileSync(join(repo, 'shared.txt'), 'unique work\n');
+    await run('git', ['add', '-A'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'unique shared'], { cwd: repo });
+    const uniqueSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
+    await run('git', ['branch', 'onni/2222bbbb', uniqueSha], { cwd: repo });
+    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
+
+    const removed = await pruneOrphans(repo, new Set());
+    expect(removed).toHaveLength(1);
+    const alive1 = await localBranchExists(repo, 'onni/1111aaaa');
+    const alive2 = await localBranchExists(repo, 'onni/2222bbbb');
+    expect(alive1 !== alive2).toBe(true);
+    const survivingBranch = alive1 ? 'onni/1111aaaa' : 'onni/2222bbbb';
+    expect((await run('git', ['rev-parse', survivingBranch], { cwd: repo })).stdout.trim()).toBe(uniqueSha);
   });
 });
 

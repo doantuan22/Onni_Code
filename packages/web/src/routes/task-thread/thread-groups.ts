@@ -11,9 +11,11 @@ import type { ThreadEntry, ThreadNote } from './thread-state'
  *  2. **Activity consolidation** — all top-level tool calls (any status) and reasoning entries
  *     gather into at most ONE `activity` block per turn, always placed LAST in the turn's content
  *     (after continuous assistant prose and any asks, errors, images, or notes) with a stable
- *     id derived from its first item.
- *  3. **Diagnostics folding** — when `collapseDiagnostics` is enabled, consecutive `note` entries
- *     outside the activity block collapse into a quiet `diagnostics` disclosure.
+ *     id derived from its first activity item or folded note.
+ *  3. **Diagnostics folding** — when `collapseDiagnostics` is enabled, all `note` entries go
+ *     into that turn's `activity` block (or a single `activity` block if the turn has only notes)
+ *     when grouping activity, or fold consecutively into a `diagnostics` block when `groupActivity`
+ *     is `false`.
  *
  * Pure and total: components render the blocks, they never re-derive the rules.
  */
@@ -59,9 +61,11 @@ export type ActivityCurrent =
 
 export interface ActivityBlock {
   kind: 'activity'
-  /** Stable id derived from the first activity item (`activity:${items[0]!.id}`). */
+  /** Stable id derived from the first activity item or folded note (`activity:${firstId}`). */
   id: string
   items: ActivityItem[]
+  /** Quiet lifecycle/error notes folded into this box when `collapseDiagnostics` is enabled. */
+  notes: ThreadNote[]
   live: boolean
   current?: ActivityCurrent
   counts: ActivityCounts
@@ -182,6 +186,14 @@ function foldDiagnostics(blocks: ThreadBlock[]): ThreadBlock[] {
   return quiet
 }
 
+/** Pass 0 predicate shared with the transcript row builder when classifying sections. */
+export function isVisibleThreadEntry(entry: ThreadEntry): boolean {
+  return (
+    !(entry.kind === 'tool' && entry.toolKind === 'plan') &&
+    !(entry.kind === 'reasoning' && entry.text.trim() === '')
+  )
+}
+
 export function groupThreadItems(
   allEntries: ThreadEntry[],
   options: { settled?: boolean; collapseDiagnostics?: boolean; groupActivity?: boolean } = {},
@@ -193,11 +205,7 @@ export function groupThreadItems(
   // text, and dropping it here — rather than at the leaf — keeps it out of row counts, children
   // lists, and the always-rendered `thread-row` wrapper, which would otherwise reserve a blank
   // ~3rem gap. A live item that is still empty simply appears once its first delta lands.
-  const entries = allEntries.filter(
-    (entry) =>
-      !(entry.kind === 'tool' && entry.toolKind === 'plan') &&
-      !(entry.kind === 'reasoning' && entry.text.trim() === ''),
-  )
+  const entries = allEntries.filter(isVisibleThreadEntry)
 
   // Pass 1 — nesting. Children keep stream order; only tool items can be parents.
   const toolIds = new Set(entries.filter(isTool).map((item) => item.id))
@@ -230,32 +238,43 @@ export function groupThreadItems(
     return options.collapseDiagnostics ? foldDiagnostics(flat) : flat
   }
 
-  // Pass 2 — gather every tool call and reasoning entry into one trailing activity block,
-  // keeping assistant messages, user messages, asks, auth/update cards, images and notes
-  // in stream order outside it.
+  // Pass 2 — gather every tool call, reasoning entry, and (when `collapseDiagnostics` is on)
+  // quiet note into one trailing activity block, keeping assistant messages, user messages,
+  // asks, auth/update cards, and images in stream order outside it.
   const outside: ThreadBlock[] = []
   const activityItems: ActivityItem[] = []
+  const notes: ThreadNote[] = []
+  let firstBoxId: string | undefined
   for (const entry of top) {
     if (isTool(entry)) {
+      firstBoxId ??= entry.id
       activityItems.push({ kind: 'tool-card', id: entry.id, item: entry, children: childrenOf.get(entry.id) ?? [] })
     } else if (entry.kind === 'reasoning') {
+      firstBoxId ??= entry.id
       activityItems.push({ kind: 'reasoning', id: entry.id, entry })
+    } else if (options.collapseDiagnostics && entry.kind === 'note') {
+      firstBoxId ??= entry.id
+      notes.push(entry)
     } else {
       outside.push({ kind: 'entry', id: entry.id, entry })
     }
   }
 
-  const result = options.collapseDiagnostics ? foldDiagnostics(outside) : outside
-  if (activityItems.length > 0) {
-    const { live, current } = currentActivity(activityItems, top.at(-1), options.settled === true)
-    result.push({
+  if (activityItems.length > 0 || notes.length > 0) {
+    const settled = options.settled === true
+    const { live, current } =
+      activityItems.length > 0
+        ? currentActivity(activityItems, top.at(-1), settled)
+        : { live: !settled, current: undefined }
+    outside.push({
       kind: 'activity',
-      id: `activity:${activityItems[0]!.id}`,
+      id: `activity:${firstBoxId!}`,
       items: activityItems,
+      notes,
       live,
       ...(current !== undefined ? { current } : {}),
       counts: countActivity(activityItems),
     })
   }
-  return result
+  return outside
 }

@@ -48,22 +48,94 @@ const onlyActivity = (blocks: ThreadBlock[]): ActivityBlock => {
 }
 
 describe('execution diagnostics', () => {
-  it('folds consecutive lifecycle and error notes without dropping their contents', () => {
+  it('folds notes-only turns into one non-failing activity block when collapseDiagnostics is on', () => {
     const first = note('started')
     const error: ThreadEntry = { kind: 'note', id: 'failed', text: 'session closed after inactivity', tone: 'danger' }
-    expect(groupThreadItems([first, error], { collapseDiagnostics: true })).toEqual([
-      { kind: 'diagnostics', id: 'diagnostics:started', notes: [first, error] },
+    const blocks = groupThreadItems([first, error], { collapseDiagnostics: true, settled: true })
+    expect(blocks).toEqual([
+      {
+        kind: 'activity',
+        id: 'activity:started',
+        items: [],
+        notes: [first, error],
+        live: false,
+        counts: {
+          total: 0,
+          commands: 0,
+          files: 0,
+          edits: 0,
+          searches: 0,
+          agents: 0,
+          other: 0,
+          thoughts: 0,
+          failed: 0,
+          declined: 0,
+        },
+      },
     ])
   })
 
-  it('keeps diagnostics outside the activity block and preserves their relative order around messages', () => {
+  it('folds all quiet notes of a turn inside its single activity block regardless of position', () => {
     const running = tool('command', 'execute', 'running')
+    const start = note('start')
+    const end = note('end', 'danger')
     const blocks = groupThreadItems(
-      [note('start'), running, msg('m1', 'Halfway there.'), note('end')],
+      [start, running, msg('m1', 'Halfway there.'), end],
       { collapseDiagnostics: true },
     )
-    expect(shape(blocks)).toEqual(['diagnostics', 'entry', 'diagnostics', 'activity'])
-    expect(onlyActivity(blocks).items.map((item) => item.id)).toEqual(['command'])
+    expect(shape(blocks)).toEqual(['entry', 'activity'])
+    const activity = onlyActivity(blocks)
+    expect(activity.id).toBe('activity:start')
+    expect(activity.items.map((item) => item.id)).toEqual(['command'])
+    expect(activity.notes).toEqual([start, end])
+    expect(activity.counts.failed).toBe(0)
+  })
+
+  it('keeps asks, auth/update cards, images, and prose outside in stream order when collapseDiagnostics is on', () => {
+    const entries: ThreadEntry[] = [
+      note('n1'),
+      {
+        kind: 'ask',
+        id: 'ask-1',
+        resolved: false,
+        questions: [{ id: 'q1', header: 'Pick', question: 'Which?', options: [{ label: 'A' }] }],
+      },
+      { kind: 'image', id: 'img-1', url: '/img.png' },
+      note('n2', 'danger'),
+      { kind: 'agent-update-required', id: 'upd-1', provider: 'opencode' },
+      { kind: 'provider-auth-required', id: 'auth-1', provider: 'codex', authFailureId: 'inc-1' },
+      msg('m1', 'See above.'),
+      tool('t1', 'execute', 'completed'),
+      note('n3'),
+    ]
+    const blocks = groupThreadItems(entries, { settled: true, collapseDiagnostics: true })
+    expect(blocks.map((b) => b.id)).toEqual(['ask-1', 'img-1', 'upd-1', 'auth-1', 'm1', 'activity:n1'])
+    const activity = onlyActivity(blocks)
+    expect(activity.items.map((item) => item.id)).toEqual(['t1'])
+    expect(activity.notes.map((entry) => entry.id)).toEqual(['n1', 'n2', 'n3'])
+  })
+
+  it('keeps the activity block id stable when a turn starts with notes and later gains tools', () => {
+    const step1 = groupThreadItems([note('n1')], { collapseDiagnostics: true })
+    const step2 = groupThreadItems([note('n1'), tool('t1', 'execute', 'running')], { collapseDiagnostics: true })
+    const step3 = groupThreadItems(
+      [note('n1'), tool('t1', 'execute', 'completed'), msg('m1', 'Done'), note('n2')],
+      { collapseDiagnostics: true, settled: true },
+    )
+
+    expect(onlyActivity(step1).id).toBe('activity:n1')
+    expect(onlyActivity(step2).id).toBe('activity:n1')
+    expect(onlyActivity(step3).id).toBe('activity:n1')
+    expect(onlyActivity(step3).notes.map((n) => n.id)).toEqual(['n1', 'n2'])
+    expect(onlyActivity(step3).live).toBe(false)
+  })
+
+  it('folds consecutive notes into diagnostics without box-in-box when groupActivity is false', () => {
+    const first = note('started')
+    const error = note('failed', 'danger')
+    expect(groupThreadItems([first, error], { groupActivity: false, collapseDiagnostics: true })).toEqual([
+      { kind: 'diagnostics', id: 'diagnostics:started', notes: [first, error] },
+    ])
   })
 })
 

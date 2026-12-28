@@ -520,15 +520,20 @@ describe('SessionTranscript', () => {
         <SessionTranscript runId="r1" viewId={mode} sections={sections} mode={mode} />,
       )
       expect(document.querySelector('[data-slot="assistant-message"]')?.textContent).toContain('Shared prose')
-      expect(document.querySelector('[data-slot="note-line"]')?.textContent).toContain('Lifecycle note')
+      expect(document.querySelector('[data-slot="note-line"]')).toBeNull()
+      expect(document.querySelector('[data-slot="execution-details"]')).toBeNull()
       expect(document.querySelector('img[alt="agent screenshot"]')).not.toBeNull()
       fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
       expect(document.querySelector('[data-slot="reasoning"]')?.textContent).toContain('Shared reasoning')
       expect(document.querySelector('[data-slot="tool-card"]')?.textContent).toContain('npm test')
+      const details = document.querySelector('[data-slot="execution-details"]') as HTMLDetailsElement
+      expect(details).not.toBeNull()
+      expect(details.open).toBe(false)
+      expect(details.textContent).toContain('Lifecycle note')
     },
   )
 
-  it('updates a memoized entry block when its text changes', () => {
+  it('updates a memoized activity block when its folded note text changes', () => {
     const sections = (text: string): TranscriptSection[] => [{
       id: 'shared',
       entries: [{ kind: 'note', id: 'note-1', text, tone: 'dim' }],
@@ -543,6 +548,7 @@ describe('SessionTranscript', () => {
       />,
     )
 
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     expect(document.querySelector('[data-slot="note-line"]')?.textContent).toContain('Initial response')
     rerender(
       <SessionTranscript
@@ -559,21 +565,202 @@ describe('SessionTranscript', () => {
     expect(note?.textContent).not.toContain('Initial response')
   })
 
-  it('keeps lifecycle diagnostics closed by default and inspectable without hiding the response', () => {
-    const { getByText } = render(<SessionTranscript runId="diagnostics" viewId="main" mode="document" renderMode="flat" sections={[{
-      id: 'turn', entries: [
+  it('keeps lifecycle diagnostics inside one trailing activity box without hiding the response', () => {
+    const { getByRole } = render(<SessionTranscript runId="diagnostics" viewId="main" mode="document" renderMode="flat" sections={[{
+      id: 'turn', settled: true, entries: [
         { kind: 'note', id: 'n1', text: 'Backend exited', tone: 'dim' },
         { kind: 'note', id: 'n2', text: 'Run failed', tone: 'dim' },
         { kind: 'message', id: 'answer', role: 'assistant', text: 'Please retry after signing in.' },
       ],
     }]} />)
-    const disclosure = getByText('Execution details').closest('details')!
-    expect(disclosure.open).toBe(false)
-    expect(disclosure.textContent).toContain('Backend exited')
-    expect(disclosure.textContent).toContain('Run failed')
+    expect(document.querySelector('[data-slot="execution-details"]')).toBeNull()
     expect(document.querySelector('[data-slot="assistant-message"]')?.textContent).toContain('Please retry after signing in.')
-    fireEvent.click(disclosure.querySelector('summary')!)
-    expect(disclosure.open).toBe(true)
+    const boxButton = getByRole('button', { name: /Execution details \(2\)/ })
+    expect(boxButton.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(boxButton)
+    expect(boxButton.getAttribute('aria-expanded')).toBe('true')
+    const list = document.querySelector('[data-slot="activity-list"]')!
+    expect(list.textContent).toContain('Backend exited')
+    expect(list.textContent).toContain('Run failed')
+  })
+
+  it('merges notes-only sections into adjacent agent boxes without lone boxes or time rows (notes(1), 3 cmds, turn end, notes(6), text, 3 cmds, turn end, notes(2), notes(1), text)', () => {
+    const note = (id: string, tone: 'dim' | 'danger' = 'dim'): ThreadEntry => ({
+      kind: 'note',
+      id,
+      text: `note ${id}`,
+      tone,
+    })
+    const cmd = (id: string) => tool(id, { name: 'Bash', toolKind: 'execute', title: `Ran ${id}` })
+    const sections: TranscriptSection[] = [
+      {
+        id: 't1',
+        entries: [note('n1'), cmd('c1'), cmd('c2'), cmd('c3')],
+        completedAt: '2026-07-31T00:01:00.000Z',
+        settled: true,
+      },
+      {
+        id: 't2-notes',
+        entries: [note('n2'), note('n3'), note('n4'), note('n5'), note('n6'), note('n7', 'danger')],
+        completedAt: '2026-07-31T00:01:30.000Z',
+        settled: true,
+      },
+      {
+        id: 't3',
+        entries: [{ kind: 'message', id: 'm1', role: 'assistant', text: 'Halfway update.' }, cmd('c4'), cmd('c5'), cmd('c6')],
+        completedAt: '2026-07-31T00:02:00.000Z',
+        settled: true,
+      },
+      {
+        id: 't4-notes',
+        entries: [note('n8'), note('n9')],
+        settled: true,
+      },
+      {
+        id: 't5-notes',
+        entries: [note('n10')],
+        settled: true,
+      },
+      {
+        id: 't6',
+        entries: [{ kind: 'message', id: 'm2', role: 'assistant', text: 'Final answer.' }],
+        settled: true,
+      },
+    ]
+
+    const rows = buildTranscriptRows(sections, 'r1')
+    expect(rows.map((r) => r.key)).toEqual([
+      't1:activity:n1',
+      't1:turn-time',
+      't3:m1',
+      't3:activity:c4',
+      't3:turn-time',
+      't6:m2',
+    ])
+    expect(rows[0]?.content).toMatchObject({
+      kind: 'block',
+      block: {
+        kind: 'activity',
+        counts: { commands: 3, failed: 0 },
+        notes: [note('n1'), note('n2'), note('n3'), note('n4'), note('n5'), note('n6'), note('n7', 'danger')],
+      },
+    })
+    expect(rows[3]?.content).toMatchObject({
+      kind: 'block',
+      block: {
+        kind: 'activity',
+        counts: { commands: 3, failed: 0 },
+        notes: [note('n8'), note('n9'), note('n10')],
+      },
+    })
+
+    render(<SessionTranscript runId="r1" viewId="multi" mode="document" renderMode="flat" sections={sections} />)
+    const boxes = [...document.querySelectorAll('[data-slot="activity-box"]')]
+    expect(boxes).toHaveLength(2)
+    expect(document.querySelectorAll('[data-slot="execution-details"]')).toHaveLength(0)
+
+    fireEvent.click(boxes[0]!.querySelector('button')!)
+    fireEvent.click(boxes[1]!.querySelector('button')!)
+    const details = [...document.querySelectorAll('[data-slot="execution-details"]')] as HTMLDetailsElement[]
+    expect(details).toHaveLength(2)
+    expect(details[0]!.open).toBe(false)
+    expect(details[0]!.querySelector('summary')?.textContent).toContain('Execution details (7)')
+    expect(details[1]!.open).toBe(false)
+    expect(details[1]!.querySelector('summary')?.textContent).toContain('Execution details (3)')
+  })
+
+  it('folds interleaved notes within turns including a notes-plus-text turn without tools', () => {
+    const note = (id: string): ThreadEntry => ({ kind: 'note', id, text: `note ${id}`, tone: 'dim' })
+    const cmd = (id: string) => tool(id, { name: 'Bash', toolKind: 'execute', title: `Ran ${id}` })
+    const sections: TranscriptSection[] = [
+      {
+        id: 't1',
+        entries: [note('n1'), cmd('c1'), cmd('c2'), cmd('c3')],
+        completedAt: '2026-07-31T00:01:00.000Z',
+        settled: true,
+      },
+      {
+        id: 't2',
+        entries: [note('n2'), note('n3'), note('n4'), note('n5'), note('n6'), note('n7'), { kind: 'message', id: 'm1', role: 'assistant', text: 'Middle prose.' }, cmd('c4'), cmd('c5'), cmd('c6')],
+        completedAt: '2026-07-31T00:02:00.000Z',
+        settled: true,
+      },
+      {
+        id: 't3',
+        entries: [note('n8'), note('n9'), note('n10'), { kind: 'message', id: 'm2', role: 'assistant', text: 'Done.' }],
+        settled: true,
+      },
+    ]
+
+    const rows = buildTranscriptRows(sections, 'r1')
+    expect(rows.map((r) => r.key)).toEqual([
+      't1:activity:n1',
+      't1:turn-time',
+      't2:m1',
+      't2:activity:n2',
+      't2:turn-time',
+      't3:m2',
+      't3:activity:n8',
+    ])
+    expect(rows[6]?.content).toMatchObject({
+      kind: 'block',
+      block: { kind: 'activity', items: [], notes: [note('n8'), note('n9'), note('n10')] },
+    })
+  })
+
+  it('merges a leading notes-only section forward when no previous agent section exists, and backward into prose-only turns', () => {
+    const note = (id: string): ThreadEntry => ({ kind: 'note', id, text: `note ${id}`, tone: 'dim' })
+    const leading = buildTranscriptRows([
+      { id: 'task', userMessageKey: 'task', userMessage: { text: 'Start' }, entries: [] },
+      { id: 'pre', entries: [note('n1'), note('n2')], completedAt: '2026-07-31T00:00:30.000Z', settled: true },
+      { id: 't1', entries: [{ kind: 'message', id: 'm1', role: 'assistant', text: 'Working' }, tool('r1')], completedAt: '2026-07-31T00:01:00.000Z', settled: true },
+    ], 'r1')
+    expect(leading.map((r) => r.key)).toEqual(['task', 't1:m1', 't1:activity:n1', 't1:turn-time'])
+
+    const trailingIntoProse = buildTranscriptRows([
+      { id: 't1', entries: [{ kind: 'message', id: 'm1', role: 'assistant', text: 'Reply' }], completedAt: '2026-07-31T00:01:00.000Z', settled: true },
+      { id: 'post', entries: [note('n1')], completedAt: '2026-07-31T00:02:00.000Z', settled: true },
+    ], 'r1')
+    expect(trailingIntoProse.map((r) => r.key)).toEqual(['t1:m1', 't1:activity:n1', 't1:turn-time'])
+  })
+
+  it('keeps the activity box open and row key stable when a live notes-only turn gains tools', () => {
+    const note1: ThreadEntry = { kind: 'note', id: 'n1', text: 'worktree ready', tone: 'dim' }
+    const note2: ThreadEntry = { kind: 'note', id: 'n2', text: 'cleanup complete', tone: 'dim' }
+    const make = (entries: ThreadEntry[], settled: boolean): TranscriptSection[] => [{ id: 'turn-1', entries, settled }]
+
+    const { rerender } = render(
+      <SessionTranscript runId="stream-stable" viewId="main" mode="document" renderMode="flat" sections={make([note1], false)} />,
+    )
+    const row = () => document.querySelector('[data-slot="thread-row"][data-row-key="turn-1:activity:n1"]')
+    expect(row()).not.toBeNull()
+    fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-state')).toBe('open')
+
+    rerender(
+      <SessionTranscript
+        runId="stream-stable"
+        viewId="main"
+        mode="document"
+        renderMode="flat"
+        sections={make([note1, tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'running' })], false)}
+      />,
+    )
+    expect(row()).not.toBeNull()
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-state')).toBe('open')
+    expect(document.querySelector('[data-slot="tool-card"]')?.textContent).toContain('npm test')
+
+    rerender(
+      <SessionTranscript
+        runId="stream-stable"
+        viewId="main"
+        mode="document"
+        renderMode="flat"
+        sections={make([note1, tool('t1', { toolKind: 'execute', title: 'Ran npm test', status: 'completed' }), note2], true)}
+      />,
+    )
+    expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-state')).toBe('open')
+    expect(document.querySelector('[data-slot="execution-details"] summary')?.textContent).toContain('Execution details (2)')
   })
 
   it('updates a memoized tool block when its live output and status change', () => {

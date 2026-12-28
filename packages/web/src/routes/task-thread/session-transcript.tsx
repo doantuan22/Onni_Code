@@ -4,11 +4,12 @@ import type { ApiRun, PairSnapshot, UiMessageItem, UiReasoningItem, UiToolItem }
 import { useI18n } from '@/lib/i18n'
 import { sameData } from '@/lib/same-data'
 
-import { groupThreadItems, type ActivityBlock, type ActivityItem, type ThreadBlock } from './thread-groups'
+import { groupThreadItems, isVisibleThreadEntry, type ActivityBlock, type ActivityItem, type ThreadBlock } from './thread-groups'
 import { PairCard } from './pair-card'
 import {
   ActivityBox,
   AssistantMessage,
+  ExecutionDetails,
   ImageItem,
   NoteLine,
   AgentUpdateRequiredCard,
@@ -192,6 +193,74 @@ function sectionStamp(section: TranscriptSection): string | undefined {
   return section.userMessage?.ts ?? section.startedAt ?? section.completedAt
 }
 
+interface SectionNotesPlan {
+  mergedAway: boolean
+  leadingNotes: ThreadNote[]
+  trailingNotes: ThreadNote[]
+}
+
+/**
+ * Notes-only sections (no user message, no prose, no tools, no ask/auth/update/image) must not
+ * add an activity box or lone turn-time row of their own: fold their notes into the nearest
+ * previous agent section's box, or the next agent section when none precedes them.
+ */
+function planMergedNotes(sections: readonly TranscriptSection[]): SectionNotesPlan[] {
+  const plans: SectionNotesPlan[] = sections.map(() => ({
+    mergedAway: false,
+    leadingNotes: [],
+    trailingNotes: [],
+  }))
+  const visible = sections.map((section) => section.entries.filter(isVisibleThreadEntry))
+  const isNotesOnly = sections.map(
+    (section, index) =>
+      section.userMessage === undefined &&
+      visible[index]!.length > 0 &&
+      visible[index]!.every((entry) => entry.kind === 'note'),
+  )
+  const isAgentSection = sections.map((_section, index) => !isNotesOnly[index] && visible[index]!.length > 0)
+
+  let fallbackNotesOnlyIndex: number | undefined
+  for (let i = 0; i < sections.length; i += 1) {
+    if (!isNotesOnly[i]) continue
+    const notes = visible[i]! as ThreadNote[]
+
+    let target: number | undefined
+    for (let j = i - 1; j >= 0; j -= 1) {
+      if (isAgentSection[j]) {
+        target = j
+        break
+      }
+      // Do not jump backward over a user-message boundary that has no agent output yet.
+      if (sections[j]!.userMessage !== undefined && visible[j]!.length === 0) break
+    }
+    if (target !== undefined) {
+      plans[target]!.trailingNotes.push(...notes)
+      plans[i]!.mergedAway = true
+      continue
+    }
+
+    for (let k = i + 1; k < sections.length; k += 1) {
+      if (isAgentSection[k]) {
+        target = k
+        break
+      }
+    }
+    if (target !== undefined) {
+      plans[target]!.leadingNotes.push(...notes)
+      plans[i]!.mergedAway = true
+      continue
+    }
+
+    if (fallbackNotesOnlyIndex === undefined) {
+      fallbackNotesOnlyIndex = i
+    } else {
+      plans[fallbackNotesOnlyIndex]!.trailingNotes.push(...notes)
+      plans[i]!.mergedAway = true
+    }
+  }
+  return plans
+}
+
 /**
  * Pure flattening and grouping shared by document and panel surfaces.
  *
@@ -205,6 +274,7 @@ export function buildTranscriptRows(
   previousRows: readonly TranscriptRowModel[] = [],
 ): TranscriptRowModel[] {
   const rows: TranscriptRowModel[] = []
+  const notePlans = planMergedNotes(sections)
   /** The latest local day the thread has shown, as a sortable `YYYY-MM-DD`. Sections with no
    *  stamp at all (attributed agent streams, old recordings) leave it alone rather than breaking
    *  the run of dates, as do sections held out of the sequence — the stack renders above the
@@ -215,7 +285,10 @@ export function buildTranscriptRows(
    *  disorder, not a new day, and a "Yesterday" rule under today's turns would state something
    *  false. */
   let lastDay: string | undefined
-  for (const section of sections) {
+  for (let index = 0; index < sections.length; index += 1) {
+    const section = sections[index]!
+    const plan = notePlans[index]!
+    if (plan.mergedAway) continue
     const stamp = sectionStamp(section)
     const day = localDayKey(stamp)
     if (day !== undefined && stamp !== undefined && (lastDay === undefined || day > lastDay)) {
@@ -258,7 +331,11 @@ export function buildTranscriptRows(
       .at(-1)
     const answering = lastMessage?.kind === 'message' && lastMessage.phase === 'final'
     const lastEntryId = section.entries.at(-1)?.id
-    for (const block of groupThreadItems([...section.entries], {
+    const entries =
+      plan.leadingNotes.length === 0 && plan.trailingNotes.length === 0
+        ? [...section.entries]
+        : [...plan.leadingNotes, ...section.entries, ...plan.trailingNotes]
+    for (const block of groupThreadItems(entries, {
       settled: settled || (answering && !hasLiveTool),
       collapseDiagnostics: true,
     })) {
@@ -494,20 +571,6 @@ const ThreadBlockRenderer = memo(function ThreadBlockRenderer({
   }
 }, sameThreadBlockProps)
 
-function ExecutionDetails({ notes }: { notes: readonly ThreadNote[] }) {
-  const { t } = useI18n()
-  return (
-    <details data-slot="execution-details" className="text-xs text-soft-foreground">
-      <summary className="min-h-8 cursor-pointer py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-        {t('Execution details')} <span className="tabular-nums">({notes.length})</span>
-      </summary>
-      <div className="space-y-1 border-l border-border py-2 pl-3">
-        {notes.map((note) => <NoteLine key={note.id} note={note} />)}
-      </div>
-    </details>
-  )
-}
-
 function GroupedEntries({
   entries,
   scope,
@@ -517,7 +580,7 @@ function GroupedEntries({
   scope: string
   renderAsk?: (ask: ThreadAsk) => ReactNode
 }) {
-  return groupThreadItems([...entries], { groupActivity: false }).map((block) => (
+  return groupThreadItems([...entries], { groupActivity: false, collapseDiagnostics: true }).map((block) => (
     <ThreadBlockRenderer key={block.id} block={block} scope={scope} renderAsk={renderAsk} />
   ))
 }
@@ -619,6 +682,7 @@ function sameThreadBlock(previous: ThreadBlock, next: ThreadBlock): boolean {
         previous.live === next.live &&
         sameActivityCurrent(previous.current, next.current) &&
         sameActivityCounts(previous.counts, next.counts) &&
+        sameThreadEntries(previous.notes, next.notes) &&
         previous.items.length === next.items.length &&
         previous.items.every((item, index) => sameActivityItem(item, next.items[index]!))
       )

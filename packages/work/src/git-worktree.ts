@@ -567,7 +567,6 @@ export interface WorktreeStatusSummary {
 
 const DISPOSABLE_DIR_NAMES = new Set(['node_modules', '.tmp', '__pycache__']);
 const FULL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ORPHAN_BRANCH_RE = /^refs\/heads\/(onni\/([0-9a-f]{8}))$/i;
 
 /** Generated Python bytecode cache path (`__pycache__/`, `*.pyc`). */
 export function isPythonCachePath(filePath: string): boolean {
@@ -1766,9 +1765,8 @@ export async function worktreeShortstat(
 
 /**
  * Startup reconcile: `git worktree prune` + remove clean checkouts and disposable no-`.git`
- * leftovers under `.ai/onni/worktrees/` whose run id is no longer in the store, plus orphan
- * `onni/<8 hex>` branches whose commits are all reachable elsewhere. Returns the removed ids
- * for the boot log. Never throws.
+ * leftovers under `.ai/onni/worktrees/` whose run id is no longer in the store. Branches without a
+ * worktree are never judged here. Returns the removed ids for the boot log. Never throws.
  */
 export async function pruneOrphans(
   repoRoot: string,
@@ -1781,7 +1779,7 @@ export async function pruneOrphans(
   try {
     entries = await readdir(join(repoRoot, WORKTREES_DIR), { withFileTypes: true });
   } catch {
-    // no worktrees dir yet — still sweep orphan branches below
+    return []; // no worktrees dir yet
   }
   const registered = await registeredWorktrees(repoRoot);
   const activeRegistered = registered.filter((item) => !item.prunable);
@@ -1812,7 +1810,8 @@ export async function pruneOrphans(
       if (!await isDisposableWorktree(repoRoot, path, branch)) continue;
       await removeCleanWorktree(repoRoot, path);
       if (existsSync(path)) continue;
-      if (branchRef && branchTip) {
+      // Only the branch onni itself made for this id; any other name stays, whatever HEAD resolves to.
+      if (branchRef && branchTip && branch === branchFor(entry.name)) {
         await git(repoRoot, ['update-ref', '--no-deref', '-d', branchRef, branchTip]);
       }
       removed.push(entry.name);
@@ -1825,40 +1824,5 @@ export async function pruneOrphans(
       }
     }
   }
-
-  const validPrefixes = new Set<string>();
-  for (const id of validIds) validPrefixes.add(id.slice(0, 8).toLowerCase());
-  const refs = await git(repoRoot, ['for-each-ref', '--format=%(refname)%09%(symref)', 'refs/heads/onni']);
-  if (refs.ok) {
-    const liveWorktrees = (await registeredWorktrees(repoRoot)).filter((item) => !item.prunable);
-    const checkedOutRefs = new Set(liveWorktrees.map((item) => item.branch).filter(Boolean));
-    const candidates = refs.stdout.split(/\r?\n/).map((line) => line.replace(/\r$/, '')).filter(Boolean).sort();
-    for (const line of candidates) {
-      const tab = line.indexOf('\t');
-      const ref = tab === -1 ? line : line.slice(0, tab);
-      const symref = tab === -1 ? '' : line.slice(tab + 1);
-      if (symref) continue;
-      const match = ORPHAN_BRANCH_RE.exec(ref);
-      if (!match) continue;
-      const branch = match[1]!;
-      const hex8 = match[2]!.toLowerCase();
-      if (validPrefixes.has(hex8)) continue;
-      if (checkedOutRefs.has(ref)) continue;
-      if (canRemove && !await canRemove(hex8).catch(() => false)) continue;
-      const tipRes = await git(repoRoot, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
-      const tip = tipRes.ok ? tipRes.stdout.trim() : '';
-      if (!tip) continue;
-      // Evaluate one at a time so two orphans holding each other's commits never both vanish.
-      const unique = await git(repoRoot, [
-        'rev-list', '-n', '1', ref, '--not', `--exclude=${branch}`, '--branches', '--tags', '--remotes',
-      ]);
-      if (!unique.ok || unique.stdout.trim()) continue;
-      const deleted = await git(repoRoot, ['update-ref', '--no-deref', '-d', ref, tip]);
-      if (deleted.ok && !removed.some((id) => id.slice(0, 8).toLowerCase() === hex8)) {
-        removed.push(hex8);
-      }
-    }
-  }
-
   return removed;
 }

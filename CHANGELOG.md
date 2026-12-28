@@ -8,6 +8,11 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
 - **Chat.** "Execution details" no longer appears again and again between messages. Lifecycle notes now
   sit inside the reply's single activity box, and turns that only carried notes join the nearest box
   instead of adding a row and a time of their own. Every note is still there when you open the box.
+- **Worker clean-up.** Once a worker is accepted and merged, its worktree and branch are now really
+  deleted: an empty file left by Command Code no longer counts as unsaved work. When the manager
+  finishes, the worker's log, handoff, images and temporary files under `.ai/onni` are deleted too,
+  and only a short summary with its cost stays. A cleaned worker can no longer be continued. Work
+  that is not merged is always kept.
 
 ## 2026-12-28 — Terminal that keeps up, calmer chat
 

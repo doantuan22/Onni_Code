@@ -328,15 +328,26 @@ describe('pruneOrphans (spec 2026-10-11-branch-naming-instructions, real git)', 
     expect(await localBranchExists(repo, wt.branch)).toBe(true);
   });
 
-  it('deletes the branch an orphan worktree actually has checked out, not a recomputed onni/<id8>', async () => {
+  it('deletes an orphan checkout with its own onni/<id8> branch, and never a branch of another name', async () => {
     const repo = await fixtureRepo('onni-prune-named-');
-    const runId = '88888888-8888-4888-8888-888888888888';
-    await createWorktree(repo, runId, 'main', { branch: 'feature/orphaned' });
-    const removed = await pruneOrphans(repo, new Set());
-    expect(removed).toEqual([runId]);
-    await expect(run('git', ['show-ref', '--verify', '--quiet', 'refs/heads/feature/orphaned'], { cwd: repo })).rejects.toMatchObject({
-      code: 1,
-    });
+    const named = '88888888-8888-4888-8888-888888888888';
+    const own = '99999999-8888-4888-8888-888888888888';
+    await createWorktree(repo, named, 'main', { branch: 'feature/orphaned' });
+    const { branch } = await createWorktree(repo, own, 'main');
+    await run('git', ['branch', 'onni/77777777', 'main'], { cwd: repo });
+    expect((await pruneOrphans(repo, new Set())).sort()).toEqual([named, own]);
+    expect(await localBranchExists(repo, 'feature/orphaned')).toBe(true);
+    expect(await localBranchExists(repo, branch)).toBe(false);
+    // A branch without a worktree is not judged at all.
+    expect(await localBranchExists(repo, 'onni/77777777')).toBe(true);
+  });
+
+  it('never deletes main when the onni branch of an orphan is an alias of it', async () => {
+    const repo = await fixtureRepo('onni-prune-alias-');
+    const wt = await createWorktree(repo, 'aaaabbbb-0000-4000-8000-000000000001', 'main');
+    await run('git', ['symbolic-ref', `refs/heads/${wt.branch}`, 'refs/heads/main'], { cwd: repo });
+    await pruneOrphans(repo, new Set());
+    expect(await localBranchExists(repo, 'main')).toBe(true);
   });
 
   it('removeCleanWorktree and isDisposableWorktree allow untracked/intent-to-add empty scratch and python cache via shared helper', async () => {
@@ -401,83 +412,6 @@ describe('pruneOrphans (spec 2026-10-11-branch-naming-instructions, real git)', 
     expect(existsSync(nonUuidDir)).toBe(true);
   });
 
-  it('deletes orphan onni/<8 hex> branches reachable from another branch, tag, or remote, even with no worktrees dir', async () => {
-    const repo = await fixtureRepo('onni-prune-branches-');
-    const baseSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
-    // Create orphan branches reachable from main, a tag, and a remote-tracking ref.
-    await run('git', ['branch', 'onni/aaaa1111', baseSha], { cwd: repo });
-
-    await run('git', ['checkout', '-q', '-b', 'temp-tag'], { cwd: repo });
-    writeFileSync(join(repo, 't.txt'), 'tag\n');
-    await run('git', ['add', '-A'], { cwd: repo });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'tag commit'], { cwd: repo });
-    const tagSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
-    await run('git', ['tag', 'v1', tagSha], { cwd: repo });
-    await run('git', ['branch', 'onni/bbbb2222', tagSha], { cwd: repo });
-    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
-    await run('git', ['branch', '-D', 'temp-tag'], { cwd: repo });
-
-    await run('git', ['checkout', '-q', '-b', 'temp-rem'], { cwd: repo });
-    writeFileSync(join(repo, 'r.txt'), 'remote\n');
-    await run('git', ['add', '-A'], { cwd: repo });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'remote commit'], { cwd: repo });
-    const remSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
-    await run('git', ['update-ref', 'refs/remotes/origin/feat', remSha], { cwd: repo });
-    await run('git', ['branch', 'onni/cccc3333', remSha], { cwd: repo });
-    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
-    await run('git', ['branch', '-D', 'temp-rem'], { cwd: repo });
-
-    // Non-matching names, valid run prefix, checked-out branch, and unique-commit orphan must stay.
-    await run('git', ['branch', 'onni/feature-keep', baseSha], { cwd: repo });
-    await run('git', ['branch', 'onni/1234567', baseSha], { cwd: repo });
-    await run('git', ['branch', 'onni/dddd4444', baseSha], { cwd: repo });
-    await run('git', ['branch', 'onni/eeee5555', baseSha], { cwd: repo });
-    const checkedOutWt = join(repo, '.ai', 'onni', 'worktrees', '00000000-0000-4000-8000-000000000000');
-    await run('git', ['worktree', 'add', '-q', checkedOutWt, 'onni/eeee5555'], { cwd: repo });
-    await run('git', ['checkout', '-q', '-b', 'onni/ffff6666'], { cwd: repo });
-    writeFileSync(join(repo, 'unique.txt'), 'unique\n');
-    await run('git', ['add', '-A'], { cwd: repo });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'unique'], { cwd: repo });
-    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
-
-    const validIds = new Set(['dddd4444-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000000']);
-    const removed = await pruneOrphans(repo, validIds);
-    expect(removed.sort()).toEqual(['aaaa1111', 'bbbb2222', 'cccc3333']);
-    expect(await localBranchExists(repo, 'onni/aaaa1111')).toBe(false);
-    expect(await localBranchExists(repo, 'onni/bbbb2222')).toBe(false);
-    expect(await localBranchExists(repo, 'onni/cccc3333')).toBe(false);
-    expect(await localBranchExists(repo, 'onni/feature-keep')).toBe(true);
-    expect(await localBranchExists(repo, 'onni/1234567')).toBe(true);
-    expect(await localBranchExists(repo, 'onni/dddd4444')).toBe(true);
-    expect(await localBranchExists(repo, 'onni/eeee5555')).toBe(true);
-    expect(await localBranchExists(repo, 'onni/ffff6666')).toBe(true);
-
-    // Works with no worktrees directory and empty run list.
-    const repoNoDir = await fixtureRepo('onni-prune-nodir-');
-    await run('git', ['branch', 'onni/99998888'], { cwd: repoNoDir });
-    expect(await pruneOrphans(repoNoDir, new Set())).toEqual(['99998888']);
-    expect(await localBranchExists(repoNoDir, 'onni/99998888')).toBe(false);
-  });
-
-  it('evaluates mutual-containing orphan branches one at a time so unique commits are not both lost', async () => {
-    const repo = await fixtureRepo('onni-prune-mutual-');
-    await run('git', ['checkout', '-q', '-b', 'onni/1111aaaa'], { cwd: repo });
-    writeFileSync(join(repo, 'shared.txt'), 'unique work\n');
-    await run('git', ['add', '-A'], { cwd: repo });
-    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'unique shared'], { cwd: repo });
-    const uniqueSha = (await run('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
-    await run('git', ['branch', 'onni/2222bbbb', uniqueSha], { cwd: repo });
-    await run('git', ['checkout', '-q', 'main'], { cwd: repo });
-
-    const removed = await pruneOrphans(repo, new Set());
-    expect(removed).toHaveLength(1);
-    const alive1 = await localBranchExists(repo, 'onni/1111aaaa');
-    const alive2 = await localBranchExists(repo, 'onni/2222bbbb');
-    expect(alive1 !== alive2).toBe(true);
-    const survivingBranch = alive1 ? 'onni/1111aaaa' : 'onni/2222bbbb';
-    expect((await run('git', ['rev-parse', survivingBranch], { cwd: repo })).stdout.trim()).toBe(uniqueSha);
-  });
-
   it('keeps orphan checkout and branch when checked-out branch or detached HEAD has unique commits, and never guesses branchFor(id) on detached HEAD', async () => {
     const repo = await fixtureRepo('onni-prune-unique-');
 
@@ -516,17 +450,6 @@ describe('pruneOrphans (spec 2026-10-11-branch-naming-instructions, real git)', 
     expect(await localBranchExists(repo, branchFor(detachedUniqueId))).toBe(true);
     expect(existsSync(wtDetachedClean.path)).toBe(false);
     expect(await localBranchExists(repo, branchFor(detachedCleanId))).toBe(true);
-  });
-
-  it('skips symbolic refs and never deletes their target branch', async () => {
-    const repo = await fixtureRepo('onni-prune-symref-');
-    await run('git', ['symbolic-ref', 'refs/heads/onni/aaaabbbb', 'refs/heads/main'], { cwd: repo });
-
-    const removed = await pruneOrphans(repo, new Set());
-    expect(removed).not.toContain('aaaabbbb');
-    expect(await localBranchExists(repo, 'main')).toBe(true);
-    const symTarget = (await run('git', ['symbolic-ref', '--quiet', 'refs/heads/onni/aaaabbbb'], { cwd: repo })).stdout.trim();
-    expect(symTarget).toBe('refs/heads/main');
   });
 
   it('treats a rename in status, even *.pyc to *.pyc, as dirty rather than disposable', async () => {

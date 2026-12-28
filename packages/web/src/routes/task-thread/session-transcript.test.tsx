@@ -132,7 +132,7 @@ describe('transcript adapters and row building', () => {
       'turn-1:m2',
       'turn-1:ask-1',
       'turn-1:m3',
-      'turn-1:activity:t1',
+      'turn-1:activity',
     ])
     // Only the trailing message being written carries `streaming: true` (even though activity sits after it).
     expect(rows[0]?.content).not.toMatchObject({ streaming: true })
@@ -166,9 +166,9 @@ describe('transcript adapters and row building', () => {
       ],
     }], 'r1')
 
-    expect(liveRows.map((r) => r.key)).toEqual(['turn-1:activity:t1'])
-    expect(midRows.map((r) => r.key)).toEqual(['turn-1:m1', 'turn-1:activity:t1'])
-    expect(settledRows.map((r) => r.key)).toEqual(['turn-1:m1', 'turn-1:activity:t1', 'turn-1:turn-time'])
+    expect(liveRows.map((r) => r.key)).toEqual(['turn-1:activity'])
+    expect(midRows.map((r) => r.key)).toEqual(['turn-1:m1', 'turn-1:activity'])
+    expect(settledRows.map((r) => r.key)).toEqual(['turn-1:m1', 'turn-1:activity', 'turn-1:turn-time'])
   })
 
   it('preserves initial images, queued messages, turn messages, and established row keys', () => {
@@ -437,7 +437,7 @@ describe('transcript adapters and row building', () => {
     const entries = [tool('read-1'), tool('read-2')]
     const rows = buildTranscriptRows(agentTranscriptSections('agent-1', entries), 'r1')
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.key).toBe('agent:agent-1:activity:read-1')
+    expect(rows[0]?.key).toBe('agent:agent-1:activity')
     expect(rows[0]?.content).toMatchObject({ kind: 'block', block: { kind: 'activity' } })
   })
 })
@@ -630,10 +630,10 @@ describe('SessionTranscript', () => {
 
     const rows = buildTranscriptRows(sections, 'r1')
     expect(rows.map((r) => r.key)).toEqual([
-      't1:activity:n1',
+      't1:activity',
       't1:turn-time',
       't3:m1',
-      't3:activity:c4',
+      't3:activity',
       't3:turn-time',
       't6:m2',
     ])
@@ -694,17 +694,53 @@ describe('SessionTranscript', () => {
 
     const rows = buildTranscriptRows(sections, 'r1')
     expect(rows.map((r) => r.key)).toEqual([
-      't1:activity:n1',
+      't1:activity',
       't1:turn-time',
       't2:m1',
-      't2:activity:n2',
+      't2:activity',
       't2:turn-time',
       't3:m2',
-      't3:activity:n8',
     ])
-    expect(rows[6]?.content).toMatchObject({
-      kind: 'block',
-      block: { kind: 'activity', items: [], notes: [note('n8'), note('n9'), note('n10')] },
+    expect(rows[3]?.content).toMatchObject({
+      block: { kind: 'activity', notes: [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => note(`n${n}`)) },
+    })
+  })
+
+  it('never moves notes above the user message that opened their exchange', () => {
+    const note = (id: string): ThreadEntry => ({ kind: 'note', id, text: `note ${id}`, tone: 'dim' })
+    const rows = buildTranscriptRows([
+      { id: 't1', entries: [tool('c1')], settled: true },
+      { id: 't2', userMessage: { text: 'Next' }, entries: [note('n1'), { kind: 'message', id: 'm1', role: 'assistant', text: 'Yes.' }], settled: true },
+      { id: 't3', entries: [note('n2'), { kind: 'message', id: 'm2', role: 'assistant', text: 'More.' }], settled: true },
+    ], 'r1')
+    expect(rows.map((r) => r.key)).toEqual(['t1:activity', 't2:user', 't2:m1', 't2:activity', 't3:m2'])
+  })
+
+  it('keeps an open box open when its first item changes, within a turn or across sections', () => {
+    const note: ThreadEntry = { kind: 'note', id: 'n1', text: 'started', tone: 'dim' }
+    const thought = (text: string): ThreadEntry => ({ kind: 'reasoning', id: 'r1', text })
+    const steps: Array<[TranscriptSection[], TranscriptSection[]]> = [
+      [
+        [{ id: 'x', entries: [thought(''), note], settled: false }],
+        [{ id: 'x', entries: [thought('first delta'), note], settled: false }],
+      ],
+      [
+        [{ id: 'p', entries: [note], settled: false }],
+        [{ id: 'p', entries: [note], settled: true }, { id: 'q', entries: [tool('c1')], settled: false }],
+      ],
+    ]
+    steps.forEach(([before, after], index) => {
+      const view = (sections: TranscriptSection[]) => (
+        <SessionTranscript runId={`stable-${index}`} viewId="main" mode="document" renderMode="flat" sections={sections} />
+      )
+      const { container, rerender, unmount } = render(view(before))
+      fireEvent.click(container.querySelector('[data-slot="activity-box"] button')!)
+      const box = container.querySelector('[data-slot="activity-box"]')
+      rerender(view(after))
+      expect(container.querySelectorAll('[data-slot="activity-box"]')).toHaveLength(1)
+      expect(container.querySelector('[data-slot="activity-box"]')).toBe(box)
+      expect(box?.getAttribute('data-state')).toBe('open')
+      unmount()
     })
   })
 
@@ -715,13 +751,13 @@ describe('SessionTranscript', () => {
       { id: 'pre', entries: [note('n1'), note('n2')], completedAt: '2026-07-31T00:00:30.000Z', settled: true },
       { id: 't1', entries: [{ kind: 'message', id: 'm1', role: 'assistant', text: 'Working' }, tool('r1')], completedAt: '2026-07-31T00:01:00.000Z', settled: true },
     ], 'r1')
-    expect(leading.map((r) => r.key)).toEqual(['task', 't1:m1', 't1:activity:n1', 't1:turn-time'])
+    expect(leading.map((r) => r.key)).toEqual(['task', 't1:m1', 'pre:activity', 't1:turn-time'])
 
     const trailingIntoProse = buildTranscriptRows([
       { id: 't1', entries: [{ kind: 'message', id: 'm1', role: 'assistant', text: 'Reply' }], completedAt: '2026-07-31T00:01:00.000Z', settled: true },
       { id: 'post', entries: [note('n1')], completedAt: '2026-07-31T00:02:00.000Z', settled: true },
     ], 'r1')
-    expect(trailingIntoProse.map((r) => r.key)).toEqual(['t1:m1', 't1:activity:n1', 't1:turn-time'])
+    expect(trailingIntoProse.map((r) => r.key)).toEqual(['t1:m1', 't1:activity', 't1:turn-time'])
   })
 
   it('keeps the activity box open and row key stable when a live notes-only turn gains tools', () => {
@@ -732,7 +768,7 @@ describe('SessionTranscript', () => {
     const { rerender } = render(
       <SessionTranscript runId="stream-stable" viewId="main" mode="document" renderMode="flat" sections={make([note1], false)} />,
     )
-    const row = () => document.querySelector('[data-slot="thread-row"][data-row-key="turn-1:activity:n1"]')
+    const row = () => document.querySelector('[data-slot="thread-row"][data-row-key="turn-1:activity"]')
     expect(row()).not.toBeNull()
     fireEvent.click(document.querySelector('[data-slot="activity-box"] button')!)
     expect(document.querySelector('[data-slot="activity-box"]')?.getAttribute('data-state')).toBe('open')

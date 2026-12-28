@@ -194,21 +194,29 @@ function sectionStamp(section: TranscriptSection): string | undefined {
 }
 
 interface SectionNotesPlan {
+  /** The whole section was notes and now lives in another section's box. */
   mergedAway: boolean
+  /** The section's own notes were moved out; its prose, cards and images still render. */
+  notesMoved: boolean
   leadingNotes: ThreadNote[]
   trailingNotes: ThreadNote[]
+  /** Section id the activity row is keyed by: the first section that ever showed this box. */
+  boxOwner: string
 }
 
 /**
- * Notes-only sections (no user message, no prose, no tools, no ask/auth/update/image) must not
- * add an activity box or lone turn-time row of their own: fold their notes into the nearest
- * previous agent section's box, or the next agent section when none precedes them.
+ * Quiet notes must not add a box of their own while there is a box to hold them. A section with
+ * notes but no tool or reasoning hands them to the nearest earlier box of the same exchange (it
+ * never crosses a user message). Failing that, a notes-only section falls back to the nearest
+ * agent section, then to the next one, and keeps a box only when the thread has nothing else.
  */
 function planMergedNotes(sections: readonly TranscriptSection[]): SectionNotesPlan[] {
-  const plans: SectionNotesPlan[] = sections.map(() => ({
+  const plans: SectionNotesPlan[] = sections.map((section) => ({
     mergedAway: false,
+    notesMoved: false,
     leadingNotes: [],
     trailingNotes: [],
+    boxOwner: section.id,
   }))
   const visible = sections.map((section) => section.entries.filter(isVisibleThreadEntry))
   const isNotesOnly = sections.map(
@@ -217,44 +225,56 @@ function planMergedNotes(sections: readonly TranscriptSection[]): SectionNotesPl
       visible[index]!.length > 0 &&
       visible[index]!.every((entry) => entry.kind === 'note'),
   )
-  const isAgentSection = sections.map((_section, index) => !isNotesOnly[index] && visible[index]!.length > 0)
+  const isAgentSection = visible.map((entries, index) => !isNotesOnly[index] && entries.length > 0)
+  const hasBox = visible.map((entries) => entries.some((entry) => entry.kind === 'tool' || entry.kind === 'reasoning'))
 
-  let fallbackNotesOnlyIndex: number | undefined
+  let loneNotesIndex: number | undefined
   for (let i = 0; i < sections.length; i += 1) {
-    if (!isNotesOnly[i]) continue
-    const notes = visible[i]! as ThreadNote[]
+    if (hasBox[i]) continue
+    const notes = visible[i]!.filter((entry): entry is ThreadNote => entry.kind === 'note')
+    if (notes.length === 0) continue
 
     let target: number | undefined
-    for (let j = i - 1; j >= 0; j -= 1) {
-      if (isAgentSection[j]) {
-        target = j
-        break
+    let nearestAgent: number | undefined
+    if (sections[i]!.userMessage === undefined) {
+      for (let j = i - 1; j >= 0; j -= 1) {
+        if (hasBox[j]) {
+          target = j
+          break
+        }
+        if (isAgentSection[j]) nearestAgent ??= j
+        if (sections[j]!.userMessage !== undefined) break
       }
-      // Do not jump backward over a user-message boundary that has no agent output yet.
-      if (sections[j]!.userMessage !== undefined && visible[j]!.length === 0) break
     }
+    if (!isNotesOnly[i]) {
+      if (target === undefined) {
+        hasBox[i] = true
+      } else {
+        plans[target]!.trailingNotes.push(...notes)
+        plans[i]!.notesMoved = true
+      }
+      continue
+    }
+
+    target ??= nearestAgent
     if (target !== undefined) {
       plans[target]!.trailingNotes.push(...notes)
       plans[i]!.mergedAway = true
+      hasBox[target] = true
       continue
     }
-
-    for (let k = i + 1; k < sections.length; k += 1) {
-      if (isAgentSection[k]) {
-        target = k
-        break
-      }
-    }
-    if (target !== undefined) {
-      plans[target]!.leadingNotes.push(...notes)
+    const next = isAgentSection.indexOf(true, i + 1)
+    if (next !== -1) {
+      const plan = plans[next]!
+      // The box was already on screen under this section's id before the agent section arrived.
+      if (plan.leadingNotes.length === 0) plan.boxOwner = sections[i]!.id
+      plan.leadingNotes.push(...notes)
       plans[i]!.mergedAway = true
-      continue
-    }
-
-    if (fallbackNotesOnlyIndex === undefined) {
-      fallbackNotesOnlyIndex = i
+      hasBox[next] = true
+    } else if (loneNotesIndex === undefined) {
+      loneNotesIndex = i
     } else {
-      plans[fallbackNotesOnlyIndex]!.trailingNotes.push(...notes)
+      plans[loneNotesIndex]!.trailingNotes.push(...notes)
       plans[i]!.mergedAway = true
     }
   }
@@ -331,17 +351,20 @@ export function buildTranscriptRows(
       .at(-1)
     const answering = lastMessage?.kind === 'message' && lastMessage.phase === 'final'
     const lastEntryId = section.entries.at(-1)?.id
-    const entries =
-      plan.leadingNotes.length === 0 && plan.trailingNotes.length === 0
-        ? [...section.entries]
-        : [...plan.leadingNotes, ...section.entries, ...plan.trailingNotes]
+    const ownEntries = plan.notesMoved
+      ? section.entries.filter((entry) => entry.kind !== 'note')
+      : section.entries
+    const entries = [...plan.leadingNotes, ...ownEntries, ...plan.trailingNotes]
     for (const block of groupThreadItems(entries, {
       settled: settled || (answering && !hasLiveTool),
       collapseDiagnostics: true,
     })) {
+      // One box per turn, so its row is keyed by the turn and not by whichever item came first:
+      // late reasoning text or a merged note must not remount it or lose its open state.
+      const scope = block.kind === 'activity' ? plan.boxOwner : section.id
       rows.push({
-        key: `${section.id}:${block.id}`,
-        scope: section.id,
+        key: `${scope}:${block.kind === 'activity' ? 'activity' : block.id}`,
+        scope,
         content: {
           kind: 'block',
           block,
@@ -558,7 +581,7 @@ const ThreadBlockRenderer = memo(function ThreadBlockRenderer({
         <ActivityBox
           block={block}
           scope={scope}
-          cacheKey={`${scope}:${block.id}`}
+          cacheKey={`${scope}:activity`}
           renderNested={(entries, nestedScope) => (
             <GroupedEntries entries={entries} scope={nestedScope} renderAsk={renderAsk} />
           )}

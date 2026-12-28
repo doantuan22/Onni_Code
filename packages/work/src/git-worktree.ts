@@ -604,9 +604,7 @@ function isRegularFile(dir: string, relPath: string): boolean {
 
 function isDisposableStatusEntry(dir: string, entry: PorcelainEntry): boolean {
   if (entry.xy.includes('U') || entry.xy === 'AA' || entry.xy === 'DD') return false;
-  if (entry.origPath !== undefined) {
-    return isPythonCachePath(entry.path) && isPythonCachePath(entry.origPath);
-  }
+  if (entry.xy.includes('R') || entry.xy.includes('C') || entry.origPath !== undefined) return false;
   if ((entry.xy === '??' || entry.xy === ' A') && isEmptyAgentScratch(dir, entry.path)) return true;
   if (!isPythonCachePath(entry.path)) return false;
   // Never treat a symlink as disposable cache.
@@ -644,10 +642,6 @@ async function cleanDisposableWorktreeEntries(dir: string, entries: readonly Por
     } else {
       if (entry.xy[0] !== ' ') resetPaths.push(entry.path);
       checkoutPaths.push(entry.path);
-      if (entry.origPath) {
-        if (entry.xy[0] !== ' ') resetPaths.push(entry.origPath);
-        checkoutPaths.push(entry.origPath);
-      }
     }
   }
   if (resetPaths.length > 0) await git(dir, ['reset', '-q', '--', ...new Set(resetPaths)]);
@@ -657,7 +651,21 @@ async function cleanDisposableWorktreeEntries(dir: string, entries: readonly Por
   }
 }
 
-async function inspectLeftoverSubtree(absDir: string, relDir: string, insideDisposable: boolean): Promise<boolean> {
+async function removeLinkNoFollow(linkPath: string): Promise<void> {
+  try {
+    await unlink(linkPath);
+  } catch (err) {
+    if (process.platform !== 'win32') throw err;
+    await rmdir(linkPath);
+  }
+}
+
+async function walkLeftoverSubtree(
+  absDir: string,
+  relDir: string,
+  insideDisposable: boolean,
+  remove: boolean,
+): Promise<boolean> {
   let entries: Dirent[];
   try {
     entries = await readdir(absDir, { withFileTypes: true });
@@ -677,19 +685,38 @@ async function inspectLeftoverSubtree(absDir: string, relDir: string, insideDisp
       // Never follow symlinks or junctions out of the directory. Outside disposable subtrees,
       // treat any link as non-disposable; inside them (e.g. pnpm node_modules), unlink without following.
       if (!insideDisposable) return false;
+      if (remove) {
+        try {
+          await removeLinkNoFollow(childAbs);
+        } catch {
+          return false;
+        }
+      }
       continue;
     }
     if (st.isDirectory()) {
       const childDisposable = insideDisposable || DISPOSABLE_DIR_NAMES.has(entry.name);
-      if (!await inspectLeftoverSubtree(childAbs, childRel, childDisposable)) return false;
+      if (!await walkLeftoverSubtree(childAbs, childRel, childDisposable, remove)) return false;
+      if (remove) {
+        try {
+          await rmdir(childAbs);
+        } catch {
+          return false;
+        }
+      }
       continue;
     }
-    if (insideDisposable) continue;
-    if (st.isFile()) {
-      if (entry.name.endsWith('.pyc')) continue;
-      if (childRel.startsWith('.commandcode/taste/') && st.size === 0) continue;
+    const disposable = insideDisposable || (
+      st.isFile() && (entry.name.endsWith('.pyc') || (childRel.startsWith('.commandcode/taste/') && st.size === 0))
+    );
+    if (!disposable) return false;
+    if (remove) {
+      try {
+        await unlink(childAbs);
+      } catch {
+        return false;
+      }
     }
-    return false;
   }
   return true;
 }
@@ -707,33 +734,25 @@ export async function isDisposableLeftoverDir(dir: string): Promise<boolean> {
     return false;
   }
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return false;
-  return inspectLeftoverSubtree(dir, '', false);
+  return walkLeftoverSubtree(dir, '', false, false);
 }
 
-async function removeDirNoFollow(absDir: string): Promise<void> {
-  const entries = await readdir(absDir, { withFileTypes: true });
-  for (const entry of entries) {
-    const child = join(absDir, entry.name);
-    const st = await lstat(child);
-    if (st.isSymbolicLink()) {
-      const target = await stat(child).catch(() => undefined);
-      if (process.platform === 'win32' && target?.isDirectory()) await rmdir(child);
-      else await unlink(child);
-    } else if (st.isDirectory()) {
-      await removeDirNoFollow(child);
-      await rmdir(child);
-    } else {
-      await unlink(child);
-    }
-  }
+async function removeDirNoFollow(absDir: string): Promise<boolean> {
+  return walkLeftoverSubtree(absDir, '', false, true);
 }
 
 /** Safely remove a managed leftover directory without `.git` when it holds only disposable content. */
 export async function removeDisposableLeftoverDir(repoRoot: string, dir: string): Promise<boolean> {
   if (!managedDirectory(repoRoot, dir) || existsSync(join(dir, '.git'))) return false;
-  if (!await isDisposableLeftoverDir(dir)) return false;
+  let rootStat;
   try {
-    await removeDirNoFollow(dir);
+    rootStat = await lstat(dir);
+  } catch {
+    return false;
+  }
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return false;
+  try {
+    if (!await removeDirNoFollow(dir)) return false;
     await rmdir(dir);
     return !existsSync(dir);
   } catch {
@@ -1772,13 +1791,30 @@ export async function pruneOrphans(
     if (!managedDirectory(repoRoot, path)) continue;
     if (existsSync(join(path, '.git'))) {
       if (canRemove && !await canRemove(entry.name).catch(() => false)) continue;
-      // An orphan has no record, so its branch is whatever the worktree has checked out — a
-      // named branch (spec 2026-10-11-branch-naming-instructions) is not derivable from the id.
-      const checkedOut = registered.find((item) => canonicalPath(item.path) === canonicalPath(path))?.branch;
-      const branch = checkedOut?.startsWith('refs/heads/') ? checkedOut.slice('refs/heads/'.length) : branchFor(entry.name);
+      if (!registered.some((item) => canonicalPath(item.path) === canonicalPath(path))) continue;
+      // Read HEAD directly so a detached HEAD returns undefined (never guess branchFor(id)) and
+      // a symbolic branch ref is not dereferenced to its target branch.
+      const headSym = await git(path, ['symbolic-ref', '--quiet', 'HEAD']);
+      const checkedOut = headSym.ok ? headSym.stdout.trim() : undefined;
+      const branch = checkedOut?.startsWith('refs/heads/') ? checkedOut.slice('refs/heads/'.length) : undefined;
+      let branchRef: string | undefined;
+      let branchTip: string | undefined;
+      if (branch) {
+        if (!isSafeGitRef(branch)) continue;
+        const candidateRef = `refs/heads/${branch}`;
+        const isSymref = (await git(repoRoot, ['symbolic-ref', '--quiet', candidateRef])).ok;
+        if (isSymref) continue;
+        const tipRes = await git(repoRoot, ['rev-parse', '--verify', '-q', `${candidateRef}^{commit}`]);
+        if (!tipRes.ok || !tipRes.stdout.trim()) continue;
+        branchRef = candidateRef;
+        branchTip = tipRes.stdout.trim();
+      }
+      if (!await isDisposableWorktree(repoRoot, path, branch)) continue;
       await removeCleanWorktree(repoRoot, path);
       if (existsSync(path)) continue;
-      if (isSafeGitRef(branch)) await git(repoRoot, ['branch', '-D', '--', branch]);
+      if (branchRef && branchTip) {
+        await git(repoRoot, ['update-ref', '--no-deref', '-d', branchRef, branchTip]);
+      }
       removed.push(entry.name);
     } else if (FULL_UUID_RE.test(entry.name)) {
       if (activeRegistered.some((item) => canonicalPath(item.path) === canonicalPath(path))) continue;
@@ -1792,12 +1828,16 @@ export async function pruneOrphans(
 
   const validPrefixes = new Set<string>();
   for (const id of validIds) validPrefixes.add(id.slice(0, 8).toLowerCase());
-  const refs = await git(repoRoot, ['for-each-ref', '--format=%(refname)', 'refs/heads/onni']);
+  const refs = await git(repoRoot, ['for-each-ref', '--format=%(refname)%09%(symref)', 'refs/heads/onni']);
   if (refs.ok) {
     const liveWorktrees = (await registeredWorktrees(repoRoot)).filter((item) => !item.prunable);
     const checkedOutRefs = new Set(liveWorktrees.map((item) => item.branch).filter(Boolean));
-    const candidates = refs.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).sort();
-    for (const ref of candidates) {
+    const candidates = refs.stdout.split(/\r?\n/).map((line) => line.replace(/\r$/, '')).filter(Boolean).sort();
+    for (const line of candidates) {
+      const tab = line.indexOf('\t');
+      const ref = tab === -1 ? line : line.slice(0, tab);
+      const symref = tab === -1 ? '' : line.slice(tab + 1);
+      if (symref) continue;
       const match = ORPHAN_BRANCH_RE.exec(ref);
       if (!match) continue;
       const branch = match[1]!;
@@ -1813,7 +1853,7 @@ export async function pruneOrphans(
         'rev-list', '-n', '1', ref, '--not', `--exclude=${branch}`, '--branches', '--tags', '--remotes',
       ]);
       if (!unique.ok || unique.stdout.trim()) continue;
-      const deleted = await git(repoRoot, ['update-ref', '-d', ref, tip]);
+      const deleted = await git(repoRoot, ['update-ref', '--no-deref', '-d', ref, tip]);
       if (deleted.ok && !removed.some((id) => id.slice(0, 8).toLowerCase() === hex8)) {
         removed.push(hex8);
       }

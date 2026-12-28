@@ -57,8 +57,13 @@ const git = (cwd: string, args: string[]): Promise<G> =>
       (err, stdout, stderr) => done({ ok: !err, stdout: stdout ?? '', stderr: stderr ?? '' }));
   });
 
+const isSymbolicRef = async (repoRoot: string, ref: string): Promise<boolean> =>
+  (await git(repoRoot, ['symbolic-ref', '--quiet', ref])).ok;
+
 const tipOf = async (repoRoot: string, branch: string): Promise<string | undefined> => {
-  const res = await git(repoRoot, ['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`]);
+  const ref = `refs/heads/${branch}`;
+  if (await isSymbolicRef(repoRoot, ref)) return undefined;
+  const res = await git(repoRoot, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
   return res.ok ? res.stdout.trim() : undefined;
 };
 
@@ -138,7 +143,7 @@ function isManagerRoot(run: RunRecord): boolean {
 }
 
 const rootSettled = (root: RunRecord | undefined, isActive: (id: string) => boolean): root is RunRecord =>
-  !!root && FINISHED.has(root.status) && !!root.branch && !isActive(root.id);
+  !!root && FINISHED.has(root.status) && root.autoResumeAt === undefined && !!root.branch && !isActive(root.id);
 
 /** A live manager still integrating its workers: its accepted, merged workers can go right away. */
 const rootLive = (root: RunRecord | undefined): root is RunRecord =>
@@ -376,7 +381,7 @@ async function cleanOne(
   }
   // Compare-and-delete: a commit that landed since `tip` was read makes git refuse.
   const baseSha = await forkPointOf(repoRoot, branch);
-  const deleted = await git(repoRoot, ['update-ref', '-d', `refs/heads/${branch}`, tip]);
+  const deleted = await git(repoRoot, ['update-ref', '--no-deref', '-d', `refs/heads/${branch}`, tip]);
   if (!deleted.ok) {
     noteKept(store, options, root, worker, `git refused to delete it: ${deleted.stderr.trim().slice(0, 200)}`);
     return false;

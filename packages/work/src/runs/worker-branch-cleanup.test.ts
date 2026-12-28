@@ -209,11 +209,13 @@ describe('cleanupWorkerBranches (real git)', () => {
     await git(worker.worktreePath!, 'commit', '-q', '-m', 'worker feature');
     const tip = await git(worker.worktreePath!, 'rev-parse', 'HEAD');
 
-    // Manager cherry-picks with a different commit message and edits afterwards.
-    await git(get(ROOT).worktreePath!, 'cherry-pick', tip);
+    // Manager cherry-picks with `-x` so the SHA genuinely differs and ancestor check alone cannot pass.
+    await git(get(ROOT).worktreePath!, 'cherry-pick', '-x', tip);
     writeFileSync(join(get(ROOT).worktreePath!, 'feature.txt'), 'line 1 refined\n');
     await git(get(ROOT).worktreePath!, 'add', '-A');
     await git(get(ROOT).worktreePath!, 'commit', '-q', '-m', 'refine feature');
+    const isAncestor = await git(repo, 'merge-base', '--is-ancestor', tip, branchFor(ROOT)).then(() => true, () => false);
+    expect(isAncestor).toBe(false);
 
     expect(await sweep()).toEqual([id]);
     expect(await localBranchExists(repo, branchFor(id))).toBe(false);
@@ -679,5 +681,40 @@ describe('cleanupWorkerBranches (real git)', () => {
     expect(existsSync(join(get(WORKER).worktreePath!, 'w.txt'))).toBe(true);
     expect(get(WORKER).branchCleanup).toBeUndefined();
     expect(get(WORKER).worktreeReclaimedAt).toBeUndefined();
+  });
+
+  it('keeps a symbolic worker branch and never deletes its target branch', async () => {
+    const symId = 'a0000000-0000-4000-8000-000000000000';
+    await git(repo, 'branch', 'target-branch', 'main');
+    const worker = await addWorker(symId);
+    rmSync(worker.worktreePath!, { recursive: true, force: true });
+    await git(repo, 'worktree', 'prune');
+    await git(repo, 'symbolic-ref', `refs/heads/${worker.branch}`, 'refs/heads/target-branch');
+
+    expect(await sweep()).toEqual([]);
+    expect(await localBranchExists(repo, 'target-branch')).toBe(true);
+    expect(await git(repo, 'symbolic-ref', '--quiet', `refs/heads/${worker.branch}`)).toBe('refs/heads/target-branch');
+  });
+
+  it('touches nothing when a failed root has autoResumeAt set (restarts by itself)', async () => {
+    const noCommitId = 'b0000000-0000-4000-8000-000000000000';
+    const unmergedId = 'c0000000-0000-4000-8000-000000000000';
+    get(ROOT).status = 'failed';
+    get(ROOT).autoResumeAt = '2026-12-29T00:00:00.000Z';
+    const noCommit = await addWorker(noCommitId, {}, null);
+    const unmerged = await addWorker(unmergedId);
+    await commit(unmerged, 'o.txt');
+
+    expect(await sweep()).toEqual([]);
+    expect(await localBranchExists(repo, branchFor(noCommitId))).toBe(true);
+    expect(existsSync(noCommit.worktreePath!)).toBe(true);
+    expect(existsSync(unmerged.worktreePath!)).toBe(true);
+    expect(get(noCommitId).branchCleanup).toBeUndefined();
+    expect(get(unmergedId).branchCleanup).toBeUndefined();
+
+    get(ROOT).autoResumeAt = undefined;
+    expect(await sweep()).toEqual([noCommitId]);
+    expect(await localBranchExists(repo, branchFor(noCommitId))).toBe(false);
+    expect(existsSync(unmerged.worktreePath!)).toBe(false);
   });
 });

@@ -3,7 +3,28 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+let fsHooks: {
+  onUnlink?: (path: string) => void | Promise<void>;
+  onStat?: (path: string) => void;
+} = {};
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    unlink: async (...args: Parameters<typeof actual.unlink>) => {
+      await fsHooks.onUnlink?.(String(args[0]));
+      return actual.unlink(...args);
+    },
+    stat: (async (...args: Parameters<typeof actual.stat>) => {
+      fsHooks.onStat?.(String(args[0]));
+      return actual.stat(...args);
+    }) as typeof actual.stat,
+  };
+});
+
 import {
   branchFor,
   addDetachedWorktree,
@@ -11,6 +32,7 @@ import {
   chooseForkBase,
   createWorktree,
   dropOnniDataPaths,
+  inspectWorktreeStatus,
   isDisposableWorktree,
   localBranchAheadReadOnly,
   localBranchExists,
@@ -20,6 +42,7 @@ import {
   pruneOrphans,
   removeCleanWorktree,
   removeDetachedWorktree,
+  removeDisposableLeftoverDir,
   removeWorktree,
   resolveBaseRef,
   resolveReadOnlyDiffBase,
@@ -53,6 +76,7 @@ async function fixtureRepo(prefix: string): Promise<string> {
 }
 
 afterEach(() => {
+  fsHooks = {};
   // `maxRetries` is the point: git detaches background maintenance after a clone or a
   // commit, so a fixture's `.git` can still gain files while the removal walks it, and the
   // rmdir fails with ENOTEMPTY. It is load-dependent — this teardown reddened CI while
@@ -452,6 +476,115 @@ describe('pruneOrphans (spec 2026-10-11-branch-naming-instructions, real git)', 
     expect(alive1 !== alive2).toBe(true);
     const survivingBranch = alive1 ? 'onni/1111aaaa' : 'onni/2222bbbb';
     expect((await run('git', ['rev-parse', survivingBranch], { cwd: repo })).stdout.trim()).toBe(uniqueSha);
+  });
+
+  it('keeps orphan checkout and branch when checked-out branch or detached HEAD has unique commits, and never guesses branchFor(id) on detached HEAD', async () => {
+    const repo = await fixtureRepo('onni-prune-unique-');
+
+    // Case 1: clean orphan worktree on a branch with unique commits -> keep dir and branch.
+    const branchId = 'aaaa1111-1111-4111-8111-111111111111';
+    const wtBranch = await createWorktree(repo, branchId, 'main', { branch: 'feature/unique-orphan' });
+    writeFileSync(join(wtBranch.path, 'unique.txt'), 'branch work\n');
+    await run('git', ['add', '-A'], { cwd: wtBranch.path });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'unique branch commit'], { cwd: wtBranch.path });
+
+    // Case 2: clean orphan worktree with detached HEAD holding a unique commit -> keep dir and onni/<id8>.
+    const detachedUniqueId = 'bbbb2222-2222-4222-8222-222222222222';
+    const wtDetachedUnique = await createWorktree(repo, detachedUniqueId, 'main');
+    writeFileSync(join(wtDetachedUnique.path, 'b.txt'), 'b\n');
+    await run('git', ['add', '-A'], { cwd: wtDetachedUnique.path });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'b commit'], { cwd: wtDetachedUnique.path });
+    await run('git', ['checkout', '-q', '--detach'], { cwd: wtDetachedUnique.path });
+    writeFileSync(join(wtDetachedUnique.path, 'detached.txt'), 'detached unique\n');
+    await run('git', ['add', '-A'], { cwd: wtDetachedUnique.path });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'detached unique commit'], { cwd: wtDetachedUnique.path });
+
+    // Case 3: clean orphan worktree with detached HEAD at main, while onni/cccc3333 has a unique commit ->
+    // remove the disposable directory, never guess and delete onni/cccc3333.
+    const detachedCleanId = 'cccc3333-3333-4333-8333-333333333333';
+    const wtDetachedClean = await createWorktree(repo, detachedCleanId, 'main');
+    writeFileSync(join(wtDetachedClean.path, 'c.txt'), 'unique on branch\n');
+    await run('git', ['add', '-A'], { cwd: wtDetachedClean.path });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'unique branch c'], { cwd: wtDetachedClean.path });
+    await run('git', ['checkout', '-q', '--detach', 'main'], { cwd: wtDetachedClean.path });
+
+    const removed = await pruneOrphans(repo, new Set());
+    expect(removed).toEqual([detachedCleanId]);
+    expect(existsSync(wtBranch.path)).toBe(true);
+    expect(await localBranchExists(repo, 'feature/unique-orphan')).toBe(true);
+    expect(existsSync(wtDetachedUnique.path)).toBe(true);
+    expect(await localBranchExists(repo, branchFor(detachedUniqueId))).toBe(true);
+    expect(existsSync(wtDetachedClean.path)).toBe(false);
+    expect(await localBranchExists(repo, branchFor(detachedCleanId))).toBe(true);
+  });
+
+  it('skips symbolic refs and never deletes their target branch', async () => {
+    const repo = await fixtureRepo('onni-prune-symref-');
+    await run('git', ['symbolic-ref', 'refs/heads/onni/aaaabbbb', 'refs/heads/main'], { cwd: repo });
+
+    const removed = await pruneOrphans(repo, new Set());
+    expect(removed).not.toContain('aaaabbbb');
+    expect(await localBranchExists(repo, 'main')).toBe(true);
+    const symTarget = (await run('git', ['symbolic-ref', '--quiet', 'refs/heads/onni/aaaabbbb'], { cwd: repo })).stdout.trim();
+    expect(symTarget).toBe('refs/heads/main');
+  });
+
+  it('treats a rename in status, even *.pyc to *.pyc, as dirty rather than disposable', async () => {
+    const repo = await fixtureRepo('onni-prune-rename-pyc-');
+    writeFileSync(join(repo, 'a.pyc'), 'pyc1');
+    await run('git', ['add', '-A'], { cwd: repo });
+    await run('git', [...GIT_ID, 'commit', '-q', '-m', 'track pyc'], { cwd: repo });
+
+    const wt = await createWorktree(repo, '99999999-9999-4999-8999-999999999999', 'main');
+    await run('git', ['mv', 'a.pyc', 'b.pyc'], { cwd: wt.path });
+
+    const summary = await inspectWorktreeStatus(wt.path);
+    expect(summary.ok).toBe(true);
+    expect(summary.disposable).toEqual([]);
+    expect(summary.dirty).toHaveLength(1);
+    expect(await isDisposableWorktree(repo, wt.path, wt.branch)).toBe(false);
+    await removeCleanWorktree(repo, wt.path);
+    expect(existsSync(wt.path)).toBe(true);
+  });
+
+  it('stops leftover dir removal on a file arriving mid-walk and never stats link targets', async () => {
+    const repo = await fixtureRepo('onni-prune-race-');
+    const id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const dir = join(repo, '.ai', 'onni', 'worktrees', id);
+    mkdirSync(join(dir, 'z-sub'), { recursive: true });
+    writeFileSync(join(dir, 'a.pyc'), 'pyc');
+
+    // Simulate a real file arriving in z-sub right as the first disposable entry is unlinked (after any prior scan).
+    const lateFile = join(dir, 'z-sub', 'arrived-late.txt');
+    let injected = false;
+    fsHooks.onUnlink = (target) => {
+      if (!injected && target.endsWith('a.pyc')) {
+        injected = true;
+        writeFileSync(lateFile, 'keep me\n');
+      }
+    };
+
+    expect(await removeDisposableLeftoverDir(repo, dir)).toBe(false);
+    expect(injected).toBe(true);
+    expect(readFileSync(lateFile, 'utf8')).toBe('keep me\n');
+
+    fsHooks = {};
+    const outside = mkdtempSync(join(tmpdir(), 'onni-prune-dangling-'));
+    const linkId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const linkDir = join(repo, '.ai', 'onni', 'worktrees', linkId);
+    mkdirSync(join(linkDir, 'node_modules'), { recursive: true });
+    const linkPath = join(linkDir, 'node_modules', 'dangling-pkg');
+    symlinkSync(outside, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    rmSync(outside, { recursive: true, force: true });
+
+    const statCalls: string[] = [];
+    fsHooks.onStat = (target) => {
+      if (target.includes('dangling-pkg')) statCalls.push(target);
+    };
+
+    expect(await pruneOrphans(repo, new Set())).toEqual([linkId]);
+    expect(existsSync(linkDir)).toBe(false);
+    expect(statCalls).toEqual([]);
   });
 });
 

@@ -14,6 +14,8 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
   messages are no longer lost when an ACP or Codex turn ends.
 - **Leftover OpenCode process.** Checking OpenCode's sign-in and model list no longer starts its shared
   background service, which kept an `opencode serve --service` process running after every task was done.
+- **Cancelled tasks stay stopped.** A task cancelled while Onni is still preparing its agent no longer starts
+  the CLI afterwards, and messages waiting for a cancelled Continue are kept.
 - **Worker speed.** Small test runs can proceed alongside a wide run. Workers get focused checks, reviewers report findings together, and deep mode starts at most two automatic reviews per tree.
 - **Chat.** "Execution details" no longer appears again and again between messages. Lifecycle notes now
   sit inside the reply's single activity box, and turns that only carried notes join the nearest box

@@ -4,6 +4,8 @@ When settled, do not run commands to look up environment variables or to submit 
 
 One denied tool call ends your whole turn: if git or another command fails, do not open .git or other repository internals to diagnose it. Carry on without it and say so in your summary.
 
+Checks. Finish coding first. Run only test files covering the change, once, one run at a time. Never run whole directories or the full suite, repeat a passing run or loop to provoke failure. If a flake does not recur in 2 tries, stop and report what you know. The manager runs full checks.
+
 Be honest: a done that is not done costs your manager a whole extra round trip. Evidence is commands you ran and what they printed, files you changed, tests that passed. The tree directory (ONNI_TREE_DIR) holds brief.md (the manager's objective) and your order.md; write your running notes in notes.md.
 
 Processes. Put a time limit on anything that could hang. Stop a process you started by its pid, never with pkill -f on a generic pattern. Before you report, stop anything you started that is still running.

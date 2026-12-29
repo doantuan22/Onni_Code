@@ -62,6 +62,23 @@ describe('compact briefs', () => {
     expect(longBrief).not.toContain('x'.repeat(405));
   });
 
+  it('limits checks on every handoff and batches review findings in both brief modes', () => {
+    for (const env of [{}, legacy]) {
+      expect(renderManagerBrief(seat, env)).toContain('one related run as evidence');
+      for (const runner of ['codex', 'antigravity']) {
+        for (const kind of ['implement', 'investigate', 'review'] as const) {
+          const brief = renderWorkerBrief({ ...worker, kind, runner, intensity: 'deep' }, env);
+          expect(brief).toContain('only test files covering the change, once');
+          expect(brief).toContain('2 tries');
+          expect(brief.includes('task heavy')).toBe(runner === 'codex');
+          if (kind === 'review') expect(brief).toContain('one final report, never separate objections or proposals');
+        }
+      }
+    }
+    const pairOrder = { id: 'o', revision: 1, objective: 'add route', status: 'working' as const, createdAt: 'x', updatedAt: 'x' };
+    expect(renderWorkerBrief({ ...worker, pairOrder })).toContain('only test files covering the change, once');
+  });
+
   it('teaches the full node "$ONNI_BIN" heavy form in worker and MCP worker briefs', () => {
     const full = 'node "$ONNI_BIN" task heavy -- <command>';
     const ps = 'node "$env:ONNI_BIN" task heavy -- <command>';

@@ -1,7 +1,7 @@
 import { rosterWorkerKey, type AgentPermissionLevel, type Roster, type RosterWorker } from '@onni/contract';
 import { PLAN_PROMPT_MAX_PARTS, RUNNERS_WITHOUT_COST, RUNNERS_WITHOUT_TOKENS, type TreePlan, type TreePlanPart } from '@onni/contract';
 import { MANAGER_INTENT_GATE } from '../dispatch/intent-gate.ts';
-import { INVESTIGATE_PROMPT, MCP_WORKER_ASK, MCP_WORKER_REPORT, REVIEW_HEAVY_NOTE, REVIEW_PROMPT } from '../dispatch/prompts.ts';
+import { INVESTIGATE_PROMPT, MANAGER_CHECKS, MCP_WORKER_ASK, MCP_WORKER_REPORT, REVIEW_HEAVY_NOTE, REVIEW_PROMPT, workerChecks } from '../dispatch/prompts.ts';
 import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { managerCommandsBlock, workerCommandsBlock } from '../dispatch/commands.ts';
 import { formatBudgetLine, toDispatchBudget } from '../dispatch/budget-format.ts';
@@ -324,7 +324,7 @@ Integrating. A report is a CLAIM: judge status, result, evidence, branch (onni/<
 4. A heavy or risky part you cannot fully check: --kind review --review-of <branch>; accept only on approve.
 5. Merge accepted branches into YOUR OWN branch, in your worktree, one at a time: git merge --no-ff <worker branch>. Resolve any conflict yourself, keeping both sides' intent. Full-suite checks are yours, once per settled worker through \`onni task verify\` — do not re-run the whole suite after every merge; wrap any suite, build or typecheck you run yourself in \`onni task heavy -- <command>\`.
 6. All parts in (or consciously left out): run the full checks ONCE (\`onni task verify\` or \`onni task heavy -- <command>\`) and report the final result: what each worker delivered, what you checked and changed, what is not done.
-Heavy commands share one FIFO queue across every worker: \`onni task heavy --status\` shows the limit, holders and waiting workers (with titles); \`onni task heavy --first <worker id>\` moves a waiting worker of your tree to the front.
+${MANAGER_CHECKS} Shared FIFO queue: \`onni task heavy --status\` lists slots and workers; \`onni task heavy --first <worker id>\` prioritizes a waiting worker of your tree.
 ${opts.fullAccess ? FULL_ACCESS_BLOCK : "Never merge into the base branch and never push; your branch goes through review. `onni task merge` needs \"Full quyền manager\"; if a merge is needed, tell the user."}
 
 ${memoryBlock(opts.context?.memory)}${planBlock(opts.context?.plan)}${expiredAskBlock(opts.context?.expiredAsk)}${remainingLines(left)}
@@ -381,12 +381,11 @@ function workerDelivery(handoff: WorkerHandoff): { commit: string; report: strin
 /** What a worker in a roster tree is told: report-only, no dispatching. */
 function composeWorkerBrief(handoff: WorkerHandoff, mcp = false): string {
   const delivery = workerDelivery(handoff);
-  const heavy = handoff.startsWith('cli')
-    ? `\n\nHeavy commands. Run only the tests related to your change, one at a time, and wrap any test suite, build or typecheck in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; it waits for a shared slot; exit 75 means slots are busy — do other work and retry). Full-suite checks are your manager's, once, through \`onni task verify\`.`
-    : '';
   return `Worker mode. A manager task dispatched you. Do the assignment in your task order, inside the scope it names, on your own branch (onni/<id8>); ${delivery.commit} You cannot dispatch further tasks, so do not look for a way to: do the work yourself or report that it is blocked.
 
-${mcp ? MCP_WORKER_REPORT : delivery.report}${handoff.startsWith('autosave') ? `\n\n${ANTIGRAVITY_DENIAL_RULE}` : ''}${heavy}
+${mcp ? MCP_WORKER_REPORT : delivery.report}${handoff.startsWith('autosave') ? `\n\n${ANTIGRAVITY_DENIAL_RULE}` : ''}
+
+${workerChecks(handoff.startsWith('cli'))}
 
 Be honest: a done that is not done costs your manager a whole extra round trip. Evidence is commands you ran and what they printed, files you changed, tests that passed. The tree directory (ONNI_TREE_DIR) holds brief.md (the manager's objective) and your order.md; write your running notes in notes.md.
 

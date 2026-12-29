@@ -7,7 +7,7 @@ import { isOneAndOneRoster, type Intensity, type OrderKind, type PairOrder, type
 import { oneAndOneManagerPrompt, oneAndOneWorkerPrompt } from '../dispatch/pair-prompts.ts';
 import { MANAGER_SCORECARD_PROMPT_MAX_CHARS, PROMPT_MAX_CHARS } from '../dispatch/prompt-budget.ts';
 import { compactManagerCommands, workerCommandsBlock } from '../dispatch/commands.ts';
-import { MCP_WORKER_ASK, MCP_WORKER_REPORT } from '../dispatch/prompts.ts';
+import { MANAGER_CHECKS, MCP_WORKER_ASK, MCP_WORKER_REPORT, REVIEW_REPORT, workerChecks } from '../dispatch/prompts.ts';
 import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { INVESTIGATE_PROMPT } from '../dispatch/prompts.ts';
 import {
@@ -56,7 +56,12 @@ export interface ManagerSeat {
 }
 
 export function renderWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv = process.env): string {
-  if (seat.pairOrder) return oneAndOneWorkerPrompt(seat.pairOrder) + (seat.mcp ? `\n${MCP_WORKER_REPORT}` : '');
+  if (seat.pairOrder) return [
+    oneAndOneWorkerPrompt(seat.pairOrder),
+    workerChecks(seat.runner !== 'antigravity'),
+    seat.kind === 'review' && REVIEW_REPORT,
+    seat.mcp && MCP_WORKER_REPORT,
+  ].filter(Boolean).join('\n\n');
   if (compactBriefEnabled(env)) return compactWorkerBrief(seat, env);
   const section = intensitySection('worker', seat.intensity);
   const prompt = workerPrompt(seat.kind, seat.runner, seat.mcp, env);
@@ -66,7 +71,7 @@ ${section}` : prompt;
 }
 
 export function renderManagerBrief(seat: ManagerSeat, env: NodeJS.ProcessEnv = process.env): string {
-  if (isOneAndOneRoster(seat.roster)) return oneAndOneManagerPrompt(seat.roster.workers[0]!, seat.complexityPolicy);
+  if (isOneAndOneRoster(seat.roster)) return `${oneAndOneManagerPrompt(seat.roster.workers[0]!, seat.complexityPolicy)}\n\n${MANAGER_CHECKS}`;
   const brief = compactBriefEnabled(env) ? compactManagerBrief(seat) : managerPrompt(seat.roster, seat.left, {
     complexityPolicy: seat.complexityPolicy,
     fullAccess: seat.fullAccess,
@@ -105,18 +110,18 @@ function compactManagerBrief(seat: ManagerSeat): string {
   const traits = roster.workers.some((w) => w.tier || w.kinds?.length)
     ? '\nMatch a part to tier (heavy = hard or multi-file, light = mechanical) and to what the worker suits.'
     : '';
-  const workers = `## Your workers\n${rosterLines(roster, context.antigravityLevel)}${traits}\nThe live roster is authoritative. Do not give test, build, or lint verification work to a worker without verification command grants.`;
+  const workers = `## Your workers\n${rosterLines(roster, context.antigravityLevel)}${traits}\nUse the live roster. Tests, builds and lint require verification command grants.`;
   const commands = seat.mcp
     ? `## Commands\nUse MCP tools dispatch_create, dispatch_inspect, dispatch_verify (poll by target; rerun:true for fresh checks), dispatch_decide; if missing, run node "$ONNI_BIN" task create|decide|verify.\nOther commands run as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess, mcp: true })}`
     : `## Commands\nRun as node "$ONNI_BIN" task <command>; --help lists every flag.\n${compactManagerCommands({ fullAccess: seat.fullAccess })}`;
   const working = `## Orders and waiting
-- A worker sees its order and the tree directory, nothing else you know: give the goal, the context and what finished means. An implement order needs --scope, --success and --evidence.
-- Concurrent edits need separate scopes; a part that needs an earlier result gets --after.
-- Leave --budget out unless the user asked for a cost limit.
+- Workers see only orders and tree files. Give context and goal; implement needs --scope, --success and --evidence.
+- Separate concurrent scopes; use --after for dependencies.
+- Omit --budget unless the user limits cost.
 - Missing facts: dispatch --kind investigate (read-only, findings with evidence, no decision needed).
-- Send every ready part in the same turn, then end with a line containing exactly ONNI:MONITORING. Never poll or sleep. Reports arrive with their integration steps.
-- Heavy: \`onni task heavy -- <cmd>\` for tests/builds; full suite via verify.
-- Onni commits your uncommitted work before a worker forks the tip of your branch.${assistEnabled() || exchangeEnabled() ? '\n- A worker may question, object or propose: it arrives in your inbox; answer each one.' : ''}`;
+- Send all ready parts this turn. End with ONNI:MONITORING alone on a line. Never poll or sleep. Reports include integration steps.
+- Heavy: \`onni task heavy -- <cmd>\` for tests/builds; full suite via verify. ${MANAGER_CHECKS}
+- Onni commits your changes before workers fork.${assistEnabled() || exchangeEnabled() ? '\n- Answer each worker question, objection or proposal in your inbox.' : ''}`;
   const notes = `${memoryBlock(context.memory)}${planBlock(context.plan)}${expiredAskBlock(context.expiredAsk)}`.trimEnd();
   return [renderCard(card), workers, commands, working, notes].filter(Boolean).join('\n\n');
 }
@@ -145,11 +150,8 @@ function compactWorkerBrief(seat: WorkerSeat, env: NodeJS.ProcessEnv): string {
     ? `## Finishing\nDo not look up environment variables or run a report command: end with a plain final text summary${seat.kind === 'review' ? ' that states your verdict and findings' : ''}. Onni builds the manager's report from the run.\n${ANTIGRAVITY_DENIAL_RULE}`
     : seat.mcp ? `## Finishing\n${MCP_WORKER_REPORT}`
     : `## Finishing\nRun as node "$ONNI_BIN" task <command>:\n${workerCommandsBlock()}${investigateEvidence}`;
-  const heavy = seat.runner === 'antigravity'
-    ? ''
-    : `## Heavy work\nRun only tests related to your change, one at a time; wrap any test suite, build or typecheck in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; it waits for a shared slot; exit 75 = slots busy, do other work and retry). Full-suite checks are your manager's, once, via \`onni task verify\`.`;
   const review = seat.kind === 'review' ? reviewAddendum(seat.runner) : seat.kind === 'investigate' ? INVESTIGATE_PROMPT : '';
-  return [renderCard(card), report, heavy, review].filter(Boolean).join('\n\n');
+  return [renderCard(card), report, workerChecks(seat.runner !== 'antigravity'), review].filter(Boolean).join('\n\n');
 }
 
 /** The history is advice: it is dropped whole when it, or the brief with it, would exceed its budget. */

@@ -5,6 +5,7 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
 
 ## 2026-12-29 — One box per turn
 
+- **Worker speed.** Small test runs can proceed alongside a wide run. Workers get focused checks, reviewers report findings together, and deep mode starts at most two automatic reviews per tree.
 - **Chat.** "Execution details" no longer appears again and again between messages. Lifecycle notes now
   sit inside the reply's single activity box, and turns that only carried notes join the nearest box
   instead of adding a row and a time of their own. Every note is still there when you open the box.

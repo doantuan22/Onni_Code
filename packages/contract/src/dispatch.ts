@@ -817,6 +817,8 @@ export const dispatchSchema = z.object({
   after: z.array(z.string().max(120)).max(8).optional(),
   /** For a `review` task: the run ids or branches it reviews. */
   reviewOf: z.array(z.string().max(120)).max(8).optional(),
+  /** Started by Onni on manual acceptance, not ordered by the manager. */
+  autoReview: z.boolean().optional(),
   /** This task's spend ceiling in USD, carved out of its parent's. Absent = none of its own. */
   budgetUsd: z.number().nonnegative().optional(),
   /** This task's own report — last one wins. */

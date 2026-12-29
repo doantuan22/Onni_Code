@@ -1,11 +1,23 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { parseCLI } from 'vitest/node'
 
-// Only one Vitest process may run at a time on a machine: a single suite already uses the
-// configured worker cap, so concurrent runs across worktrees would multiply it. The lock lives
-// under the user's home (not TEMP, which onni points into each worktree's own task dir).
-const LOCK_PATH = join(homedir(), '.cache', 'onni', 'vitest.lock')
+// Use Vitest's parser: option values can look like test files but leave no filters at all.
+export function vitestLane(args: readonly string[]): 'wide' | 'targeted' {
+  try {
+    const { filter } = parseCLI(['vitest', ...args])
+    return filter.length >= 1 && filter.length <= 6 &&
+      filter.every((file) => !/[*?[\]{}!]/.test(file) && /[^/\\]\.test\.tsx?$/.test(file))
+      ? 'targeted' : 'wide'
+  } catch {
+    return 'wide'
+  }
+}
+
+// One process per lane across worktrees. TEMP is task-local; keep the old wide lock in HOME.
+const lane = vitestLane(process.argv.slice(2))
+const LOCK_PATH = join(homedir(), '.cache', 'onni', lane === 'wide' ? 'vitest.lock' : 'vitest-targeted.lock')
 const STATE_KEY = Symbol.for('onni.vitest.machineLock')
 const WAIT_TIMEOUT_MS = 10 * 60 * 1000
 const POLL_MS = 1000

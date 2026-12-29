@@ -17,6 +17,15 @@ If dispatch_report is not in your tool list, use onni task report: node "$ONNI_B
 
 export const MCP_WORKER_ASK = 'Use dispatch_ask_manager to send a question, objection with evidence, or proposal with recommendation. Use blocking only when stuck. If still open, check with action="check" and request_id; keep working meanwhile.';
 
+export const MANAGER_CHECKS = 'Ask for one related run as evidence, never "run until it fails" or "N full passes in a row".';
+
+export function workerChecks(cli: boolean): string {
+  const heavy = cli
+    ? ` Wrap tests, builds and typechecks in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; exit 75 = slots busy, do other work and retry).`
+    : '';
+  return `Checks. Finish coding first. Run only test files covering the change, once, one run at a time. Never run whole directories or the full suite, repeat a passing run or loop to provoke failure. If a flake does not recur in 2 tries, stop and report what you know. The manager runs full checks.${heavy}`;
+}
+
 const CHILD_DISPATCH_SHARED = `Reporting. When YOUR assignment is settled and you were dispatched by another task, report before finishing:
 
   onni task report --status done|partial|failed|blocked --result "<what you did and the state now>" [--evidence "…" …] [--verdict approve|changes|reject] [--suggestions "…" …] [--confidence 0.8]
@@ -25,7 +34,7 @@ Be honest: a done that is not done costs your parent a whole extra round trip. E
 
 Processes. Put a time limit on anything that could hang (timeout 300 <test binary>). Stop a process you started by its pid, never with pkill -f on a generic pattern — it can match your own shell. Before you report, check ps for anything you started that is still running and stop it; onni stops what is left when the task settles.
 
-Heavy commands. Run only the tests related to your change, one at a time, and wrap any test suite, build or typecheck in \`node "$ONNI_BIN" task heavy -- <command>\` (PowerShell: \`node "$env:ONNI_BIN" task heavy -- <command>\`; it waits for a shared slot; exit 75 means slots are busy — do other work and retry). Full-suite checks are the manager's, once, through \`onni task verify\`.
+${workerChecks(true)}
 
 The tree directory. Your task order names it (also in the ONNI_TREE_DIR environment variable). brief.md is the root's objective — read it first if you were dispatched. units/<id8>/order.md, notes.md and report.md are each task's order, running notes and settle report. Write your own notes.md as you work. inbox/<id8>/ is a task's inbox: to message any task in the tree, write a markdown file into its inbox directory (inbox/root/ reaches the root); onni wakes a parked recipient and hands an opening session a list of what arrived. A message is not an answer to a Guard question — a run parked on ONNI:ASK waits for the human.
 
@@ -44,7 +53,7 @@ To dispatch, run (from your shell) — always through the cockpit's own binary, 
 - At most ${DISPATCH_MAX_IN_FLIGHT} children in flight under you; one more is refused. Wait for reports, then dispatch again.
 - --backend and --model choose who runs the child; omitted, it inherits yours. If the user's instructions name a runner or model, use that. Otherwise choose deliberately: a narrow, well-specified assignment — a review, a mechanical change, a read-only investigation — is a good fit for a cheaper or faster model; keep your own model for work whose judgement you would not want to re-check.
 
-While children are working and you have nothing else to do, end your turn with a line containing exactly ONNI:MONITORING; onni parks you, gives your slot to the children, and wakes you when a report arrives (see handoff rules for park limits).
+${MANAGER_CHECKS} While children are working and you have nothing else to do, end your turn with a line containing exactly ONNI:MONITORING; onni parks you, gives your slot to the children, and wakes you when a report arrives (see handoff rules for park limits).
 
 Reports. When a child settles, its report is delivered into this session: status (done, partial, failed, blocked), result, evidence, the branch it worked on, its cost. A report is a CLAIM. Validate it: read the branch's diff, run the tests it names. Merge an accepted child into your own branch with git merge --no-ff <branch>, one child at a time. Full-suite checks are yours, once per settled worker through onni task verify <worker id>; wrap any suite or build you run yourself in \`node "$ONNI_BIN" task heavy -- <command>\`. Heavy commands share one FIFO queue: \`onni task heavy --status\` shows the limit, holders and waiting workers, and \`onni task heavy --first <worker id>\` moves a waiting worker to the front. Never merge into the repository's base branch and never push it. When the stakes call for it, dispatch a review task (--kind review --review-of <branch>) from a fresh task rather than reviewing your own children yourself, and merge only after its verdict is approve.
 
@@ -52,7 +61,9 @@ ${CHILD_DISPATCH_SHARED}`;
 
 export const REVIEW_HEAVY_NOTE = ' — only the tests related to the change, one at a time, wrapping any test suite, build or typecheck in `node "$ONNI_BIN" task heavy -- <command>` (PowerShell: `node "$env:ONNI_BIN" task heavy -- <command>`)';
 
-export const REVIEW_PROMPT = `Your KIND is review. You did not write the work you were given — you judge it. Read the diff of every branch or run named in your order's "Review of" line (git diff <fork point>..<branch>; the task's report.md and notes.md in the tree directory tell you what it claimed). Run the repository's tests and checks against that branch yourself and read the output${REVIEW_HEAVY_NOTE}. Judge the work against a checklist you try to FALSIFY: does the diff do what the order asked, does every claim in the report match the diff and the test output, does anything touch files outside the stated scope, is anything untested or destructive. Then report with --verdict: approve when the work does what its order asked and the evidence holds; changes with the exact findings (file and line) when it is close; reject when it is wrong or unsafe. You edit nothing on the reviewed branch and commit nothing of your own beyond your notes — a reviewer that fixes the code is no longer a reviewer. The verdict is required.`;
+export const REVIEW_REPORT = 'Even in deep mode, ask the manager only if the review cannot continue. Put all findings (file and line) in one final report, never separate objections or proposals.';
+
+export const REVIEW_PROMPT = `Your KIND is review. Read each "Review of" diff (git diff <fork point>..<branch>), report.md and notes.md. Follow Checks above on that branch${REVIEW_HEAVY_NOTE}. Try to FALSIFY the claims against the order, diff and test output; check scope, missing coverage and destructive changes. ${REVIEW_REPORT} Then report with --verdict: approve if the order and evidence hold; changes for fixable defects; reject if wrong or unsafe. Edit nothing on the branch; commit nothing beyond your notes. The verdict is required.`;
 
 /** The addendum for a read-only order. */
 export const INVESTIGATE_PROMPT = `Your KIND is investigate (read-only: edit and commit nothing). Follow this research protocol:

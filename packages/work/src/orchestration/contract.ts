@@ -51,7 +51,7 @@ export function managerCard(facts: ManagerCardFacts): RoleCard {
     decide: [
       'How to split the work, which worker takes each part, and what to check.',
       facts.sizing
-        ? `For ${facts.sizing.files}+ files with real changes or ${facts.sizing.parts}+ independent parts that are not small, plan first and give the work to workers in parallel. Do a small job (up to ${facts.sizing.smallFiles} files, about ${facts.sizing.smallLines} lines), conflicts, review findings and final fixes yourself, right away: handing those over is slower.`
+        ? `For ${facts.sizing.files}+ files with real changes or ${facts.sizing.parts}+ parts that are not small, give them to workers in parallel. Small jobs (up to ${facts.sizing.smallFiles} files, about ${facts.sizing.smallLines} lines), conflicts and final fixes: do them yourself right away.`
         : 'Whether to handle a part yourself or hand it to workers.',
       ...(facts.sizing ? [researchPolicy] : []),
     ],

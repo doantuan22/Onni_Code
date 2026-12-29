@@ -76,7 +76,7 @@ describe('manager solo enforcement', () => {
     const worker = state();
     const lookup = (n: number, target = id) => checkManagerComplexity(engine().managerStateContext(), target,
       { state: target === id ? owner : worker, stepId: 'task', done: false }, { type: 'tool-call', id: `c${n}`, tool: 'webSearch', input: {} });
-    await Promise.all([1, 2, 3, 3, 4, 5, 6].map(n => lookup(n)));
+    await Promise.all([1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(n => lookup(n)));
     expect(owner.session.sendMessage).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(owner.session.sendMessage.mock.calls)).toContain('--kind investigate');
     expect(done().doneBlocked).toBe(true);
@@ -86,13 +86,13 @@ describe('manager solo enforcement', () => {
     engine().active.set(id, owner);
     store.updateRun(id, { status: 'running' });
     await lookup(6);
-    expect(root().dispatch?.research?.web).toBe(6);
+    expect(root().dispatch?.research?.web).toBe(20);
     expect(done().doneBlocked).toBe(true);
     expect(root().dispatch?.softAsk?.solo).toBe(true);
     const child = store.createRun({ title: 'sources', workflow: '(planned)', task: 't', steps: [] });
     store.updateRun(child.id, { status: 'running', dispatch: { rootRunId: id, parentRunId: id, investigate: true } });
-    await lookup(7);
-    for (const n of [1, 2, 3, 4]) await lookup(n, child.id);
+    await lookup(21);
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) await lookup(n, child.id);
     store.updateRun(child.id, { status: 'done' });
     expect(done().doneBlocked).toBeFalsy();
     expect(root().dispatch?.research?.web).toBe(0);
@@ -100,7 +100,7 @@ describe('manager solo enforcement', () => {
     store.updateRun(child.id, { createdAt: new Date(0).toISOString() });
     await lookup(1);
     expect(done().doneBlocked).toBeFalsy();
-    await Promise.all([11, 12, 13, 14, 15, 16].map(n => lookup(n)));
+    await Promise.all([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30].map(n => lookup(n)));
     expect(done().doneBlocked).toBe(true);
   });
 

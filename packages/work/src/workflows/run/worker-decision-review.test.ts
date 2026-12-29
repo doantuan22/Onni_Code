@@ -20,7 +20,7 @@ function setup(intensity: RunRecord['intensity'], dispatchReview: VerifyContext[
   const root = { id: ROOT, title: 'm', status: 'running', roster: ROSTER, ...(intensity ? { intensity } : {}), dispatch: { rootRunId: ROOT } } as unknown as RunRecord;
   const worker = {
     id: 'w1w2w3w4-worker', title: 'api', status: 'done', runner: 'codex', branch: 'onni/w1w2w3w4',
-    diffStat: { files: 9, adds: 300, dels: 20 },
+    diffStat: { files: 10, adds: 400, dels: 20 },
     dispatch: { rootRunId: ROOT, parentRunId: ROOT, order: { kind: 'implement', objective: 'o', title: 'api', retryLimit: 0, backend: 'codex', after: [] } },
   } as unknown as RunRecord;
   const runs = [root, worker];

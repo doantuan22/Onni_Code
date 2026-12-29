@@ -54,7 +54,7 @@ describe('managerPrompt', () => {
   it('makes a One & One manager plan first and give one small order at a time', () => {
     const pair = oneAndOneManagerPrompt({ runner: 'codex', model: 'gpt-5' } as never);
     expect(pair).toContain('## Plan first, then small orders');
-    expect(pair).toContain('SIMPLE: at most 2 files and about 40 changed lines');
+    expect(pair).toContain('SIMPLE: at most 5 files and about 150 changed lines');
     expect(pair).toContain('Never hand the whole request to the worker as one order');
     expect(pair).toContain('onni task pair message "<plan>" --kind note');
     expect(pair).toContain('Give ONE step per order');

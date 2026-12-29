@@ -516,12 +516,12 @@ describe('provider auth parsers', () => {
       .toEqual(status === 'connected' ? ['auth'] : ['auth', 'models']);
   });
 
-  // Telemetry 107e44a9: OpenCode 2.x answers `auth list` through its background service; one that
-  // cannot start fails with exit 1 and a one-line stderr. A private server still answers.
+  // A plain `auth list` makes OpenCode 2.x start a background service that never exits, so the check
+  // only ever uses a private server. That also covers a service that cannot start (telemetry 107e44a9).
   it.each([
     ['[]', 'disconnected'],
     [JSON.stringify([{ id: 'opencode-go', name: 'OpenCode Go', connections: [{ type: 'credential', label: 'OpenCode Go' }] }]), 'connected'],
-  ])('asks OpenCode 2.x with a private server when its background service fails: %s', async (json, status) => {
+  ])('asks OpenCode 2.x only through a private server: %s', async (json, status) => {
     const run = runner((executable, args) => {
       if (executable !== 'opencode') return { stdout: 'unrecognized', stderr: '', exitCode: 0 };
       return args.includes('--standalone')
@@ -531,8 +531,42 @@ describe('provider auth parsers', () => {
     const service = new ProviderAuthService({ runCommand: run });
 
     await expect(statuses(service)).resolves.toMatchObject({ opencode: { status } });
-    expect(run).toHaveBeenCalledWith('opencode', ['auth', 'list', '--standalone', '--format', 'json'], expect.any(Number));
-      });
+    const asked = vi.mocked(run).mock.calls.filter(([executable]) => executable === 'opencode').map(([, args]) => args);
+    expect(asked[0]).toEqual(['auth', 'list', '--standalone', '--format', 'json']);
+    expect(asked.every((args) => args.includes('--standalone'))).toBe(true);
+  });
+
+  it('does not start the background service when the private server fails', async () => {
+    const run = runner((executable) => executable === 'opencode'
+      ? { stdout: '', stderr: 'Error: Server process exited with code 1\n', exitCode: 1 }
+      : { stdout: 'unrecognized', stderr: '', exitCode: 0 });
+    const service = new ProviderAuthService({ runCommand: run });
+
+    await expect(statuses(service)).resolves.toMatchObject({ opencode: { status: 'unknown' } });
+    expect(vi.mocked(run).mock.calls.filter(([executable]) => executable === 'opencode')).toHaveLength(1);
+  });
+
+  // 1.19.6 rejects an unknown flag with exit 1 and only its help on stderr.
+  it('asks OpenCode 1.x the plain way, for both the sign-in and the model check', async () => {
+    const run = runner((executable, args) => {
+      if (executable !== 'opencode') return { stdout: 'unrecognized', stderr: '', exitCode: 0 };
+      if (args.includes('--standalone')) {
+        return { stdout: '', stderr: `opencode ${args[0]}\n\nOptions:\n  -h, --help  show help  [boolean]\n`, exitCode: 1 };
+      }
+      return args[0] === 'models'
+        ? { stdout: 'opencode/big-pickle\n', stderr: '', exitCode: 0 }
+        : { stdout: '┌  Credentials ~/auth.json\n│\n└  0 credentials\n', stderr: '', exitCode: 0 };
+    });
+    const service = new ProviderAuthService({ runCommand: run });
+
+    await expect(statuses(service)).resolves.toMatchObject({ opencode: { status: 'connected' } });
+    expect(vi.mocked(run).mock.calls.filter(([executable]) => executable === 'opencode').map(([, args]) => args)).toEqual([
+      ['auth', 'list', '--standalone', '--format', 'json'],
+      ['auth', 'list'],
+      ['models', '--standalone'],
+      ['models'],
+    ]);
+  });
 
   it.each([
     '{"connections":[]}',
@@ -905,7 +939,7 @@ describe('provider auth parsers', () => {
     expect(calls).toEqual([
       { executable: 'claude', args: ['auth', 'status', '--json'], timeoutMs: 10_000 },
       { executable: 'codex', args: ['login', 'status'], timeoutMs: 10_000 },
-      { executable: 'opencode', args: ['auth', 'list'], timeoutMs: 10_000 },
+      { executable: 'opencode', args: ['auth', 'list', '--standalone', '--format', 'json'], timeoutMs: 10_000 },
       { executable: 'agent', args: ['status', '--format', 'json'], timeoutMs: 10_000 },
       { executable: 'copilot', args: ['--acp', '--no-auto-update'], timeoutMs: 10_000 },
       { executable: 'cline', args: ['--acp'], timeoutMs: 10_000 },
@@ -1503,7 +1537,7 @@ describe('provider auth parsers', () => {
 
     await service.status();
     expect(runCommand).toHaveBeenCalledWith('/tools/codex custom', ['login', 'status'], 10_000);
-    expect(runCommand).toHaveBeenCalledWith('/tools/opencode custom', ['auth', 'list'], 10_000);
+    expect(runCommand).toHaveBeenCalledWith('/tools/opencode custom', ['auth', 'list', '--standalone', '--format', 'json'], 10_000);
     expect(service.loginCommand('codex')).toBe("'/tools/codex custom' login");
     expect(service.loginCommand('opencode')).toBe("'/tools/opencode custom' auth login");
   });
@@ -2099,15 +2133,15 @@ describe('second check for a signed-out CLI', () => {
 
   it('counts OpenCode as usable when it lists models with no credential', async () => {
     await expect(rowFor('opencode', {
-      'auth list': answer('No authenticated integrations\n'),
-      models: answer('opencode/big-pickle\n'),
+      'auth list --standalone --format json': answer('[]\n'),
+      'models --standalone': answer('opencode/big-pickle\n'),
     })).resolves.toEqual({ provider: 'opencode', status: 'connected', withoutSignIn: true });
   });
 
   it('keeps OpenCode signed out when it lists no models', async () => {
     await expect(rowFor('opencode', {
-      'auth list': answer('No authenticated integrations\n'),
-      models: answer(''),
+      'auth list --standalone --format json': answer('[]\n'),
+      'models --standalone': answer(''),
     })).resolves.toEqual({ provider: 'opencode', status: 'disconnected' });
   });
 

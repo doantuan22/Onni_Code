@@ -12,6 +12,8 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
 - **Chat with a working manager.** A message sent while the manager works must be answered in visible text;
   Onni reminds it once if it is not. Answers to a manager question keep their link on retry, and queued
   messages are no longer lost when an ACP or Codex turn ends.
+- **Leftover OpenCode process.** Checking OpenCode's sign-in and model list no longer starts its shared
+  background service, which kept an `opencode serve --service` process running after every task was done.
 - **Worker speed.** Small test runs can proceed alongside a wide run. Workers get focused checks, reviewers report findings together, and deep mode starts at most two automatic reviews per tree.
 - **Chat.** "Execution details" no longer appears again and again between messages. Lifecycle notes now
   sit inside the reply's single activity box, and turns that only carried notes join the nearest box

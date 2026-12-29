@@ -105,7 +105,45 @@ describe('discoverOpencodeModels', () => {
       fake.close(0);
     });
     await promise;
-    expect(spawned).toEqual({ bin: '/opt/opencode', args: ['models'], cwd: '/repo' });
+    expect(spawned).toEqual({ bin: '/opt/opencode', args: ['models', '--standalone'], cwd: '/repo' });
+  });
+
+  // Runs the scripted answers in order and returns the arguments each child was started with.
+  async function asked(answers: Array<{ stdout?: string; stderr?: string; code: number }>) {
+    const calls: Array<readonly string[]> = [];
+    const result = discoverOpencodeModels({
+      cwd: '/repo',
+      spawn: (_bin, args) => {
+        const answer = answers[calls.length]!;
+        calls.push(args);
+        const fake = fakeChild();
+        setImmediate(() => {
+          if (answer.stdout) fake.say(answer.stdout);
+          if (answer.stderr) (fake.child.stderr as unknown as PassThrough).write(answer.stderr);
+          setImmediate(() => fake.close(answer.code));
+        });
+        return fake.child;
+      },
+    });
+    const outcome = await result.then((models) => models.map((model) => model.id), (error: Error) => error.message);
+    return { calls, outcome };
+  }
+
+  it.each([
+    ['1.x help', 'opencode models [provider]\n\nOptions:\n  -h, --help  show help\n'],
+    ['a named flag', 'ERROR\n  Unrecognized flag: --standalone in command opencode models\n'],
+  ])('asks again without --standalone when the CLI rejects it with %s', async (_name, stderr) => {
+    await expect(asked([{ stderr, code: 1 }, { stdout: 'openai/gpt-5.4\n', code: 0 }])).resolves.toEqual({
+      calls: [['models', '--standalone'], ['models']],
+      outcome: ['openai/gpt-5.4'],
+    });
+  });
+
+  it('never falls back to the background service for another failure', async () => {
+    await expect(asked([{ stderr: 'Error: Server process exited with code 1\n', code: 1 }])).resolves.toEqual({
+      calls: [['models', '--standalone']],
+      outcome: 'OpenCode model discovery child exited (1)',
+    });
   });
 
   it('treats an empty listing as "no models configured", not a failure', async () => {

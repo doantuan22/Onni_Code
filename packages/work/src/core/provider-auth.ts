@@ -10,7 +10,12 @@ import { profileEnv } from './agent-profiles.ts';
 import { isSignalTerminationExit } from './agent-runner.ts';
 import { resolveClaudeBin } from './claude-bin.ts';
 import { isForeignCursorAgent, resolveCursorAgentBin } from './cursor-bin.ts';
-import { parseOpencodeModels } from './opencode-model-catalog.ts';
+import {
+  OPENCODE_1X_MODELS_ARGS,
+  OPENCODE_MODELS_ARGS,
+  parseOpencodeModels,
+  rejectedStandalone,
+} from './opencode-model-catalog.ts';
 import { quoteExecutable, withEnvPrefix } from './shell-env.ts';
 import { spawnableCommand } from './windows-shim.ts';
 
@@ -133,6 +138,8 @@ interface ProviderDescriptor {
    */
   withoutSignIn?: {
     args: readonly string[];
+    /** Asked once instead when the CLI rejects `args`. */
+    fallbackArgs?: (result: ProviderCommandResult) => readonly string[] | undefined;
     stdin?: () => ProviderStdin;
     usable: (result: ProviderCommandResult) => boolean;
   };
@@ -510,13 +517,17 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     id: 'opencode',
     overrideEnv: 'ONNI_OPENCODE_BIN',
     executable: () => process.env.ONNI_OPENCODE_BIN ?? 'opencode',
-    statusArgs: ['auth', 'list'],
+    statusArgs: ['auth', 'list', '--standalone', '--format', 'json'],
     fallbackArgs: openCodeFallbackArgs,
     loginArgs: ['auth', 'login'],
     updateArgs: ['upgrade'],
     installHint: 'Install OpenCode, then run `opencode auth login`.',
     parse: parseOpenCodeStatus,
-    withoutSignIn: { args: ['models'], usable: openCodeUsableWithoutSignIn },
+    withoutSignIn: {
+      args: OPENCODE_MODELS_ARGS,
+      fallbackArgs: (result) => (rejectedStandalone(result) ? OPENCODE_1X_MODELS_ARGS : undefined),
+      usable: openCodeUsableWithoutSignIn,
+    },
   },
   {
     id: 'cursor',
@@ -633,16 +644,13 @@ function cursorFallbackArgs(result: ProviderCommandResult): readonly string[] | 
 }
 
 /**
- * OpenCode 2.x answers `auth list` through its background service, so a service that cannot start
- * (port taken, crashed) fails the probe with exit 1 and a one-line stderr (telemetry 107e44a9).
- * Ask once more with a private server and the JSON format (both since 2.0.0). Not for OpenCode 1.x,
- * whose `Credentials <path>` header shows it answered and which rejects both flags.
+ * OpenCode 2.x answers a plain `auth list` through a background service it starts and never stops, so
+ * the probe asks with `--standalone` (and JSON, both since 2.0.0). Only OpenCode 1.x, which has no
+ * service and rejects both flags, is asked the plain way.
  */
 function openCodeFallbackArgs(result: ProviderCommandResult): readonly string[] | undefined {
-  // Only a CLI that answered: not installed, a spawn error, a hang or a signal is not a failed service.
-  if (result.errorCode || result.timedOut || result.exitCode === null) return undefined;
-  if (normalizedLines(result.stdout).some((line) => /^[^a-z0-9]*credentials\s/.test(line))) return undefined;
-  return ['auth', 'list', '--standalone', '--format', 'json'];
+  if (result.errorCode || result.timedOut) return undefined;
+  return rejectedStandalone(result) ? ['auth', 'list'] : undefined;
 }
 
 /** Telemetry 8d304c50: an `agent` that answers neither shape is likely another program of that name. */
@@ -1405,11 +1413,14 @@ export class ProviderAuthService {
     if (!check) return false;
     const stdin = check.stdin?.();
     try {
-      const result = await (stdin
-        ? this.runCommand(executable, check.args, COMMAND_TIMEOUT_MS, env, stdin)
+      const ask = (args: readonly string[]): Promise<ProviderCommandResult> => (stdin
+        ? this.runCommand(executable, args, COMMAND_TIMEOUT_MS, env, stdin)
         : env === undefined
-          ? this.runCommand(executable, check.args, COMMAND_TIMEOUT_MS)
-          : this.runCommand(executable, check.args, COMMAND_TIMEOUT_MS, env));
+          ? this.runCommand(executable, args, COMMAND_TIMEOUT_MS)
+          : this.runCommand(executable, args, COMMAND_TIMEOUT_MS, env));
+      let result = await ask(check.args);
+      const fallback = check.fallbackArgs?.(result);
+      if (fallback) result = await ask(fallback);
       return !result.timedOut && !result.errorCode && check.usable(result);
     } catch {
       return false;

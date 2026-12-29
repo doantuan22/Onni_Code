@@ -650,15 +650,17 @@ describe('a body lost mid-read', () => {
     expect((error as ApiError).status).toBe(0)
   })
 
-  it('a message whose answer was lost is re-posted under its key, and the server dedupes it', async () => {
+  it('keeps replyTo and the same message key on the wire after a lost response', async () => {
     fetchMock
       .mockResolvedValueOnce(headersThenDrop())
       .mockResolvedValueOnce(new Response(JSON.stringify({ delivered: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
-    const result = sendMessage('run-1', { text: 'hi', idempotencyKey: KEY })
+    const result = sendMessage('run-1', { text: 'hi', replyTo: 'q-1', idempotencyKey: KEY })
     await vi.runAllTimersAsync()
     await expect(result).resolves.toEqual({ delivered: true })
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(lastCall().body).toEqual({ text: 'hi', images: [], idempotencyKey: KEY })
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(JSON.parse(String(init?.body))).toEqual({ text: 'hi', replyTo: 'q-1', images: [], idempotencyKey: KEY })
+    }
   })
 })
 

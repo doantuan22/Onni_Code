@@ -67,7 +67,8 @@ export interface AcpProfile {
 
 interface QueuedPrompt {
   prompt: AcpContentBlock[];
-  beforeSend?: () => boolean;
+  user?: boolean;
+  beforeSend?: () => boolean | 'wait';
   onClose?: () => void;
 }
 
@@ -152,15 +153,20 @@ export class AcpSession implements AgentSession {
     return this.enqueuePrompt(content);
   }
 
+  /** The preceding DONE must not close the session before pump hands these off. */
+  get hasQueuedUserPrompt(): boolean {
+    return this.queue.some(entry => entry.user);
+  }
+
   /** Revalidate manager prompts after the preceding turn has published any Guard ask. */
-  enqueuePrompt(content: ContentBlock[], beforeSend?: () => boolean, onClose?: () => void): boolean {
+  enqueuePrompt(content: ContentBlock[], beforeSend?: QueuedPrompt['beforeSend'], onClose?: () => void, user = false): boolean {
     if (!this.isOpen || this.client.closed) return false;
     if (this.autoEndTimer) {
       clearTimeout(this.autoEndTimer);
       this.autoEndTimer = undefined;
     }
     // ACP has no steering: a message sent mid-turn waits for the turn to end, in order.
-    this.queue.push({ prompt: this.toAcp(content), beforeSend, onClose });
+    this.queue.push({ prompt: this.toAcp(content), beforeSend, onClose, user });
     this.pump();
     return true;
   }
@@ -358,8 +364,15 @@ export class AcpSession implements AgentSession {
   /** Send the next queued prompt when no turn is running. */
   private pump(): void {
     if (!this.isOpen || this.turnInFlight || !this.acpSessionId || this.client.closed) return;
-    let entry = this.queue.shift();
-    while (entry?.beforeSend && !entry.beforeSend()) entry = this.queue.shift();
+    // A chat queued before a Guard question must let its actual answer through
+    // first. Keep waiting entries in FIFO order and retry on the next pump.
+    let entry: QueuedPrompt | undefined;
+    for (let i = 0; i < this.queue.length;) {
+      const ready = this.queue[i]!.beforeSend?.() ?? true;
+      if (ready === 'wait') { i++; continue; }
+      const [candidate] = this.queue.splice(i, 1);
+      if (ready) { entry = candidate; break; }
+    }
     if (!entry) return;
     const { prompt } = entry;
     this.turnInFlight = true;

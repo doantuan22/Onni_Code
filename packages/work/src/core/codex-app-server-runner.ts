@@ -170,6 +170,7 @@ class CodexSession implements AgentSession {
   private followUpDeliveryOpen = true;
   private threadId: string | undefined;
   private activeTurnId: string | undefined;
+  private readonly userSteers: Promise<string | undefined>[] = [];
   private pendingUserInput: PendingUserInput | undefined;
   private readonly toolCalls: AgentToolCallRecord[] = [];
   private readonly textChunks: string[] = [];
@@ -376,6 +377,14 @@ class CodexSession implements AgentSession {
   }
 
   sendMessage(content: ContentBlock[]): boolean {
+    // Receipt-bearing manager directives must still report rejection to their
+    // owner. Plain follow-ups instead get one normal turn if steering fails.
+    if (this.stdinOpen && this.activeTurnId && !this.pendingUserInput) {
+      const text = textOf(content);
+      if (!text) return true;
+      this.userSteers.push(this.startOrSteerTurn(text).then(() => undefined, () => text));
+      return true;
+    }
     return this.sendMessageWithReceipt(content, () => undefined);
   }
 
@@ -755,8 +764,22 @@ class CodexSession implements AgentSession {
         }
         // The bare event when there is nothing extra to say, so every existing consumer
         // and every golden recording sees the exact frame it saw before (§7 additive).
-        this.emit(compacted ? { type: 'turn-end', reason: 'context-compaction' } : { type: 'turn-end' });
-        this.armAutoEnd();
+        const finish = () => {
+          this.emit(compacted ? { type: 'turn-end', reason: 'context-compaction' } : { type: 'turn-end' });
+          this.armAutoEnd();
+        };
+        const steers = this.userSteers.splice(0);
+        if (!steers.length || turnError !== undefined) finish();
+        else void Promise.all(steers).then((results) => {
+          if (!this.followUpDeliveryOpen) return;
+          // Completion can race ahead of the rejection. Do not expose DONE to
+          // the engine until we know whether a follow-up is still owed.
+          const retry = results.filter(Boolean).join('\n\n');
+          if (!retry) return finish();
+          void this.startOrSteerTurn(retry).catch((err: unknown) => {
+            if (this.followUpDeliveryOpen) this.emit(this.asyncTurnFailure(err instanceof Error ? err.message : String(err)));
+          });
+        });
         break;
       }
       default:

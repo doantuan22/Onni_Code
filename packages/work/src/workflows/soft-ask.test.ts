@@ -9,6 +9,11 @@ import { RunStore, type RunRecord } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { SOFT_ASK_EXPIRED_NUDGE } from './manager-worker.ts';
 import { RunManager } from './run.ts';
+import type { ContentBlock } from '../core/agent-runner.ts';
+import type { UiEvent } from '../core/ui-events.ts';
+import { drainSkillDeliveries, observeLiveReply } from './run/messages.ts';
+import { handleDispatchTurn } from './run/manager-state.ts';
+import type { ManagerStateContext } from './run/internal-types.ts';
 import type { WorkflowDef } from './types.ts';
 
 const runGit = promisify(execFile);
@@ -181,6 +186,114 @@ describe('a manager question that does not park the turn (#10)', () => {
 
   // ---- answering -----------------------------------------------------------------------------
 
+  function liveManager() {
+    const { id } = rootRecord();
+    const sent: string[] = [];
+    const state = {
+      cancelled: false,
+      session: {
+        open: true,
+        sendMessage(content: ContentBlock[]) {
+          sent.push(content.map(block => block.type === 'text' ? block.text : '').join(''));
+          return true;
+        },
+      },
+    };
+    const engine = manager as unknown as {
+      active: Map<string, typeof state>;
+      managerStateContext(): ManagerStateContext;
+      handleRunnerUiEvent(id: string, live: typeof state, sink: { handle(): void }, event: UiEvent): void;
+      deliverMessage(id: string, content: ContentBlock[], userAuthored: boolean): boolean;
+    };
+    engine.active.set(id, state);
+    const ui = (event: UiEvent) => engine.handleRunnerUiEvent(id, state, { handle() {} }, event);
+    return {
+      id, state, sent,
+      send: (text: string) => manager.sendMessage(id, [{ type: 'text', text }]),
+      synthetic: (text: string) => engine.deliverMessage(id, [{ type: 'text', text }], false),
+      end: (text = 'ONNI:DONE') => handleDispatchTurn(engine.managerStateContext(), id, text, { state, stepId: 'task', done: text === 'ONNI:DONE' }),
+      ui,
+      tool: (id: string, parentItemId?: string) => ui({
+        type: 'item.started', item: { kind: 'tool', name: 'shell', toolKind: 'execute', title: 'run', status: 'running', id, parentItemId },
+      }),
+      close: () => engine.active.delete(id),
+    };
+  }
+
+  it('wraps only live manager chat and batches unanswered messages once before DONE', () => {
+    const live = liveManager();
+    try {
+      live.synthetic('worker report');
+      expect(live.sent).toEqual(['worker report']);
+      live.ui({ type: 'item.completed', item: { kind: 'message', id: 'before', role: 'assistant', text: 'Earlier' } });
+      live.send('Why?');
+      live.send('When?');
+      expect(live.sent[1]).toMatch(/^Message from the user.*visible text.*\nWhy\?$/);
+      expect(store.readEvents(live.id).filter(e => e.type === 'user-message').map(e => e.text)).toEqual(['Why?', 'When?']);
+      live.ui({ type: 'item.completed', item: { kind: 'reasoning', id: 'r', text: 'private answer' } });
+      live.ui({ type: 'item.completed', item: { kind: 'message', id: 'child', role: 'assistant', text: 'nested', parentItemId: 't' } });
+      observeLiveReply(live.state, { type: 'text', text: 'nested' });
+      live.ui({ type: 'item.completed', item: { kind: 'message', id: 'm', role: 'assistant', text: 'ONNI:DONE\nONNI:PR=12' } });
+      expect(live.end()).toMatchObject({ doneBlocked: true, rePrompted: true });
+      expect(live.sent[3]).toContain('"Why?"\n"When?"');
+      expect(live.end().rePrompted).toBe(false);
+      expect(live.sent).toHaveLength(4);
+    } finally { live.close(); }
+  });
+
+  it('reminds on the second distinct top-level tool, never again at turn end', () => {
+    const live = liveManager();
+    try {
+      live.send('Explain');
+      live.tool('first');
+      live.tool('first');
+      live.tool('nested', 'first');
+      expect(live.sent).toHaveLength(1);
+      live.tool('second');
+      expect(live.sent[1]).toContain('"Explain"');
+      live.tool('third');
+      live.end();
+      expect(live.sent).toHaveLength(2);
+    } finally { live.close(); }
+  });
+
+  it('leaves slash skills, plain runs and roster children unwrapped', async () => {
+    const live = liveManager();
+    try {
+      live.send('/unregistered-skill changes');
+      await drainSkillDeliveries(live.state);
+      store.updateRun(live.id, { roster: undefined });
+      live.send('plain');
+      store.updateRun(live.id, { roster: ROSTER, dispatch: { rootRunId: 'parent', parentRunId: 'parent' } });
+      live.send('worker');
+      expect(live.sent).toEqual(['/unregistered-skill changes', 'plain', 'worker']);
+    } finally { live.close(); }
+  });
+
+  it('skips visible replies, ASK, closed sessions and cancellations; refusal does not hold DONE', () => {
+    const live = liveManager();
+    try {
+      live.send('First');
+      live.ui({ type: 'item.completed', item: { kind: 'message', id: 'a', role: 'assistant', text: 'Answer' } });
+      live.end();
+      live.send('Second');
+      observeLiveReply(live.state, { type: 'text', text: 'Legacy answer' });
+      live.end();
+      live.send('Third');
+      live.end('ONNI:ASK');
+      live.state.session.open = false;
+      live.end();
+      live.state.session.open = true;
+      live.state.cancelled = true;
+      live.end();
+      expect(live.sent).toHaveLength(3);
+      live.state.cancelled = false;
+      live.state.session.sendMessage = () => { live.sent.push('refused'); return false; };
+      expect(live.end().doneBlocked).not.toBe(true);
+      expect(live.sent.at(-1)).toBe('refused');
+    } finally { live.close(); }
+  });
+
   it('a free message keeps the question; only the answer naming it clears it — and both reach the manager', async () => {
     const stdinFile = join(repoRoot, 'mock-stdin-soft-ask.ndjson');
     process.env.ONNI_MOCK_STDIN_FILE = stdinFile;
@@ -200,6 +313,7 @@ describe('a manager question that does not park the turn (#10)', () => {
     await waitFor(root.id, () => delivered(stdinFile, 'User answered your question') !== undefined);
     const answer = delivered(stdinFile, 'which database?');
     expect(answer).toContain('User answered your question "which database?": SQLite');
+    expect(answer).not.toContain('Message from the user');
   }, 40_000);
 
   it('keeps the question after the manager settles, and the answer resumes the session naming the question', async () => {

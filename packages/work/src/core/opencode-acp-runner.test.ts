@@ -7,6 +7,9 @@ import { AcpClient } from './acp-client.ts';
 
 import type { AgentEvent, AgentSession } from './agent-runner.ts';
 import { AcpSession } from './acp-session.ts';
+import { handleDispatchTurn } from '../workflows/run/manager-state.ts';
+import type { ManagerStateContext, MessageActiveRun, MessageContext } from '../workflows/run/internal-types.ts';
+import { deliverMessage } from '../workflows/run/messages.ts';
 import { createRunner } from './runner-factory.ts';
 import { OPENCODE_AUTH_FAILURE_MESSAGE } from './opencode-ui-mapper.ts';
 import { OpencodeAcpRunner, buildOpencodeArgs, opencodeExitMessage } from './opencode-acp-runner.ts';
@@ -210,6 +213,74 @@ describe('OpencodeAcpRunner — permissions, failures and cancel', () => {
 });
 
 describe('OpencodeAcpRunner — session lifecycle', () => {
+  it('holds DONE until a queued user prompt reaches ACP', async () => {
+    const c = collect();
+    const context = {
+      dispatchOf: () => undefined, store: { getRun: () => undefined },
+    } as unknown as ManagerStateContext;
+    const session = new OpencodeAcpRunner({ bin: MOCK }).startSession({ userPrompt: 'first', cwd }, event => {
+      c.onEvent(event);
+      if (event.type !== 'turn-end') return;
+      const result = handleDispatchTurn(context, 'run', 'ONNI:DONE', {
+        state: { session, cancelled: false }, stepId: 'task', done: true,
+      });
+      if (!result.doneBlocked) session.end();
+    });
+    try {
+      if (!(session instanceof AcpSession)) throw new Error('expected ACP session');
+      expect(session.enqueuePrompt([{ type: 'text', text: 'question' }], undefined, undefined, true)).toBe(true);
+      await waitFor(() => !session.open);
+      expect(c.events.some(e => e.type === 'text' && e.text.includes('turn 2: question'))).toBe(true);
+    } finally {
+      session.end();
+      await session.result;
+    }
+  });
+
+  it('holds pre-ASK chat behind a real answer and reacquires the parked lease before replay', async () => {
+    const c = collect();
+    let pendingAsk = false;
+    let turns = 0;
+    const state: MessageActiveRun = { cancelled: false };
+    const session = new OpencodeAcpRunner({ bin: MOCK }).startSession({ userPrompt: 'first', cwd }, event => {
+      c.onEvent(event);
+      if (event.type === 'turn-end' && ++turns === 1) {
+        pendingAsk = true;
+        state.askPark = 'waiting';
+        state.repoRootParked = true;
+      }
+    });
+    state.session = session;
+    const claim = vi.fn(() => { state.repoRootParked = false; return true; });
+    const appendEvent = vi.fn();
+    const ctx = {
+      active: new Map([['run', state]]), waiting: new Set(), lifecycle: { isBlocked: () => false },
+      store: { getRun: () => ({ askParked: pendingAsk }), appendEvent, updateRun: vi.fn() },
+      softAskFor: vi.fn(), leadingSlashSkillName: vi.fn(), persistPastedAttachments: () => [],
+      expandRegistrySlashSkill: (blocks: unknown) => blocks, claimFreeRepoRoot: claim,
+      clearPendingAsk: () => { pendingAsk = false; }, clearIdleTimer: vi.fn(),
+      clearMonitoringWakeTimer: vi.fn(), leaveMonitoring: vi.fn(),
+    } as unknown as MessageContext;
+    const send = (text: string) => deliverMessage(ctx, 'run', [{ type: 'text', text }], true);
+    try {
+      expect(send('earlier chat')).toBe(true);
+      await waitFor(() => turns === 1);
+      expect(pendingAsk).toBe(true);
+      expect(state.askPark).toBe('waiting');
+      expect(claim).not.toHaveBeenCalled();
+      expect(send('real answer')).toBe(true);
+      await waitFor(() => turns === 3);
+      expect(claim).toHaveBeenCalledOnce();
+      expect(pendingAsk).toBe(false);
+      expect(c.events.some(e => e.type === 'text' && e.text.includes('turn 2: real answer'))).toBe(true);
+      expect(c.events.some(e => e.type === 'text' && e.text.includes('turn 3: earlier chat'))).toBe(true);
+      expect(appendEvent).toHaveBeenCalledTimes(2);
+    } finally {
+      session.end();
+      await session.result;
+    }
+  });
+
   it('rechecks queued instructions after turn-end and preserves the next real user answer', async () => {
     const c = collect();
     let parked = false;

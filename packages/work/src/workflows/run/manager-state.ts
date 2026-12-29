@@ -18,6 +18,9 @@ import {
 } from '@onni/contract';
 import type { AskRequest } from '../../core/ask.ts';
 import { parseAskMarker } from '../../core/ask.ts';
+import { AcpSession } from '../../core/acp-session.ts';
+import { remindLiveChat } from './messages.ts';
+import { endsWithAsk } from './turn-markers.ts';
 import type { MergeInput } from '@onni/contract';
 import { autosaveCommit, worktreeHeadShort } from '../../git-worktree.ts';
 import type { UiEventSink } from '../../runs/ui-event-sink.ts';
@@ -402,8 +405,19 @@ export function handleDispatchTurn(
   const dispatched = Boolean(ctx.state.dispatchedThisTurn);
   ctx.state.dispatchedThisTurn = false;
   ctx.state.soloDone = false;
+  const session = ctx.state.session;
+  const chatPending = !ctx.state.cancelled && session?.open && !endsWithAsk(turnText)
+    && (remindLiveChat(ctx.state, () => context.store.getRun(runId)) || (session instanceof AcpSession && session.hasQueuedUserPrompt));
+  const note = (message: string, tone?: 'danger') =>
+    context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, ...(tone ? { tone } : {}) });
+  function finishTurn(): DispatchTurnResult {
+    const overBudget = !!dispatch && !ctx.done && context.enforceDispatchBudget(runId, note);
+    const rePrompted = !!chatPending || (!!dispatch && !dispatched && !overBudget && deliverOwnInbox(context, runId, ctx.state, ctx.stepId, turnText));
+    if (dispatch && !ctx.done) notifyTreeInboxes(context, dispatch.rootRunId, runId);
+    return { hasDispatch: !!dispatch, dispatched, overBudget, rePrompted, ...(chatPending && ctx.done && { doneBlocked: true }) };
+  }
   // Before the no-dispatch early return: a manager that never dispatched is exactly the case.
-  const solo = ctx.done ? inspectSolo(context, runId) : undefined;
+  const solo = ctx.done && !chatPending ? inspectSolo(context, runId) : undefined;
   if (!ctx.done) void checkManagerComplexity(context, runId, ctx);
   if (solo?.facts?.mergePending) {
     context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message: `ONNI:DONE held. ${PENDING_MERGE}` });
@@ -424,13 +438,11 @@ export function handleDispatchTurn(
     const rePrompted = !wait && ctx.state.session?.open === true && ctx.state.session.sendMessage([{ type: 'text', text: message }]);
     return { ...idle, hasDispatch: true, doneBlocked: true, rePrompted };
   }
-  if (!dispatch && !solo) return idle;
-  const note = (message: string, tone?: 'danger') =>
-    context.store.appendEvent(runId, { type: 'note', stepId: ctx.stepId, message, ...(tone ? { tone } : {}) });
+  if (!dispatch && !solo) return chatPending ? finishTurn() : idle;
   const run = context.store.getRun(runId);
   if (dispatch && run?.roster && isOneAndOneRoster(run.roster) && run.id === dispatch.rootRunId) {
     const pairId = dispatch.pair?.pairId;
-    if (!pairId) return { hasDispatch: true, dispatched, overBudget: false, rePrompted: false, doneBlocked: ctx.done };
+    if (!pairId) return chatPending ? finishTurn() : { hasDispatch: true, dispatched, overBudget: false, rePrompted: false, doneBlocked: ctx.done };
     const pairs = new PairStore(context.dataDir);
     const state = pairs.readState(pairId);
     const order = state?.currentOrderId ? pairs.getOrder(pairId, state.currentOrderId) : null;
@@ -458,6 +470,8 @@ export function handleDispatchTurn(
         note('One & One acceptance ignored — there is no reported order awaiting review', 'danger');
       }
     }
+    // A queued chat replaces the next engine prompt, not the acceptance itself.
+    if (chatPending) return finishTurn();
     if (acceptanceError && ctx.state.session?.open === true) {
       const rePrompted = ctx.state.session.sendMessage([{ type: 'text', text: `One & One acceptance refused: ${acceptanceError}. Address this before accepting again; failed worker orders require a revised order.` }]);
       return { hasDispatch: true, dispatched, overBudget: false, rePrompted, doneBlocked: ctx.done };
@@ -482,7 +496,7 @@ export function handleDispatchTurn(
     }
     return { hasDispatch: true, dispatched, overBudget: false, rePrompted: false };
   }
-  if (ctx.done) {
+  if (ctx.done && !chatPending) {
     const gate = run?.roster && run.id === dispatch?.rootRunId ? integrationGate(context, runId, ctx) : undefined;
     if (gate) return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: gate.rePrompted, doneBlocked: true };
     if (solo) {
@@ -491,12 +505,7 @@ export function handleDispatchTurn(
     }
     return { hasDispatch: true, dispatched: false, overBudget: false, rePrompted: false };
   }
-  if (!dispatch) return idle;
-  const overBudget = context.enforceDispatchBudget(runId, note);
-  const rePrompted = !dispatched && !overBudget && deliverOwnInbox(context, runId, ctx.state, ctx.stepId, turnText);
-  // The filesystem channel's SIGNAL: this turn may have written into a sibling's or the root's inbox.
-  notifyTreeInboxes(context, dispatch.rootRunId, runId);
-  return { hasDispatch: true, dispatched, overBudget, rePrompted };
+  return finishTurn();
 }
 
 export { DONE_GATE_MAX_BLOCKS } from '../../orchestration/gates.ts';

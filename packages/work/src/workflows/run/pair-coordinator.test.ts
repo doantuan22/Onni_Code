@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Roster, RunDispatch } from '@onni/contract';
 import { PairStore, PairStoreError } from '../../dispatch/pair-store.ts';
+import { AcpSession } from '../../core/acp-session.ts';
 import { acquireRepositoryLockSync } from '../../git-repository-lock.ts';
 import { RunStore } from '../../runs/store.ts';
 import { removeTempDir } from '../../test-fixtures/remove-temp-dir.testkit.ts';
@@ -618,6 +619,29 @@ describe('One & One coordinator', () => {
       managerComplexityPolicyEnabled: () => false,
     } as unknown as ManagerStateContext;
   }
+
+  it('records pair acceptance and dispatch bookkeeping while queued chat holds engine prompts', async () => {
+    await startOrder();
+    const orderId = pairs.readState(MANAGER_ID)!.currentOrderId!;
+    pairs.reportOrder(MANAGER_ID, orderId, 'Ready for review');
+    const sendMessage = vi.fn(() => true);
+    const context = managerContext(sendMessage);
+    const state = context.active.get(MANAGER_ID)!;
+    state.session = Object.create(AcpSession.prototype, {
+      open: { value: true }, hasQueuedUserPrompt: { value: true }, sendMessage: { value: sendMessage },
+    });
+    const budget = vi.spyOn(context, 'enforceDispatchBudget').mockReturnValue(true);
+    const notices = vi.spyOn(context, 'dispatchEnabled');
+    const turn = handleDispatchTurn(context, MANAGER_ID, 'ONNI:PAIR:ACCEPT', { state, stepId: 'task', done: false });
+    expect(turn).toMatchObject({ rePrompted: true, overBudget: true });
+    expect(pairs.getOrder(MANAGER_ID, orderId)?.status).toBe('accepted');
+    expect(budget).toHaveBeenCalledOnce();
+    expect(notices).toHaveBeenCalled();
+    state.pairAcceptedTurnSeq = state.pairTurnSeq = 2;
+    expect(handleDispatchTurn(context, MANAGER_ID, 'ONNI:DONE', { state, stepId: 'task', done: true }).doneBlocked).toBe(true);
+    expect(state.pairAcceptedTurnSeq).toBeUndefined();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
 
   it('parks an accepted order at user_wait, checkpointing the final check instead of completing', async () => {
     await parkAcceptedOrder();

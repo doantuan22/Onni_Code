@@ -4,6 +4,7 @@ import { childrenOf, isTerminalStatus } from '../../dispatch/engine.ts';
 import { classifyResearch, emptyResearch, researchGate, researchScore, type Research } from '../../orchestration/research.ts';
 import type { RunRecord } from '../../runs/store.ts';
 import { headCommitSync, measureOwnWork, measureOwnWorkSync, type OwnWorkFacts } from '../../orchestration/own-work.ts';
+import { isLargeSoloChange } from '../manager-worker.ts';
 import { capacityException, soloEligible, soloGate, soloWorkers } from '../../orchestration/solo-gate.ts';
 import type { ManagerStateActive, ManagerStateContext, ManagerStateTurnContext } from './internal-types.ts';
 
@@ -120,6 +121,9 @@ export function checkpointSolo(ctx: ManagerStateContext, id: string, owner: Mana
   if (head && head !== since) ctx.updateDispatch(id, d => ({ ...d, solo: { ...d.solo, since: head } }));
 }
 
+/** How long a large measurement must hold still before the manager is told about it. */
+const CONFIRM_MS = 1_500;
+
 const probes = new WeakMap<ManagerStateActive, { at: number; pending: boolean }>();
 
 export async function checkManagerComplexity(
@@ -141,7 +145,15 @@ export async function checkManagerComplexity(
   try {
     const snap = snapshot(ctx, id);
     if (!snap || snap.run.dispatch?.solo?.approvedAt) return false;
-    const facts = snap.input && await measureOwnWork(snap.input);
+    let facts = snap.input && await measureOwnWork(snap.input);
+    if (facts && snap.input && isLargeSoloChange(facts.own.files, facts.own.lines)) {
+      // Git writes a merge's files before it moves HEAD, so one sample can count a worker's change
+      // as the manager's. Only a tree that reads the same twice is the manager's own work.
+      const first = facts;
+      await new Promise((resolve) => setTimeout(resolve, CONFIRM_MS));
+      facts = await measureOwnWork({ ...snap.input, workers: soloWorkers(ctx.store.listRuns(), id) });
+      if (!facts || facts.head !== first.head || facts.own.lines !== first.own.lines) return false;
+    }
     const current = ctx.store.getRun(id);
     if (facts?.mergePending || ctx.active.get(id) !== state || state.cancelled || state.soloDone ||
       !soloEligible(current, ctx.managerComplexityPolicyEnabled()) || current.dispatch?.solo?.since !== snap.input?.since) return false;

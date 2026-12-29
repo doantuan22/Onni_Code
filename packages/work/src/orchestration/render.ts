@@ -12,7 +12,7 @@ import { assistEnabled, exchangeEnabled } from '../dispatch/assist.ts';
 import { INVESTIGATE_PROMPT } from '../dispatch/prompts.ts';
 import {
   ANTIGRAVITY_DENIAL_RULE,
-  complexityFor,
+  COMPLEXITY,
   describeWorker,
   expiredAskBlock,
   managerPrompt,
@@ -95,11 +95,10 @@ export function renderCard(card: RoleCard): string {
 
 function compactManagerBrief(seat: ManagerSeat): string {
   const { roster, context } = seat;
-  const sizing = complexityFor(seat.intensity);
   const card = managerCard({
     manager: describeWorker(roster.manager),
     fullAccess: seat.fullAccess,
-    sizing: seat.complexityPolicy ? { files: sizing.complexMinFiles, parts: sizing.complexMinParts } : undefined,
+    sizing: seat.complexityPolicy ? { files: COMPLEXITY.complexMinFiles, parts: COMPLEXITY.complexMinParts, smallFiles: COMPLEXITY.simpleMaxFiles, smallLines: COMPLEXITY.simpleMaxLines } : undefined,
     left: [remainingLines(seat.left)],
     mode: intensityLines('manager', seat.intensity),
   });

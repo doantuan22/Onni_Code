@@ -21,7 +21,8 @@ export interface OwnWorkInput {
   cwd: string;
   base: string;
   since?: string;
-  workers: readonly { id: string; tip: string; fork?: string }[];
+  /** `accepted`: the head the manager accepted, used when `tip` (a branch) is already gone. */
+  workers: readonly { id: string; tip: string; fork?: string; accepted?: string }[];
 }
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -269,7 +270,8 @@ function* measurement(input: OwnWorkInput, scratch: string): Generator<GitCall, 
     if (!isSafeGitRef(worker.tip)) continue;
     if (worker.fork !== undefined && !isSafeGitRef(worker.fork)) continue;
 
-    const tipRes = yield [commitArgs(worker.tip)];
+    let tipRes = yield [commitArgs(worker.tip)];
+    if (!tipRes.ok && worker.accepted && SHA_RE.test(worker.accepted)) tipRes = yield [commitArgs(worker.accepted)];
     const tip = tipRes.ok ? tipRes.stdout.trim() : '';
     if (!SHA_RE.test(tip)) continue;
 

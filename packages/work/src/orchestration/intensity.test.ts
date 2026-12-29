@@ -44,8 +44,11 @@ describe('work mode in the briefs (docs/design/work-intensity-modes.md §7)', ()
     expect(renderManagerBrief({ ...seat, intensity: 'deep' }, {}).length).toBeLessThanOrEqual(5_000);
   });
 
-  it('fast lowers the sizing the compact card states', () => {
-    expect(renderManagerBrief({ ...seat, intensity: 'fast' }, {})).toContain('For 2+ files');
-    expect(renderManagerBrief(seat, {})).toContain('For 3+ files');
+  it('states the same sizing in every mode, with small work left to the manager', () => {
+    for (const intensity of [undefined, 'fast', 'deep'] as const) {
+      const brief = renderManagerBrief({ ...seat, ...(intensity ? { intensity } : {}) }, {});
+      expect(brief).toContain('For 6+ files');
+      expect(brief).toContain('up to 5 files, about 150 lines');
+    }
   });
 });

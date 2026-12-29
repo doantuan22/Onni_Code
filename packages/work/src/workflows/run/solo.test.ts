@@ -105,10 +105,10 @@ describe('manager solo enforcement', () => {
   });
 
   it('protects markerless research and honors user approval and policy off', async () => {
-    const research = { local: 24, web: 0, native: 0, warned: false };
-    store.updateRun(id, { dispatch: { rootRunId: id, research: { ...research, local: 23 } } });
+    const research = { local: 80, web: 0, native: 0, warned: false };
+    store.updateRun(id, { dispatch: { rootRunId: id, research: { ...research, local: 79 } } });
     expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ outcome: 'up-to-date' });
-    expect(root().dispatch?.research?.local).toBe(23);
+    expect(root().dispatch?.research?.local).toBe(79);
     store.updateRun(id, { dispatch: { rootRunId: id, research } });
     expect(await engine().settleSuccess(id)).toBe(true);
     expect(root().status).toBe('review');
@@ -123,7 +123,7 @@ describe('manager solo enforcement', () => {
   });
 
   it('holds a root with no dispatch, survives restart and never forces DONE through', () => {
-    commit('manager', 150);
+    commit('manager', 400);
     expect(root().dispatch).toBeUndefined();
     expect(done(state(false))).toMatchObject({ doneBlocked: true, rePrompted: false });
     close();
@@ -140,7 +140,7 @@ describe('manager solo enforcement', () => {
   }, 30_000);
 
   it('drops an in-flight probe after ownership changes and throttles tool checks', async () => {
-    commit('manager', 150);
+    commit('manager', 400);
     const first = state();
     const second = state();
     const probe = (owner: ManagerStateActive) =>
@@ -154,16 +154,26 @@ describe('manager solo enforcement', () => {
     const fresh = probe(second);
     expect(await probe(second)).toBe(false);
     expect(await fresh).toBe(true);
-    commit('more', 150);
+    commit('more', 400);
     expect(await probe(second)).toBe(false);
     expect(second.session.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not blame the manager for worker files a merge is still writing', async () => {
+    const owner = state();
+    engine().active.set(id, owner);
+    writeFileSync(join(cwd, 'incoming'), 'x\n'.repeat(400));
+    const probe = checkManagerComplexity(engine().managerStateContext(), id, { state: owner, stepId: 'task', done: false });
+    setTimeout(() => { git('add', 'incoming'); git('commit', '-qm', 'merge lands'); }, 700);
+    expect(await probe).toBe(false);
+    expect(owner.session.sendMessage).not.toHaveBeenCalled();
   });
 
   it('keeps pending merges out of solo holds and checkpoints, even for committed work', async () => {
     git('checkout', '-qb', 'side');
     commit('side', 1);
     git('checkout', '-q', 'task');
-    commit('manager', 150);
+    commit('manager', 400);
     git('merge', '--no-commit', '--no-ff', 'side');
     const owner = state();
     engine().active.set(id, owner);
@@ -190,7 +200,7 @@ describe('manager solo enforcement', () => {
   });
 
   it('accepts an answer on continuation and spends it on clean DONE', () => {
-    commit('manager', 150);
+    commit('manager', 400);
     manager.askSolo(id, 'access');
     const replyTo = root().dispatch!.softAsk!.requestId;
     store.addStep(id, { id: 'task', kind: 'agent', name: 'Task' });
@@ -207,7 +217,7 @@ describe('manager solo enforcement', () => {
     const owner = state();
     engine().active.set(id, owner);
     writeFileSync(join(cwd, '.git', 'info', 'exclude'), '.ai/onni/\n');
-    writeFileSync(join(cwd, 'approved'), 'x\n'.repeat(160));
+    writeFileSync(join(cwd, 'approved'), 'x\n'.repeat(410));
     manager.askSolo(id, 'access');
     expect(manager.sendMessage(id, [{ type: 'text', text: allow }], root().dispatch!.softAsk!.requestId)).toBe(true);
     expect(done(owner).doneBlocked).toBeFalsy();
@@ -235,7 +245,7 @@ describe('manager solo enforcement', () => {
   });
 
   it('a merged token worker is insufficient; equal implementation passes; review gives no credit', () => {
-    commit('manager', 150);
+    commit('manager', 400);
     const forkCommit = git('rev-parse', 'HEAD');
     git('checkout', '-qb', 'worker');
     commit('token', 1);
@@ -246,7 +256,7 @@ describe('manager solo enforcement', () => {
     store.updateRun(child.id, { status: 'done', dispatch, branch: 'worker' });
     expect(done().doneBlocked).toBe(true);
     git('checkout', '-q', 'worker');
-    commit('real', 149);
+    commit('real', 399);
     git('checkout', '-q', 'task');
     git('merge', '--ff-only', 'worker');
     store.updateRun(child.id, { dispatch: { ...dispatch, kind: 'review' } });
@@ -255,14 +265,14 @@ describe('manager solo enforcement', () => {
     expect(done().doneBlocked).toBeFalsy();
     expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });
     expect(root().dispatch?.softAsk).toBeUndefined();
-    commit('later', 150);
+    commit('later', 400);
     expect(done().doneBlocked).toBe(true);
   }, 30_000);
 
   it('blocks base merge and markerless settlement, including recovery without an owner', async () => {
     const base = git('rev-parse', 'main');
-    commit('manager', 151);
-    expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ denied: expect.stringContaining('151 lines') });
+    commit('manager', 401);
+    expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ denied: expect.stringContaining('401 lines') });
     expect(git('rev-parse', 'main')).toBe(base);
     expect(await manager.mergeFromAgent(id, { into: 'base', abort: true })).toMatchObject({ denied: expect.stringContaining('no merge') });
     expect(await engine().settleSuccess(id)).toBe(true);
@@ -271,7 +281,7 @@ describe('manager solo enforcement', () => {
   }, 30_000);
 
   it('only a browser answer to the current request grants a single delivery', async () => {
-    commit('manager', 150);
+    commit('manager', 400);
     engine().active.set(id, state());
     const app = createApp({ repoRoot: cwd, store, manager, version: 'test' });
     const post = (route: string, body: object, browser = false) => apiRequest(app, `/api/v1/runs/${id}/${route}`, {
@@ -292,12 +302,12 @@ describe('manager solo enforcement', () => {
     expect(root().dispatch?.solo?.approvedAt).toBeTruthy();
     expect(await manager.mergeFromAgent(id, { into: 'base' })).toMatchObject({ outcome: 'merged' });
     expect(root().dispatch?.solo).toEqual({ since: git('rev-parse', 'HEAD') });
-    commit('later', 151);
+    commit('later', 401);
     expect(done().doneBlocked).toBe(true);
   }, 30_000);
 
   it('expiry denies approval and all workers held allows completion', () => {
-    commit('manager', 150);
+    commit('manager', 400);
     engine().active.set(id, state());
     manager.askSolo(id, 'access');
     const d = root().dispatch!;

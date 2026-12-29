@@ -148,7 +148,7 @@ function ManagerWorkerForm({ config }: { config: WorkspaceConfigResponse }) {
 
       <SettingsField
         title={t('Hand complex work to workers')}
-        hint={t('Lets a manager handle small jobs itself (about 2 files, 40 lines); larger or multi-part work goes to workers. Onni holds completion and merging when the manager did a large job alone, until workers take it or the user allows it.')}
+        hint={t('Lets a manager handle small jobs itself (about 5 files, 150 lines); larger or multi-part work goes to workers. Onni holds completion and merging when the manager did a large job alone, until workers take it or the user allows it.')}
       >
         <label className="flex w-fit items-center gap-3">
           <Switch

@@ -721,8 +721,8 @@ Manager–Worker.
 With the complexity policy on, the manager leads (plans, delegates, checks, decides, makes final
 fixes) and workers do the main implementation. The manager is instructed to save a tree plan before
 assigning complex work, give independently verifiable parts separate file scopes, and dispatch all
-ready parts in the same turn. Own-hands implementation is limited to small jobs (within the simple
-threshold), conflict resolution and final fixes after workers delivered, or work no worker can take
+ready parts in the same turn. Own-hands implementation covers small jobs (about 5 files and 150
+lines; the hold starts at 400 lines, or 10 files with 150 lines), conflict resolution and final fixes after workers delivered, or work no worker can take
 (every worker unavailable or no calls left, or approved by the user via
 `onni task solo "<why no worker can take it>"`). On 2026-12-26, the owner reversed the earlier
 decision that let the manager choose to do large work itself: Onni holds `ONNI:DONE` and merging to

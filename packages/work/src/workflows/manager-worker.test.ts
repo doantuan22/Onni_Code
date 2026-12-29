@@ -679,7 +679,7 @@ describe('manager–worker engine (dry-run)', () => {
       return { state: state as never, sendMessage };
     };
     const writeFiles = (worktree: string, count: number) => {
-      for (let i = 0; i < count; i++) writeFileSync(join(worktree, `big-${i}.txt`), 'x\n'.repeat(5));
+      for (let i = 0; i < count; i++) writeFileSync(join(worktree, `big-${i}.txt`), 'x\n'.repeat(20));
     };
     const events = (id: string) => store.readEvents(id).filter((e) => e.type === 'note' && String((e as { message?: string }).message).includes('complexity policy'));
 
@@ -693,7 +693,7 @@ describe('manager–worker engine (dry-run)', () => {
         expect(sendMessage).toHaveBeenCalled();
       }, { timeout: 10_000 });
       expect(sendMessage).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('Stop implementing');
+      expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('Large solo job');
       expect(events(m.id).length).toBeGreaterThanOrEqual(1);
       // Not again until another threshold of work.
       expect(await manager.checkManagerComplexity(m.id, { state, stepId: 'task', done: false })).toBe(false);
@@ -719,7 +719,7 @@ describe('manager–worker engine (dry-run)', () => {
       writeFiles(store.getRun(big.id)!.worktreePath!, COMPLEXITY.warnFiles + 1);
       await vi.waitFor(async () => {
         await manager.checkManagerComplexity(big.id, { state: b.state, stepId: 'task', done: false });
-        expect(JSON.stringify(b.sendMessage.mock.calls)).toContain('Stop implementing');
+        expect(JSON.stringify(b.sendMessage.mock.calls)).toContain('Large solo job');
       }, { timeout: 10_000 });
     }, 80_000);
 
@@ -804,7 +804,7 @@ describe('manager complexity policy', () => {
     expect(prompt).toContain('Sizing. Say simple or complex');
     expect(prompt).toContain(`at most ${COMPLEXITY.simpleMaxFiles} files`);
     // Complex work goes to workers; own hands only for conflicts, final fixes, or when no worker can take it.
-    expect(prompt).toContain('never do it yourself just because you judged it better');
+    expect(prompt).toContain('Do it yourself, right away');
     expect(prompt).toContain('onni task solo');
     expect(prompt).not.toContain('say why in one sentence first');
     expect(prompt).toContain('save a tree plan first (onni task plan set)');
@@ -820,7 +820,8 @@ describe('manager complexity policy', () => {
 
   it('warns only for an unaided manager past the file or line threshold', () => {
     expect(managerDoingComplexAlone({ files: 1, adds: 5, dels: 0 }, 0)).toBe(false);
-    expect(managerDoingComplexAlone({ files: COMPLEXITY.warnFiles, adds: 5, dels: 0 }, 0)).toBe(true);
+    expect(managerDoingComplexAlone({ files: COMPLEXITY.warnFiles, adds: 5, dels: 0 }, 0)).toBe(false);
+    expect(managerDoingComplexAlone({ files: COMPLEXITY.warnFiles, adds: COMPLEXITY.simpleMaxLines, dels: 0 }, 0)).toBe(true);
     expect(managerDoingComplexAlone({ files: 1, adds: COMPLEXITY.warnLines - 10, dels: 10 }, 0)).toBe(true);
     // A manager that has dispatched anyone is working with its workers.
     expect(managerDoingComplexAlone({ files: 20, adds: 900, dels: 0 }, 1)).toBe(false);

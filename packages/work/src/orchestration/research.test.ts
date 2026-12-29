@@ -38,15 +38,15 @@ it('classifies raw v1 calls once, including ACP fallback titles and nested MCP t
 
 it('uses weighted thresholds and a strict worker-credit margin, including pair idle completion', () => {
   for (const intensity of [undefined, 'deep', 'fast'] as const) {
-    const limit = intensity === 'fast' ? 8 : 12;
+    const limit = intensity === 'deep' ? 24 : 40;
     const gate = (score: number, credit = 0) =>
       researchGate({ ...emptyResearch, local: score - 4, web: 1 }, intensity, credit);
     expect(gate(limit - 1).warn).toBe(false);
     expect(gate(limit).warn).toBe(true);
     expect(gate(limit * 2 - 1).breach).toBe(false);
     expect(gate(limit * 2).breach).toBe(true);
-    expect(gate(limit + 12, 12).breach).toBe(false);
-    expect(gate(limit + 13, 12).breach).toBe(true);
+    expect(gate(limit * 2, limit).breach).toBe(false);
+    expect(gate(limit * 2 + 1, limit).breach).toBe(true);
   }
   const research = { ...emptyResearch, native: 1 };
   expect(researchGate(research, undefined, 12).breach).toBe(false);

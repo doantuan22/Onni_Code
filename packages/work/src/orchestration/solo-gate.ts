@@ -1,6 +1,6 @@
 import { isOneAndOneRoster } from '@onni/contract';
 import type { RunRecord } from '../runs/store.ts';
-import { complexityFor } from '../workflows/manager-worker.ts';
+import { COMPLEXITY, isLargeSoloChange } from '../workflows/manager-worker.ts';
 import type { OwnWorkFacts, OwnWorkInput } from './own-work.ts';
 
 export function soloEligible(run: RunRecord | undefined, enabled: boolean): run is RunRecord & Required<Pick<RunRecord, 'roster'>> {
@@ -13,7 +13,8 @@ export function soloWorkers(runs: readonly RunRecord[], rootId: string): OwnWork
     if (id === rootId || dispatch?.rootRunId !== rootId || dispatch.investigate ||
       dispatch.kind === 'review' || dispatch.decision?.decision === 'leave-out') return [];
     const tip = branchCleanup?.status === 'deleted' ? branchCleanup.tip : branch;
-    return tip ? [{ id, tip, fork: dispatch.forkCommit }] : [];
+    // The branch may be deleted a moment before `branchCleanup` says so; the accepted head still names the work.
+    return tip ? [{ id, tip, fork: dispatch.forkCommit, accepted: dispatch.decision?.headCommit }] : [];
   });
 }
 
@@ -32,14 +33,13 @@ export function soloGate(run: RunRecord, facts: OwnWorkFacts | undefined, remain
   { breach: false; note?: string } | { breach: true; message: string; warn: boolean } {
   if (!facts) return { breach: false, note: 'Could not measure manager and worker changes.' };
   const { own, delivered } = facts;
-  const { warnFiles, warnLines } = complexityFor(run.intensity);
   if (run.dispatch?.solo?.approvedAt || own.lines <= delivered.lines ||
-    (own.files < warnFiles && own.lines < warnLines)) return { breach: false };
+    !isLargeSoloChange(own.files, own.lines)) return { breach: false };
   if (remaining <= 0 || held) return capacityException(remaining);
   const warned = run.dispatch?.solo?.warnedLines;
   return {
     breach: true,
-    warn: warned === undefined || own.lines >= warned + warnLines,
-    message: `Stop implementing. Manager: ${own.files} files, ${own.lines} lines; merged workers: ${delivered.lines} lines. Dispatch the rest or have workers redo the main part. Only if no worker can take it, ask the user with onni task solo "<reason>".`,
+    warn: warned === undefined || own.lines >= warned + COMPLEXITY.warnLines,
+    message: `Large solo job. Manager: ${own.files} files, ${own.lines} lines; merged workers: ${delivered.lines} lines. Finish the edit in hand, then give the remaining parts to workers. If nothing is left to hand over, or no worker can take it, ask the user with onni task solo "<reason>".`,
   };
 }

@@ -2,7 +2,7 @@ import type { Intensity, RunDispatch } from '@onni/contract';
 
 export type Research = NonNullable<RunDispatch['research']>;
 export const emptyResearch = { local: 0, web: 0, native: 0, warned: false };
-export const researchSizing = 'SIMPLE: a narrow answer from 1-2 sources. COMPLEX even with zero edits: research, comparison, review or document work across 3+ sources or 2+ independent questions.';
+export const researchSizing = 'SIMPLE: a narrow answer, or the reading a small job needs. COMPLEX even with zero edits: broad research, comparison, review or document work across many sources or 2+ independent questions.';
 export const researchPolicy = `${researchSizing} Give source groups to --kind investigate workers first; check and synthesize their findings. Native subagents are not workers.`;
 type Lookup = 'web' | 'local' | 'native' | 'none';
 
@@ -60,7 +60,8 @@ export function researchScore(r: Research = emptyResearch): number {
 
 export function researchGate(r: Research, intensity: Intensity | undefined, credit = 0, pair = false) {
   const score = researchScore(r);
-  const limit = intensity === 'fast' ? 8 : 12;
+  // Reading the code a small fix needs is not research. Deep mode hands sources over sooner.
+  const limit = intensity === 'deep' ? 24 : 40;
   const native = r.native > 0 && credit === 0;
   return {
     warn: !r.warned && (native || score >= credit + limit),

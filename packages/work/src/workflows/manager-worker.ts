@@ -1,4 +1,4 @@
-import { rosterWorkerKey, type AgentPermissionLevel, type Intensity, type Roster, type RosterWorker } from '@onni/contract';
+import { rosterWorkerKey, type AgentPermissionLevel, type Roster, type RosterWorker } from '@onni/contract';
 import { PLAN_PROMPT_MAX_PARTS, RUNNERS_WITHOUT_COST, RUNNERS_WITHOUT_TOKENS, type TreePlan, type TreePlanPart } from '@onni/contract';
 import { MANAGER_INTENT_GATE } from '../dispatch/intent-gate.ts';
 import { INVESTIGATE_PROMPT, MCP_WORKER_ASK, MCP_WORKER_REPORT, REVIEW_HEAVY_NOTE, REVIEW_PROMPT } from '../dispatch/prompts.ts';
@@ -152,45 +152,36 @@ export function remainingLines(left: RemainingBudget): string {
  * One place, so the prompt and the warning can never disagree about what "complex" means.
  */
 export const COMPLEXITY = {
-  simpleMaxFiles: 2,
-  simpleMaxLines: 40,
-  complexMinFiles: 3,
+  simpleMaxFiles: 5,
+  simpleMaxLines: 150,
+  complexMinFiles: 6,
   complexMinParts: 2,
-  /** The runtime warns when an unaided manager has changed at least this many files... */
-  warnFiles: 4,
-  /** ...or this many lines (added + removed). */
-  warnLines: 150,
+  /** The runtime warns when an unaided manager has changed at least this many lines (added + removed)... */
+  warnLines: 400,
+  /** ...or this many files, once the change is also past `simpleMaxLines`. */
+  warnFiles: 10,
 } as const;
 
-/** `@nhanh` (docs/design/work-intensity-modes.md §5.2): the same table, lower thresholds. */
-export const FAST_COMPLEXITY: { readonly [K in keyof typeof COMPLEXITY]: number } = {
-  ...COMPLEXITY,
-  complexMinFiles: 2,
-  warnFiles: 3,
-  warnLines: 100,
-};
-
-export function complexityFor(intensity: Intensity | undefined): { readonly [K in keyof typeof COMPLEXITY]: number } {
-  return intensity === 'fast' ? FAST_COMPLEXITY : COMPLEXITY;
+/** Handing work over costs a session start, a report and a review, so a small edit over many files stays small. */
+export function isLargeSoloChange(files: number, lines: number): boolean {
+  return lines >= COMPLEXITY.warnLines || (files >= COMPLEXITY.warnFiles && lines >= COMPLEXITY.simpleMaxLines);
 }
 
 /** True when an unaided manager (no worker dispatched) has changed enough to count as complex work. */
 export function managerDoingComplexAlone(
   stat: { files: number; adds: number; dels: number } | undefined,
   childCount: number,
-  intensity?: Intensity,
 ): boolean {
   if (!stat || childCount > 0) return false;
-  const c = complexityFor(intensity);
-  return stat.files >= c.warnFiles || stat.adds + stat.dels >= c.warnLines;
+  return isLargeSoloChange(stat.files, stat.adds + stat.dels);
 }
 
 export function complexityPolicyBlock(): string {
   const c = COMPLEXITY;
   return `Sizing. Say simple or complex before the first dispatch, after a brief look at the modules.
 - ${researchPolicy} Onni refuses ONNI:DONE and base merge for broad solo research.
-- SIMPLE: at most ${c.simpleMaxFiles} files, about ${c.simpleMaxLines} changed lines, one module, one step. Do it yourself or give it to one fitting worker.
-- COMPLEX: ${c.complexMinFiles}+ files, more than one module, ${c.complexMinParts}+ independent parts, or many steps. Give it to workers — never do it yourself just because you judged it better. Own hands only for conflicts, final fixes after workers delivered, or when no worker can take it (unavailable, no calls, or \`onni task solo\`). Onni holds ONNI:DONE and base merge if your changes outweigh worker output on a large job.
+- SIMPLE: at most ${c.simpleMaxFiles} files, about ${c.simpleMaxLines} changed lines, one line of work. Do it yourself, right away: a worker costs a start, a report and a check.
+- COMPLEX: ${c.complexMinFiles}+ files with real changes, or ${c.complexMinParts}+ independent parts that are each bigger than a small job. Give it to workers in parallel. Keep for yourself: small parts, conflicts, review findings and other final fixes, and what no worker can take (unavailable, no calls, or \`onni task solo\`). Onni holds ONNI:DONE and base merge if your changes outweigh worker output on a large job.
 When you split, save a tree plan first (onni task plan set): one part per verifiable outcome and file owner, worker, dependencies, assumptions and risks. Link orders with --part, --scope, --success, --evidence; one owner per shared file. If one worker must keep the work, say why it cannot split.
 If worker calls run out, name remaining parts; tell the user "Unlimited worker calls" (Settings → Resources → Advanced) lifts the limit.`;
 }
@@ -319,7 +310,7 @@ ${managerCommandsBlock()}
 - Assign ready parts as a group: specialized or difficult first, then flexible parts to suitable workers with spare slots before adding work to a busy worker's queue; onni task list shows assignments, no history still qualifies a worker.
 - Omit --budget unless the user asked for a cost limit.
 - onni commits your uncommitted work ("onni: wip before dispatch") before a worker forks your tip; commit clean state first.
-- Do only small parts (simple limit) yourself when no worker fits; never repeat an order while its worker runs.
+- Do small parts (simple limit) yourself; never repeat an order while its worker runs.
 - Provider usage limit: redirect with --backend/--model to another suitable worker; the old run will not resume. Keep dispatching independent work; with no replacement, leave the resume scheduled when a reset is known. Permission, sign-in or billing failures: pick another worker or report the cause.
 - A real fork the order or repository cannot settle is the human's: onni task ask "<question>" (--timeout <minutes> if waiting forever would stall). Asking does NOT stop you: keep dispatching and integrating; only one question stays open per task; the answer arrives as a named message.
 - When only the user can ACT (commit, stash, push, sign in, run a command you may not), or answer your open question with no worker live, say it ONCE and end the turn with ONNI:ASK. ONNI:MONITORING is not for waiting on the user. Never repeat it; never get around a refused merge or command.

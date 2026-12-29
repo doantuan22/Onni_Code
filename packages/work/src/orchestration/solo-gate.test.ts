@@ -7,7 +7,7 @@ import { isWorkVolumePath } from './own-work.ts';
 const roster = rosterSchema.parse({ manager: { runner: 'claude' }, workers: [{ runner: 'codex' }] });
 const root = { id: 'root', roster } as RunRecord;
 const facts = {
-  own: { files: 1, lines: 150 }, delivered: { files: 1, lines: 1 }, head: 'a'.repeat(40), mergePending: false,
+  own: { files: 1, lines: 400 }, delivered: { files: 1, lines: 1 }, head: 'a'.repeat(40), mergePending: false,
 };
 
 describe('solo gate', () => {
@@ -38,12 +38,14 @@ describe('solo gate', () => {
   it('holds at either threshold and compares lines, not worker count', () => {
     const gate = (files: number, lines: number, delivered: number, run = root) =>
       soloGate(run, { ...facts, own: { files, lines }, delivered: { files: 1, lines: delivered } }, 1, false).breach;
-    expect(gate(1, 150, 1)).toBe(true);
-    expect(gate(3, 149, 0)).toBe(false);
-    expect(gate(4, 4, 0)).toBe(true);
-    expect(gate(1, 100, 0, { ...root, intensity: 'fast' })).toBe(true);
-    expect(gate(5, 150, 150)).toBe(false);
-    expect(gate(5, 150, 151)).toBe(false);
+    expect(gate(1, 400, 1)).toBe(true);
+    expect(gate(9, 399, 0)).toBe(false);
+    expect(gate(10, 150, 0)).toBe(true);
+    // Many files with a few lines each is still a small job, in every mode.
+    expect(gate(20, 149, 0)).toBe(false);
+    expect(gate(5, 150, 0, { ...root, intensity: 'fast' })).toBe(false);
+    expect(gate(5, 400, 400)).toBe(false);
+    expect(gate(5, 400, 401)).toBe(false);
   });
 
   it('judges committed edits during merges and explains unmeasurable and unavailable cases', () => {

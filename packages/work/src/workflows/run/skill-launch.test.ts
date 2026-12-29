@@ -18,6 +18,7 @@ describe('skill payload at the runner boundary', () => {
       vi.mocked(createRunner).mockReturnValue({ startSession } as unknown as ReturnType<typeof createRunner>);
       const state = { cwd: '/worker', cancelled: false, skills } as AgentStepActiveRun;
       const context = {
+        active: new Map([['run', state]]),
         repoRoot: '/project', dataDir: '/project/.ai/onni',
         skillTools: () => DEFAULT_SKILL_TOOLS,
         store: { getRun: () => ({ steps: [] }), updateRun: vi.fn(), updateStep: vi.fn() },

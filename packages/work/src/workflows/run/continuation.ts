@@ -486,7 +486,7 @@ export async function runContinuation(ctx: ContinuationContext,
 
     // Cancellation may have retired this continuation while its async preparation was running.
     // Do not let the late promise make a durably cancelled run look active again.
-    if (state.cancelled) {
+    if (state.cancelled || ctx.active.get(runId) !== state) {
       ctx.dropActive(runId, state);
       return;
     }
@@ -803,6 +803,7 @@ export async function runContinuation(ctx: ContinuationContext,
         agentModelsLocked(ctx.repoRoot) ? undefined : record?.model,
         { configuredProvider: await ctx.helpers.configuredModelProvider(continueBackend, state.cwd) },
       );
+      if (state.cancelled || ctx.active.get(runId) !== state) return;
       continueModel = normalized?.backendModel;
       ctx.store.updateRun(runId, {
         modelIdentity: normalized ? formatModelIdentity(normalized.identity) : undefined,
@@ -851,6 +852,7 @@ export async function runContinuation(ctx: ContinuationContext,
       failBeforeSpawn(err.message);
       return;
     }
+    if (state.cancelled || ctx.active.get(runId) !== state) return;
     if (strictResume && (continueProfile.profileId ?? DEFAULT_AGENT_ACCOUNT_ID) !== (resumedProfileId ?? DEFAULT_AGENT_ACCOUNT_ID)) {
       failBeforeSpawn('cannot resume revision: worker account changed');
       return;
@@ -859,40 +861,39 @@ export async function runContinuation(ctx: ContinuationContext,
 
     const runner = createRunner(continueBackend);
     const continueMcp = await ctx.privateMcpForLaunch(runId, continueBackend, onEvent);
+    if (state.cancelled || ctx.active.get(runId) !== state) return;
     const dispatchPrompt = continueMcp?.some(s => s.onni && s.name === 'onni-dispatch')
       ? (state.mcpWorkerPrompt?.(continueBackend) ?? state.mcpManagerPrompt?.(continueBackend) ?? state.dispatchPrompt)
       : state.dispatchPrompt;
     const launchExtra = launchExtraPrompt(record?.systemPrompt, state.dispatchPrompt, dispatchPrompt);
-    if (state.cancelled) return;
-    state.currentStepId = stepId;
-    ctx.beginUsageInvocation(runId, state, stepId);
     // A continuation's opening message becomes the session's `userPrompt` and never passes
     // through `deliverMessage`, so it needs the SAME delivery-only `/skill` rewrite the
     // live path applies (#811). Delivery-only: the `user-message` event above already
     // persisted the user's original text, and the transcript must keep showing that.
     await ctx.provisionTaskSkills(state, { slash: ctx.helpers.leadingSlashSkillName(prompt) });
+    if (state.cancelled || ctx.active.get(runId) !== state) return;
     const expandedPrompt = ctx.helpers.expandRegistrySlashSkillText(prompt, state.skills ?? []);
-    // Reports that arrived while this run had no session (spec Q7) open the continuation, ahead
-    // of whatever prompted it — a commander resumed by its own children's reports has to be told
-    // what they said. Delivery-only, like the `/skill` rewrite above.
-    const treeReports = ctx.flushPendingReports(runId);
-    const treeInbox = ctx.flushInbox(runId);
-    const treeBlocks = [treeReports, treeInbox].filter((block): block is string => Boolean(block));
-    const openingPrompt = treeBlocks.length ? `${treeBlocks.join('\n\n')}\n\n---\n\n${expandedPrompt}` : expandedPrompt;
-    // The previous runner's portable context (#954) opens the session first, then the tree
-    // blocks above, then the instruction that prompted this continuation.
-    const withContext = (context: string | undefined) => context
-      ? `${context}\n\n---\n\n## New user instruction\n${openingPrompt}`
-      : openingPrompt;
     state.grantedAttachmentLibrary = ctx.prepareAttachmentLibrary();
     const permissionSpec = await ctx.agentPermissionSpec(runId, continueBackend, onEvent, toolsStep?.bashAllowlist);
+    if (state.cancelled || ctx.active.get(runId) !== state) return;
+    let openingPrompt: string | undefined;
     // What the session launched last was told; recorded once a turn of it has really happened.
     let sentBlocks: string[] = [];
     const launch = (launchSessionId: string, resume: boolean, context: string | undefined): AgentSession => {
       if (strictResume && (!resume || state.cwd === ctx.repoRoot || !existsSync(state.cwd))) {
         throw new Error('cannot resume revision in the original worktree and session');
       }
-      const contextualOpeningPrompt = withContext(context);
+      // Drain only after all preparation (including pair admission). A missing-session
+      // retry reuses the same opening message and usage invocation.
+      if (openingPrompt === undefined) {
+        state.currentStepId = stepId;
+        ctx.beginUsageInvocation(runId, state, stepId);
+        const treeBlocks = [ctx.flushPendingReports(runId), ctx.flushInbox(runId)].filter(Boolean);
+        openingPrompt = treeBlocks.length ? `${treeBlocks.join('\n\n')}\n\n---\n\n${expandedPrompt}` : expandedPrompt;
+      }
+      const contextualOpeningPrompt = context
+        ? `${context}\n\n---\n\n## New user instruction\n${openingPrompt}`
+        : openingPrompt;
       const delivered = resume ? deliveredPromptBlocks(ctx.store.getRun(runId)?.steps ?? [], launchSessionId) : undefined;
       const spec: AgentRunSpec = {
           // The Continue step is a fresh agent session on the same run — the
@@ -949,17 +950,24 @@ export async function runContinuation(ctx: ContinuationContext,
       if (started.pid !== undefined) registerRunProcess(runId, started.pid);
       return started;
     };
+    // Deletion and stop must not slip between pair admission and either spawn.
+    const launchPair = (start: () => AgentSession) =>
+      withRequiredRepositoryLock(ctx.repoRoot, async () => {
+        if (state.cancelled || ctx.active.get(runId) !== state) throw new Error('run cancelled');
+        const prepared = await preparePairContinuation(ctx, runId);
+        if (state.cancelled || ctx.active.get(runId) !== state) throw new Error('run cancelled');
+        if (!prepared.ok) throw new Error(prepared.error);
+        return start();
+      });
     let session: AgentSession;
     if (pairRun) {
       try {
-        // Deletion and stop must not slip between pair admission and the agent spawn.
-        session = await withRequiredRepositoryLock(ctx.repoRoot, async () => {
-          const prepared = await preparePairContinuation(ctx, runId);
-          if (!prepared.ok || state.cancelled) throw new Error(prepared.ok ? 'run cancelled' : prepared.error);
+        session = await launchPair(() => {
           opened = beginContinuation();
           return launch(spawnSessionId, sessionId !== undefined, portableContext);
         });
       } catch (error) {
+        if (ctx.active.get(runId) !== state) return;
         const cancelled = state.cancelled;
         const message = cancelled ? 'run cancelled' : error instanceof Error ? error.message : String(error);
         ctx.store.updateRun(runId, {
@@ -998,11 +1006,7 @@ export async function runContinuation(ctx: ContinuationContext,
         );
         if (state.cancelled || ctx.active.get(runId) !== state) throw err;
         session = pairRun
-          ? await withRequiredRepositoryLock(ctx.repoRoot, async () => {
-              const prepared = await preparePairContinuation(ctx, runId);
-              if (!prepared.ok || state.cancelled) throw new Error(prepared.ok ? 'run cancelled' : prepared.error);
-              return launch(freshId, false, context);
-            })
+          ? await launchPair(() => launch(freshId, false, context))
           : launch(freshId, false, context);
         for (const content of replay) session.sendMessage(content);
         await session.result;

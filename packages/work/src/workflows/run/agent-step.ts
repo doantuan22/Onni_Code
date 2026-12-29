@@ -37,7 +37,7 @@ import type { PersistedAttachment } from './preparation.ts';
 import type { StartRunInput } from '../run.ts';
 import type { RunRecord, StepState } from '../../runs/store.ts';
 import type { PrivateMcpServer } from '../../core/private-mcp.ts';
-import { drainSkillDeliveries } from './messages.ts';
+import { drainSkillDeliveries, observeLiveReply, remindLiveChat } from './messages.ts';
 
 /** Run one workflow agent step. Returns an error message, or null on success. */
 export async function runAgentStep(
@@ -166,6 +166,7 @@ export async function runAgentStep(
     }
     if (event.type === 'text') {
       turnText = ctx.appendTurnText(turnText, event.text, event.continuation);
+      observeLiveReply(state, event);
       // `stripTaskMarkers` runs INNERMOST (#933): it deletes whole `ONNI:PR=`/`ONNI:ISSUE=`/
       // `ONNI:TITLE=` lines, so running it first lets the two trailing-marker strippers see a
       // `ONNI:MONITORING` / `ONNI:DONE` that an agent put ABOVE its task references. Outside-in
@@ -659,7 +660,11 @@ export function handleRunnerUiEvent(
 ): void {
   if (state.cancelled || (ctx.active.has(runId) && ctx.active.get(runId) !== state)) return;
   ctx.recordUsageUiEvent(runId, state, event);
+  observeLiveReply(state, event);
   sink.handle(event);
+  if (event.type === 'item.started' && event.item.kind === 'tool' && !event.item.parentItemId) {
+    remindLiveChat(state, ctx.store.getRun(runId), event.item.id);
+  }
   if (ctx.noteDeniedTool && (event.type === 'item.completed' || event.type === 'item.updated') && event.item.kind === 'tool'
     && event.item.status === 'declined' && event.item.toolKind === 'execute') ctx.noteDeniedTool(runId, event.item);
   if (event.type === 'turn.started') state.pairTurnSeq = (state.pairTurnSeq ?? 0) + 1;

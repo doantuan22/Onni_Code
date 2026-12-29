@@ -67,6 +67,7 @@ export interface AcpProfile {
 
 interface QueuedPrompt {
   prompt: AcpContentBlock[];
+  user?: boolean;
   beforeSend?: () => boolean;
   onClose?: () => void;
 }
@@ -152,15 +153,20 @@ export class AcpSession implements AgentSession {
     return this.enqueuePrompt(content);
   }
 
+  /** The preceding DONE must not close the session before pump hands these off. */
+  get hasQueuedUserPrompt(): boolean {
+    return this.queue.some(entry => entry.user);
+  }
+
   /** Revalidate manager prompts after the preceding turn has published any Guard ask. */
-  enqueuePrompt(content: ContentBlock[], beforeSend?: () => boolean, onClose?: () => void): boolean {
+  enqueuePrompt(content: ContentBlock[], beforeSend?: () => boolean, onClose?: () => void, user = false): boolean {
     if (!this.isOpen || this.client.closed) return false;
     if (this.autoEndTimer) {
       clearTimeout(this.autoEndTimer);
       this.autoEndTimer = undefined;
     }
     // ACP has no steering: a message sent mid-turn waits for the turn to end, in order.
-    this.queue.push({ prompt: this.toAcp(content), beforeSend, onClose });
+    this.queue.push({ prompt: this.toAcp(content), beforeSend, onClose, user });
     this.pump();
     return true;
   }

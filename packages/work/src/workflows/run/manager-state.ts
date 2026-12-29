@@ -18,6 +18,9 @@ import {
 } from '@onni/contract';
 import type { AskRequest } from '../../core/ask.ts';
 import { parseAskMarker } from '../../core/ask.ts';
+import { AcpSession } from '../../core/acp-session.ts';
+import { remindLiveChat } from './messages.ts';
+import { endsWithAsk } from './turn-markers.ts';
 import type { MergeInput } from '@onni/contract';
 import { autosaveCommit, worktreeHeadShort } from '../../git-worktree.ts';
 import type { UiEventSink } from '../../runs/ui-event-sink.ts';
@@ -402,6 +405,11 @@ export function handleDispatchTurn(
   const dispatched = Boolean(ctx.state.dispatchedThisTurn);
   ctx.state.dispatchedThisTurn = false;
   ctx.state.soloDone = false;
+  const session = ctx.state.session;
+  if (!ctx.state.cancelled && session?.open && !endsWithAsk(turnText)
+      && (remindLiveChat(ctx.state, context.store.getRun(runId)) || (session instanceof AcpSession && session.hasQueuedUserPrompt))) {
+    return { ...idle, hasDispatch: !!dispatch, dispatched, rePrompted: true, doneBlocked: ctx.done };
+  }
   // Before the no-dispatch early return: a manager that never dispatched is exactly the case.
   const solo = ctx.done ? inspectSolo(context, runId) : undefined;
   if (!ctx.done) void checkManagerComplexity(context, runId, ctx);

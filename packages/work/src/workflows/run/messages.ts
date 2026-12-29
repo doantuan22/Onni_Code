@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { isImageAttachmentName } from '@onni/contract';
 import type { ContentBlock } from '../../core/agent-runner.ts';
 import { AcpSession } from '../../core/acp-session.ts';
+import type { UiEvent } from '../../core/ui-events.ts';
+import { stripAskMarker } from '../../core/ask.ts';
+import { stripTaskMarkers } from '../../runs/task-markers.ts';
+import { appendTurnText, stripDoneMarker, stripMonitoringMarker } from './turn-markers.ts';
 import type { QueuedMessage, RunRecord } from '../../runs/store.ts';
 import type { Skill } from '../../skills.ts';
 import { extractTaskRefs, refineTaskRefs } from '../../runs/task-refs.ts';
@@ -18,6 +22,7 @@ import {
 } from './preparation.ts';
 import type {
   MessageContext,
+  ManagerStateActive,
   PendingContinuation,
   PersistedAttachments,
   PreparedUserMessage,
@@ -402,6 +407,55 @@ export function sendMessage(
 
 const skillDeliveries = new WeakMap<object, Promise<void>>();
 
+// One entry per hand-off (even for identical messages). v1 can mirror nested v2
+// messages without their parent id, so only use it when there are no v2 messages.
+interface PendingReply {
+  messages: { text: string; firstTool?: string }[];
+  legacyText: string;
+  hasUiMessage: boolean;
+}
+const liveReplies = new WeakMap<object, PendingReply>();
+
+function visibleReply(text: string): boolean {
+  return !!stripAskMarker(stripMonitoringMarker(stripDoneMarker(stripTaskMarkers(text))))
+    .replace(/^ONNI:PAIR:ACCEPT\s*$/gm, '').trim();
+}
+
+export function observeLiveReply(state: object, event: UiEvent | { type: 'text'; text: string; continuation?: boolean }): void {
+  const pending = liveReplies.get(state);
+  if (!pending) return;
+  if (event.type === 'text') {
+    pending.legacyText = appendTurnText(pending.legacyText, event.text, event.continuation);
+  } else if (event.type === 'item.completed' && event.item.kind === 'message' && event.item.role === 'assistant') {
+    pending.hasUiMessage = true;
+    if (!event.item.parentItemId && visibleReply(event.item.text)) liveReplies.delete(state);
+  }
+}
+
+function unanswered(state: object): PendingReply['messages'] {
+  const pending = liveReplies.get(state);
+  return pending && (pending.hasUiMessage || !visibleReply(pending.legacyText)) ? pending.messages : [];
+}
+
+/** The second top-level tool and turn end share a single, consume-before-send budget. */
+export function remindLiveChat(state: ManagerStateActive, run: RunRecord | undefined, toolId?: string): boolean {
+  if (!liveReplies.has(state) || state.cancelled || !state.session?.open || managerAskPending(run)) return false;
+  const messages = unanswered(state);
+  const due = messages.filter(message => {
+    if (toolId === undefined) return true;
+    message.firstTool ??= toolId;
+    return message.firstTool !== toolId;
+  });
+  if (due.length === messages.length) liveReplies.delete(state);
+  else liveReplies.get(state)!.messages = messages.filter(message => !due.includes(message));
+  if (!due.length) return false;
+  const text = `Before continuing, visibly answer the following user messages in the user's language:\n${due.map(message => JSON.stringify(message.text)).join('\n')}`;
+  const content = [{ type: 'text' as const, text }];
+  return state.session instanceof AcpSession
+    ? state.session.enqueuePrompt(content, undefined, undefined, true)
+    : state.session.sendMessage(content);
+}
+
 /** A closing session must hand accepted messages to the existing deferred queue before settlement. */
 export async function drainSkillDeliveries(state: object): Promise<void> {
   while (skillDeliveries.has(state)) await skillDeliveries.get(state);
@@ -426,7 +480,8 @@ export function deliverMessage(
   // Plan v2 §9: only the answer that names the OPEN manager question retires it. A free message
   // — the ordinary way a Guard ask is answered — leaves it alone, so the card keeps its question.
   const answering = userAuthored ? ctx.softAskFor(runId, replyTo) : undefined;
-  if (ctx.store.getRun(runId)?.purge) return false;
+  const run = ctx.store.getRun(runId);
+  if (run?.purge) return false;
   const state = ctx.active.get(runId);
   if (!state?.session?.open || state.cancelled) return false;
   // Acceptance and execution are separate when an in-place task has yielded the repository
@@ -528,6 +583,21 @@ export function deliverMessage(
     ? [...withAnswerLead(ctx, answering?.question, prepared?.text, expanded), pastedAttachmentsNote(persisted, ctx.attachmentLibraryHint(persisted, state.grantedAttachmentLibrary) ??
         (imageLibraryWrites.length ? ctx.usableAttachmentLibrary(state.grantedAttachmentLibrary) : undefined))]
     : withAnswerLead(ctx, answering?.question, prepared?.text, expanded);
+  const liveChat = userAuthored && run?.roster && !run.dispatch?.parentRunId && !answering && !slash && !managerAskPending(run);
+  if (liveChat) {
+    deliverable.unshift({
+      type: 'text',
+      text: "Message from the user, sent while you work. Before any other tool call, answer in visible text (not only in your thinking), in the user's language, then continue. If it changes the work, say how.\n",
+    });
+  }
+  if (userAuthored && state.session instanceof AcpSession) {
+    const session = state.session;
+    return session.enqueuePrompt(deliverable, () => {
+      if (state.cancelled || ctx.active.get(runId)?.session !== session || ctx.lifecycle.isBlocked(runId)) return false;
+      resumeAfterDelivery();
+      return true;
+    }, undefined, true);
+  }
   let returned = false;
   let receiptBeforeReturn: { state: 'acknowledged' | 'rejected'; reasonCode?: 'async-rejected' } | undefined;
   const onReceipt = (receipt: { state: 'acknowledged' | 'rejected'; reasonCode?: 'async-rejected' }): void => {
@@ -580,6 +650,11 @@ export function deliverMessage(
 
   function resumeAfterDelivery(): void {
     if (!state) return;
+    if (liveChat) {
+      const messages = unanswered(state);
+      messages.push({ text: prepared?.text.trim() || '(see the attached files)' });
+      liveReplies.set(state, { messages, legacyText: '', hasUiMessage: false });
+    }
     // A synchronous adapter callback may itself have published a new ask during the send.
     if (managerDeliveryId && (state.askPark === 'waiting' || managerAskPending(ctx.store.getRun(runId)))) return;
     for (const write of imageLibraryWrites) write();

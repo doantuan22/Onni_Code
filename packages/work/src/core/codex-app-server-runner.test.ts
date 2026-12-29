@@ -440,6 +440,34 @@ describe('an asynchronous turn/start or turn/steer rejection (#955)', () => {
     await session.result.catch(() => undefined);
   }, 20_000);
 
+  it('replays a refused user steer as a normal turn even when completion races the rejection', async () => {
+    const events: AgentEvent[] = [];
+    const session = new CodexAppServerRunner({ bin: mockBin, timeoutMs: 0 }).startSession(
+      { userPrompt: 'mock:steer-reject keep going', cwd: process.cwd() }, event => events.push(event),
+    );
+    try {
+      await expect.poll(() => events.some(event => event.type === 'text')).toBe(true);
+      // This fixture holds the first turn open. End it before its steer error comes back.
+      const wire = session as unknown as {
+        activeTurnId?: string;
+        handleNotification(method: string, params: unknown): void;
+        rpc: { request(method: string, params: unknown): Promise<unknown> };
+      };
+      const request = vi.spyOn(wire.rpc, 'request');
+      expect(session.sendMessage([{ type: 'text', text: 'What changed?' }])).toBe(true);
+      wire.handleNotification('turn/completed', { turn: { id: 'turn_mock_1', status: 'completed' } });
+      // Both mock turns reuse item_sr, so v1 deduplicates their identical text.
+      await expect.poll(() => wire.activeTurnId, { timeout: 5_000 }).toBe('turn_mock_2');
+      expect(request).toHaveBeenCalledWith('turn/start', expect.objectContaining({
+        input: [{ type: 'text', text: 'What changed?', text_elements: [] }],
+      }));
+      expect(events.some(event => event.type === 'turn-end')).toBe(false);
+    } finally {
+      session.end();
+      await session.result;
+    }
+  }, 15_000);
+
   it('reports a refused turn/steer WITHOUT killing the turn still in flight', async () => {
     // The other half of the rule, and the reason it is not "escalate every rejection": a
     // refused steer leaves no zombie — the turn is genuinely running and `running` is

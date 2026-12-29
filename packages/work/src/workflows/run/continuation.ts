@@ -25,7 +25,7 @@ import { stripTaskMarkers } from '../../runs/task-markers.ts';
 import { DEFAULT_AGENT_ACCOUNT_ID } from '../../workspace/agent-accounts.ts';
 import { wrappedHeavyAllowlist } from '../../dispatch/heavy-permission.ts';
 import { isUnattended } from '../unattended.ts';
-import { drainSkillDeliveries } from './messages.ts';
+import { drainSkillDeliveries, observeLiveReply } from './messages.ts';
 import { revisionCheckout } from './revise.ts';
 import { adoptAgentLease, isIsolatedCheckout } from './lifecycle.ts';
 import { UNATTENDED_DENIED_TOOLS } from '../push-guard.ts';
@@ -557,6 +557,7 @@ export async function runContinuation(ctx: ContinuationContext,
       }
       if (event.type === 'text') {
         turnText = ctx.helpers.appendTurnText(turnText, event.text, event.continuation);
+        observeLiveReply(state, event);
         // `stripTaskMarkers` runs INNERMOST (#933): it deletes whole `ONNI:PR=`/`ONNI:ISSUE=`/
         // `ONNI:TITLE=` lines, so running it first lets the two trailing-marker strippers see a
         // `ONNI:MONITORING` / `ONNI:DONE` that an agent put ABOVE its task references. Outside-in

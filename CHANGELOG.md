@@ -9,6 +9,9 @@ provenance in `NOTICE`; cezar's own release notes are not copied into it.
   large or multi-part work, the solo warning and base-merge hold start at 400 lines or 10 files,
   and research limits rise to 40 (24 in deep mode). A merged worker whose branch is deleted still
   counts as delivered, and a merge still writing files no longer counts as the manager's own.
+- **Chat with a working manager.** A message sent while the manager works must be answered in visible text;
+  Onni reminds it once if it is not. Answers to a manager question keep their link on retry, and queued
+  messages are no longer lost when an ACP or Codex turn ends.
 - **Worker speed.** Small test runs can proceed alongside a wide run. Workers get focused checks, reviewers report findings together, and deep mode starts at most two automatic reviews per tree.
 - **Chat.** "Execution details" no longer appears again and again between messages. Lifecycle notes now
   sit inside the reply's single activity box, and turns that only carried notes join the nearest box

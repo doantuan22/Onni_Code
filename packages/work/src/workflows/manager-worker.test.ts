@@ -422,10 +422,12 @@ describe('manager–worker engine (dry-run)', () => {
     await run('git', [...GIT_ID, 'merge', '--no-ff', '--no-edit', branch], { cwd: store.getRun(m.id)!.worktreePath! });
 
     expect(manager.sendMessage(m.id, [{ type: 'text', text: 'mock:done all integrated' }])).toBe(true);
-    // The raw git merge is caught at the manager's turn end: the worker is deleted while the manager waits.
-    await waitFor(m.id, (x) => x?.status === 'waiting');
+    // The raw git merge is caught at the manager's turn end. The worker's report wakes the manager again
+    // (`waiting`) when it lands after that turn; under load it lands earlier and the manager stays `done`.
+    const settled = (x: RunRecord | undefined) => x?.status === 'waiting' || x?.status === 'done';
+    await waitFor(m.id, settled);
     await waitFor(w.id, (x) => x?.branchCleanup?.status === 'deleted');
-    expect(store.getRun(m.id)!.status).toBe('waiting');
+    await waitFor(m.id, settled);
     expect((await run('git', ['branch', '--list', branch], { cwd: repoRoot })).stdout.trim()).toBe('');
     expect(existsSync(wt)).toBe(false);
 

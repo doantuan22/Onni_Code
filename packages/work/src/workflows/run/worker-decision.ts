@@ -15,6 +15,10 @@ import type { VerifyContext } from './internal-types.ts';
 
 type Denied = { denied: string; status: 403 | 404 | 409 };
 
+// Concurrent accepts may arrive before dispatch returns a run id to mark.
+const pendingReviews = new Map<string, number>();
+const AUTO_REVIEW_LIMIT = 2;
+
 export { acceptBasis, integrationGaps, workerReportStatus } from '../../orchestration/gates.ts';
 
 /** `POST /runs/:id/worker-decision` — the root manager records accept / leave-out for one settled worker. */
@@ -83,13 +87,26 @@ export async function decideWorkerFor(
   context.updateDispatch(target.id, (dispatch) => ({ ...dispatch, decision: record }));
   recordDecision(context, caller, target, record);
   // `@nhanh` drops the independent-review suggestion (docs/design/work-intensity-modes.md §5.4); verify stays first.
-  let advice = record.verified === 'manual' && caller.intensity !== 'fast' ? reviewAdvice(context.store.listRuns(), target) : undefined;
+  const runs = record.verified === 'manual' && caller.intensity !== 'fast' ? context.store.listRuns() : undefined;
+  let advice = runs && reviewAdvice(runs, target);
   // `@chuyensau`: a large diff accepted on the manager's own reading gets an independent review, once
   // (`reviewAdvice` is silent as soon as a review of the branch exists). A refusal leaves the advice.
   const order = advice && caller.intensity === 'deep' && caller.roster && context.dispatchReview ? autoReviewOrder(target, caller.roster) : undefined;
-  if (order && context.dispatchReview) {
-    const started = await context.dispatchReview(caller.id, order);
-    if ('id' in started) advice = `An independent review was started automatically (${started.id.slice(0, 8)}) because this large diff was accepted on your own reading. Read its report before you merge.`;
+  const pending = pendingReviews.get(caller.id) ?? 0;
+  const used = order && runs ? runs.filter(({ dispatch }) => dispatch?.rootRunId === caller.id && dispatch.autoReview).length : 0;
+  if (order && context.dispatchReview && pending + used < AUTO_REVIEW_LIMIT) {
+    pendingReviews.set(caller.id, pending + 1);
+    try {
+      const started = await context.dispatchReview(caller.id, order);
+      if ('id' in started) {
+        context.updateDispatch(started.id, (dispatch) => ({ ...dispatch, autoReview: true }));
+        advice = `An independent review was started automatically (${started.id.slice(0, 8)}) because this large diff was accepted on your own reading. Read its report before you merge.`;
+      }
+    } finally {
+      const remaining = pendingReviews.get(caller.id)! - 1;
+      if (remaining) pendingReviews.set(caller.id, remaining);
+      else pendingReviews.delete(caller.id);
+    }
   }
   if (advice) context.store.appendEvent(caller.id, { type: 'note', stepId: context.currentStepId(caller.id), message: advice });
   return { targetId: target.id, decision: record.decision, at, ...(record.verified ? { verified: record.verified } : {}), ...(advice ? { advice } : {}) };

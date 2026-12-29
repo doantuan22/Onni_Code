@@ -58,7 +58,7 @@ Integrating. A report is a CLAIM: judge status, result, evidence, branch (onni/<
 4. A heavy or risky part you cannot fully check: --kind review --review-of <branch>; accept only on approve.
 5. Merge accepted branches into YOUR OWN branch, in your worktree, one at a time: git merge --no-ff <worker branch>. Resolve any conflict yourself, keeping both sides' intent. Full-suite checks are yours, once per settled worker through `onni task verify` — do not re-run the whole suite after every merge; wrap any suite, build or typecheck you run yourself in `onni task heavy -- <command>`.
 6. All parts in (or consciously left out): run the full checks ONCE (`onni task verify` or `onni task heavy -- <command>`) and report the final result: what each worker delivered, what you checked and changed, what is not done.
-Heavy commands share one FIFO queue across every worker: `onni task heavy --status` shows the limit, holders and waiting workers (with titles); `onni task heavy --first <worker id>` moves a waiting worker of your tree to the front.
+Ask for one related run as evidence, never "run until it fails" or "N full passes in a row". Shared FIFO queue: `onni task heavy --status` lists slots and workers; `onni task heavy --first <worker id>` prioritizes a waiting worker of your tree.
 Full manager access is ON: you may merge, with the merge tool (not raw git, so the server checks and logs it):
   onni task merge <worker run id or branch>   merge one worker's branch into YOUR branch
   onni task merge --to-base                   bring the base branch into yours, then fast-forward the LOCAL base branch to yours

@@ -36,10 +36,13 @@ function setup(intensity: RunRecord['intensity'], dispatchReview: VerifyContext[
     verifyDeps: { now: Date.now },
     isActive: () => false,
     currentStepId: () => undefined,
-    updateDispatch: vi.fn(),
+    updateDispatch: (id: string, patch: Parameters<VerifyContext['updateDispatch']>[1]) => {
+      const run = runs.find((r) => r.id === id);
+      if (run?.dispatch) run.dispatch = patch(run.dispatch);
+    },
     ...(dispatchReview ? { dispatchReview } : {}),
   } as unknown as VerifyContext;
-  return { context, events };
+  return { context, events, runs, worker };
 }
 
 const accept = { target: 'w1w2w3w4', decision: 'accept' as const, note: 'read the diff by hand', manual: true };
@@ -54,6 +57,28 @@ describe('autoReviewOrder', () => {
 });
 
 describe('a large diff accepted on the manager’s own reading', () => {
+  it('caps automatic reviews at two per tree across concurrent and later accepts', async () => {
+    const start = vi.fn(async () => {
+      const id = `review-${runs.length}`;
+      runs.push({ id, dispatch: { rootRunId: ROOT, kind: 'review' } } as RunRecord);
+      return { id };
+    });
+    const { context, runs, worker } = setup('deep', start);
+    runs.push(
+      { id: 'manual', dispatch: { rootRunId: ROOT, kind: 'review' } } as RunRecord,
+      { id: 'other', dispatch: { rootRunId: 'other-root', autoReview: true } } as RunRecord,
+    );
+    const decide = (target: string) => {
+      runs.push({ ...worker, id: target, branch: `onni/${target}` });
+      return decideWorkerFor(context, ROOT, { ...accept, target });
+    };
+    const results = await Promise.all(['worker01', 'worker02', 'worker03'].map(decide));
+    const advice = { advice: expect.stringContaining('Consider an independent review') };
+    expect(results[2]).toMatchObject(advice);
+    expect(await decide('worker04')).toMatchObject(advice);
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
   it('starts one independent review on a deep root', async () => {
     const dispatchReview = vi.fn(async (_root: string, _input: DispatchInput) => ({ id: 'rev12345-xx' }));
     const { context } = setup('deep', dispatchReview);

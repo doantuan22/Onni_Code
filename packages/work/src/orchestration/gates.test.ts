@@ -28,7 +28,7 @@ describe('investigations and large diffs', () => {
   });
 
   it('suggests a review for a large diff nobody else judged', () => {
-    const big = run('cccc3333', { order: order('implement') }, { branch: 'onni/cccc3333', diffStat: { files: 9, adds: 300, dels: 10 } });
+    const big = run('cccc3333', { order: order('implement') }, { branch: 'onni/cccc3333', diffStat: { files: 10, adds: 400, dels: 10 } });
     expect(reviewAdvice([big], big)).toContain('--kind review --review-of onni/cccc3333');
     expect(reviewAdvice([big, run('dddd4444', { order: order('review', ['onni/cccc3333']) })], big)).toBeUndefined();
     expect(reviewAdvice([], { ...big, diffStat: { files: 1, adds: 2, dels: 0 } })).toBeUndefined();

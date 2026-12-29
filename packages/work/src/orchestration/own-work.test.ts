@@ -181,6 +181,29 @@ describe('measureOwnWork', () => {
     });
   });
 
+  it('credits a merged --no-ff worker through accepted when its branch is already gone, in both drivers', async () => {
+    const { dir, base } = await newRepo();
+    const wip = await commit(dir, 'manager wip', { 'src/own.ts': 'o1\no2\n' });
+    await git(dir, ['checkout', '-q', '-b', 'worker']);
+    const tip = await commit(dir, 'worker change', { 'src/worker.ts': 'w1\nw2\nw3\nw4\n' });
+    await git(dir, ['checkout', '-q', 'main']);
+    await commit(dir, 'manager follow-up', { 'src/own2.ts': 'f1\nf2\nf3\n' });
+    await git(dir, ['merge', '-q', '--no-ff', 'worker', '-m', 'merge worker']);
+    const head = (await git(dir, ['rev-parse', 'HEAD'])).trim();
+    await git(dir, ['branch', '-D', 'worker']);
+    await expect(git(dir, ['rev-parse', '--verify', '--quiet', 'worker^{commit}'])).rejects.toThrow();
+
+    const input = { cwd: dir, base, workers: [{ id: 'w1', tip: 'worker', fork: wip, accepted: tip }] };
+    const expected = {
+      own: { files: 2, lines: 5 },
+      delivered: { files: 1, lines: 4 },
+      head,
+      mergePending: false,
+    };
+    expect(await measureOwnWork(input)).toEqual(expected);
+    expect(measureOwnWorkSync(input)).toEqual(expected);
+  });
+
   it('counts a fast-forward merged worker as delivered and subtracts its commits from own', async () => {
     const { dir, base } = await newRepo();
     const wip = await commit(dir, 'manager wip', { 'src/own.ts': 'o1\no2\n' });

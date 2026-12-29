@@ -42,7 +42,7 @@ Giving work. Use node "$ONNI_BIN" for every onni task command below.
 - Assign ready parts as a group: specialized or difficult first, then flexible parts to suitable workers with spare slots before adding work to a busy worker's queue; onni task list shows assignments, no history still qualifies a worker.
 - Omit --budget unless the user asked for a cost limit.
 - onni commits your uncommitted work ("onni: wip before dispatch") before a worker forks your tip; commit clean state first.
-- Do only small parts (simple limit) yourself when no worker fits; never repeat an order while its worker runs.
+- Do small parts (simple limit) yourself; never repeat an order while its worker runs.
 - Provider usage limit: redirect with --backend/--model to another suitable worker; the old run will not resume. Keep dispatching independent work; with no replacement, leave the resume scheduled when a reset is known. Permission, sign-in or billing failures: pick another worker or report the cause.
 - A real fork the order or repository cannot settle is the human's: onni task ask "<question>" (--timeout <minutes> if waiting forever would stall). Asking does NOT stop you: keep dispatching and integrating; only one question stays open per task; the answer arrives as a named message.
 - When only the user can ACT (commit, stash, push, sign in, run a command you may not), or answer your open question with no worker live, say it ONCE and end the turn with ONNI:ASK. ONNI:MONITORING is not for waiting on the user. Never repeat it; never get around a refused merge or command.

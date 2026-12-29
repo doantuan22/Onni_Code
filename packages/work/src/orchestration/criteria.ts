@@ -4,10 +4,15 @@
  */
 import { CRITERIA_MAX, CRITERION_TEXT_MAX_CHARS, type WorkerCriterion, type WorkerCriterionInput } from '@onni/contract';
 
-/** The order's success criteria as a list: one per line or per `;`-separated clause. */
+/**
+ * The order's success criteria as a list: by its own numbers when it has them on one line
+ * ("1. … 2. …"), otherwise one per line or per `;`-separated clause.
+ */
 export function splitCriteria(text: string | undefined): string[] {
-  return (text ?? '')
-    .split(/\r?\n|;\s+/)
+  const source = text ?? '';
+  const inline = !/\n/.test(source.trim()) && /^\s*1[.)]\s/.test(source) && /\s2[.)]\s/.test(source);
+  return source
+    .split(inline ? /\s+(?=\d{1,2}[.)]\s)/ : /\r?\n|;\s+/)
     .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim())
     .filter(Boolean)
     .slice(0, CRITERIA_MAX)

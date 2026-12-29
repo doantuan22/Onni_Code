@@ -6,6 +6,8 @@ import { judgeCriteria, openCriteria, splitCriteria } from './criteria.ts';
 describe('success criteria', () => {
   it('reads one criterion per line or clause', () => {
     expect(splitCriteria('- route answers 200; CSV has a header\n2. tests pass')).toEqual(['route answers 200', 'CSV has a header', 'tests pass']);
+    // Numbers written on one line win over `;`, so the manager judges the numbers it wrote.
+    expect(splitCriteria('1. chat is wrapped; others are not. 2. one reminder. 3. tests pass')).toEqual(['chat is wrapped; others are not.', 'one reminder.', 'tests pass']);
     expect(splitCriteria(undefined)).toEqual([]);
   });
 

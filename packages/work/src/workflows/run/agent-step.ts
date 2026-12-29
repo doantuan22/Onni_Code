@@ -663,7 +663,7 @@ export function handleRunnerUiEvent(
   observeLiveReply(state, event);
   sink.handle(event);
   if (event.type === 'item.started' && event.item.kind === 'tool' && !event.item.parentItemId) {
-    remindLiveChat(state, ctx.store.getRun(runId), event.item.id);
+    remindLiveChat(state, () => ctx.store.getRun(runId), event.item.id);
   }
   if (ctx.noteDeniedTool && (event.type === 'item.completed' || event.type === 'item.updated') && event.item.kind === 'tool'
     && event.item.status === 'declined' && event.item.toolKind === 'execute') ctx.noteDeniedTool(runId, event.item);

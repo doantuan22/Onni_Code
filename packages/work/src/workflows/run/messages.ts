@@ -438,8 +438,8 @@ function unanswered(state: object): PendingReply['messages'] {
 }
 
 /** The second top-level tool and turn end share a single, consume-before-send budget. */
-export function remindLiveChat(state: ManagerStateActive, run: RunRecord | undefined, toolId?: string): boolean {
-  if (!liveReplies.has(state) || state.cancelled || !state.session?.open || managerAskPending(run)) return false;
+export function remindLiveChat(state: ManagerStateActive, getRun: () => RunRecord | undefined, toolId?: string): boolean {
+  if (!liveReplies.has(state) || state.cancelled || !state.session?.open || managerAskPending(getRun())) return false;
   const messages = unanswered(state);
   const due = messages.filter(message => {
     if (toolId === undefined) return true;
@@ -452,7 +452,7 @@ export function remindLiveChat(state: ManagerStateActive, run: RunRecord | undef
   const text = `Before continuing, visibly answer the following user messages in the user's language:\n${due.map(message => JSON.stringify(message.text)).join('\n')}`;
   const content = [{ type: 'text' as const, text }];
   return state.session instanceof AcpSession
-    ? state.session.enqueuePrompt(content, undefined, undefined, true)
+    ? state.session.enqueuePrompt(content, () => !state.cancelled && !state.repoRootParked && state.askPark !== 'waiting' && !managerAskPending(getRun()), undefined, true)
     : state.session.sendMessage(content);
 }
 
@@ -522,8 +522,10 @@ export function deliverMessage(
       // be stale. Delivered as its own engine message, ahead of the one the run woke for, so a
       // user-authored wake-up stays verbatim in the transcript.
       const note = { type: 'text' as const, text: ctx.repoRootResumedNote };
-      if (!managerDeliveryId) ctx.deliverMessage(runId, [note], false);
-      const resumed = managerDeliveryId ? [...content, note] : content;
+      // A separate ACP prompt would run before the real answer and retire the park.
+      const inlineNote = managerDeliveryId || (userAuthored && state.session instanceof AcpSession);
+      if (!inlineNote) ctx.deliverMessage(runId, [note], false);
+      const resumed = inlineNote ? [...content, note] : content;
       if (ctx.deliverMessage(runId, resumed, userAuthored, prepared, replyTo, managerDeliveryId)) return;
       // The session closed while we waited: keep the message the way the ladder would.
       if (!ctx.enqueueMessage(runId, content, managerDeliveryId) && !ctx.deferMessage(runId, content, managerDeliveryId)) {
@@ -592,11 +594,31 @@ export function deliverMessage(
   }
   if (userAuthored && state.session instanceof AcpSession) {
     const session = state.session;
+    // Capture the question at acceptance, not the one open when ACP drains.
+    const answeringPark = state.askPark === 'waiting' || managerAskPending(run);
+    const questionId = run?.attentionRequest?.requestId ?? run?.dispatch?.pendingAsk?.requestId;
     return session.enqueuePrompt(deliverable, () => {
       if (state.cancelled || ctx.active.get(runId)?.session !== session || ctx.lifecycle.isBlocked(runId)) return false;
+      const current = ctx.store.getRun(runId);
+      if ((state.askPark === 'waiting' || managerAskPending(current))
+          && (!answeringPark || questionId !== (current?.attentionRequest?.requestId ?? current?.dispatch?.pendingAsk?.requestId))) {
+        return 'wait';
+      }
+      if (state.repoRootParked && (state.repoRootResume || !ctx.claimFreeRepoRoot(state))) {
+        // Re-enter the lease wait with the original prepared payload. Do not
+        // append another user event or enqueue recursively inside ACP's pump.
+        state.repoRootResume ??= ctx.resumeRepoRoot(runId, state);
+        ctx.deliverMessage(runId, content, true, prepared, replyTo);
+        return false;
+      }
       resumeAfterDelivery();
       return true;
-    }, undefined, true);
+    }, () => {
+      if (!state.cancelled) ctx.store.appendEvent(runId, {
+        type: 'note', stepId: state.currentStepId,
+        message: 'The session closed before your queued message could be delivered. Your original message is saved above; use Continue to send it again.',
+      });
+    }, true);
   }
   let returned = false;
   let receiptBeforeReturn: { state: 'acknowledged' | 'rejected'; reasonCode?: 'async-rejected' } | undefined;

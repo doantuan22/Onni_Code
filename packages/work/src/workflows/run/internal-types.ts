@@ -285,6 +285,8 @@ export interface PairWorkerTurnResult {
 /** The small live-run surface used by manager memory, asks, complexity and inbox delivery. */
 export interface ManagerStateActive {
   cancelled: boolean;
+  askPark?: 'waiting' | 'abandoned';
+  repoRootParked?: boolean;
   autonomous?: boolean;
   currentStepId?: string;
   dispatchedThisTurn?: boolean;

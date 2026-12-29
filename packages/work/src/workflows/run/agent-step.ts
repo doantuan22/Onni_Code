@@ -72,6 +72,7 @@ export async function runAgentStep(
   const rawPrompt = applyTemplate(step.prompt ?? '{{task}}', taskText);
   // Install the selected skill and its companions where the agent's own skill lookup looks.
   const installed = await ctx.provisionTaskSkills(state, { stepSkill: step.skill, slash: leadingSlashSkillName(rawPrompt) });
+  if (state.cancelled || ctx.active.get(runId) !== state) return 'cancelled';
   if (installed.length) {
     emit({ type: 'note', stepId: step.id, message: `skills installed in the task's workspace: ${installed.join(', ')}` });
   }
@@ -447,6 +448,7 @@ export async function runAgentStep(
       agentModelsLocked(ctx.repoRoot) ? undefined : step.model ?? (stepBackend === taskBackend ? input.model : undefined),
       { configuredProvider: await ctx.configuredModelProvider(stepBackend, state.cwd) },
     );
+    if (state.cancelled || ctx.active.get(runId) !== state) return 'cancelled';
     backendModel = normalized?.backendModel;
     // Persist the identity of what ACTUALLY runs (#405, review M1). The run-start echo
     // (line ~993) is best-effort from `taskBackend`/`input.model`; a per-step `runner`/`model`
@@ -476,20 +478,22 @@ export async function runAgentStep(
     if (err instanceof AgentTempDirError || err instanceof TrackerAgentBindingError) return err.message;
     throw err;
   }
+  if (state.cancelled || ctx.active.get(runId) !== state) return 'cancelled';
   ctx.store.updateStep(runId, step.id, { profileId: stepProfile.profileId });
   const childEnv = withWorkerRtkPath(stepProfile.env, state.workerRtk === true);
 
   const runner = createRunner(stepBackend);
   const stepMcp = await ctx.privateMcpForLaunch(runId, stepBackend, onEvent);
+  if (state.cancelled || ctx.active.get(runId) !== state) return 'cancelled';
   const dispatchPrompt = stepMcp?.some(s => s.onni && s.name === 'onni-dispatch')
     ? (state.mcpWorkerPrompt?.(stepBackend) ?? state.mcpManagerPrompt?.(stepBackend) ?? state.dispatchPrompt)
     : state.dispatchPrompt;
   const launchExtra = launchExtraPrompt(extraSystemPrompt, state.dispatchPrompt, dispatchPrompt);
   let session: AgentSession;
+  const permissionSpec = await ctx.agentPermissionSpec(runId, stepBackend, onEvent, step.bashAllowlist);
+  if (state.cancelled || ctx.active.get(runId) !== state) return 'cancelled';
   state.currentStepId = step.id;
   ctx.beginUsageInvocation(runId, state, step.id);
-  if (state.cancelled) return 'cancelled';
-  const permissionSpec = await ctx.agentPermissionSpec(runId, stepBackend, onEvent, step.bashAllowlist);
   // What the session launched last was told; recorded once a turn of it has really happened.
   let sentBlocks: string[] = [];
   const launch = (launchSessionId: string, resume: boolean, prompt: string): AgentSession => {

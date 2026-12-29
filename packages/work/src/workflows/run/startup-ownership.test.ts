@@ -10,9 +10,10 @@ import * as git from '../../server/git.ts';
 import { removeTempDir } from '../../test-fixtures/remove-temp-dir.testkit.ts';
 import { RunManager } from '../run.ts';
 import type { WorkflowDef } from '../types.ts';
+import { runAgentStep } from './agent-step.ts';
 import { runContinuation } from './continuation.ts';
 import { executeRun } from './execute.ts';
-import type { ContinuationContext, ExecuteContext } from './internal-types.ts';
+import type { AgentStepContext, ContinuationContext, ExecuteContext } from './internal-types.ts';
 
 const workflow: WorkflowDef = { name: 'startup', source: 'built-in', steps: [{ id: 'task', prompt: '{{task}}' }] };
 
@@ -22,6 +23,7 @@ describe('run startup ownership', { timeout: 15_000 }, () => {
   let manager: RunManager;
   let execute: ExecuteContext;
   let continuation: ContinuationContext;
+  let agent: AgentStepContext;
   let id: string;
   let path: string;
 
@@ -32,9 +34,11 @@ describe('run startup ownership', { timeout: 15_000 }, () => {
     const seam = manager as unknown as {
       executeContext(): ExecuteContext;
       continuationContext(): ContinuationContext;
+      agentStepContext(): AgentStepContext;
     };
     execute = seam.executeContext();
     continuation = seam.continuationContext();
+    agent = seam.agentStepContext();
     id = store.createRun({
       title: 'startup', workflow: workflow.name, task: 'startup',
       steps: [{ id: 'task', name: 'Task', kind: 'agent' }],
@@ -95,6 +99,55 @@ describe('run startup ownership', { timeout: 15_000 }, () => {
     expect(manager.isActive(id)).toBe(false);
     if (phase === 'config') expect(requeue).not.toHaveBeenCalled();
   });
+
+  it.each(['continue skills', 'continue permissions', 'step permissions'] as const)(
+    'does not launch after cancellation during %s', async phase => {
+      let resume!: () => void;
+      const pending = new Promise<void>(resolve => { resume = resolve; });
+      const startSession = vi.fn(() => { throw new Error('unexpected launch'); });
+      vi.mocked(runners.createRunner).mockReturnValue({ backend: 'claude', startSession, run: vi.fn(), interrupt: vi.fn() });
+      const inbox = ['pending message'];
+      const reports = ['pending report'];
+      continuation.flushInbox = () => inbox.shift();
+      continuation.flushPendingReports = () => reports.shift();
+      const step = phase === 'step permissions';
+      const ctx = step ? agent : continuation;
+      ctx.privateMcpForLaunch = async () => undefined;
+      ctx.agentEnvForStep = async () => ({ profileId: 'default', env: {} });
+      const skills = vi.fn(async () => {
+        if (phase === 'continue skills') await pending;
+        return [];
+      });
+      ctx.provisionTaskSkills = skills;
+      ctx.agentPermissionSpec = vi.fn(async () => { await pending; return {}; });
+      store.updateRun(id, { readOnly: true, status: 'running' });
+      store.updateStep(id, 'task', { status: 'running' });
+      const state = {
+        ownerToken: Symbol(), cancelled: false, interrupt: vi.fn(), cwd: root, readOnly: true,
+        autosaveExcludedPaths: new Map(), checkInProgress: false, autosaveCheckpointBlocked: false,
+        autonomous: false, autoContinues: 0,
+      };
+      if (step) continuation.active.set(id, state);
+      const running = step
+        ? runAgentStep(agent, id, state, { id: 'task' }, { task: 'startup' }, [], null, true, vi.fn(), undefined, 'claude', undefined, undefined)
+        : runContinuation(continuation, id, 'task', 'session', 'claude', 'again');
+      await vi.waitFor(() => expect(phase === 'continue skills' ? skills : ctx.agentPermissionSpec).toHaveBeenCalled(), { timeout: 5000 });
+      expect(manager.cancel(id)).toBe(true);
+      resume();
+      const result = await running;
+      expect(startSession).not.toHaveBeenCalled();
+      expect(store.getRun(id)?.status).toBe('cancelled');
+      expect(store.getRun(id)?.steps[0]?.status).toBe('cancelled');
+      expect(store.getRun(id)?.steps[0]?.usageInvocationsStarted).toBeUndefined();
+      expect(manager.isActive(id)).toBe(false);
+      if (step) expect(result).toBe('cancelled');
+      else {
+        expect(inbox).toEqual(['pending message']);
+        expect(reports).toEqual(['pending report']);
+        if (phase === 'continue skills') expect(ctx.agentPermissionSpec).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it.each(['initial', 'resume', 'continue'] as const)('releases a late %s lease after cancellation', async (mode) => {
     vi.spyOn(git, 'getRepoInfo').mockResolvedValue({ root, branch: 'main', remote: undefined });
